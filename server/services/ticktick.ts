@@ -1,0 +1,388 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type {
+  AliasRule,
+  AppDatabase,
+  Subject,
+  TickTickFocusResponse,
+  TickTickSession,
+} from '../types.js';
+import { resolveSubjectFromTagsOrTitle } from './aliasMapper.js';
+import { addDays } from './spacedRepetition.js';
+
+export const TICKTICK_API_BASE = 'https://api.ticktick.com/open/v1';
+
+export function getEnvFilePath(rootDir = process.cwd()): string {
+  return path.join(rootDir, 'server', '.env');
+}
+
+export function readEnvValue(key: string, rootDir = process.cwd()): string | null {
+  const fromEnv = process.env[key];
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+  const envPath = getEnvFilePath(rootDir);
+  if (!fs.existsSync(envPath)) return null;
+  const content = fs.readFileSync(envPath, 'utf-8');
+  const re = new RegExp(`^\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=\\s*(.*)\\s*$`);
+  for (const line of content.split(/\r?\n/)) {
+    const m = line.match(re);
+    if (m) {
+      const value = m[1].replace(/^['"]|['"]$/g, '').trim();
+      if (value) return value;
+    }
+  }
+  return null;
+}
+
+export function readTickTickToken(rootDir = process.cwd()): string | null {
+  return readEnvValue('TICKTICK_TOKEN', rootDir);
+}
+
+/**
+ * Safely writes/updates TICKTICK_TOKEN in server/.env without touching other entries.
+ * Never returns the token value.
+ */
+export function writeTickTickToken(token: string, rootDir = process.cwd()): string {
+  const clean = token.trim();
+  if (/[\r\n]/.test(clean)) {
+    throw new Error('TickTick token must be a single line with no newline characters.');
+  }
+  const envPath = getEnvFilePath(rootDir);
+  fs.mkdirSync(path.dirname(envPath), { recursive: true });
+  const existingLines = fs.existsSync(envPath)
+    ? fs.readFileSync(envPath, 'utf-8').split(/\r?\n/)
+    : [];
+
+  let updated = false;
+  const out = existingLines
+    .filter((line) => line.length > 0 || existingLines.length > 1)
+    .map((line) => {
+      if (/^\s*TICKTICK_TOKEN\s*=/.test(line)) {
+        updated = true;
+        return `TICKTICK_TOKEN=${clean}`;
+      }
+      return line;
+    });
+
+  if (!updated) {
+    out.push(`TICKTICK_TOKEN=${clean}`);
+  }
+  fs.writeFileSync(envPath, `${out.join('\n')}\n`, { encoding: 'utf-8', mode: 0o600 });
+  process.env.TICKTICK_TOKEN = clean;
+  return envPath;
+}
+
+export function normalizeOffset(offset: string | undefined): string {
+  if (!offset) return '+0530';
+  const clean = offset.replace(':', '').trim();
+  if (/^[+-]\d{4}$/.test(clean)) return clean;
+  return '+0530';
+}
+
+/**
+ * Formats an explicit local date + time string with timezone offset for TickTick Open API,
+ * e.g. 2026-12-23T00:00:00+0530.
+ */
+export function formatTickTickTimestamp(
+  dateStr: string,
+  timePart: string,
+  tzOffset = '+0530',
+): string {
+  return `${dateStr}T${timePart}${normalizeOffset(tzOffset)}`;
+}
+
+/**
+ * Parses an offset string like '+0530' into minutes east of UTC (e.g. +330 for IST).
+ */
+export function offsetToMinutes(tzOffset: string): number {
+  const norm = normalizeOffset(tzOffset);
+  const sign = norm[0] === '-' ? -1 : 1;
+  const hours = Number(norm.slice(1, 3));
+  const mins = Number(norm.slice(3, 5));
+  return sign * (hours * 60 + mins);
+}
+
+export function toLocalDateString(isoStr: string, tzOffset = '+0530'): string {
+  const ms = Date.parse(isoStr);
+  if (!Number.isFinite(ms)) return isoStr.slice(0, 10);
+  const shifted = new Date(ms + offsetToMinutes(tzOffset) * 60_000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+interface RawTickTickFocusItem {
+  id?: string;
+  taskId?: string;
+  title?: string;
+  note?: string;
+  startTime?: string;
+  endTime?: string;
+  duration?: number; // seconds or minutes depending on API payload
+  type?: number; // 0 = pomodoro (legacy/ignored), 1 = stopwatch
+  tags?: string[];
+}
+
+export interface TickTickFetchDeps {
+  fetchFn?: typeof fetch;
+}
+
+function durationToMinutes(raw: RawTickTickFocusItem): number {
+  if (raw.startTime && raw.endTime) {
+    const start = Date.parse(raw.startTime);
+    const end = Date.parse(raw.endTime);
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+      return Math.max(1, Math.round((end - start) / 60_000));
+    }
+  }
+  if (typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration > 0) {
+    // TickTick Open API defines duration in seconds.
+    return Math.max(1, Math.round(raw.duration / 60));
+  }
+  return 25;
+}
+
+async function resolveTaskTitles(
+  token: string,
+  taskIds: string[],
+  existingCache: Record<string, string>,
+  fetchFn: typeof fetch,
+): Promise<Record<string, string>> {
+  const cache = { ...existingCache };
+  const missing = taskIds.filter((id) => id && !cache[id]);
+  if (missing.length === 0) return cache;
+
+  // Fetch project list once and map tasks in small batches until all missing taskIds are found.
+  try {
+    const projRes = await fetchFn(`${TICKTICK_API_BASE}/project`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!projRes.ok) return cache;
+    const projects = (await projRes.json()) as Array<{ id: string }>;
+    const batchSize = 4;
+    for (let i = 0; i < projects.length; i += batchSize) {
+      if (missing.every((id) => Boolean(cache[id]))) break;
+      const batch = projects.slice(i, i + batchSize);
+      await Promise.all(
+        batch.map(async (proj) => {
+          try {
+            const dataRes = await fetchFn(`${TICKTICK_API_BASE}/project/${proj.id}/data`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!dataRes.ok) return;
+            const data = (await dataRes.json()) as {
+              tasks?: Array<{ id: string; title?: string }>;
+            };
+            for (const task of data.tasks ?? []) {
+              if (task.id && task.title) {
+                cache[task.id] = task.title;
+              }
+            }
+          } catch {
+            // ignore per-project failures
+          }
+        }),
+      );
+    }
+  } catch {
+    // ignore task title lookup failures
+  }
+  return cache;
+}
+
+export async function fetchTickTickFocusRecords(
+  token: string,
+  fromDate: string,
+  toDate: string,
+  tzOffset: string,
+  existingTaskTitles: Record<string, string> = {},
+  deps: TickTickFetchDeps = {},
+): Promise<{ sessions: Array<Omit<TickTickSession, 'subjectId' | 'autoMatchedBy' | 'manualAssignment' | 'cachedAt'>>; taskTitles: Record<string, string> }> {
+  const fetchFn = deps.fetchFn ?? fetch;
+  const from = formatTickTickTimestamp(fromDate, '00:00:00', tzOffset);
+  const to = formatTickTickTimestamp(toDate, '23:59:59', tzOffset);
+
+  const fetchByType = async (type: 1): Promise<RawTickTickFocusItem[]> => {
+    const url = new URL(`${TICKTICK_API_BASE}/focus`);
+    url.searchParams.set('from', from);
+    url.searchParams.set('to', to);
+    url.searchParams.set('type', String(type));
+
+    const res = await fetchFn(url.toString(), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      throw new Error(`TickTick API (type=${type}) responded with HTTP ${res.status}`);
+    }
+    const rawBody = (await res.json()) as
+      | RawTickTickFocusItem[]
+      | { focusList?: RawTickTickFocusItem[]; data?: RawTickTickFocusItem[] };
+    const list = Array.isArray(rawBody)
+      ? rawBody
+      : rawBody.focusList ?? rawBody.data ?? [];
+    return list
+      .map((item) => ({ ...item, type: item.type === 0 || item.type === 1 ? item.type : type }))
+      .filter((item) => item.type === 1);
+  };
+
+  // Query Stopwatch (type=1) only per TickTick Open API spec.
+  const stopwatchItems = await fetchByType(1);
+  const seenIds = new Set<string>();
+  const items: RawTickTickFocusItem[] = [];
+  for (const item of stopwatchItems) {
+    if (item.type !== 1) continue;
+    const key = item.id ? `${item.type}:${item.id}` : `${item.type}:${item.startTime ?? ''}:${item.endTime ?? ''}:${item.taskId ?? ''}`;
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
+    items.push(item);
+  }
+
+  const uniqueTaskIds = [...new Set(items.map((i) => i.taskId).filter((v): v is string => Boolean(v)))];
+  const taskTitles = await resolveTaskTitles(token, uniqueTaskIds, existingTaskTitles, fetchFn);
+
+  const sessions = items.map((item, idx) => {
+    const startTime = item.startTime || from;
+    const endTime = item.endTime || startTime;
+    const taskTitle = item.taskId ? taskTitles[item.taskId] : undefined;
+    const title = item.title || taskTitle || item.note || 'Stopwatch Session';
+    const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+    const id = item.id || `tt-${startTime}-${idx}`;
+    return {
+      id,
+      type: 1 as const,
+      title,
+      taskId: item.taskId,
+      taskTitle,
+      tags,
+      startTime,
+      endTime,
+      durationMinutes: durationToMinutes(item),
+      date: toLocalDateString(startTime, tzOffset),
+    };
+  });
+
+  return { sessions, taskTitles };
+}
+
+/**
+ * Merges incoming sessions into db.ticktickCache while preserving existing
+ * manual subject assignments and auto-matching unassigned items via aliases.
+ */
+export function mergeTickTickSessions(
+  existing: TickTickSession[],
+  incoming: Array<Omit<TickTickSession, 'subjectId' | 'autoMatchedBy' | 'manualAssignment' | 'cachedAt'>>,
+  subjects: Subject[],
+  aliases: AliasRule[],
+): TickTickSession[] {
+  const byId = new Map<string, TickTickSession>(
+    existing.filter((s) => s.type === 1).map((s) => [s.id, s]),
+  );
+  const nowIso = new Date().toISOString();
+
+  for (const item of incoming) {
+    if (item.type !== 1) continue;
+    const prev = byId.get(item.id);
+    if (prev && prev.manualAssignment && prev.subjectId) {
+      // Preserve manual assignment even when re-syncing
+      byId.set(item.id, {
+        ...prev,
+        ...item,
+        subjectId: prev.subjectId,
+        manualAssignment: true,
+        autoMatchedBy: prev.autoMatchedBy,
+        cachedAt: nowIso,
+      });
+      continue;
+    }
+
+    const match = resolveSubjectFromTagsOrTitle(
+      item.tags,
+      `${item.title} ${item.taskTitle ?? ''}`,
+      subjects,
+      aliases,
+      'ticktick',
+    );
+
+    byId.set(item.id, {
+      ...item,
+      subjectId: match?.subject.id ?? prev?.subjectId,
+      autoMatchedBy: match?.matchedBy ?? prev?.autoMatchedBy,
+      manualAssignment: prev?.manualAssignment ?? false,
+      cachedAt: nowIso,
+    });
+  }
+
+  return [...byId.values()].sort((a, b) => b.startTime.localeCompare(a.startTime));
+}
+
+export function buildTickTickFocusResponse(
+  db: AppDatabase,
+  date: string,
+  source: TickTickFocusResponse['source'],
+  warning?: string,
+): TickTickFocusResponse {
+  const rangeStart = addDays(date, -6);
+  const rangeEnd = date;
+
+  const weeklyFiltered = db.ticktickCache.sessions.filter(
+    (s) => s.date >= rangeStart && s.date <= rangeEnd && s.type === 1,
+  );
+  const dailyFiltered = weeklyFiltered.filter((s) => s.date === date);
+
+  let dailyTotalMinutes = 0;
+  let stopwatchMinutes = 0;
+  let unassignedMinutes = 0;
+  let unassignedCount = 0;
+
+  const subjectTotals = new Map<
+    string,
+    { minutes: number; stopwatchMinutes: number }
+  >();
+
+  for (const s of dailyFiltered) {
+    dailyTotalMinutes += s.durationMinutes;
+    stopwatchMinutes += s.durationMinutes;
+
+    if (!s.subjectId) {
+      unassignedMinutes += s.durationMinutes;
+      unassignedCount += 1;
+    } else {
+      const cur = subjectTotals.get(s.subjectId) ?? {
+        minutes: 0,
+        stopwatchMinutes: 0,
+      };
+      cur.minutes += s.durationMinutes;
+      cur.stopwatchMinutes += s.durationMinutes;
+      subjectTotals.set(s.subjectId, cur);
+    }
+  }
+
+  const weeklyTotalMinutes = weeklyFiltered.reduce((sum, s) => sum + s.durationMinutes, 0);
+
+  const bySubject = [...subjectTotals.entries()].map(([subjectId, t]) => {
+    const subj = db.subjects.find((s) => s.id === subjectId);
+    return {
+      subjectId,
+      subjectCode: subj?.code ?? 'SUB',
+      subjectName: subj?.name ?? 'Unknown Subject',
+      minutes: t.minutes,
+      stopwatchMinutes: t.stopwatchMinutes,
+    };
+  });
+
+  return {
+    date,
+    rangeStart,
+    rangeEnd,
+    timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
+    source,
+    warning,
+    dailyTotalMinutes,
+    weeklyTotalMinutes,
+    stopwatchMinutes,
+    unassignedMinutes,
+    unassignedCount,
+    bySubject,
+    sessions: dailyFiltered,
+    allCachedSessions: db.ticktickCache.sessions
+      .filter((s) => s.type === 1 && s.date >= rangeStart && s.date <= rangeEnd)
+      .sort((a, b) => b.startTime.localeCompare(a.startTime)),
+  };
+}

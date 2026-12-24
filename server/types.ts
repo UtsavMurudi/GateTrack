@@ -1,0 +1,818 @@
+// Canonical shared domain types for GATE Command Center.
+// Zero runtime imports so frontend views can safely `import type` directly.
+
+export type ThemeMode = 'auto' | 'light' | 'dark';
+export type SourceKind = 'batch' | 'khazana';
+export type SourceSwitchMode = 'merge_keep_progress' | 'switch_archive_old' | 'supplementary';
+
+export interface SubjectSourceBinding {
+  kind: SourceKind;
+  sourceUrl?: string;
+  programLabel?: string;
+  facultyName?: string;
+  switchMode: SourceSwitchMode;
+  lastScannedAt?: string;
+}
+export type ConfidenceLevel = 'low' | 'medium' | 'high';
+export type BlockType = 'lecture' | 'dpp' | 'pyq' | 'revision';
+export type BlockStatus = 'pending' | 'completed' | 'skipped';
+export type AliasSource = 'any' | 'pw' | 'gategrind' | 'ticktick';
+export type AliasMatchType = 'exact' | 'contains' | 'regex';
+export type LedAccent = 'amber' | 'olive' | 'cobalt' | 'red';
+export type PrepPhase =
+  | 'Foundation'
+  | 'Deep PYQ Grind'
+  | 'Mock & Revision'
+  | 'Exam Sprint';
+
+export interface Lecture {
+  id: string;
+  title: string;
+  order: number;
+  durationMinutes: number;
+  actualMinutes?: number;
+  completed: boolean;
+  completedAt?: string;
+  notesUrl?: string;
+  notes?: string;
+  originTag?: string;
+  source?: 'pw' | 'manual' | 'import';
+  externalId?: string;
+  /** Planner reference date only; timetable scheduling ignores this and keeps lectures pending in queue. */
+  plannedDate?: string;
+  /** Set when the user edits planned minutes; future PW sync preserves this manual duration. */
+  durationOverride?: boolean;
+}
+
+export interface Chapter {
+  id: string;
+  subjectId: string;
+  title: string;
+  order: number;
+  lectures: Lecture[];
+  notes?: string;
+  originTag?: string;
+  autoAddedToRevision?: boolean;
+  externalId?: string;
+}
+
+export interface DppItem {
+  id: string;
+  subjectId: string;
+  chapterId?: string;
+  chapterTag?: string;
+  title: string;
+  questionCount?: number;
+  solvedCount?: number;
+  estimatedMinutes: number;
+  actualMinutes?: number;
+  completed: boolean;
+  completedAt?: string;
+  notes?: string;
+  source?: 'pw' | 'manual' | 'import';
+  externalId?: string;
+  /** Planner reference date / syllabus metadata (not used by timetable scheduling). */
+  plannedDate?: string;
+  syllabus?: string;
+  originTag?: string;
+}
+
+export interface SubjectPlanSection {
+  id: string;
+  label: string;
+  targetHours: number;
+  sourceFile?: string;
+  originTag?: string;
+  chapterIds: string[];
+  lastRebalancedAt?: string;
+}
+
+export interface PlannedTest {
+  id: string;
+  subjectId: string;
+  title: string;
+  kind: 'weekly' | 'full_syllabus' | 'other';
+  plannedDate: string; // YYYY-MM-DD reference date
+  syllabus: string;
+  chapterTitles?: string[];
+  completed?: boolean;
+  completedAt?: string;
+  notes?: string;
+  source?: 'pw' | 'manual' | 'import';
+  externalId?: string;
+}
+
+export interface PyqLog {
+  id: string;
+  subjectId: string;
+  chapterId?: string;
+  date: string; // YYYY-MM-DD
+  count: number;
+  correctCount?: number;
+  minutesSpent?: number;
+  source: 'manual' | 'gategrind' | 'import';
+  note?: string;
+  externalId?: string;
+}
+
+export interface MockStats {
+  completed: number;
+  total: number;
+  averageScore?: number;
+  lastUpdatedAt?: string;
+}
+
+export interface Subject {
+  id: string;
+  code: string;
+  name: string;
+  accent?: LedAccent;
+  order: number;
+  chapters: Chapter[];
+  dpps: DppItem[];
+  pyqTarget: number;
+  pyqSolved: number;
+  pyqAccuracyPct?: number;
+  syllabusCheckpoints?: { done: number; total: number };
+  pyqLogs: PyqLog[];
+  mockStats?: MockStats;
+  sourceBinding?: SubjectSourceBinding;
+  archivedChapters?: Chapter[];
+  lastSyncedAt?: string;
+  source?: 'pw' | 'gategrind' | 'manual' | 'import';
+  /** Sum of planSections targetHours * 60. */
+  targetLectureMinutes?: number;
+  planSections?: SubjectPlanSection[];
+  /** Planner tests live separately from gateGrindSnapshot.tests so GATE Grind sync cannot erase them. */
+  plannedTests?: PlannedTest[];
+}
+
+export interface RevisionHistoryEntry {
+  date: string; // YYYY-MM-DD
+  confidence: ConfidenceLevel;
+  prevStage: number;
+  nextStage: number;
+  prevIntervalDays: number;
+  nextIntervalDays: number;
+  actionMethod: string;
+  note?: string;
+}
+
+export interface RevisionRow {
+  id: string;
+  subjectId: string;
+  subjectName: string;
+  chapterId?: string;
+  chapterTitle: string;
+  stageIndex: number; // 0..7 => [3,7,14,30,60,120,180,240]
+  intervalDays: number;
+  lastRevisedDate: string; // YYYY-MM-DD
+  nextDueDate: string; // YYYY-MM-DD
+  confidence: ConfidenceLevel;
+  totalRevisions: number;
+  autoAdded: boolean;
+  lastStepBack?: boolean;
+  actionMethod: string;
+  notes?: string;
+  history: RevisionHistoryEntry[];
+}
+
+export interface EnrichedRevisionRow extends RevisionRow {
+  daysSinceRevision: number;
+  daysOverdue: number;
+  isDue: boolean;
+  urgencyScore: number;
+  stageLabel: string;
+}
+
+export interface ScheduledBlock {
+  id: string;
+  type: BlockType;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  chapterId?: string;
+  lectureId?: string;
+  dppId?: string;
+  revisionId?: string;
+  title: string;
+  plannedMinutes: number;
+  adjustedMinutes: number;
+  actualMinutes?: number;
+  status: BlockStatus;
+  locked: boolean;
+  completedAt?: string;
+  order: number;
+  meta?: string;
+}
+
+export interface DayPlan {
+  date: string; // YYYY-MM-DD
+  frozen: boolean;
+  closed: boolean;
+  capacityMinutes: number;
+  plannedMinutes: number;
+  adjustedMinutes: number;
+  blocks: ScheduledBlock[];
+  dailyPaceFactor?: number;
+  ewmaAfter?: number;
+  closedAt?: string;
+  note?: string;
+}
+
+export interface TickTickSession {
+  id: string;
+  type: 0 | 1; // 0 = Pomodoro (legacy/ignored), 1 = Stopwatch
+  title: string;
+  taskId?: string;
+  taskTitle?: string;
+  tags: string[];
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  date: string; // YYYY-MM-DD in local timezone
+  subjectId?: string;
+  autoMatchedBy?: string;
+  manualAssignment?: boolean;
+  cachedAt: string;
+}
+
+export interface TickTickCache {
+  sessions: TickTickSession[];
+  taskTitles: Record<string, string>;
+  lastSyncedAt?: string;
+}
+
+export interface AliasRule {
+  id: string;
+  pattern: string;
+  matchType: AliasMatchType;
+  source: AliasSource;
+  subjectId: string;
+  createdAt: string;
+}
+
+export interface MasteryWeights {
+  lectures: number;
+  dpps: number;
+  pyqs: number;
+}
+
+export type TimetableGoalMode =
+  | 'hours_per_day'
+  | 'active_in_days'
+  | 'syllabus_in_days';
+
+export interface TimetableGoal {
+  mode: TimetableGoalMode;
+  targetDate?: string; // YYYY-MM-DD fixed deadline for syllabus_in_days / shared active deadline
+  includeDpps: boolean;
+  includePyqs: boolean;
+  includeRevisions: boolean;
+}
+
+export interface SubjectGoalStatus {
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  remainingLectures: number;
+  remainingDpps: number;
+  remainingPyqs: number;
+  remainingMinutes: number;
+  remainingAdjustedMinutes: number;
+  targetDate?: string;
+  daysUntilTarget?: number;
+  requiredMinutesPerDay?: number;
+  projectedFinishDate?: string;
+  isComplete: boolean;
+}
+
+export interface GoalSummary {
+  mode: TimetableGoalMode;
+  targetDate?: string;
+  daysUntilTarget?: number;
+  dailyCapacityMinutes: number;
+  requiredMinutesPerDay: number;
+  daysBehind: number;
+  activeSubjectCount: number;
+  activeRemainingMinutes: number;
+  activeRemainingAdjustedMinutes: number;
+  syllabusRemainingMinutes: number;
+  syllabusRemainingAdjustedMinutes: number;
+  activeProjectedFinishDate?: string;
+  syllabusProjectedFinishDate?: string;
+  status: 'no_active_subjects' | 'all_done' | 'on_track' | 'tight' | 'behind';
+  subjectStatuses: SubjectGoalStatus[];
+  completedSubjectIds: string[];
+}
+
+export interface AppSettings {
+  examDate: string; // YYYY-MM-DD, default 2028-02-05
+  timezoneOffset: string; // e.g. '+0530'
+  weekdayCapacityMinutes: number;
+  weekendCapacityMinutes: number;
+  parallelSubjectsCap: number; // legacy field retained for settings compatibility
+  dppDefaultMinutes: number;
+  pyqBlockMinutes: number;
+  revisionBlockMinutes: number;
+  masteryWeights: MasteryWeights;
+  paceEwmaAlpha: number; // 0.35
+  themeMode: ThemeMode;
+  dailyEffortTargetMinutes: number;
+  weeklyEffortTargetMinutes: number;
+  autoApplyGateGrindApi?: boolean;
+  activeSubjectIds?: string[];
+  subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
+  timetableGoal?: TimetableGoal;
+}
+
+export interface PaceHistoryEntry {
+  date: string;
+  plannedMinutes: number;
+  actualMinutes: number;
+  dailyFactor: number;
+  ewmaAfter: number;
+  completedBlocks: number;
+  rolledOverBlocks: number;
+}
+
+export interface AppMeta {
+  schemaVersion: number;
+  isDemo: boolean;
+  prepStartDate?: string; // YYYY-MM-DD baseline anchor for countdown progress
+  lastDateOpened: string; // YYYY-MM-DD
+  currentPaceFactor: number;
+  paceHistory: PaceHistoryEntry[];
+  setupDismissed: boolean;
+  lastPwSyncAt?: string;
+  lastGateGrindSyncAt?: string;
+  lastTickTickSyncAt?: string;
+  lastBackupAt?: string;
+}
+
+export type ListPassRule = 'all' | '2plus' | '3plus';
+
+export interface GateGrindAptitudeTopic {
+  title: string;
+  weightage?: string;
+  completed?: boolean;
+  attempts?: number;
+  accuracyPercent?: number;
+}
+
+export interface GateGrindSavedList {
+  id: string;
+  name: string;
+  itemCount: number;
+  url?: string;
+  updatedAt?: string;
+  subjectId?: string;
+  subjectName?: string;
+  showOnPass: ListPassRule;
+}
+
+export interface GateGrindTestAttempt {
+  title: string;
+  kind:
+    | 'regular_mock'
+    | 'custom_mock'
+    | 'subject_test'
+    | 'aptitude_daily'
+    | 'aptitude_timed'
+    | 'checkpoint';
+  attemptId?: string;
+  subjectId?: string;
+  subjectName?: string;
+  score?: number;
+  maxScore?: number;
+  accuracyPercent?: number;
+  status?: 'completed' | 'in_progress' | 'locked' | 'not_started';
+  dateHint?: string;
+}
+
+export interface GateGrindProgressSnapshot {
+  branch?: string;
+  overallPyqSolved?: number;
+  overallPyqTotal?: number;
+  syllabusDone?: number;
+  syllabusTotal?: number;
+  streakDays?: number;
+  bestStreakDays?: number;
+  accuracyPercent?: number;
+  totalAttempts?: number;
+  correctAttempts?: number;
+  apiVersion?: number;
+  capturedAt: string;
+  routesScanned: string[];
+  aptitude: {
+    dailyCompleted?: boolean;
+    timedTestsTaken?: number;
+    topics: GateGrindAptitudeTopic[];
+  };
+  lists: GateGrindSavedList[];
+  tests: GateGrindTestAttempt[];
+}
+
+export interface AppDatabase {
+  meta: AppMeta;
+  settings: AppSettings;
+  subjects: Subject[];
+  revisions: RevisionRow[];
+  timetable: Record<string, DayPlan>;
+  aliases: AliasRule[];
+  ticktickCache: TickTickCache;
+  gateGrindSnapshot?: GateGrindProgressSnapshot;
+}
+
+export interface MasteryBreakdown {
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  accent?: LedAccent;
+  lecturesDone: number;
+  lecturesTotal: number;
+  lecturesPct: number;
+  dppsDone: number;
+  dppsTotal: number;
+  dppsPct: number;
+  pyqSolved: number;
+  pyqTarget: number;
+  pyqPct: number;
+  pyqAccuracyPct?: number;
+  pyqEffectivePct?: number;
+  effectiveWeights: MasteryWeights;
+  masteryPct: number;
+}
+
+export interface OverallMasterySummary {
+  overallPct: number;
+  lecturesDone: number;
+  lecturesTotal: number;
+  dppsDone: number;
+  dppsTotal: number;
+  pyqSolved: number;
+  pyqTarget: number;
+  subjects: MasteryBreakdown[];
+}
+
+export interface CountdownInfo {
+  today: string;
+  examDate: string;
+  daysRemaining: number;
+  totalWindowDays: number;
+  progressPct: number;
+  phase: PrepPhase;
+  projectedFinishDate?: string;
+  bufferDays?: number;
+  remainingLectureMinutes: number;
+  remainingAdjustedMinutes: number;
+}
+
+// --- Sync Payloads & Diff Preview ---
+
+export interface IncomingPwLecture {
+  externalId?: string;
+  title: string;
+  durationMinutes?: number;
+  durationText?: string;
+  order?: number;
+  notesUrl?: string;
+  notes?: string;
+  originTag?: string;
+  completed?: boolean;
+}
+
+export interface IncomingPwChapter {
+  externalId?: string;
+  title: string;
+  order?: number;
+  lectures: IncomingPwLecture[];
+  notes?: string;
+  originTag?: string;
+}
+
+export interface IncomingPwDpp {
+  externalId?: string;
+  title: string;
+  chapterTag?: string;
+  questionCount?: number;
+  estimatedMinutes?: number;
+  completed?: boolean;
+  notes?: string;
+}
+
+export interface IncomingPwSubject {
+  externalId?: string;
+  name: string;
+  code?: string;
+  chapters: IncomingPwChapter[];
+  dpps?: IncomingPwDpp[];
+  originTag?: string;
+  sourceBinding?: SubjectSourceBinding;
+}
+
+export interface PwSyncPayload {
+  source?: string;
+  capturedAt?: string;
+  scanMode?: 'batch' | 'current_page' | 'pinned_subject' | 'all_sources';
+  respectPinnedKhazana?: boolean;
+  subjects: IncomingPwSubject[];
+}
+
+export interface IncomingGateGrindSubject {
+  name: string;
+  code?: string;
+  pyqSolved?: number;
+  pyqTarget?: number;
+  pyqTotal?: number;
+  accuracyPercent?: number;
+  checkpointsDone?: number;
+  checkpointsTotal?: number;
+  mocksCompleted?: number;
+  mocksTotal?: number;
+  averageScore?: number;
+  note?: string;
+}
+
+export interface GateGrindPayloadTotals {
+  pyqSolved?: number;
+  pyqTotal?: number;
+  overallPercent?: number;
+  mockCount?: number;
+  checkpointCount?: number;
+  listCount?: number;
+  aptitudeTopicCount?: number;
+  testCount?: number;
+  subjectCount?: number;
+}
+
+export interface GateGrindSyncPayload {
+  source?: string;
+  capturedAt?: string;
+  strategy?: string;
+  apiVersion?: number;
+  branches?: string[];
+  branch?: string;
+  routesScanned?: string[];
+  subjects: IncomingGateGrindSubject[];
+  aptitude?: GateGrindProgressSnapshot['aptitude'];
+  lists?: Array<Partial<GateGrindSavedList> & { name: string; itemCount?: number }>;
+  tests?: GateGrindTestAttempt[];
+  progress?: {
+    branch?: string;
+    overallPyqSolved?: number;
+    overallPyqTotal?: number;
+    syllabusDone?: number;
+    syllabusTotal?: number;
+    streakDays?: number;
+    bestStreakDays?: number;
+    accuracyPercent?: number;
+    totalAttempts?: number;
+    correctAttempts?: number;
+  };
+  totals?: GateGrindPayloadTotals;
+  warnings?: string[];
+}
+
+export type SyncDiffStatus = 'added' | 'updated' | 'kept';
+
+export interface SyncDiffItem {
+  id: string;
+  kind: 'subject' | 'chapter' | 'lecture' | 'dpp' | 'pyq' | 'mock' | 'aptitude' | 'list' | 'progress';
+  status: SyncDiffStatus;
+  subjectName: string;
+  resolvedSubjectId?: string;
+  resolvedSubjectName?: string;
+  path: string;
+  summary: string;
+  before?: Record<string, string | number | boolean | undefined>;
+  after?: Record<string, string | number | boolean | undefined>;
+  preservedFields?: string[];
+}
+
+export interface UnmatchedAliasEntry {
+  rawName: string;
+  source: 'pw' | 'gategrind' | 'ticktick';
+  itemCount: number;
+  suggestedSubjectId?: string;
+}
+
+export interface SyncPreviewResult {
+  previewId: string;
+  kind: 'pw' | 'gategrind';
+  createdAt: string;
+  apiMode?: boolean;
+  autoApplied?: boolean;
+  warnings?: string[];
+  counts: {
+    added: number;
+    updated: number;
+    kept: number;
+  };
+  items: SyncDiffItem[];
+  unmatchedAliases: UnmatchedAliasEntry[];
+}
+
+export interface SyncApplyRequest {
+  previewId?: string;
+  payload?: PwSyncPayload | GateGrindSyncPayload;
+  aliasOverrides?: Record<string, string>; // rawName -> existing subjectId or '__create__'
+  saveAliasRules?: boolean;
+  switchMode?: SourceSwitchMode;
+  respectPinnedKhazana?: boolean;
+  overwritePyqSolved?: boolean;
+}
+
+export interface PendingPreviewSummary {
+  previewId: string;
+  kind: 'pw' | 'gategrind';
+  createdAt: string;
+  counts: {
+    added: number;
+    updated: number;
+    kept: number;
+  };
+  subjectNames: string[];
+  unmatchedCount: number;
+}
+
+export type PwAutoJobStatus =
+  | 'idle'
+  | 'launching'
+  | 'awaiting_login'
+  | 'scanning'
+  | 'paused_captcha'
+  | 'done'
+  | 'error'
+  | 'cancelled';
+
+export interface PwAutoLogEntry {
+  at: string;
+  level: 'info' | 'warn' | 'error' | 'success';
+  message: string;
+}
+
+export interface PwAutoJobState {
+  status: PwAutoJobStatus;
+  target: 'pw' | 'gategrind' | null;
+  browserOpen: boolean;
+  chromePath: string | null;
+  currentUrl: string | null;
+  currentSubject: string | null;
+  currentChapter: string | null;
+  subjectsFound: number;
+  chaptersFound: number;
+  lecturesFound: number;
+  dppsFound: number;
+  previewId: string | null;
+  error: string | null;
+  logs: PwAutoLogEntry[];
+  updatedAt: string;
+}
+
+export interface PwAutoScanRequest {
+  mode: 'batch' | 'current_page' | 'pinned_subject' | 'all_sources' | 'gategrind';
+  subjectId?: string;
+  facultyName?: string;
+  programLabel?: string;
+  switchMode?: SourceSwitchMode;
+  respectPinnedKhazana?: boolean;
+  maxSubjects?: number;
+  branch?: string;
+  routes?: string[];
+}
+
+export interface PwPinSourceRequest {
+  subjectId: string;
+  sourceUrl?: string;
+  kind?: SourceKind;
+  facultyName?: string;
+  programLabel?: string;
+  switchMode?: SourceSwitchMode;
+  scanNow?: boolean;
+}
+
+export interface SyncApplyResult {
+  applied: boolean;
+  kind: 'pw' | 'gategrind';
+  counts: {
+    added: number;
+    updated: number;
+    kept: number;
+  };
+  autoAddedRevisions: number;
+  subjects: Subject[];
+  aliases: AliasRule[];
+}
+
+export interface ParsedTextResult {
+  detectedKind: 'pw' | 'gategrind' | 'mixed';
+  subjectName?: string;
+  lectures: IncomingPwLecture[];
+  dpps: IncomingPwDpp[];
+  pyqEntries: IncomingGateGrindSubject[];
+  warnings: string[];
+  pwPayload: PwSyncPayload;
+  gateGrindPayload: GateGrindSyncPayload;
+}
+
+// --- Timetable Close Day ---
+
+export interface CloseDayLectureOverride {
+  blockId: string;
+  actualMinutes: number;
+  completed?: boolean;
+}
+
+export interface CloseDayRequest {
+  date?: string; // defaults to today
+  totalActualMinutes?: number;
+  blockOverrides?: CloseDayLectureOverride[];
+  note?: string;
+}
+
+export interface CloseDayResult {
+  closedDate: string;
+  nextToday: string;
+  plannedMinutes: number;
+  actualMinutes: number;
+  dailyPaceFactor: number;
+  previousEwma: number;
+  newEwma: number;
+  completedBlocks: number;
+  rolledOverBlocks: number;
+  recalculatedDates: string[];
+  timetable: DayPlan[];
+}
+
+// --- TickTick ---
+
+export interface TickTickStatus {
+  configured: boolean;
+  envPath: string;
+  lastSyncedAt?: string;
+  cachedSessionCount: number;
+  unassignedCount: number;
+  timezoneOffset: string;
+}
+
+export interface TickTickFocusResponse {
+  date: string;
+  rangeStart: string;
+  rangeEnd: string;
+  timezoneOffset: string;
+  source: 'live' | 'cache' | 'cache_fallback';
+  warning?: string;
+  dailyTotalMinutes: number;
+  weeklyTotalMinutes: number;
+  stopwatchMinutes: number;
+  unassignedMinutes: number;
+  unassignedCount: number;
+  bySubject: Array<{
+    subjectId: string;
+    subjectCode: string;
+    subjectName: string;
+    minutes: number;
+    stopwatchMinutes: number;
+  }>;
+  sessions: TickTickSession[];
+  allCachedSessions: TickTickSession[];
+}
+
+// --- Backups & Bootstrap ---
+
+export interface BackupInfo {
+  filename: string;
+  createdAt: string;
+  sizeBytes: number;
+}
+
+export interface AppBootstrapResponse {
+  today: string;
+  meta: AppMeta;
+  settings: AppSettings;
+  subjects: Subject[];
+  mastery: OverallMasterySummary;
+  countdown: CountdownInfo;
+  revisions: EnrichedRevisionRow[];
+  todayPlan: DayPlan | null;
+  futurePlans: DayPlan[];
+  goalSummary?: GoalSummary;
+  aliases: AliasRule[];
+  ticktickStatus: TickTickStatus;
+  gateGrindSnapshot?: GateGrindProgressSnapshot;
+  effortSummary: {
+    dailyTotalMinutes: number;
+    weeklyTotalMinutes: number;
+    stopwatchMinutes: number;
+    unassignedMinutes: number;
+    unassignedCount: number;
+  };
+  setupChecklist: {
+    hasSubjects: boolean;
+    hasPyqData: boolean;
+    hasTickTickToken: boolean;
+    examDateSet: boolean;
+    hasRevisions: boolean;
+  };
+}

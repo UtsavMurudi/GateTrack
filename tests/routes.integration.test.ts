@@ -1,0 +1,645 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { after, before, describe, it } from 'node:test';
+
+const ORIGINAL_CWD = process.cwd();
+
+let tempDir = '';
+let server: http.Server;
+let baseUrl = '';
+let dbPath = '';
+
+async function req(
+  urlPath: string,
+  init: RequestInit = {},
+): Promise<{ status: number; headers: Headers; text: string; json: () => unknown }> {
+  const res = await fetch(`${baseUrl}${urlPath}`, init);
+  const text = await res.text();
+  return {
+    status: res.status,
+    headers: res.headers,
+    text,
+    json: () => JSON.parse(text) as unknown,
+  };
+}
+
+describe('HTTP routes & store security/integrity integration', () => {
+  before(async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-routes-test-'));
+    // Switch cwd BEFORE importing store/index so DATA_DIR points to tempDir.
+    process.chdir(tempDir);
+    const { createApp } = await import('../server/index.js');
+    const store = await import('../server/store.js');
+    dbPath = store.DB_PATH;
+
+    const app = createApp();
+    server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.chdir(ORIGINAL_CWD);
+    if (tempDir && fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('scopes CORS and Private Network Access headers strictly by origin, route, and method', async () => {
+    const ggPreflight = await req('/api/sync/preview/gategrind', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://thegategrind.online',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Private-Network': 'true',
+      },
+    });
+    assert.equal(ggPreflight.status, 204);
+    assert.equal(ggPreflight.headers.get('access-control-allow-private-network'), 'true');
+
+    // GATE Grind origin MUST be blocked on sensitive endpoints
+    for (const blockedPath of [
+      '/api/bootstrap',
+      '/api/sync/export-json',
+      '/api/sync/demo/wipe',
+      '/api/ticktick/token',
+    ]) {
+      const blocked = await req(blockedPath, {
+        method: blockedPath.includes('/sync/demo') || blockedPath.includes('token') ? 'POST' : 'GET',
+        headers: { Origin: 'https://thegategrind.online', 'Content-Type': 'application/json' },
+        body: blockedPath.includes('token') ? JSON.stringify({ token: 'evil-token-123' }) : undefined,
+      });
+      assert.equal(blocked.status, 403, `Expected 403 for GATE Grind on ${blockedPath}`);
+    }
+
+    // Browser extensions allowed on health + preview ingest only
+    const extHealth = await req('/api/health', {
+      headers: { Origin: 'moz-extension://test-addon-id' },
+    });
+    assert.equal(extHealth.status, 200);
+
+    const extBlocked = await req('/api/bootstrap', {
+      headers: { Origin: 'chrome-extension://test-addon-id' },
+    });
+    assert.equal(extBlocked.status, 403);
+  });
+
+  it('rejects non-finite numeric inputs with 400 instead of writing NaN/null to db.json', async () => {
+    const badSettings = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ weekdayCapacityMinutes: 'abc' }),
+    });
+    assert.equal(badSettings.status, 400);
+
+    const createdSubj = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Operating Systems', code: 'OS', pyqTarget: 50 }),
+    });
+    assert.equal(createdSubj.status, 201);
+    const subjId = (createdSubj.json() as { subject: { id: string } }).subject.id;
+
+    const badSubj = await req(`/api/curriculum/subjects/${subjId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pyqTarget: 'not-a-number' }),
+    });
+    assert.equal(badSubj.status, 400);
+
+    const badPyq = await req(`/api/curriculum/subjects/${subjId}/pyqs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count: 5, correctCount: 'bad' }),
+    });
+    assert.equal(badPyq.status, 400);
+  });
+
+  it('rejects non-http(s) sourceUrl schemes on subject source pinning', async () => {
+    const list = (await req('/api/curriculum')).json() as { subjects: Array<{ id: string }> };
+    const subjId = list.subjects[0].id;
+
+    const bad = await req(`/api/curriculum/subjects/${subjId}/source`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'khazana', sourceUrl: 'javascript:alert(1)' }),
+    });
+    assert.equal(bad.status, 400);
+
+    const good = await req(`/api/curriculum/subjects/${subjId}/source`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'khazana', sourceUrl: 'https://www.pw.live/study/batches' }),
+    });
+    assert.equal(good.status, 200);
+  });
+
+  it('neutralizes spreadsheet formula injection in CSV and TSV exports', async () => {
+    const rev = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjectName: '=SUM(1,1)', chapterTitle: '+cmd|calc' }),
+    });
+    assert.equal(rev.status, 201);
+
+    const csv = await req('/api/revision/export-csv');
+    assert.equal(csv.status, 200);
+    assert.match(csv.text, /"'=SUM\(1,1\)"/);
+    assert.match(csv.text, /'\+cmd\|calc/);
+
+    const tsv = await req('/api/revision/export-csv?format=tsv');
+    assert.equal(tsv.status, 200);
+    assert.match(tsv.text, /'=SUM\(1,1\)/);
+    assert.match(tsv.text, /'\+cmd\|calc/);
+  });
+
+  it('does not re-add a deleted revision chapter when merely renaming a lecture', async () => {
+    const subjRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Algorithms', code: 'ALGO' }),
+    });
+    const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
+
+    const chRes = await req(`/api/curriculum/subjects/${subjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Greedy' }),
+    });
+    const chId = (chRes.json() as { chapter: { id: string } }).chapter.id;
+
+    const lecRes = await req(`/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Huffman Coding', durationMinutes: 60 }),
+    });
+    const lecId = (lecRes.json() as { lecture: { id: string } }).lecture.id;
+
+    const completeRes = await req(
+      `/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures/${lecId}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed: true }),
+      },
+    );
+    assert.equal((completeRes.json() as { autoAddedRevision: boolean }).autoAddedRevision, true);
+
+    const revs = (await req('/api/revision')).json() as { rows: Array<{ id: string; chapterId?: string }> };
+    const revRow = revs.rows.find((r) => r.chapterId === chId);
+    assert.ok(revRow);
+
+    await req(`/api/revision/${revRow.id}`, { method: 'DELETE' });
+
+    const renameRes = await req(
+      `/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures/${lecId}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Huffman Coding (Updated)' }),
+      },
+    );
+    assert.equal((renameRes.json() as { autoAddedRevision: boolean }).autoAddedRevision, false);
+  });
+
+  it('does not rewrite db.json on unchanged GET /api/bootstrap requests', async () => {
+    const first = await req('/api/bootstrap');
+    assert.equal(first.status, 200);
+    const stat1 = fs.statSync(dbPath);
+
+    await new Promise((r) => setTimeout(r, 30));
+    const second = await req('/api/bootstrap');
+    assert.equal(second.status, 200);
+    const stat2 = fs.statSync(dbPath);
+    assert.equal(stat2.mtimeMs, stat1.mtimeMs);
+  });
+
+  it('runs preview/apply GATE Grind API sync round-trip and logs downward PYQ corrections', async () => {
+    const list = (await req('/api/curriculum')).json() as { subjects: Array<{ id: string; name: string }> };
+    const osSubj = list.subjects.find((s) => s.name === 'Operating Systems');
+    assert.ok(osSubj);
+
+    await req(`/api/curriculum/subjects/${osSubj.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pyqSolved: 10, pyqTarget: 50 }),
+    });
+
+    const payload = {
+      source: 'thegategrind.online',
+      strategy: 'api-v1',
+      apiVersion: 1,
+      subjects: [{ name: 'Operating Systems', pyqSolved: 5, pyqTotal: 50 }],
+      aptitude: { topics: [], dailyCompleted: false, timedTestsTaken: 0 },
+      lists: [],
+      tests: [],
+      progress: { overallPyqSolved: 5, overallPyqTotal: 50 },
+    };
+
+    const preview = await req('/api/sync/preview/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://thegategrind.online' },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(preview.status, 200);
+    const previewId = (preview.json() as { previewId: string }).previewId;
+
+    const apply = await req('/api/sync/apply/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ previewId }),
+    });
+    assert.equal(apply.status, 200);
+
+    const after = (await req('/api/curriculum')).json() as {
+      subjects: Array<{ name: string; pyqSolved: number; pyqLogs: Array<{ count: number; note?: string }> }>;
+    };
+    const updatedOs = after.subjects.find((s) => s.name === 'Operating Systems');
+    assert.ok(updatedOs);
+    assert.equal(updatedOs.pyqSolved, 5);
+    assert.equal(updatedOs.pyqLogs.at(-1)?.count, -5);
+    assert.match(updatedOs.pyqLogs.at(-1)?.note ?? '', /Corrected from GATE Grind API snapshot/);
+  });
+
+  it('preserves corrupt db.json and fails loudly when no valid backup exists', () => {
+    const corruptDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-corrupt-test-'));
+    try {
+      const dataDir = path.join(corruptDir, 'server', 'data');
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(path.join(dataDir, 'db.json'), '{not valid json', 'utf-8');
+
+      const storeModuleUrl = new URL('../server/store.ts', import.meta.url).href;
+      let errMsg = '';
+      try {
+        execFileSync(
+          process.execPath,
+          [
+            '--import',
+            'tsx',
+            '-e',
+            `process.chdir(${JSON.stringify(corruptDir)}); import(${JSON.stringify(storeModuleUrl)}).then(m => m.loadDatabase());`,
+          ],
+          { cwd: ORIGINAL_CWD, stdio: 'pipe', encoding: 'utf-8' },
+        );
+      } catch (err) {
+        const execErr = err as { stderr?: string; message?: string };
+        errMsg = execErr.stderr || execErr.message || '';
+      }
+
+      assert.match(errMsg, /could not be parsed/i);
+      assert.equal(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf-8'), '{not valid json');
+      const corruptCopies = fs.readdirSync(dataDir).filter((f) => f.startsWith('db.json.corrupt.'));
+      assert.equal(corruptCopies.length, 1);
+    } finally {
+      fs.rmSync(corruptDir, { recursive: true, force: true });
+    }
+  });
+
+  it('auto-enrolls completed chapters into spaced repetition during closeDay', async () => {
+    const { closeDay } = await import('../server/services/scheduler.js');
+    const { createEmptyDatabase } = await import('../server/store.js');
+    const db = createEmptyDatabase('+0530');
+    db.subjects.push({
+      id: 'subj-1',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-1',
+          title: 'Deadlocks',
+          order: 1,
+          lectures: [{ id: 'lec-1', title: 'Banker Algorithm', order: 1, durationMinutes: 60, completed: false }],
+        },
+      ],
+    });
+    db.timetable['2026-12-24'] = {
+      date: '2026-12-24',
+      frozen: true,
+      closed: false,
+      capacityMinutes: 240,
+      plannedMinutes: 60,
+      adjustedMinutes: 60,
+      blocks: [
+        {
+          id: 'blk-1',
+          type: 'lecture',
+          subjectId: 'subj-1',
+          subjectCode: 'OS',
+          subjectName: 'Operating Systems',
+          chapterId: 'ch-1',
+          lectureId: 'lec-1',
+          title: 'Banker Algorithm',
+          plannedMinutes: 60,
+          adjustedMinutes: 60,
+          status: 'pending',
+          locked: false,
+          order: 1,
+        },
+      ],
+    };
+
+    closeDay(
+      db,
+      { date: '2026-12-24', blockOverrides: [{ blockId: 'blk-1', actualMinutes: 65, completed: true }] },
+      '2026-12-24',
+      7,
+    );
+    assert.equal(db.revisions.length, 1);
+    assert.equal(db.revisions[0].chapterId, 'ch-1');
+  });
+
+  it('keeps previewPwSync aligned with applyPwSync in supplementary mode', async () => {
+    const { applyPwSync, previewPwSync } = await import('../server/services/syncDiff.js');
+    const { createEmptyDatabase } = await import('../server/store.js');
+    const db = createEmptyDatabase('+0530');
+    db.subjects.push({
+      id: 'subj-1',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [
+        {
+          id: 'ch-old',
+          subjectId: 'subj-1',
+          title: 'Scheduling',
+          order: 1,
+          originTag: 'Batch · Faculty A',
+          lectures: [{ id: 'lec-old', title: 'CPU Intro', order: 1, durationMinutes: 60, completed: false }],
+        },
+      ],
+    });
+
+    const payload = {
+      source: 'pw.live',
+      subjects: [
+        {
+          name: 'Operating Systems',
+          originTag: 'Khazana · Faculty B',
+          sourceBinding: { kind: 'khazana' as const, facultyName: 'Faculty B', switchMode: 'supplementary' as const },
+          chapters: [
+            {
+              title: 'Scheduling',
+              lectures: [{ title: 'CPU Intro', durationMinutes: 75 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const preview = previewPwSync(db, payload, undefined, false, 'supplementary');
+    assert.equal(preview.items.some((item) => item.kind === 'chapter' && item.status === 'added'), true);
+
+    applyPwSync(db, payload, '2026-12-24', { switchMode: 'supplementary' });
+    assert.equal(db.subjects[0].chapters.length, 2);
+  });
+
+  it('syncs stopwatch/manual actualMinutes bidirectionally between Timetable and Curriculum for lectures and DPPs', async () => {
+    const subjRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Computer Networks', code: 'CN' }),
+    });
+    assert.equal(subjRes.status, 201);
+    const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
+
+    const chRes = await req(`/api/curriculum/subjects/${subjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Transport Layer' }),
+    });
+    assert.equal(chRes.status, 201);
+    const chId = (chRes.json() as { chapter: { id: string } }).chapter.id;
+
+    const lecRes = await req(`/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'TCP Congestion', durationMinutes: 90 }),
+    });
+    assert.equal(lecRes.status, 201);
+    const lecId = (lecRes.json() as { lecture: { id: string } }).lecture.id;
+
+    const dppRes = await req(`/api/curriculum/subjects/${subjId}/dpps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'CN DPP 01', chapterId: chId, estimatedMinutes: 45 }),
+    });
+    assert.equal(dppRes.status, 201);
+    const dppId = (dppRes.json() as { dpp: { id: string } }).dpp.id;
+
+    // Activate subject & rebuild Today so both lecture and DPP are on Today
+    const goalRes = await req('/api/timetable/goal', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activeSubjectIds: [subjId] }),
+    });
+    assert.equal(goalRes.status, 200);
+    const goalData = goalRes.json() as {
+      today: string;
+      todayPlan: { blocks: Array<{ id: string; lectureId?: string; dppId?: string }> };
+    };
+    const today = goalData.today;
+    const lecBlk = goalData.todayPlan.blocks.find((b) => b.lectureId === lecId)!;
+    const dppBlk = goalData.todayPlan.blocks.find((b) => b.dppId === dppId)!;
+    assert.ok(lecBlk && dppBlk);
+
+    // 1. Completing lecture block with stopwatch actualMinutes=48 syncs to both Curriculum & Timetable
+    const completeRes = await req(`/api/timetable/days/${today}/blocks/${lecBlk.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed', actualMinutes: 48 }),
+    });
+    assert.equal(completeRes.status, 200);
+    const completeBody = completeRes.json() as {
+      block: { actualMinutes?: number; adjustedMinutes: number; status: string };
+    };
+    assert.equal(completeBody.block.status, 'completed');
+    assert.equal(completeBody.block.actualMinutes, 48);
+    assert.equal(completeBody.block.adjustedMinutes, 48);
+
+    // 2. Editing lecture actualMinutes in Curriculum (without completed flag) reflects on Timetable immediately
+    const curEditRes = await req(
+      `/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures/${lecId}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actualMinutes: 61 }),
+      },
+    );
+    assert.equal(curEditRes.status, 200);
+
+    let ttRes = await req('/api/timetable');
+    let ttData = ttRes.json() as {
+      todayPlan: {
+        adjustedMinutes: number;
+        blocks: Array<{ id: string; actualMinutes?: number; adjustedMinutes: number; status: string }>;
+      };
+    };
+    let updatedLecBlk = ttData.todayPlan.blocks.find((b) => b.id === lecBlk.id)!;
+    assert.equal(updatedLecBlk.actualMinutes, 61);
+    assert.equal(updatedLecBlk.adjustedMinutes, 61);
+
+    // 3. Pending DPP prefers planned time even when actualMinutes is manually edited in Curriculum
+    const dppEditPending = await req(`/api/curriculum/subjects/${subjId}/dpps/${dppId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actualMinutes: 27 }),
+    });
+    assert.equal(dppEditPending.status, 200);
+
+    ttRes = await req('/api/timetable');
+    ttData = ttRes.json() as typeof ttData;
+    let updatedDppBlk = ttData.todayPlan.blocks.find((b) => b.id === dppBlk.id)!;
+    assert.equal(updatedDppBlk.adjustedMinutes, 45);
+
+    // 4. Completing DPP reflects its actualMinutes=27 on Timetable
+    const dppComplete = await req(`/api/curriculum/subjects/${subjId}/dpps/${dppId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(dppComplete.status, 200);
+
+    ttRes = await req('/api/timetable');
+    ttData = ttRes.json() as typeof ttData;
+    updatedDppBlk = ttData.todayPlan.blocks.find((b) => b.id === dppBlk.id)!;
+    assert.equal(updatedDppBlk.status, 'completed');
+    assert.equal(updatedDppBlk.actualMinutes, 27);
+    assert.equal(updatedDppBlk.adjustedMinutes, 27);
+    assert.equal(
+      ttData.todayPlan.adjustedMinutes,
+      ttData.todayPlan.blocks.reduce((sum, b) => sum + b.adjustedMinutes, 0),
+    );
+  });
+
+  it('audit fixes: rejects invalid alias regex without saving, validates dates/tokens/PW payloads, exports DPP actualMinutes, and prunes deleted Today blocks', async () => {
+    // 1. Setup subject + chapter + lecture + DPP + alias
+    const subjRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Audit Subject', code: 'AUD' }),
+    });
+    const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
+    const chRes = await req(`/api/curriculum/subjects/${subjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Audit Chapter' }),
+    });
+    const chId = (chRes.json() as { chapter: { id: string } }).chapter.id;
+    const lecRes = await req(`/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Audit Lec', durationMinutes: 60 }),
+    });
+    const lecId = (lecRes.json() as { lecture: { id: string } }).lecture.id;
+    const dppRes = await req(`/api/curriculum/subjects/${subjId}/dpps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Audit DPP', chapterId: chId, estimatedMinutes: 40 }),
+    });
+    const dppId = (dppRes.json() as { dpp: { id: string } }).dpp.id;
+    await req(`/api/curriculum/subjects/${subjId}/dpps/${dppId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actualMinutes: 33 }),
+    });
+
+    // Alias PATCH rejects unsafe regex WITHOUT persisting it to db.json
+    const aliasRes = await req('/api/settings/aliases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pattern: 'AUD', matchType: 'exact', source: 'any', subjectId: subjId }),
+    });
+    assert.equal(aliasRes.status, 201);
+    const aliasId = (aliasRes.json() as { alias: { id: string } }).alias.id;
+    const badPatch = await req(`/api/settings/aliases/${aliasId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pattern: '(a+)+$', matchType: 'regex' }),
+    });
+    assert.equal(badPatch.status, 400);
+    const persisted = JSON.parse(fs.readFileSync(dbPath, 'utf-8')) as {
+      aliases: Array<{ id: string; pattern: string; matchType: string }>;
+    };
+    const storedAlias = persisted.aliases.find((a) => a.id === aliasId)!;
+    assert.equal(storedAlias.pattern, 'AUD');
+    assert.equal(storedAlias.matchType, 'exact');
+
+    // Invalid dates return 400
+    const badClose = await req('/api/timetable/close-day', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: 'not-a-date' }),
+    });
+    assert.equal(badClose.status, 400);
+
+    const revRes = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Audit Rev' }),
+    });
+    const revId = (revRes.json() as { row: { id: string } }).row.id;
+    const badRev = await req(`/api/revision/${revId}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confidence: 'high', date: '2026-99-99' }),
+    });
+    assert.equal(badRev.status, 400);
+
+    // TickTick token rejects newlines
+    const badToken = await req('/api/ticktick/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'validtoken\nCHROME_PATH=evil' }),
+    });
+    assert.equal(badToken.status, 400);
+
+    // PW preview rejects malformed subject entries
+    const badPw = await req('/api/sync/preview/pw', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjects: [{ name: 123, chapters: 'nope' }] }),
+    });
+    assert.equal(badPw.status, 400);
+
+    // CSV export includes DPP actualMinutes
+    const csvRes = await req('/api/sync/export-csv');
+    assert.equal(csvRes.status, 200);
+    assert.match(csvRes.text, /Audit DPP,40,33,no/);
+
+    // Deleting lecture/subject removes ghost blocks from Today's Timetable
+    await req('/api/timetable/goal', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activeSubjectIds: [subjId] }),
+    });
+    await req(`/api/curriculum/subjects/${subjId}/chapters/${chId}/lectures/${lecId}`, {
+      method: 'DELETE',
+    });
+    let tt = (await req('/api/timetable')).json() as {
+      todayPlan: { blocks: Array<{ lectureId?: string; subjectId: string }> };
+    };
+    assert.ok(!tt.todayPlan.blocks.some((b) => b.lectureId === lecId));
+
+    await req(`/api/curriculum/subjects/${subjId}`, { method: 'DELETE' });
+    tt = (await req('/api/timetable')).json() as typeof tt;
+    assert.ok(!tt.todayPlan.blocks.some((b) => b.subjectId === subjId));
+  });
+});

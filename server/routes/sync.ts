@@ -1,0 +1,388 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import type {
+  AppDatabase,
+  GateGrindSyncPayload,
+  ListPassRule,
+  PwSyncPayload,
+  SyncApplyRequest,
+} from '../types.js';
+import {
+  createBackup,
+  getDatabase,
+  getTodayLocal,
+  listBackups,
+  loadDemoWorkspace,
+  mutateDatabase,
+  restoreBackup,
+  wipeDemoWorkspace,
+} from '../store.js';
+import {
+  applyGateGrindSync,
+  applyPwSync,
+  previewGateGrindSync,
+  previewPwSync,
+} from '../services/syncDiff.js';
+import { validateGateGrindPayload } from '../services/gateGrindPayload.js';
+import {
+  deletePendingPreview,
+  getPendingPreview,
+  listPendingPreviews,
+  storePendingPreview,
+} from '../services/previewQueue.js';
+import { parsePastedText } from '../services/textParser.js';
+import { ensureTimetableInitialized, recalculateFutureOnly } from '../services/scheduler.js';
+import { sortRevisionsByUrgency } from '../services/spacedRepetition.js';
+import { csvCell } from '../services/csv.js';
+
+export const syncRouter = Router();
+
+function buildCsv(db: AppDatabase, scope: string, today: string): { filename: string; content: string; contentType: string } {
+  if (scope === 'revisions') {
+    const rows = sortRevisionsByUrgency(db.revisions, today);
+    const lines = [
+      ['Subject', 'Chapter', 'Days Since', 'Stage', 'Interval (d)', 'Confidence', 'Next Due', 'Action Method'].map(csvCell).join(','),
+      ...rows.map((r) =>
+        [
+          r.subjectName,
+          r.chapterTitle,
+          r.daysSinceRevision,
+          `S${r.stageIndex + 1}`,
+          r.intervalDays,
+          r.confidence,
+          r.nextDueDate,
+          r.actionMethod,
+        ]
+          .map(csvCell)
+          .join(','),
+      ),
+    ];
+    return { filename: `gcc-revisions-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
+  }
+
+  if (scope === 'pyqs') {
+    const lines = [
+      ['Subject Code', 'Subject', 'PYQ Solved', 'PYQ Target', 'Mocks Completed', 'Mocks Total'].map(csvCell).join(','),
+      ...db.subjects.map((s) =>
+        [s.code, s.name, s.pyqSolved, s.pyqTarget, s.mockStats?.completed ?? 0, s.mockStats?.total ?? 0]
+          .map(csvCell)
+          .join(','),
+      ),
+    ];
+    return { filename: `gcc-pyqs-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
+  }
+
+  const lines = [
+    ['Subject Code', 'Subject', 'Chapter', 'Item Type', 'Title', 'Planned Min', 'Actual Min', 'Completed', 'Notes'].map(csvCell).join(','),
+  ];
+  for (const s of db.subjects) {
+    for (const ch of s.chapters) {
+      for (const l of ch.lectures) {
+        lines.push(
+          [s.code, s.name, ch.title, 'lecture', l.title, l.durationMinutes, l.actualMinutes ?? '', l.completed ? 'yes' : 'no', l.notes ?? '']
+            .map(csvCell)
+            .join(','),
+        );
+      }
+    }
+    for (const d of s.dpps) {
+      lines.push(
+        [s.code, s.name, d.chapterTag ?? '', 'dpp', d.title, d.estimatedMinutes, d.actualMinutes ?? '', d.completed ? 'yes' : 'no', d.notes ?? '']
+          .map(csvCell)
+          .join(','),
+      );
+    }
+  }
+  return { filename: `gcc-curriculum-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
+}
+
+syncRouter.get('/userscript/gategrind.user.js', (_req, res) => {
+  const scriptPath = path.join(process.cwd(), 'extension', 'gcc-gategrind-autosync.user.js');
+  if (!fs.existsSync(scriptPath)) {
+    res.status(404).type('text/plain').send('Userscript not built. Run npm run build:extension.');
+    return;
+  }
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(scriptPath);
+});
+
+syncRouter.get('/pending-previews', (_req, res) => {
+  res.json({
+    previews: listPendingPreviews(),
+    lastGateGrindSyncAt: getDatabase().meta.lastGateGrindSyncAt,
+  });
+});
+
+syncRouter.get('/pending-previews/:id', (req, res) => {
+  const entry = getPendingPreview(req.params.id);
+  if (!entry) {
+    res.status(404).json({ error: 'Pending preview not found or expired.' });
+    return;
+  }
+  res.json(entry.preview);
+});
+
+syncRouter.delete('/pending-previews/:id', (req, res) => {
+  const deleted = deletePendingPreview(req.params.id);
+  res.json({ deleted });
+});
+
+syncRouter.post('/preview/pw', (req, res) => {
+  const body = req.body as PwSyncPayload & {
+    aliasOverrides?: Record<string, string>;
+    switchMode?: SyncApplyRequest['switchMode'];
+  };
+  if (!body || !Array.isArray(body.subjects)) {
+    res.status(400).json({ error: 'Invalid PW sync payload: expected { subjects: [...] }' });
+    return;
+  }
+  const invalidSubject = body.subjects.find(
+    (s) => !s || typeof s !== 'object' || typeof s.name !== 'string' || !s.name.trim() || !Array.isArray(s.chapters),
+  );
+  if (invalidSubject !== undefined) {
+    res.status(400).json({ error: 'Invalid PW sync payload: each subject needs a non-empty name and chapters array.' });
+    return;
+  }
+  const db = getDatabase();
+  const payload: PwSyncPayload = {
+    source: body.source,
+    capturedAt: body.capturedAt,
+    scanMode: body.scanMode,
+    respectPinnedKhazana: body.respectPinnedKhazana,
+    subjects: body.subjects,
+  };
+  const preview = previewPwSync(
+    db,
+    payload,
+    body.aliasOverrides,
+    undefined,
+    body.switchMode,
+  );
+  storePendingPreview('pw', payload, preview);
+  res.json(preview);
+});
+
+syncRouter.post('/apply/pw', (req, res) => {
+  const body = req.body as SyncApplyRequest;
+  let payload = body?.payload as PwSyncPayload | undefined;
+  if (!payload && body?.previewId) {
+    const cached = getPendingPreview(body.previewId);
+    if (cached && cached.kind === 'pw') {
+      payload = cached.payload as PwSyncPayload;
+    }
+  }
+  if (!payload || !Array.isArray(payload.subjects)) {
+    res.status(400).json({ error: 'Missing PW payload or expired previewId.' });
+    return;
+  }
+
+  const result = mutateDatabase((db) => {
+    const today = getTodayLocal(db.settings.timezoneOffset);
+    const applied = applyPwSync(db, payload!, today, {
+      aliasOverrides: body.aliasOverrides,
+      saveAliasRules: body.saveAliasRules !== false,
+      switchMode: body.switchMode,
+      respectPinnedKhazana: body.respectPinnedKhazana,
+    });
+    ensureTimetableInitialized(db, today, 14);
+    recalculateFutureOnly(db, today, 13);
+    return applied;
+  });
+
+  if (body?.previewId) deletePendingPreview(body.previewId);
+  res.json(result);
+});
+
+syncRouter.post('/preview/gategrind', (req, res) => {
+  const body = req.body as Record<string, unknown> | null;
+  const validated = validateGateGrindPayload(body);
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+  const db = getDatabase();
+  const rawOverrides = body?.aliasOverrides;
+  const aliasOverrides =
+    rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)
+      ? (rawOverrides as Record<string, string>)
+      : undefined;
+  const preview = previewGateGrindSync(db, validated.payload, aliasOverrides);
+  if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
+    mutateDatabase((mutDb) => {
+      const today = getTodayLocal(mutDb.settings.timezoneOffset);
+      applyGateGrindSync(mutDb, validated.payload, today, {
+        aliasOverrides,
+        saveAliasRules: true,
+        overwritePyqSolved: false,
+      });
+      ensureTimetableInitialized(mutDb, today, 14);
+      recalculateFutureOnly(mutDb, today, 13);
+    });
+    res.json({ ...preview, autoApplied: true });
+    return;
+  }
+  storePendingPreview('gategrind', validated.payload, preview);
+  res.json(preview);
+});
+
+syncRouter.post('/apply/gategrind', (req, res) => {
+  const body = req.body as SyncApplyRequest;
+  let payload = body?.payload as GateGrindSyncPayload | undefined;
+  if (!payload && body?.previewId) {
+    const cached = getPendingPreview(body.previewId);
+    if (cached && cached.kind === 'gategrind') {
+      payload = cached.payload as GateGrindSyncPayload;
+    }
+  }
+  if (!payload) {
+    res.status(400).json({ error: 'Missing GATE Grind payload or expired previewId.' });
+    return;
+  }
+  const validated = validateGateGrindPayload(payload);
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+  payload = validated.payload;
+
+  const result = mutateDatabase((db) => {
+    const today = getTodayLocal(db.settings.timezoneOffset);
+    const applied = applyGateGrindSync(db, payload!, today, {
+      aliasOverrides: body.aliasOverrides,
+      saveAliasRules: body.saveAliasRules !== false,
+      overwritePyqSolved: Boolean(body.overwritePyqSolved),
+    });
+    ensureTimetableInitialized(db, today, 14);
+    recalculateFutureOnly(db, today, 13);
+    return applied;
+  });
+
+  if (body?.previewId) deletePendingPreview(body.previewId);
+  res.json(result);
+});
+
+syncRouter.patch('/gategrind/lists/:id', (req, res) => {
+  const { subjectId, showOnPass } = req.body as {
+    subjectId?: string | null;
+    showOnPass?: ListPassRule;
+  };
+  if (showOnPass !== undefined && !['all', '2plus', '3plus'].includes(showOnPass)) {
+    res.status(400).json({ error: 'showOnPass must be one of: all, 2plus, 3plus.' });
+    return;
+  }
+
+  const outcome = mutateDatabase((db) => {
+    const list = db.gateGrindSnapshot?.lists?.find((l) => l.id === req.params.id);
+    if (!list) return { status: 404 as const, error: 'Saved list not found.' };
+
+    if (subjectId === null || subjectId === '') {
+      list.subjectId = undefined;
+      list.subjectName = undefined;
+    } else if (typeof subjectId === 'string') {
+      const subj = db.subjects.find((s) => s.id === subjectId);
+      if (!subj) return { status: 404 as const, error: 'Target subject not found.' };
+      list.subjectId = subj.id;
+      list.subjectName = subj.name;
+    }
+
+    if (showOnPass !== undefined) {
+      list.showOnPass = showOnPass;
+    }
+
+    return {
+      status: 200 as const,
+      list,
+      gateGrindSnapshot: db.gateGrindSnapshot,
+    };
+  });
+
+  if (outcome.status !== 200) {
+    res.status(outcome.status).json({ error: outcome.error });
+    return;
+  }
+  res.json({ list: outcome.list, gateGrindSnapshot: outcome.gateGrindSnapshot });
+});
+
+syncRouter.post('/parse-text', (req, res) => {
+  const { text, defaultSubjectName, defaultChapterTitle } = req.body as {
+    text?: string;
+    defaultSubjectName?: string;
+    defaultChapterTitle?: string;
+  };
+  if (typeof text !== 'string' || !text.trim()) {
+    res.status(400).json({ error: 'Provide non-empty text to parse.' });
+    return;
+  }
+  const parsed = parsePastedText(text, { defaultSubjectName, defaultChapterTitle });
+  res.json(parsed);
+});
+
+syncRouter.post('/demo/load', (_req, res) => {
+  createBackup('pre-demo');
+  const db = loadDemoWorkspace();
+  res.json({ loaded: true, isDemo: db.meta.isDemo, subjectCount: db.subjects.length });
+});
+
+syncRouter.post('/demo/wipe', (_req, res) => {
+  createBackup('pre-wipe');
+  const db = wipeDemoWorkspace();
+  res.json({ wiped: true, isDemo: db.meta.isDemo, subjectCount: db.subjects.length });
+});
+
+syncRouter.get('/backups', (_req, res) => {
+  res.json({ backups: listBackups() });
+});
+
+syncRouter.post('/backup', (req, res) => {
+  const label = typeof req.body?.label === 'string' ? req.body.label : `manual-${randomUUID().slice(0, 4)}`;
+  const backup = createBackup(label);
+  res.json({ backup });
+});
+
+syncRouter.post('/restore', (req, res) => {
+  try {
+    const body = req.body as { filename?: string; data?: Partial<AppDatabase> };
+    const next = restoreBackup({ filename: body?.filename, data: body?.data });
+    const today = getTodayLocal(next.settings.timezoneOffset);
+    ensureTimetableInitialized(next, today, 14);
+    res.json({
+      restored: true,
+      isDemo: next.meta.isDemo,
+      subjectsCount: next.subjects.length,
+      revisionsCount: next.revisions.length,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Restore failed.' });
+  }
+});
+
+syncRouter.get('/export-json', (_req, res) => {
+  const db = getDatabase();
+  const today = getTodayLocal(db.settings.timezoneOffset);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="gcc-backup-${today}.json"`);
+  res.send(JSON.stringify(db, null, 2));
+});
+
+syncRouter.get('/export-csv', (req, res) => {
+  const db = getDatabase();
+  const today = getTodayLocal(db.settings.timezoneOffset);
+  const scope = String(req.query.scope || 'all');
+  const file = buildCsv(db, scope, today);
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+  res.send(file.content);
+});
+
+syncRouter.post('/export-csv', (req, res) => {
+  const db = getDatabase();
+  const today = getTodayLocal(db.settings.timezoneOffset);
+  const scope = String(req.body?.scope || 'all');
+  const file = buildCsv(db, scope, today);
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+  res.send(file.content);
+});

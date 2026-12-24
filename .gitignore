@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-server/
+
+# Local secrets & runtime data
+server/.env
+server/data/db.json
+server/data/db.json.tmp
+server/data/backups/
+server/data/pw-browser-profile/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db

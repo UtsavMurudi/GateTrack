@@ -1,0 +1,163 @@
+# Hidden background launcher & lightweight crash supervisor for GATE Command Center.
+# Invoked silently by scripts\launch-hidden.vbs from the Windows Startup folder.
+
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Continue'
+
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $RepoRoot
+
+$DataDir = Join-Path $RepoRoot 'server\data'
+if (-not (Test-Path -LiteralPath $DataDir)) {
+    New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
+}
+
+$LauncherLog = Join-Path $DataDir 'autostart.log'
+$ServerOutLog = Join-Path $DataDir 'server.log'
+$ServerErrLog = Join-Path $DataDir 'server.err.log'
+$MaxLogBytes = 2MB
+
+function Rotate-LogIfLarge {
+    param([string]$Path)
+    if (Test-Path -LiteralPath $Path) {
+        try {
+            $item = Get-Item -LiteralPath $Path -ErrorAction Stop
+            if ($item.Length -gt $MaxLogBytes) {
+                $old = "$Path.old"
+                if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
+                Move-Item -LiteralPath $Path -Destination $old -Force -ErrorAction SilentlyContinue
+            }
+        } catch {
+            # Ignore rotation errors if file is momentarily locked
+        }
+    }
+}
+
+function Write-LauncherLog {
+    param([string]$Message)
+    Rotate-LogIfLarge -Path $LauncherLog
+    $ts = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+    Add-Content -LiteralPath $LauncherLog -Value "[$ts] $Message" -Encoding UTF8
+}
+
+function Test-GccHealthy {
+    try {
+        $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/health' -TimeoutSec 2 -ErrorAction Stop
+        return ($resp.ok -eq $true -and $resp.service -eq 'gate-command-center')
+    } catch {
+        return $false
+    }
+}
+
+# Prevent duplicate concurrent launcher processes.
+$createdNew = $false
+$mutex = New-Object System.Threading.Mutex($true, 'Local\GATECommandCenterAutostart', [ref]$createdNew)
+if (-not $createdNew) {
+    exit 0
+}
+
+try {
+    if (Test-GccHealthy) {
+        Write-LauncherLog 'Already healthy on http://127.0.0.1:3001 - skipping launch.'
+        exit 0
+    }
+
+    $env:HOST = '127.0.0.1'
+    $env:PORT = '3001'
+    $env:NODE_ENV = 'production'
+
+    # Resolve Node.js dynamically with Scoop fallback.
+    $NodePath = $null
+    $NodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    if ($NodeCmd -and (Test-Path -LiteralPath $NodeCmd.Source)) {
+        $NodePath = $NodeCmd.Source
+    } elseif (Test-Path -LiteralPath (Join-Path $env:USERPROFILE 'scoop\apps\nodejs\current\node.exe')) {
+        $NodePath = Join-Path $env:USERPROFILE 'scoop\apps\nodejs\current\node.exe'
+    }
+    if (-not $NodePath) {
+        Write-LauncherLog 'ERROR: node.exe not found on PATH or in Scoop nodejs folder.'
+        exit 1
+    }
+
+    # Ensure production bundles exist.
+    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'dist\index.html'))) {
+        Write-LauncherLog 'dist\index.html missing; running npm run build:client...'
+        $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run build:client' -WorkingDirectory $RepoRoot -WindowStyle Hidden -Wait -PassThru
+        if ($p.ExitCode -ne 0) {
+            Write-LauncherLog "ERROR: Frontend build failed with exit code $($p.ExitCode)."
+            exit 1
+        }
+    }
+
+    $DistServerEntry = Join-Path $RepoRoot 'dist-server\index.js'
+    if (-not (Test-Path -LiteralPath $DistServerEntry)) {
+        Write-LauncherLog 'dist-server\index.js missing; running npm run build:server...'
+        $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run build:server' -WorkingDirectory $RepoRoot -WindowStyle Hidden -Wait -PassThru
+        if ($p.ExitCode -ne 0) {
+            Write-LauncherLog "WARN: Server build failed (code $($p.ExitCode)); falling back to tsx."
+        }
+    }
+
+    $NodeArgs = if (Test-Path -LiteralPath $DistServerEntry) {
+        'dist-server/index.js'
+    } else {
+        '--import tsx server/index.ts'
+    }
+
+    $crashTimes = New-Object System.Collections.Generic.List[datetime]
+    Write-LauncherLog "Starting supervisor using $NodePath $NodeArgs"
+
+    while ($true) {
+        if (Test-GccHealthy) {
+            Write-LauncherLog 'Detected healthy instance on http://127.0.0.1:3001 - stopping supervisor.'
+            exit 0
+        }
+
+        Rotate-LogIfLarge -Path $ServerOutLog
+        Rotate-LogIfLarge -Path $ServerErrLog
+
+        $proc = Start-Process `
+            -FilePath $NodePath `
+            -ArgumentList $NodeArgs `
+            -WorkingDirectory $RepoRoot `
+            -WindowStyle Hidden `
+            -RedirectStandardOutput $ServerOutLog `
+            -RedirectStandardError $ServerErrLog `
+            -Wait `
+            -PassThru
+
+        $exitCode = $proc.ExitCode
+        if ($exitCode -eq 0) {
+            Write-LauncherLog 'Server exited cleanly (code 0).'
+            exit 0
+        }
+
+        # If another instance already bound port 3001 while we started, step aside cleanly.
+        if (Test-GccHealthy) {
+            Write-LauncherLog "Server exited (code $exitCode), but http://127.0.0.1:3001 is already healthy."
+            exit 0
+        }
+
+        $now = Get-Date
+        $crashTimes.Add($now)
+        $cutoff = $now.AddSeconds(-60)
+        for ($i = $crashTimes.Count - 1; $i -ge 0; $i--) {
+            if ($crashTimes[$i] -lt $cutoff) { $crashTimes.RemoveAt($i) }
+        }
+
+        Write-LauncherLog "Server exited unexpectedly with code $exitCode ($($crashTimes.Count)/5 crashes in 60s)."
+        if ($crashTimes.Count -ge 5) {
+            Write-LauncherLog 'Crash limit reached (5 in 60s); stopping supervisor. Check server.err.log.'
+            exit 1
+        }
+
+        Start-Sleep -Seconds 5
+    }
+} finally {
+    if ($mutex) {
+        try { $mutex.ReleaseMutex() | Out-Null } catch {}
+        $mutex.Dispose()
+    }
+}

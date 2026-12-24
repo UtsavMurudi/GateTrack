@@ -1,0 +1,3806 @@
+{
+  "version": 1,
+  "source": "PW lecture planners 2026 + GATE PREP.xlsx column D (Lecture Hours)",
+  "notes": "Column D targets. Discrete Mathematics folded into Engineering Mathematics; Aptitude includes English. Continuous lecture sessions are preserved (same-date sessions remain separate).",
+  "totalTargetHours": 917,
+  "subjects": [
+    {
+      "subjectId": "gg-cs-em",
+      "subjectName": "Engineering Mathematics",
+      "sections": [
+        {
+          "id": "engineering-mathematics",
+          "label": "Engineering Mathematics",
+          "originTag": "PW Batch 2026 · Engineering Mathematics",
+          "targetHours": 70,
+          "sourceFile": "Lecture Planner Engineering Mathematics.pdf",
+          "chapters": [
+            {
+              "title": "Single Variable Calculus",
+              "lectures": [
+                {
+                  "title": "Single Variable Calculus — Lecture 1",
+                  "plannedDate": "2026-07-23"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 2",
+                  "plannedDate": "2026-07-24"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 3",
+                  "plannedDate": "2026-07-25"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 4",
+                  "plannedDate": "2026-07-27"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 5",
+                  "plannedDate": "2026-07-28"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 6",
+                  "plannedDate": "2026-07-29"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 7",
+                  "plannedDate": "2026-07-30"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 8",
+                  "plannedDate": "2026-07-31"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 9",
+                  "plannedDate": "2026-08-01"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 10",
+                  "plannedDate": "2026-08-03"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 11",
+                  "plannedDate": "2026-08-04"
+                },
+                {
+                  "title": "Single Variable Calculus — Lecture 12",
+                  "plannedDate": "2026-08-05"
+                }
+              ]
+            },
+            {
+              "title": "Multi Variable calculus",
+              "lectures": [
+                {
+                  "title": "Multi Variable calculus — Lecture 1",
+                  "plannedDate": "2026-08-06"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 2",
+                  "plannedDate": "2026-08-07"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 3",
+                  "plannedDate": "2026-08-08"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 4",
+                  "plannedDate": "2026-08-10"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 5",
+                  "plannedDate": "2026-08-11"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 6",
+                  "plannedDate": "2026-08-12"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 7",
+                  "plannedDate": "2026-08-13"
+                },
+                {
+                  "title": "Multi Variable calculus — Lecture 8",
+                  "plannedDate": "2026-08-14"
+                }
+              ]
+            },
+            {
+              "title": "Ordinary Differential Equations",
+              "lectures": [
+                {
+                  "title": "Ordinary Differential Equations — Lecture 1",
+                  "plannedDate": "2026-08-17"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 2",
+                  "plannedDate": "2026-08-19"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 3",
+                  "plannedDate": "2026-08-25"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 4",
+                  "plannedDate": "2026-08-26"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 5",
+                  "plannedDate": "2026-08-27"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 6",
+                  "plannedDate": "2026-08-29"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 7",
+                  "plannedDate": "2026-08-30"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 8",
+                  "plannedDate": "2026-08-31"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 9",
+                  "plannedDate": "2026-09-01"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 10",
+                  "plannedDate": "2026-09-02"
+                },
+                {
+                  "title": "Ordinary Differential Equations — Lecture 11",
+                  "plannedDate": "2026-09-03"
+                }
+              ]
+            },
+            {
+              "title": "Fourier Series",
+              "lectures": [
+                {
+                  "title": "Fourier Series — Lecture 1",
+                  "plannedDate": "2026-09-04"
+                },
+                {
+                  "title": "Fourier Series — Lecture 2",
+                  "plannedDate": "2026-09-05"
+                },
+                {
+                  "title": "Fourier Series — Lecture 3",
+                  "plannedDate": "2026-09-07"
+                }
+              ]
+            },
+            {
+              "title": "Partial Differential Equations",
+              "lectures": [
+                {
+                  "title": "Partial Differential Equations — Lecture 1",
+                  "plannedDate": "2026-09-08"
+                },
+                {
+                  "title": "Partial Differential Equations — Lecture 2",
+                  "plannedDate": "2026-09-09"
+                },
+                {
+                  "title": "Partial Differential Equations — Lecture 3",
+                  "plannedDate": "2026-09-10"
+                },
+                {
+                  "title": "Partial Differential Equations — Lecture 4",
+                  "plannedDate": "2026-09-11"
+                },
+                {
+                  "title": "Partial Differential Equations — Lecture 5",
+                  "plannedDate": "2026-09-15"
+                }
+              ]
+            },
+            {
+              "title": "Vector Calculus",
+              "lectures": [
+                {
+                  "title": "Vector Calculus — Lecture 1",
+                  "plannedDate": "2026-09-16"
+                },
+                {
+                  "title": "Vector Calculus — Lecture 2",
+                  "plannedDate": "2026-09-17"
+                },
+                {
+                  "title": "Vector Calculus — Lecture 3",
+                  "plannedDate": "2026-09-18"
+                },
+                {
+                  "title": "Vector Calculus — Lecture 4",
+                  "plannedDate": "2026-09-19"
+                },
+                {
+                  "title": "Vector Calculus — Lecture 5",
+                  "plannedDate": "2026-09-20"
+                },
+                {
+                  "title": "Vector Calculus — Lecture 6",
+                  "plannedDate": "2026-09-21"
+                },
+                {
+                  "title": "Vector Calculus — Lecture 7",
+                  "plannedDate": "2026-09-30"
+                }
+              ]
+            },
+            {
+              "title": "Complex Calculus",
+              "lectures": [
+                {
+                  "title": "Complex Calculus — Lecture 1",
+                  "plannedDate": "2026-10-08"
+                },
+                {
+                  "title": "Complex Calculus — Lecture 2",
+                  "plannedDate": "2026-10-08"
+                },
+                {
+                  "title": "Complex Calculus — Lecture 3",
+                  "plannedDate": "2026-10-09"
+                },
+                {
+                  "title": "Complex Calculus — Lecture 4",
+                  "plannedDate": "2026-10-09"
+                },
+                {
+                  "title": "Complex Calculus — Lecture 5",
+                  "plannedDate": "2026-10-10"
+                }
+              ]
+            },
+            {
+              "title": "Linear Algebra",
+              "lectures": [
+                {
+                  "title": "Linear Algebra — Lecture 1",
+                  "plannedDate": "2026-10-10"
+                },
+                {
+                  "title": "Linear Algebra — Lecture 2",
+                  "plannedDate": "2026-10-11"
+                },
+                {
+                  "title": "Linear Algebra — Lecture 3",
+                  "plannedDate": "2026-10-11"
+                },
+                {
+                  "title": "Linear Algebra — Lecture 4",
+                  "plannedDate": "2026-10-12"
+                },
+                {
+                  "title": "Linear Algebra — Lecture 5",
+                  "plannedDate": "2026-10-12"
+                },
+                {
+                  "title": "Linear Algebra — Lecture 6",
+                  "plannedDate": "2026-10-13"
+                },
+                {
+                  "title": "Linear Algebra — Lecture 7",
+                  "plannedDate": "2026-10-13"
+                }
+              ]
+            },
+            {
+              "title": "Probability and Statistics",
+              "lectures": [
+                {
+                  "title": "Probability and Statistics — Lecture 1",
+                  "plannedDate": "2026-10-14"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 2",
+                  "plannedDate": "2026-10-14"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 3",
+                  "plannedDate": "2026-10-15"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 4",
+                  "plannedDate": "2026-10-15"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 5",
+                  "plannedDate": "2026-10-16"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 6",
+                  "plannedDate": "2026-10-16"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 7",
+                  "plannedDate": "2026-10-17"
+                },
+                {
+                  "title": "Probability and Statistics — Lecture 8",
+                  "plannedDate": "2026-10-17"
+                }
+              ]
+            },
+            {
+              "title": "Numerical Methods",
+              "lectures": [
+                {
+                  "title": "Numerical Methods — Lecture 1",
+                  "plannedDate": "2026-10-18"
+                },
+                {
+                  "title": "Numerical Methods — Lecture 2",
+                  "plannedDate": "2026-10-18"
+                },
+                {
+                  "title": "Numerical Methods — Lecture 3",
+                  "plannedDate": "2026-10-19"
+                },
+                {
+                  "title": "Numerical Methods — Lecture 4",
+                  "plannedDate": "2026-10-19"
+                },
+                {
+                  "title": "Numerical Methods — Lecture 5",
+                  "plannedDate": "2026-10-21"
+                }
+              ]
+            },
+            {
+              "title": "Transform Theory",
+              "lectures": [
+                {
+                  "title": "Transform Theory — Lecture 1",
+                  "plannedDate": "2026-10-21"
+                },
+                {
+                  "title": "Transform Theory — Lecture 2",
+                  "plannedDate": "2026-10-22"
+                },
+                {
+                  "title": "Transform Theory — Lecture 3",
+                  "plannedDate": "2026-10-22"
+                }
+              ]
+            },
+            {
+              "title": "Sequences and Series",
+              "lectures": [
+                {
+                  "title": "Sequences and Series — Lecture 1",
+                  "plannedDate": "2026-10-23"
+                },
+                {
+                  "title": "Sequences and Series — Lecture 2",
+                  "plannedDate": "2026-10-23"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Single Variable Calculus",
+              "chapterTitle": "Single Variable Calculus",
+              "plannedDate": "2026-07-27",
+              "syllabus": "Single Variable Calculus",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Single Variable Calculus",
+              "chapterTitle": "Single Variable Calculus",
+              "plannedDate": "2026-08-03",
+              "syllabus": "Single Variable Calculus",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Multi Variable calculus",
+              "chapterTitle": "Multi Variable calculus",
+              "plannedDate": "2026-08-07",
+              "syllabus": "Multi Variable calculus",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Multi Variable calculus",
+              "chapterTitle": "Multi Variable calculus",
+              "plannedDate": "2026-08-12",
+              "syllabus": "Multi Variable calculus",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Ordinary Differential Equations",
+              "chapterTitle": "Ordinary Differential Equations",
+              "plannedDate": "2026-08-26",
+              "syllabus": "Ordinary Differential Equations",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Ordinary Differential Equations",
+              "chapterTitle": "Ordinary Differential Equations",
+              "plannedDate": "2026-09-01",
+              "syllabus": "Ordinary Differential Equations",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Fourier Series",
+              "chapterTitle": "Fourier Series",
+              "plannedDate": "2026-09-05",
+              "syllabus": "Fourier Series",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Partial Differential Equations",
+              "chapterTitle": "Partial Differential Equations",
+              "plannedDate": "2026-09-10",
+              "syllabus": "Partial Differential Equations",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Vector Calculus",
+              "chapterTitle": "Vector Calculus",
+              "plannedDate": "2026-09-18",
+              "syllabus": "Vector Calculus",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Vector Calculus",
+              "chapterTitle": "Vector Calculus",
+              "plannedDate": "2026-09-21",
+              "syllabus": "Vector Calculus",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Complex Calculus",
+              "chapterTitle": "Complex Calculus",
+              "plannedDate": "2026-10-08",
+              "syllabus": "Complex Calculus",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Complex Calculus",
+              "chapterTitle": "Complex Calculus",
+              "plannedDate": "2026-10-10",
+              "syllabus": "Complex Calculus",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Linear Algebra",
+              "chapterTitle": "Linear Algebra",
+              "plannedDate": "2026-10-11",
+              "syllabus": "Linear Algebra",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Linear Algebra",
+              "chapterTitle": "Linear Algebra",
+              "plannedDate": "2026-10-12",
+              "syllabus": "Linear Algebra",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 03 · Linear Algebra",
+              "chapterTitle": "Linear Algebra",
+              "plannedDate": "2026-10-13",
+              "syllabus": "Linear Algebra",
+              "rawLabel": "DPP 03"
+            },
+            {
+              "title": "DPP 01 · Probability and Statistics",
+              "chapterTitle": "Probability and Statistics",
+              "plannedDate": "2026-10-14",
+              "syllabus": "Probability and Statistics",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Probability and Statistics",
+              "chapterTitle": "Probability and Statistics",
+              "plannedDate": "2026-10-16",
+              "syllabus": "Probability and Statistics",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 03 · Probability and Statistics",
+              "chapterTitle": "Probability and Statistics",
+              "plannedDate": "2026-10-17",
+              "syllabus": "Probability and Statistics",
+              "rawLabel": "DPP 03"
+            },
+            {
+              "title": "DPP 01 · Numerical Methods",
+              "chapterTitle": "Numerical Methods",
+              "plannedDate": "2026-10-18",
+              "syllabus": "Numerical Methods",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Numerical Methods",
+              "chapterTitle": "Numerical Methods",
+              "plannedDate": "2026-10-21",
+              "syllabus": "Numerical Methods",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Transform Theory",
+              "chapterTitle": "Transform Theory",
+              "plannedDate": "2026-10-22",
+              "syllabus": "Transform Theory",
+              "rawLabel": "DPP 01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-08-02",
+              "syllabus": "Single Variable Calculus",
+              "chapterTitles": [
+                "Single Variable Calculus"
+              ],
+              "rawLabel": "Weekly Test 01 (02 August 2026)"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-08-16",
+              "syllabus": "Single Variable Calculus; Multi Variable calculus",
+              "chapterTitles": [
+                "Single Variable Calculus",
+                "Multi Variable calculus"
+              ],
+              "rawLabel": "Weekly Test 02 (16 August 2026)"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-09-06",
+              "syllabus": "Ordinary Differential Equations",
+              "chapterTitles": [
+                "Ordinary Differential Equations"
+              ],
+              "rawLabel": "Weekly Test 03 (06 September 2026)"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-09-27",
+              "syllabus": "Fourier Series; Partial Differential Equations",
+              "chapterTitles": [
+                "Fourier Series",
+                "Partial Differential Equations"
+              ],
+              "rawLabel": "Weekly Test 04 (27 September 2026)"
+            },
+            {
+              "title": "Full Syllabus Test",
+              "kind": "full_syllabus",
+              "plannedDate": "2026-10-25",
+              "syllabus": "Single Variable Calculus; Multi Variable calculus; Ordinary Differential Equations; Fourier Series; Partial Differential Equations; Vector Calculus; Complex Calculus; Linear Algebra; Probability and Statistics; Numerical Methods; Transform Theory; Sequences and Series",
+              "chapterTitles": [
+                "Single Variable Calculus",
+                "Multi Variable calculus",
+                "Ordinary Differential Equations",
+                "Fourier Series",
+                "Partial Differential Equations",
+                "Vector Calculus",
+                "Complex Calculus",
+                "Linear Algebra",
+                "Probability and Statistics",
+                "Numerical Methods",
+                "Transform Theory",
+                "Sequences and Series"
+              ],
+              "rawLabel": "Full Syllabus Test (25 October 2026)"
+            }
+          ]
+        },
+        {
+          "id": "discrete-mathematics",
+          "label": "Discrete Mathematics",
+          "originTag": "PW Batch 2026 · Discrete Mathematics",
+          "targetHours": 92,
+          "sourceFile": "Lecture Planner Discrete Mathematics.pdf",
+          "chapters": [
+            {
+              "title": "GRAPH THEORY",
+              "lectures": [
+                {
+                  "title": "GRAPH THEORY — Lecture 1",
+                  "plannedDate": "2026-07-27"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 2",
+                  "plannedDate": "2026-07-28"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 3",
+                  "plannedDate": "2026-07-29"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 4",
+                  "plannedDate": "2026-07-30"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 5",
+                  "plannedDate": "2026-07-31"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 6",
+                  "plannedDate": "2026-08-03"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 7",
+                  "plannedDate": "2026-08-04"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 8",
+                  "plannedDate": "2026-08-05"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 9",
+                  "plannedDate": "2026-08-06"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 10",
+                  "plannedDate": "2026-08-07"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 11",
+                  "plannedDate": "2026-08-10"
+                },
+                {
+                  "title": "GRAPH THEORY — Lecture 12",
+                  "plannedDate": "2026-08-11"
+                }
+              ]
+            },
+            {
+              "title": "Mathematical Logic",
+              "lectures": [
+                {
+                  "title": "Mathematical Logic — Lecture 1",
+                  "plannedDate": "2026-08-12"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 2",
+                  "plannedDate": "2026-08-13"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 3",
+                  "plannedDate": "2026-08-14"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 4",
+                  "plannedDate": "2026-08-17"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 5",
+                  "plannedDate": "2026-08-18"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 6",
+                  "plannedDate": "2026-08-19"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 7",
+                  "plannedDate": "2026-08-20"
+                },
+                {
+                  "title": "Mathematical Logic — Lecture 8",
+                  "plannedDate": "2026-08-21"
+                }
+              ]
+            },
+            {
+              "title": "Set Theory",
+              "lectures": [
+                {
+                  "title": "Set Theory — Lecture 1",
+                  "plannedDate": "2026-08-24"
+                },
+                {
+                  "title": "Set Theory — Lecture 2",
+                  "plannedDate": "2026-08-25"
+                },
+                {
+                  "title": "Set Theory — Lecture 3",
+                  "plannedDate": "2026-08-26"
+                },
+                {
+                  "title": "Set Theory — Lecture 4",
+                  "plannedDate": "2026-08-27"
+                },
+                {
+                  "title": "Set Theory — Lecture 5",
+                  "plannedDate": "2026-08-28"
+                },
+                {
+                  "title": "Set Theory — Lecture 6",
+                  "plannedDate": "2026-08-31"
+                },
+                {
+                  "title": "Set Theory — Lecture 7",
+                  "plannedDate": "2026-09-01"
+                },
+                {
+                  "title": "Set Theory — Lecture 8",
+                  "plannedDate": "2026-09-02"
+                },
+                {
+                  "title": "Set Theory — Lecture 9",
+                  "plannedDate": "2026-09-03"
+                },
+                {
+                  "title": "Set Theory — Lecture 10",
+                  "plannedDate": "2026-09-04"
+                },
+                {
+                  "title": "Set Theory — Lecture 11",
+                  "plannedDate": "2026-09-07"
+                },
+                {
+                  "title": "Set Theory — Lecture 12",
+                  "plannedDate": "2026-09-08"
+                },
+                {
+                  "title": "Set Theory — Lecture 13",
+                  "plannedDate": "2026-09-09"
+                }
+              ]
+            },
+            {
+              "title": "Combinatorics",
+              "lectures": [
+                {
+                  "title": "Combinatorics — Lecture 1",
+                  "plannedDate": "2026-09-10"
+                },
+                {
+                  "title": "Combinatorics — Lecture 2",
+                  "plannedDate": "2026-09-11"
+                },
+                {
+                  "title": "Combinatorics — Lecture 3",
+                  "plannedDate": "2026-09-14"
+                },
+                {
+                  "title": "Combinatorics — Lecture 4",
+                  "plannedDate": "2026-09-15"
+                },
+                {
+                  "title": "Combinatorics — Lecture 5",
+                  "plannedDate": "2026-09-16"
+                },
+                {
+                  "title": "Combinatorics — Lecture 6",
+                  "plannedDate": "2026-09-17"
+                },
+                {
+                  "title": "Combinatorics — Lecture 7",
+                  "plannedDate": "2026-09-18"
+                },
+                {
+                  "title": "Combinatorics — Lecture 8",
+                  "plannedDate": "2026-09-21"
+                },
+                {
+                  "title": "Combinatorics — Lecture 9",
+                  "plannedDate": "2026-09-22"
+                },
+                {
+                  "title": "Combinatorics — Lecture 10",
+                  "plannedDate": "2026-09-23"
+                },
+                {
+                  "title": "Combinatorics — Lecture 11",
+                  "plannedDate": "2026-09-24"
+                },
+                {
+                  "title": "Combinatorics — Lecture 12",
+                  "plannedDate": "2026-09-25"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · GRAPH THEORY",
+              "chapterTitle": "GRAPH THEORY",
+              "plannedDate": "2026-07-29",
+              "syllabus": "GRAPH THEORY",
+              "rawLabel": "DPP1"
+            },
+            {
+              "title": "DPP 02 · GRAPH THEORY",
+              "chapterTitle": "GRAPH THEORY",
+              "plannedDate": "2026-08-07",
+              "syllabus": "GRAPH THEORY",
+              "rawLabel": "DPP 2"
+            },
+            {
+              "title": "DPP 03 · Mathematical Logic",
+              "chapterTitle": "Mathematical Logic",
+              "plannedDate": "2026-08-19",
+              "syllabus": "Mathematical Logic",
+              "rawLabel": "DPP 3"
+            },
+            {
+              "title": "DPP 04 · Set Theory",
+              "chapterTitle": "Set Theory",
+              "plannedDate": "2026-08-27",
+              "syllabus": "Set Theory",
+              "rawLabel": "DPP 4"
+            },
+            {
+              "title": "DPP 05 · Set Theory",
+              "chapterTitle": "Set Theory",
+              "plannedDate": "2026-09-08",
+              "syllabus": "Set Theory",
+              "rawLabel": "DPP 5"
+            },
+            {
+              "title": "DPP 06 · Combinatorics",
+              "chapterTitle": "Combinatorics",
+              "plannedDate": "2026-09-24",
+              "syllabus": "Combinatorics",
+              "rawLabel": "DPP 6"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-08-16",
+              "syllabus": "GRAPH THEORY",
+              "chapterTitles": [
+                "GRAPH THEORY"
+              ],
+              "rawLabel": "WT 1"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-08-23",
+              "syllabus": "Mathematical Logic",
+              "chapterTitles": [
+                "Mathematical Logic"
+              ],
+              "rawLabel": "WT 2"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-09-13",
+              "syllabus": "Set Theory",
+              "chapterTitles": [
+                "Set Theory"
+              ],
+              "rawLabel": "WT 3"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-09-27",
+              "syllabus": "Combinatorics",
+              "chapterTitles": [
+                "Combinatorics"
+              ],
+              "rawLabel": "WT 4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-dl",
+      "subjectName": "Digital Logic",
+      "sections": [
+        {
+          "id": "digital-logic",
+          "label": "Digital Logic",
+          "originTag": "PW Batch 2026 · Digital Logic",
+          "targetHours": 92,
+          "sourceFile": "Lecture Planner Digital Logic.pdf",
+          "chapters": [
+            {
+              "title": "Boolean Theorems and Logical Gates",
+              "lectures": [
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 1",
+                  "plannedDate": "2026-05-25"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 2",
+                  "plannedDate": "2026-05-26"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 3",
+                  "plannedDate": "2026-05-27"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 4",
+                  "plannedDate": "2026-05-28"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 5",
+                  "plannedDate": "2026-05-29"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 6",
+                  "plannedDate": "2026-05-30"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 7",
+                  "plannedDate": "2026-06-01"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 8",
+                  "plannedDate": "2026-06-02"
+                },
+                {
+                  "title": "Boolean Theorems and Logical Gates — Lecture 9",
+                  "plannedDate": "2026-06-03"
+                }
+              ]
+            },
+            {
+              "title": "Optimization",
+              "lectures": [
+                {
+                  "title": "Optimization — Lecture 1",
+                  "plannedDate": "2026-06-04"
+                },
+                {
+                  "title": "Optimization — Lecture 2",
+                  "plannedDate": "2026-06-05"
+                },
+                {
+                  "title": "Optimization — Lecture 3",
+                  "plannedDate": "2026-06-06"
+                },
+                {
+                  "title": "Optimization — Lecture 4",
+                  "plannedDate": "2026-06-08"
+                },
+                {
+                  "title": "Optimization — Lecture 5",
+                  "plannedDate": "2026-06-10"
+                },
+                {
+                  "title": "Optimization — Lecture 6",
+                  "plannedDate": "2026-06-11"
+                },
+                {
+                  "title": "Optimization — Lecture 7",
+                  "plannedDate": "2026-06-12"
+                }
+              ]
+            },
+            {
+              "title": "Combinational Circuit",
+              "lectures": [
+                {
+                  "title": "Combinational Circuit — Lecture 1",
+                  "plannedDate": "2026-06-14"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 2",
+                  "plannedDate": "2026-06-15"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 3",
+                  "plannedDate": "2026-06-16"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 4",
+                  "plannedDate": "2026-06-17"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 5",
+                  "plannedDate": "2026-06-18"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 6",
+                  "plannedDate": "2026-06-19"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 7",
+                  "plannedDate": "2026-06-22"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 8",
+                  "plannedDate": "2026-06-23"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 9",
+                  "plannedDate": "2026-06-24"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 10",
+                  "plannedDate": "2026-06-25"
+                },
+                {
+                  "title": "Combinational Circuit — Lecture 11",
+                  "plannedDate": "2026-06-26"
+                }
+              ]
+            },
+            {
+              "title": "Sequential Circuit",
+              "lectures": [
+                {
+                  "title": "Sequential Circuit — Lecture 1",
+                  "plannedDate": "2026-06-29"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 2",
+                  "plannedDate": "2026-06-30"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 3",
+                  "plannedDate": "2026-07-01"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 4",
+                  "plannedDate": "2026-07-02"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 5",
+                  "plannedDate": "2026-07-03"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 6",
+                  "plannedDate": "2026-07-06"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 7",
+                  "plannedDate": "2026-07-07"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 8",
+                  "plannedDate": "2026-07-08"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 9",
+                  "plannedDate": "2026-07-09"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 10",
+                  "plannedDate": "2026-07-10"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 11",
+                  "plannedDate": "2026-07-13"
+                },
+                {
+                  "title": "Sequential Circuit — Lecture 12",
+                  "plannedDate": "2026-07-14"
+                }
+              ]
+            },
+            {
+              "title": "Miscellaneous",
+              "lectures": [
+                {
+                  "title": "Miscellaneous — Lecture 1",
+                  "plannedDate": "2026-07-15"
+                },
+                {
+                  "title": "Miscellaneous — Lecture 2",
+                  "plannedDate": "2026-07-16"
+                },
+                {
+                  "title": "Miscellaneous — Lecture 3",
+                  "plannedDate": "2026-07-17"
+                },
+                {
+                  "title": "Miscellaneous — Lecture 4",
+                  "plannedDate": "2026-07-18"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Boolean Theorems and Logical Gates",
+              "chapterTitle": "Boolean Theorems and Logical Gates",
+              "plannedDate": "2026-06-03",
+              "syllabus": "Boolean Theorems and Logical Gates",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Optimization",
+              "chapterTitle": "Optimization",
+              "plannedDate": "2026-06-12",
+              "syllabus": "Optimization",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Combinational Circuit",
+              "chapterTitle": "Combinational Circuit",
+              "plannedDate": "2026-06-26",
+              "syllabus": "Combinational Circuit",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Sequential Circuit",
+              "chapterTitle": "Sequential Circuit",
+              "plannedDate": "2026-07-14",
+              "syllabus": "Sequential Circuit",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Miscellaneous",
+              "chapterTitle": "Miscellaneous",
+              "plannedDate": "2026-07-18",
+              "syllabus": "Miscellaneous",
+              "rawLabel": "DPP01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-06-07",
+              "syllabus": "Boolean Theorems and Logical Gates",
+              "chapterTitles": [
+                "Boolean Theorems and Logical Gates"
+              ],
+              "rawLabel": "Sunday, June 7, 2026"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-06-14",
+              "syllabus": "Optimization",
+              "chapterTitles": [
+                "Optimization"
+              ],
+              "rawLabel": "Sunday, June 14, 2026"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-06-28",
+              "syllabus": "Combinational Circuit",
+              "chapterTitles": [
+                "Combinational Circuit"
+              ],
+              "rawLabel": "Sunday, June 28, 2026"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-07-12",
+              "syllabus": "Sequential Circuit",
+              "chapterTitles": [
+                "Sequential Circuit"
+              ],
+              "rawLabel": "Sunday, July 12, 2026"
+            },
+            {
+              "title": "Weekly Test 5",
+              "kind": "weekly",
+              "plannedDate": "2026-07-19",
+              "syllabus": "Sequential Circuit; Miscellaneous",
+              "chapterTitles": [
+                "Sequential Circuit",
+                "Miscellaneous"
+              ],
+              "rawLabel": "Sunday, July 19, 2026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-coa",
+      "subjectName": "Computer Organization and Architecture",
+      "sections": [
+        {
+          "id": "coa",
+          "label": "Computer Organization and Architecture",
+          "originTag": "PW Batch 2026 · Computer Organization and Architecture",
+          "targetHours": 61,
+          "sourceFile": "Lecture Planner Computer Organization and Architecture.pdf",
+          "chapters": [
+            {
+              "title": "Basics of COA",
+              "lectures": [
+                {
+                  "title": "Basics of COA — Lecture 1",
+                  "plannedDate": "2026-06-01"
+                },
+                {
+                  "title": "Basics of COA — Lecture 2",
+                  "plannedDate": "2026-06-02"
+                },
+                {
+                  "title": "Basics of COA — Lecture 3",
+                  "plannedDate": "2026-06-08"
+                },
+                {
+                  "title": "Basics of COA — Lecture 4",
+                  "plannedDate": "2026-06-09"
+                }
+              ]
+            },
+            {
+              "title": "Instruction and Addressing Modes",
+              "lectures": [
+                {
+                  "title": "Instruction and Addressing Modes — Lecture 1",
+                  "plannedDate": "2026-06-10"
+                },
+                {
+                  "title": "Instruction and Addressing Modes — Lecture 2",
+                  "plannedDate": "2026-06-11"
+                },
+                {
+                  "title": "Instruction and Addressing Modes — Lecture 3",
+                  "plannedDate": "2026-06-12"
+                },
+                {
+                  "title": "Instruction and Addressing Modes — Lecture 4",
+                  "plannedDate": "2026-06-15"
+                },
+                {
+                  "title": "Instruction and Addressing Modes — Lecture 5",
+                  "plannedDate": "2026-06-16"
+                }
+              ]
+            },
+            {
+              "title": "CPU and Control Unit",
+              "lectures": [
+                {
+                  "title": "CPU and Control Unit — Lecture 1",
+                  "plannedDate": "2026-06-17"
+                },
+                {
+                  "title": "CPU and Control Unit — Lecture 2",
+                  "plannedDate": "2026-06-18"
+                },
+                {
+                  "title": "CPU and Control Unit — Lecture 3",
+                  "plannedDate": "2026-06-19"
+                }
+              ]
+            },
+            {
+              "title": "Floating Point Representation",
+              "lectures": [
+                {
+                  "title": "Floating Point Representation — Lecture 1",
+                  "plannedDate": "2026-06-22"
+                },
+                {
+                  "title": "Floating Point Representation — Lecture 2",
+                  "plannedDate": "2026-06-23"
+                }
+              ]
+            },
+            {
+              "title": "IO Organization",
+              "lectures": [
+                {
+                  "title": "IO Organization — Lecture 1",
+                  "plannedDate": "2026-06-24"
+                },
+                {
+                  "title": "IO Organization — Lecture 2",
+                  "plannedDate": "2026-06-25"
+                },
+                {
+                  "title": "IO Organization — Lecture 3",
+                  "plannedDate": "2026-06-26"
+                }
+              ]
+            },
+            {
+              "title": "Memory Organization",
+              "lectures": [
+                {
+                  "title": "Memory Organization — Lecture 1",
+                  "plannedDate": "2026-06-29"
+                },
+                {
+                  "title": "Memory Organization — Lecture 2",
+                  "plannedDate": "2026-06-30"
+                }
+              ]
+            },
+            {
+              "title": "Cache Organization",
+              "lectures": [
+                {
+                  "title": "Cache Organization — Lecture 1",
+                  "plannedDate": "2026-07-01"
+                },
+                {
+                  "title": "Cache Organization — Lecture 2",
+                  "plannedDate": "2026-07-02"
+                },
+                {
+                  "title": "Cache Organization — Lecture 3",
+                  "plannedDate": "2026-07-03"
+                },
+                {
+                  "title": "Cache Organization — Lecture 4",
+                  "plannedDate": "2026-07-06"
+                },
+                {
+                  "title": "Cache Organization — Lecture 5",
+                  "plannedDate": "2026-07-07"
+                },
+                {
+                  "title": "Cache Organization — Lecture 6",
+                  "plannedDate": "2026-07-08"
+                },
+                {
+                  "title": "Cache Organization — Lecture 7",
+                  "plannedDate": "2026-07-09"
+                },
+                {
+                  "title": "Cache Organization — Lecture 8",
+                  "plannedDate": "2026-07-10"
+                },
+                {
+                  "title": "Cache Organization — Lecture 9",
+                  "plannedDate": "2026-07-13"
+                },
+                {
+                  "title": "Cache Organization — Lecture 10",
+                  "plannedDate": "2026-07-14"
+                }
+              ]
+            },
+            {
+              "title": "Disk",
+              "lectures": [
+                {
+                  "title": "Disk — Lecture 1",
+                  "plannedDate": "2026-07-15"
+                },
+                {
+                  "title": "Disk — Lecture 2",
+                  "plannedDate": "2026-07-16"
+                }
+              ]
+            },
+            {
+              "title": "Pipeline Processing",
+              "lectures": [
+                {
+                  "title": "Pipeline Processing — Lecture 1",
+                  "plannedDate": "2026-07-17"
+                },
+                {
+                  "title": "Pipeline Processing — Lecture 2",
+                  "plannedDate": "2026-07-20"
+                },
+                {
+                  "title": "Pipeline Processing — Lecture 3",
+                  "plannedDate": "2026-07-21"
+                },
+                {
+                  "title": "Pipeline Processing — Lecture 4",
+                  "plannedDate": "2026-07-22"
+                },
+                {
+                  "title": "Pipeline Processing — Lecture 5",
+                  "plannedDate": "2026-07-23"
+                },
+                {
+                  "title": "Pipeline Processing — Lecture 6",
+                  "plannedDate": "2026-07-24"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Basics of COA",
+              "chapterTitle": "Basics of COA",
+              "plannedDate": "2026-06-09",
+              "syllabus": "Basics of COA",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Instruction and Addressing Modes",
+              "chapterTitle": "Instruction and Addressing Modes",
+              "plannedDate": "2026-06-12",
+              "syllabus": "Instruction and Addressing Modes",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 02 · Instruction and Addressing Modes",
+              "chapterTitle": "Instruction and Addressing Modes",
+              "plannedDate": "2026-06-16",
+              "syllabus": "Instruction and Addressing Modes",
+              "rawLabel": "DPP02"
+            },
+            {
+              "title": "DPP 01 · CPU and Control Unit",
+              "chapterTitle": "CPU and Control Unit",
+              "plannedDate": "2026-06-19",
+              "syllabus": "CPU and Control Unit",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Floating Point Representation",
+              "chapterTitle": "Floating Point Representation",
+              "plannedDate": "2026-06-23",
+              "syllabus": "Floating Point Representation",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · IO Organization",
+              "chapterTitle": "IO Organization",
+              "plannedDate": "2026-06-26",
+              "syllabus": "IO Organization",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Memory Organization",
+              "chapterTitle": "Memory Organization",
+              "plannedDate": "2026-06-30",
+              "syllabus": "Memory Organization",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Cache Organization",
+              "chapterTitle": "Cache Organization",
+              "plannedDate": "2026-07-03",
+              "syllabus": "Cache Organization",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 02 · Cache Organization",
+              "chapterTitle": "Cache Organization",
+              "plannedDate": "2026-07-14",
+              "syllabus": "Cache Organization",
+              "rawLabel": "DPP02"
+            },
+            {
+              "title": "DPP 01 · Disk",
+              "chapterTitle": "Disk",
+              "plannedDate": "2026-07-16",
+              "syllabus": "Disk",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Pipeline Processing",
+              "chapterTitle": "Pipeline Processing",
+              "plannedDate": "2026-07-24",
+              "syllabus": "Pipeline Processing",
+              "rawLabel": "DPP01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-06-14",
+              "syllabus": "Basics of COA",
+              "chapterTitles": [
+                "Basics of COA"
+              ],
+              "rawLabel": "Sunday, June 14, 2026"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-06-21",
+              "syllabus": "Instruction and Addressing Modes; CPU and Control Unit",
+              "chapterTitles": [
+                "Instruction and Addressing Modes",
+                "CPU and Control Unit"
+              ],
+              "rawLabel": "Sunday, June 21, 2026"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-06-28",
+              "syllabus": "Floating Point Representation; IO Organization",
+              "chapterTitles": [
+                "Floating Point Representation",
+                "IO Organization"
+              ],
+              "rawLabel": "Sunday, June 28, 2026"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-07-05",
+              "syllabus": "Memory Organization",
+              "chapterTitles": [
+                "Memory Organization"
+              ],
+              "rawLabel": "Sunday, July 5, 2026"
+            },
+            {
+              "title": "Weekly Test 5",
+              "kind": "weekly",
+              "plannedDate": "2026-07-12",
+              "syllabus": "Cache Organization",
+              "chapterTitles": [
+                "Cache Organization"
+              ],
+              "rawLabel": "Sunday, July 12, 2026"
+            },
+            {
+              "title": "Weekly Test 6",
+              "kind": "weekly",
+              "plannedDate": "2026-07-19",
+              "syllabus": "Cache Organization; Disk",
+              "chapterTitles": [
+                "Cache Organization",
+                "Disk"
+              ],
+              "rawLabel": "Sunday, July 19, 2026"
+            },
+            {
+              "title": "Weekly Test 7",
+              "kind": "weekly",
+              "plannedDate": "2026-07-26",
+              "syllabus": "Pipeline Processing",
+              "chapterTitles": [
+                "Pipeline Processing"
+              ],
+              "rawLabel": "Sunday, July 26, 2026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-pds",
+      "subjectName": "Programming and Data Structures",
+      "sections": [
+        {
+          "id": "c-programming",
+          "label": "C Programming",
+          "originTag": "PW Batch 2026 · C Programming",
+          "targetHours": 41,
+          "sourceFile": "C Programming .pdf",
+          "chapters": [
+            {
+              "title": "Data Types & Operator",
+              "lectures": [
+                {
+                  "title": "Data Types & Operator — Lecture 1",
+                  "plannedDate": "2026-09-28"
+                },
+                {
+                  "title": "Data Types & Operator — Lecture 2",
+                  "plannedDate": "2026-09-29"
+                },
+                {
+                  "title": "Data Types & Operator — Lecture 3",
+                  "plannedDate": "2026-09-30"
+                },
+                {
+                  "title": "Data Types & Operator — Lecture 4",
+                  "plannedDate": "2026-10-01"
+                }
+              ]
+            },
+            {
+              "title": "Control Flow Statement",
+              "lectures": [
+                {
+                  "title": "Control Flow Statement — Lecture 1",
+                  "plannedDate": "2026-10-02"
+                },
+                {
+                  "title": "Control Flow Statement — Lecture 2",
+                  "plannedDate": "2026-10-05"
+                },
+                {
+                  "title": "Control Flow Statement — Lecture 3",
+                  "plannedDate": "2026-10-06"
+                },
+                {
+                  "title": "Control Flow Statement — Lecture 4",
+                  "plannedDate": "2026-10-07"
+                }
+              ]
+            },
+            {
+              "title": "Function & Storage Class",
+              "lectures": [
+                {
+                  "title": "Function & Storage Class — Lecture 1",
+                  "plannedDate": "2026-10-08"
+                },
+                {
+                  "title": "Function & Storage Class — Lecture 2",
+                  "plannedDate": "2026-10-09"
+                },
+                {
+                  "title": "Function & Storage Class — Lecture 3",
+                  "plannedDate": "2026-10-12"
+                },
+                {
+                  "title": "Function & Storage Class — Lecture 4",
+                  "plannedDate": "2026-10-13"
+                },
+                {
+                  "title": "Function & Storage Class — Lecture 5",
+                  "plannedDate": "2026-10-14"
+                }
+              ]
+            },
+            {
+              "title": "Array & pointer",
+              "lectures": [
+                {
+                  "title": "Array & pointer — Lecture 1",
+                  "plannedDate": "2026-10-15"
+                },
+                {
+                  "title": "Array & pointer — Lecture 2",
+                  "plannedDate": "2026-10-16"
+                },
+                {
+                  "title": "Array & pointer — Lecture 3",
+                  "plannedDate": "2026-10-21"
+                },
+                {
+                  "title": "Array & pointer — Lecture 4",
+                  "plannedDate": "2026-10-22"
+                }
+              ]
+            },
+            {
+              "title": "String",
+              "lectures": [
+                {
+                  "title": "String — Lecture 1",
+                  "plannedDate": "2026-10-23"
+                },
+                {
+                  "title": "String — Lecture 2",
+                  "plannedDate": "2026-10-26"
+                }
+              ]
+            },
+            {
+              "title": "Structure & Unon",
+              "lectures": [
+                {
+                  "title": "Structure & Unon — Lecture 1",
+                  "plannedDate": "2026-10-27"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Data Types & Operator",
+              "chapterTitle": "Data Types & Operator",
+              "plannedDate": "2026-09-29",
+              "syllabus": "Data Types & Operator",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Control Flow Statement",
+              "chapterTitle": "Control Flow Statement",
+              "plannedDate": "2026-10-06",
+              "syllabus": "Control Flow Statement",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Function & Storage Class",
+              "chapterTitle": "Function & Storage Class",
+              "plannedDate": "2026-10-08",
+              "syllabus": "Function & Storage Class",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Array & pointer",
+              "chapterTitle": "Array & pointer",
+              "plannedDate": "2026-10-16",
+              "syllabus": "Array & pointer",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Structure & Unon",
+              "chapterTitle": "Structure & Unon",
+              "plannedDate": "2026-10-27",
+              "syllabus": "Structure & Unon",
+              "rawLabel": "DPP 01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-10-04",
+              "syllabus": "Data Types & Operator",
+              "chapterTitles": [
+                "Data Types & Operator"
+              ],
+              "rawLabel": "WT - 1"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-10-11",
+              "syllabus": "Control Flow Statement",
+              "chapterTitles": [
+                "Control Flow Statement"
+              ],
+              "rawLabel": "WT - 2"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-10-18",
+              "syllabus": "Function & Storage Class",
+              "chapterTitles": [
+                "Function & Storage Class"
+              ],
+              "rawLabel": "WT - 3"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-10-25",
+              "syllabus": "Array & pointer",
+              "chapterTitles": [
+                "Array & pointer"
+              ],
+              "rawLabel": "WT - 4"
+            }
+          ]
+        },
+        {
+          "id": "data-structures",
+          "label": "Data Structures",
+          "originTag": "PW Batch 2026 · Data Structures",
+          "targetHours": 45,
+          "sourceFile": "Lecture Planner Data Structure & Programming.pdf",
+          "chapters": [
+            {
+              "title": "Array",
+              "lectures": [
+                {
+                  "title": "Array — Lecture 1",
+                  "plannedDate": "2026-08-26"
+                },
+                {
+                  "title": "Array — Lecture 2",
+                  "plannedDate": "2026-08-27"
+                },
+                {
+                  "title": "Array — Lecture 3",
+                  "plannedDate": "2026-08-31"
+                }
+              ]
+            },
+            {
+              "title": "Stack",
+              "lectures": [
+                {
+                  "title": "Stack — Lecture 1",
+                  "plannedDate": "2026-09-01"
+                },
+                {
+                  "title": "Stack — Lecture 2",
+                  "plannedDate": "2026-09-02"
+                }
+              ]
+            },
+            {
+              "title": "Queue",
+              "lectures": [
+                {
+                  "title": "Queue — Lecture 1",
+                  "plannedDate": "2026-09-03"
+                },
+                {
+                  "title": "Queue — Lecture 2",
+                  "plannedDate": "2026-09-04"
+                }
+              ]
+            },
+            {
+              "title": "Tree",
+              "lectures": [
+                {
+                  "title": "Tree — Lecture 1",
+                  "plannedDate": "2026-09-07"
+                },
+                {
+                  "title": "Tree — Lecture 2",
+                  "plannedDate": "2026-09-08"
+                },
+                {
+                  "title": "Tree — Lecture 3",
+                  "plannedDate": "2026-09-09"
+                },
+                {
+                  "title": "Tree — Lecture 4",
+                  "plannedDate": "2026-09-10"
+                },
+                {
+                  "title": "Tree — Lecture 5",
+                  "plannedDate": "2026-09-11"
+                },
+                {
+                  "title": "Tree — Lecture 6",
+                  "plannedDate": "2026-09-14"
+                },
+                {
+                  "title": "Tree — Lecture 7",
+                  "plannedDate": "2026-09-15"
+                },
+                {
+                  "title": "Tree — Lecture 8",
+                  "plannedDate": "2026-09-16"
+                }
+              ]
+            },
+            {
+              "title": "Linked list",
+              "lectures": [
+                {
+                  "title": "Linked list — Lecture 1",
+                  "plannedDate": "2026-09-17"
+                },
+                {
+                  "title": "Linked list — Lecture 2",
+                  "plannedDate": "2026-09-18"
+                },
+                {
+                  "title": "Linked list — Lecture 3",
+                  "plannedDate": "2026-09-21"
+                },
+                {
+                  "title": "Linked list — Lecture 4",
+                  "plannedDate": "2026-09-22"
+                },
+                {
+                  "title": "Linked list — Lecture 5",
+                  "plannedDate": "2026-09-23"
+                }
+              ]
+            },
+            {
+              "title": "Graph Hashing",
+              "lectures": [
+                {
+                  "title": "Graph Hashing — Lecture 1",
+                  "plannedDate": "2026-09-24"
+                },
+                {
+                  "title": "Graph Hashing — Lecture 2",
+                  "plannedDate": "2026-09-25"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Array",
+              "chapterTitle": "Array",
+              "plannedDate": "2026-08-31",
+              "syllabus": "Array",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Queue",
+              "chapterTitle": "Queue",
+              "plannedDate": "2026-09-03",
+              "syllabus": "Queue",
+              "rawLabel": "DPP01"
+            },
+            {
+              "title": "DPP 01 · Tree",
+              "chapterTitle": "Tree",
+              "plannedDate": "2026-09-10",
+              "syllabus": "Tree",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 02 · Tree",
+              "chapterTitle": "Tree",
+              "plannedDate": "2026-09-16",
+              "syllabus": "Tree",
+              "rawLabel": "DPP 02"
+            },
+            {
+              "title": "DPP 01 · Linked list",
+              "chapterTitle": "Linked list",
+              "plannedDate": "2026-09-22",
+              "syllabus": "Linked list",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Graph Hashing",
+              "chapterTitle": "Graph Hashing",
+              "plannedDate": "2026-09-25",
+              "syllabus": "Graph Hashing",
+              "rawLabel": "DPP 01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-09-06",
+              "syllabus": "Array; Stack; Queue",
+              "chapterTitles": [
+                "Array",
+                "Stack",
+                "Queue"
+              ],
+              "rawLabel": "WT01"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-09-13",
+              "syllabus": "Tree",
+              "chapterTitles": [
+                "Tree"
+              ],
+              "rawLabel": "WT 02"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-09-20",
+              "syllabus": "Tree",
+              "chapterTitles": [
+                "Tree"
+              ],
+              "rawLabel": "WT03"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-09-27",
+              "syllabus": "Linked list; Graph Hashing",
+              "chapterTitles": [
+                "Linked list",
+                "Graph Hashing"
+              ],
+              "rawLabel": "WT04"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-algo",
+      "subjectName": "Algorithms",
+      "sections": [
+        {
+          "id": "algorithms",
+          "label": "Algorithms",
+          "originTag": "PW Batch 2026 · Algorithms",
+          "targetHours": 59,
+          "sourceFile": "Lecture Planner Algorithm.pdf",
+          "chapters": [
+            {
+              "title": "Analysis of Algorithms",
+              "lectures": [
+                {
+                  "title": "Analysis of Algorithms Part -1",
+                  "plannedDate": "2026-05-25"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -2",
+                  "plannedDate": "2026-05-26"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -3",
+                  "plannedDate": "2026-05-27"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -4",
+                  "plannedDate": "2026-05-28"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -5",
+                  "plannedDate": "2026-05-29"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -6",
+                  "plannedDate": "2026-05-30"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -7",
+                  "plannedDate": "2026-06-01"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -8",
+                  "plannedDate": "2026-06-02"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -9",
+                  "plannedDate": "2026-06-03"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -10",
+                  "plannedDate": "2026-06-04"
+                },
+                {
+                  "title": "Analysis of Algorithms Part -11",
+                  "plannedDate": "2026-06-05"
+                }
+              ]
+            },
+            {
+              "title": "Sorting Algorithms",
+              "lectures": [
+                {
+                  "title": "Sorting Algorithms Part - 1",
+                  "plannedDate": "2026-06-06"
+                },
+                {
+                  "title": "Sorting Algorithms Part - 2",
+                  "plannedDate": "2026-06-08"
+                },
+                {
+                  "title": "Sorting Algorithms Part - 3",
+                  "plannedDate": "2026-06-10"
+                }
+              ]
+            },
+            {
+              "title": "Divide and Conquer",
+              "lectures": [
+                {
+                  "title": "Divide and Conquer-1",
+                  "plannedDate": "2026-06-11"
+                },
+                {
+                  "title": "Divide and Conquer-2",
+                  "plannedDate": "2026-06-12"
+                },
+                {
+                  "title": "Divide and Conquer-3",
+                  "plannedDate": "2026-06-13"
+                },
+                {
+                  "title": "Divide and Conquer-4",
+                  "plannedDate": "2026-06-15"
+                },
+                {
+                  "title": "Divide and Conquer-5",
+                  "plannedDate": "2026-06-16"
+                },
+                {
+                  "title": "Divide and Conquer-6",
+                  "plannedDate": "2026-06-17"
+                },
+                {
+                  "title": "Divide and Conquer-7",
+                  "plannedDate": "2026-06-18"
+                }
+              ]
+            },
+            {
+              "title": "Greedy Method",
+              "lectures": [
+                {
+                  "title": "Greedy Method Part - 1",
+                  "plannedDate": "2026-06-19"
+                },
+                {
+                  "title": "Greedy Method Part - 2",
+                  "plannedDate": "2026-06-20"
+                },
+                {
+                  "title": "Greedy Method Part - 3",
+                  "plannedDate": "2026-06-22"
+                },
+                {
+                  "title": "Greedy Method Part - 4",
+                  "plannedDate": "2026-06-23"
+                },
+                {
+                  "title": "Greedy Method Part - 5",
+                  "plannedDate": "2026-06-24"
+                },
+                {
+                  "title": "Greedy Method Part - 6",
+                  "plannedDate": "2026-06-25"
+                },
+                {
+                  "title": "Greedy Method Part - 7",
+                  "plannedDate": "2026-06-26"
+                },
+                {
+                  "title": "Greedy Method Part - 8",
+                  "plannedDate": "2026-06-27"
+                }
+              ]
+            },
+            {
+              "title": "Dynamic Programming (DP)",
+              "lectures": [
+                {
+                  "title": "Dynamic Programming (DP) Part - 1",
+                  "plannedDate": "2026-06-29"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 2",
+                  "plannedDate": "2026-06-30"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 3",
+                  "plannedDate": "2026-07-01"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 4",
+                  "plannedDate": "2026-07-02"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 5",
+                  "plannedDate": "2026-07-03"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 6",
+                  "plannedDate": "2026-07-04"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 7",
+                  "plannedDate": "2026-07-06"
+                },
+                {
+                  "title": "Dynamic Programming (DP) Part - 8",
+                  "plannedDate": "2026-07-07"
+                }
+              ]
+            },
+            {
+              "title": "Graph Algorithms",
+              "lectures": [
+                {
+                  "title": "Graph Algorithms Part - 1",
+                  "plannedDate": "2026-07-08"
+                },
+                {
+                  "title": "Graph Algorithms Part - 2",
+                  "plannedDate": "2026-07-09"
+                },
+                {
+                  "title": "Graph Algorithms Part - 3",
+                  "plannedDate": "2026-07-10"
+                }
+              ]
+            },
+            {
+              "title": "Miscelleneous",
+              "lectures": [
+                {
+                  "title": "Heap Algorithms Part - 1",
+                  "plannedDate": "2026-07-11"
+                },
+                {
+                  "title": "Heap Algorithms Part - 2",
+                  "plannedDate": "2026-07-13"
+                },
+                {
+                  "title": "Heap Algorithms Part - 3",
+                  "plannedDate": "2026-07-14"
+                },
+                {
+                  "title": "Sets",
+                  "plannedDate": "2026-07-15"
+                },
+                {
+                  "title": "Backtracking & Branch- Bound",
+                  "plannedDate": "2026-07-16"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP · Analysis of Algorithms",
+              "chapterTitle": "Analysis of Algorithms",
+              "plannedDate": "2026-06-05",
+              "syllabus": "Analysis of Algorithms",
+              "rawLabel": "DPP"
+            },
+            {
+              "title": "DPP · Sorting Algorithms",
+              "chapterTitle": "Sorting Algorithms",
+              "plannedDate": "2026-06-10",
+              "syllabus": "Sorting Algorithms",
+              "rawLabel": "DPP"
+            },
+            {
+              "title": "DPP · Divide and Conquer",
+              "chapterTitle": "Divide and Conquer",
+              "plannedDate": "2026-06-18",
+              "syllabus": "Divide and Conquer",
+              "rawLabel": "DPP"
+            },
+            {
+              "title": "DPP · Greedy Method",
+              "chapterTitle": "Greedy Method",
+              "plannedDate": "2026-06-27",
+              "syllabus": "Greedy Method",
+              "rawLabel": "DPP"
+            },
+            {
+              "title": "DPP · Dynamic Programming (DP)",
+              "chapterTitle": "Dynamic Programming (DP)",
+              "plannedDate": "2026-07-07",
+              "syllabus": "Dynamic Programming (DP)",
+              "rawLabel": "DPP"
+            },
+            {
+              "title": "DPP · Miscelleneous",
+              "chapterTitle": "Miscelleneous",
+              "plannedDate": "2026-07-16",
+              "syllabus": "Miscelleneous",
+              "rawLabel": "DPP"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-06-14",
+              "syllabus": "Analysis of Algorithm",
+              "chapterTitles": [],
+              "rawLabel": "14th June Sunday June WT1 (Analysis of Algorithm)"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-06-28",
+              "syllabus": "Sorting & DAC",
+              "chapterTitles": [],
+              "rawLabel": "28th June Sunday WT2 (Sorting & DAC)"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-07-05",
+              "syllabus": "Greedy Method",
+              "chapterTitles": [],
+              "rawLabel": "5th July Sunday WT3 (Greedy Method)"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-07-12",
+              "syllabus": "Dynamic Programming",
+              "chapterTitles": [],
+              "rawLabel": "12th July Sunday WT4 (Dynamic Programming)"
+            },
+            {
+              "title": "Full Syllabus Test",
+              "kind": "full_syllabus",
+              "plannedDate": "2026-07-19",
+              "syllabus": "Analysis of Algorithms; Sorting Algorithms; Divide and Conquer; Greedy Method; Dynamic Programming (DP); Graph Algorithms; Miscelleneous",
+              "chapterTitles": [
+                "Analysis of Algorithms",
+                "Sorting Algorithms",
+                "Divide and Conquer",
+                "Greedy Method",
+                "Dynamic Programming (DP)",
+                "Graph Algorithms",
+                "Miscelleneous"
+              ],
+              "rawLabel": "19th July Sunday (Full Syllabus Test)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-toc",
+      "subjectName": "Theory of Computation",
+      "sections": [
+        {
+          "id": "toc",
+          "label": "Theory of Computation",
+          "originTag": "PW Batch 2026 · Theory of Computation",
+          "targetHours": 89,
+          "sourceFile": "Lecture Planner Theory of Computation.pdf",
+          "chapters": [
+            {
+              "title": "DFA",
+              "lectures": [
+                {
+                  "title": "DFA — Lecture 1",
+                  "plannedDate": "2026-06-08"
+                },
+                {
+                  "title": "DFA — Lecture 2",
+                  "plannedDate": "2026-06-09"
+                },
+                {
+                  "title": "DFA — Lecture 3",
+                  "plannedDate": "2026-06-10"
+                },
+                {
+                  "title": "DFA — Lecture 4",
+                  "plannedDate": "2026-06-11"
+                },
+                {
+                  "title": "DFA — Lecture 5",
+                  "plannedDate": "2026-06-12"
+                },
+                {
+                  "title": "DFA — Lecture 6",
+                  "plannedDate": "2026-06-13"
+                },
+                {
+                  "title": "DFA — Lecture 7",
+                  "plannedDate": "2026-06-15"
+                },
+                {
+                  "title": "DFA — Lecture 8",
+                  "plannedDate": "2026-06-16"
+                },
+                {
+                  "title": "DFA — Lecture 9",
+                  "plannedDate": "2026-06-17"
+                },
+                {
+                  "title": "DFA — Lecture 10",
+                  "plannedDate": "2026-06-18"
+                },
+                {
+                  "title": "DFA — Lecture 11",
+                  "plannedDate": "2026-06-19"
+                },
+                {
+                  "title": "DFA — Lecture 12",
+                  "plannedDate": "2026-06-20"
+                }
+              ]
+            },
+            {
+              "title": "Regular Expression",
+              "lectures": [
+                {
+                  "title": "Regular Expression — Lecture 1",
+                  "plannedDate": "2026-06-22"
+                },
+                {
+                  "title": "Regular Expression — Lecture 2",
+                  "plannedDate": "2026-06-23"
+                },
+                {
+                  "title": "Regular Expression — Lecture 3",
+                  "plannedDate": "2026-06-24"
+                },
+                {
+                  "title": "Regular Expression — Lecture 4",
+                  "plannedDate": "2026-06-25"
+                },
+                {
+                  "title": "Regular Expression — Lecture 5",
+                  "plannedDate": "2026-06-26"
+                },
+                {
+                  "title": "Regular Expression — Lecture 6",
+                  "plannedDate": "2026-06-27"
+                }
+              ]
+            },
+            {
+              "title": "Regular Language",
+              "lectures": [
+                {
+                  "title": "Regular Language — Lecture 1",
+                  "plannedDate": "2026-06-29"
+                },
+                {
+                  "title": "Regular Language — Lecture 2",
+                  "plannedDate": "2026-06-30"
+                },
+                {
+                  "title": "Regular Language — Lecture 3",
+                  "plannedDate": "2026-07-03"
+                }
+              ]
+            },
+            {
+              "title": "Grammar",
+              "lectures": [
+                {
+                  "title": "Grammar — Lecture 1",
+                  "plannedDate": "2026-07-04"
+                },
+                {
+                  "title": "Grammar — Lecture 2",
+                  "plannedDate": "2026-07-06"
+                },
+                {
+                  "title": "Grammar — Lecture 3",
+                  "plannedDate": "2026-07-07"
+                },
+                {
+                  "title": "Grammar — Lecture 4",
+                  "plannedDate": "2026-07-08"
+                },
+                {
+                  "title": "Grammar — Lecture 5",
+                  "plannedDate": "2026-07-09"
+                }
+              ]
+            },
+            {
+              "title": "Pushdown Automata and CFL",
+              "lectures": [
+                {
+                  "title": "Pushdown Automata and CFL — Lecture 1",
+                  "plannedDate": "2026-07-10"
+                },
+                {
+                  "title": "Pushdown Automata and CFL — Lecture 2",
+                  "plannedDate": "2026-07-11"
+                },
+                {
+                  "title": "Pushdown Automata and CFL — Lecture 3",
+                  "plannedDate": "2026-07-13"
+                },
+                {
+                  "title": "Pushdown Automata and CFL — Lecture 4",
+                  "plannedDate": "2026-07-14"
+                },
+                {
+                  "title": "Pushdown Automata and CFL — Lecture 5",
+                  "plannedDate": "2026-07-15"
+                }
+              ]
+            },
+            {
+              "title": "Turing Machine",
+              "lectures": [
+                {
+                  "title": "Turing Machine — Lecture 1",
+                  "plannedDate": "2026-07-16"
+                },
+                {
+                  "title": "Turing Machine — Lecture 2",
+                  "plannedDate": "2026-07-17"
+                },
+                {
+                  "title": "Turing Machine — Lecture 3",
+                  "plannedDate": "2026-07-18"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · DFA",
+              "chapterTitle": "DFA",
+              "plannedDate": "2026-06-15",
+              "syllabus": "DFA",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Regular Expression",
+              "chapterTitle": "Regular Expression",
+              "plannedDate": "2026-06-26",
+              "syllabus": "Regular Expression",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Grammar",
+              "chapterTitle": "Grammar",
+              "plannedDate": "2026-07-07",
+              "syllabus": "Grammar",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Pushdown Automata and CFL",
+              "chapterTitle": "Pushdown Automata and CFL",
+              "plannedDate": "2026-07-13",
+              "syllabus": "Pushdown Automata and CFL",
+              "rawLabel": "DPP 01"
+            },
+            {
+              "title": "DPP 01 · Turing Machine",
+              "chapterTitle": "Turing Machine",
+              "plannedDate": "2026-07-17",
+              "syllabus": "Turing Machine",
+              "rawLabel": "DPP 01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-06-21",
+              "syllabus": "DFA",
+              "chapterTitles": [
+                "DFA"
+              ],
+              "rawLabel": "Weekly Test 01 (21 June 2026)"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-06-28",
+              "syllabus": "Regular Expression",
+              "chapterTitles": [
+                "Regular Expression"
+              ],
+              "rawLabel": "Weekly Test 02 (28 June 2026)"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-07-05",
+              "syllabus": "Regular Language",
+              "chapterTitles": [
+                "Regular Language"
+              ],
+              "rawLabel": "Weekly Test 03 (05 July 2026)"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-07-12",
+              "syllabus": "Grammar",
+              "chapterTitles": [
+                "Grammar"
+              ],
+              "rawLabel": "Weekly Test 04 (12 July 2026)"
+            },
+            {
+              "title": "Weekly Test 5",
+              "kind": "weekly",
+              "plannedDate": "2026-07-19",
+              "syllabus": "Pushdown Automata and CFL; Turing Machine",
+              "chapterTitles": [
+                "Pushdown Automata and CFL",
+                "Turing Machine"
+              ],
+              "rawLabel": "Weekly Test 05 (19 July 2026)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-cd",
+      "subjectName": "Compiler Design",
+      "sections": [
+        {
+          "id": "compiler-design",
+          "label": "Compiler Design",
+          "originTag": "PW Batch 2026 · Compiler Design",
+          "targetHours": 29,
+          "sourceFile": "Lecture Planner -Compiler Design.pdf",
+          "chapters": [
+            {
+              "title": "PARSING",
+              "lectures": [
+                {
+                  "title": "PARSING — Lecture 1",
+                  "plannedDate": "2026-09-14"
+                },
+                {
+                  "title": "PARSING — Lecture 2",
+                  "plannedDate": "2026-09-15"
+                },
+                {
+                  "title": "PARSING — Lecture 3",
+                  "plannedDate": "2026-09-16"
+                },
+                {
+                  "title": "PARSING — Lecture 4",
+                  "plannedDate": "2026-09-17"
+                },
+                {
+                  "title": "PARSING — Lecture 5",
+                  "plannedDate": "2026-09-18"
+                },
+                {
+                  "title": "PARSING — Lecture 6",
+                  "plannedDate": "2026-09-21"
+                },
+                {
+                  "title": "PARSING — Lecture 7",
+                  "plannedDate": "2026-09-22"
+                },
+                {
+                  "title": "PARSING — Lecture 8",
+                  "plannedDate": "2026-09-23"
+                },
+                {
+                  "title": "PARSING — Lecture 9",
+                  "plannedDate": "2026-09-24"
+                },
+                {
+                  "title": "PARSING — Lecture 10",
+                  "plannedDate": "2026-09-25"
+                },
+                {
+                  "title": "PARSING — Lecture 11",
+                  "plannedDate": "2026-09-28"
+                },
+                {
+                  "title": "PARSING — Lecture 12",
+                  "plannedDate": "2026-09-29"
+                }
+              ]
+            },
+            {
+              "title": "SYNTAX DIRECTED TRANSLATION",
+              "lectures": [
+                {
+                  "title": "SYNTAX DIRECTED TRANSLATION — Lecture 1",
+                  "plannedDate": "2026-09-30"
+                },
+                {
+                  "title": "SYNTAX DIRECTED TRANSLATION — Lecture 2",
+                  "plannedDate": "2026-10-01"
+                },
+                {
+                  "title": "SYNTAX DIRECTED TRANSLATION — Lecture 3",
+                  "plannedDate": "2026-10-02"
+                }
+              ]
+            },
+            {
+              "title": "INTERMEDIATE CODE AND OPTIMIZATION",
+              "lectures": [
+                {
+                  "title": "INTERMEDIATE CODE AND OPTIMIZATION — Lecture 1",
+                  "plannedDate": "2026-10-05"
+                },
+                {
+                  "title": "INTERMEDIATE CODE AND OPTIMIZATION — Lecture 2",
+                  "plannedDate": "2026-10-06"
+                },
+                {
+                  "title": "INTERMEDIATE CODE AND OPTIMIZATION — Lecture 3",
+                  "plannedDate": "2026-10-07"
+                },
+                {
+                  "title": "INTERMEDIATE CODE AND OPTIMIZATION — Lecture 4",
+                  "plannedDate": "2026-10-08"
+                },
+                {
+                  "title": "INTERMEDIATE CODE AND OPTIMIZATION — Lecture 5",
+                  "plannedDate": "2026-10-09"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · PARSING",
+              "chapterTitle": "PARSING",
+              "plannedDate": "2026-09-16",
+              "syllabus": "PARSING",
+              "rawLabel": "DPP 1"
+            },
+            {
+              "title": "DPP 02 · PARSING",
+              "chapterTitle": "PARSING",
+              "plannedDate": "2026-09-23",
+              "syllabus": "PARSING",
+              "rawLabel": "DPP 2"
+            },
+            {
+              "title": "DPP 01 · SYNTAX DIRECTED TRANSLATION",
+              "chapterTitle": "SYNTAX DIRECTED TRANSLATION",
+              "plannedDate": "2026-09-30",
+              "syllabus": "SYNTAX DIRECTED TRANSLATION",
+              "rawLabel": "DPP 1"
+            },
+            {
+              "title": "DPP 01 · INTERMEDIATE CODE AND OPTIMIZATION",
+              "chapterTitle": "INTERMEDIATE CODE AND OPTIMIZATION",
+              "plannedDate": "2026-10-09",
+              "syllabus": "INTERMEDIATE CODE AND OPTIMIZATION",
+              "rawLabel": "DPP 1"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-09-27",
+              "syllabus": "PARSING",
+              "chapterTitles": [
+                "PARSING"
+              ],
+              "rawLabel": "WT1 → Sunday, 27 September 2026"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-10-04",
+              "syllabus": "PARSING; SYNTAX DIRECTED TRANSLATION",
+              "chapterTitles": [
+                "PARSING",
+                "SYNTAX DIRECTED TRANSLATION"
+              ],
+              "rawLabel": "WT2 → Sunday, 4 October 2026"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-10-11",
+              "syllabus": "INTERMEDIATE CODE AND OPTIMIZATION",
+              "chapterTitles": [
+                "INTERMEDIATE CODE AND OPTIMIZATION"
+              ],
+              "rawLabel": "WT3 → Sunday, 11 October 2026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-os",
+      "subjectName": "Operating System",
+      "sections": [
+        {
+          "id": "operating-systems",
+          "label": "Operating Systems",
+          "originTag": "PW Batch 2026 · Operating Systems",
+          "targetHours": 41,
+          "sourceFile": "Lecture Planner Operating Systems.pdf",
+          "chapters": [
+            {
+              "title": "Basics of OS",
+              "lectures": [
+                {
+                  "title": "Basics of OS — Lecture 1",
+                  "plannedDate": "2026-07-27"
+                },
+                {
+                  "title": "Basics of OS — Lecture 2",
+                  "plannedDate": "2026-07-28"
+                },
+                {
+                  "title": "Basics of OS — Lecture 3",
+                  "plannedDate": "2026-07-29"
+                }
+              ]
+            },
+            {
+              "title": "CPU Scheduling",
+              "lectures": [
+                {
+                  "title": "CPU Scheduling — Lecture 1",
+                  "plannedDate": "2026-07-30"
+                },
+                {
+                  "title": "CPU Scheduling — Lecture 2",
+                  "plannedDate": "2026-07-31"
+                },
+                {
+                  "title": "CPU Scheduling — Lecture 3",
+                  "plannedDate": "2026-08-03"
+                },
+                {
+                  "title": "CPU Scheduling — Lecture 4",
+                  "plannedDate": "2026-08-04"
+                },
+                {
+                  "title": "CPU Scheduling — Lecture 5",
+                  "plannedDate": "2026-08-05"
+                },
+                {
+                  "title": "CPU Scheduling — Lecture 6",
+                  "plannedDate": "2026-08-06"
+                }
+              ]
+            },
+            {
+              "title": "Multithreading",
+              "lectures": [
+                {
+                  "title": "Multithreading — Lecture 1",
+                  "plannedDate": "2026-08-07"
+                }
+              ]
+            },
+            {
+              "title": "Process Synchronization",
+              "lectures": [
+                {
+                  "title": "Process Synchronization — Lecture 1",
+                  "plannedDate": "2026-08-10"
+                },
+                {
+                  "title": "Process Synchronization — Lecture 2",
+                  "plannedDate": "2026-08-11"
+                },
+                {
+                  "title": "Process Synchronization — Lecture 3",
+                  "plannedDate": "2026-08-12"
+                },
+                {
+                  "title": "Process Synchronization — Lecture 4",
+                  "plannedDate": "2026-08-13"
+                }
+              ]
+            },
+            {
+              "title": "Deadlock",
+              "lectures": [
+                {
+                  "title": "Deadlock — Lecture 1",
+                  "plannedDate": "2026-08-14"
+                },
+                {
+                  "title": "Deadlock — Lecture 2",
+                  "plannedDate": "2026-08-17"
+                },
+                {
+                  "title": "Deadlock — Lecture 3",
+                  "plannedDate": "2026-08-18"
+                }
+              ]
+            },
+            {
+              "title": "Memory Management",
+              "lectures": [
+                {
+                  "title": "Memory Management — Lecture 1",
+                  "plannedDate": "2026-08-19"
+                },
+                {
+                  "title": "Memory Management — Lecture 2",
+                  "plannedDate": "2026-08-24"
+                },
+                {
+                  "title": "Memory Management — Lecture 3",
+                  "plannedDate": "2026-08-25"
+                },
+                {
+                  "title": "Memory Management — Lecture 4",
+                  "plannedDate": "2026-08-26"
+                },
+                {
+                  "title": "Memory Management — Lecture 5",
+                  "plannedDate": "2026-08-27"
+                },
+                {
+                  "title": "Memory Management — Lecture 6",
+                  "plannedDate": "2026-08-28"
+                },
+                {
+                  "title": "Memory Management — Lecture 7",
+                  "plannedDate": "2026-08-31"
+                },
+                {
+                  "title": "Memory Management — Lecture 8",
+                  "plannedDate": "2026-09-01"
+                }
+              ]
+            },
+            {
+              "title": "File System",
+              "lectures": [
+                {
+                  "title": "File System — Lecture 1",
+                  "plannedDate": "2026-09-02"
+                },
+                {
+                  "title": "File System — Lecture 2",
+                  "plannedDate": "2026-09-03"
+                }
+              ]
+            },
+            {
+              "title": "Disk Scheduling Algorithm",
+              "lectures": [
+                {
+                  "title": "Disk Scheduling Algorithm — Lecture 1",
+                  "plannedDate": "2026-09-04"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Basics of OS",
+              "chapterTitle": "Basics of OS",
+              "plannedDate": "2026-07-29",
+              "syllabus": "Basics of OS",
+              "rawLabel": "DPP1"
+            },
+            {
+              "title": "DPP 02 · CPU Scheduling",
+              "chapterTitle": "CPU Scheduling",
+              "plannedDate": "2026-08-06",
+              "syllabus": "CPU Scheduling",
+              "rawLabel": "DPP2"
+            },
+            {
+              "title": "DPP 01 · Deadlock",
+              "chapterTitle": "Deadlock",
+              "plannedDate": "2026-08-18",
+              "syllabus": "Deadlock",
+              "rawLabel": "DPP1"
+            },
+            {
+              "title": "DPP 01 · Memory Management",
+              "chapterTitle": "Memory Management",
+              "plannedDate": "2026-08-25",
+              "syllabus": "Memory Management",
+              "rawLabel": "DPP1"
+            },
+            {
+              "title": "DPP 02 · Memory Management",
+              "chapterTitle": "Memory Management",
+              "plannedDate": "2026-09-01",
+              "syllabus": "Memory Management",
+              "rawLabel": "DPP2"
+            },
+            {
+              "title": "DPP 01 · Disk Scheduling Algorithm",
+              "chapterTitle": "Disk Scheduling Algorithm",
+              "plannedDate": "2026-09-04",
+              "syllabus": "Disk Scheduling Algorithm",
+              "rawLabel": "DPP1"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-08-02",
+              "syllabus": "Basics of OS",
+              "chapterTitles": [
+                "Basics of OS"
+              ],
+              "rawLabel": "Sunday, August 2, 2026"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-08-09",
+              "syllabus": "CPU Scheduling; Multithreading",
+              "chapterTitles": [
+                "CPU Scheduling",
+                "Multithreading"
+              ],
+              "rawLabel": "Sunday, August 9, 2026"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-08-16",
+              "syllabus": "Process Synchronization",
+              "chapterTitles": [
+                "Process Synchronization"
+              ],
+              "rawLabel": "Sunday, August 16, 2026"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-08-30",
+              "syllabus": "Deadlock",
+              "chapterTitles": [
+                "Deadlock"
+              ],
+              "rawLabel": "Sunday, August 30, 2026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-dbms",
+      "subjectName": "Databases",
+      "sections": [
+        {
+          "id": "dbms",
+          "label": "Database Management System",
+          "originTag": "PW Batch 2026 · Database Management System",
+          "targetHours": 85,
+          "sourceFile": "Lecture Planner Database Management System.pdf",
+          "chapters": [
+            {
+              "title": "Relational model and Normal forms",
+              "lectures": [
+                {
+                  "title": "Relational model and Normal forms — Lecture 1",
+                  "plannedDate": "2026-11-16"
+                },
+                {
+                  "title": "Relational model and Normal forms — Lecture 2",
+                  "plannedDate": "2026-11-17"
+                },
+                {
+                  "title": "Relational model and Normal forms — Lecture 3",
+                  "plannedDate": "2026-11-18"
+                },
+                {
+                  "title": "Relational model and Normal forms — Lecture 4",
+                  "plannedDate": "2026-11-19"
+                },
+                {
+                  "title": "Relational model and Normal forms — Lecture 5",
+                  "plannedDate": "2026-11-20"
+                },
+                {
+                  "title": "Relational model and Normal forms — Lecture 6",
+                  "plannedDate": "2026-11-24"
+                },
+                {
+                  "title": "Relational model and Normal forms — Lecture 7",
+                  "plannedDate": "2026-11-25"
+                }
+              ]
+            },
+            {
+              "title": "Queries",
+              "lectures": [
+                {
+                  "title": "Queries — Lecture 1",
+                  "plannedDate": "2026-11-26"
+                },
+                {
+                  "title": "Queries — Lecture 2",
+                  "plannedDate": "2026-11-27"
+                },
+                {
+                  "title": "Queries — Lecture 3",
+                  "plannedDate": "2026-11-30"
+                },
+                {
+                  "title": "Queries — Lecture 4",
+                  "plannedDate": "2026-12-01"
+                },
+                {
+                  "title": "Queries — Lecture 5",
+                  "plannedDate": "2026-12-02"
+                },
+                {
+                  "title": "Queries — Lecture 6",
+                  "plannedDate": "2026-12-03"
+                },
+                {
+                  "title": "Queries — Lecture 7",
+                  "plannedDate": "2026-12-04"
+                },
+                {
+                  "title": "Queries — Lecture 8",
+                  "plannedDate": "2026-12-07"
+                }
+              ]
+            },
+            {
+              "title": "ER MODEL",
+              "lectures": [
+                {
+                  "title": "ER MODEL — Lecture 1",
+                  "plannedDate": "2026-12-08"
+                },
+                {
+                  "title": "ER MODEL — Lecture 2",
+                  "plannedDate": "2026-12-09"
+                },
+                {
+                  "title": "ER MODEL — Lecture 3",
+                  "plannedDate": "2026-12-10"
+                }
+              ]
+            },
+            {
+              "title": "Indexing",
+              "lectures": [
+                {
+                  "title": "Indexing — Lecture 1",
+                  "plannedDate": "2026-12-11"
+                },
+                {
+                  "title": "Indexing — Lecture 2",
+                  "plannedDate": "2026-12-14"
+                },
+                {
+                  "title": "Indexing — Lecture 3",
+                  "plannedDate": "2026-12-15"
+                },
+                {
+                  "title": "Indexing — Lecture 4",
+                  "plannedDate": "2026-12-16"
+                },
+                {
+                  "title": "Indexing — Lecture 5",
+                  "plannedDate": "2026-12-17"
+                },
+                {
+                  "title": "Indexing — Lecture 6",
+                  "plannedDate": "2026-12-18"
+                }
+              ]
+            },
+            {
+              "title": "Transaction and Concurrency Control",
+              "lectures": [
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 1",
+                  "plannedDate": "2026-12-21"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 2",
+                  "plannedDate": "2026-12-22"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 3",
+                  "plannedDate": "2026-12-23"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 4",
+                  "plannedDate": "2026-12-24"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 5",
+                  "plannedDate": "2026-12-25"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 6",
+                  "plannedDate": "2026-12-28"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 7",
+                  "plannedDate": "2026-12-29"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 8",
+                  "plannedDate": "2026-12-30"
+                },
+                {
+                  "title": "Transaction and Concurrency Control — Lecture 9",
+                  "plannedDate": "2026-12-31"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Relational model and Normal forms",
+              "chapterTitle": "Relational model and Normal forms",
+              "plannedDate": "2026-11-25",
+              "syllabus": "Relational model and Normal forms",
+              "rawLabel": "DPP 1"
+            },
+            {
+              "title": "DPP 01 · Queries",
+              "chapterTitle": "Queries",
+              "plannedDate": "2026-12-04",
+              "syllabus": "Queries",
+              "rawLabel": "DPP 1"
+            },
+            {
+              "title": "DPP 01 · ER MODEL",
+              "chapterTitle": "ER MODEL",
+              "plannedDate": "2026-12-10",
+              "syllabus": "ER MODEL",
+              "rawLabel": "DPP 1"
+            },
+            {
+              "title": "DPP 01 · Indexing",
+              "chapterTitle": "Indexing",
+              "plannedDate": "2026-12-18",
+              "syllabus": "Indexing",
+              "rawLabel": "DPP 1"
+            },
+            {
+              "title": "DPP 01 · Transaction and Concurrency Control",
+              "chapterTitle": "Transaction and Concurrency Control",
+              "plannedDate": "2026-12-29",
+              "syllabus": "Transaction and Concurrency Control",
+              "rawLabel": "DPP 1"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-11-29",
+              "syllabus": "Relational model and Normal forms",
+              "chapterTitles": [
+                "Relational model and Normal forms"
+              ],
+              "rawLabel": "WT 1 29 NOV"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-12-06",
+              "syllabus": "Queries",
+              "chapterTitles": [
+                "Queries"
+              ],
+              "rawLabel": "WT2 6 DEC"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-12-20",
+              "syllabus": "Queries; ER MODEL; Indexing",
+              "chapterTitles": [
+                "Queries",
+                "ER MODEL",
+                "Indexing"
+              ],
+              "rawLabel": "WT 3 20 DEC"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2027-01-03",
+              "syllabus": "Transaction and Concurrency Control",
+              "chapterTitles": [
+                "Transaction and Concurrency Control"
+              ],
+              "rawLabel": "WT 04 3 JAN"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "gg-cs-cn",
+      "subjectName": "Computer Networks",
+      "sections": [
+        {
+          "id": "computer-networks",
+          "label": "Computer Network",
+          "originTag": "PW Batch 2026 · Computer Network",
+          "targetHours": 123,
+          "sourceFile": "Lecture Planner -Computer Network ..pdf",
+          "chapters": [
+            {
+              "title": "Introduction",
+              "lectures": [
+                {
+                  "title": "Introduction — Lecture 1",
+                  "plannedDate": "2026-07-23"
+                },
+                {
+                  "title": "Introduction — Lecture 2",
+                  "plannedDate": "2026-07-24"
+                },
+                {
+                  "title": "Introduction — Lecture 3",
+                  "plannedDate": "2026-07-27"
+                },
+                {
+                  "title": "Introduction — Lecture 4",
+                  "plannedDate": "2026-07-28"
+                }
+              ]
+            },
+            {
+              "title": "Network Delays",
+              "lectures": [
+                {
+                  "title": "Network Delays — Lecture 1",
+                  "plannedDate": "2026-07-29"
+                },
+                {
+                  "title": "Network Delays — Lecture 2",
+                  "plannedDate": "2026-07-30"
+                },
+                {
+                  "title": "Network Delays — Lecture 3",
+                  "plannedDate": "2026-07-31"
+                },
+                {
+                  "title": "Network Delays — Lecture 4",
+                  "plannedDate": "2026-08-03"
+                }
+              ]
+            },
+            {
+              "title": "Flow Control",
+              "lectures": [
+                {
+                  "title": "Flow Control — Lecture 1",
+                  "plannedDate": "2026-08-04"
+                },
+                {
+                  "title": "Flow Control — Lecture 2",
+                  "plannedDate": "2026-08-05"
+                },
+                {
+                  "title": "Flow Control — Lecture 3",
+                  "plannedDate": "2026-08-06"
+                },
+                {
+                  "title": "Flow Control — Lecture 4",
+                  "plannedDate": "2026-08-07"
+                },
+                {
+                  "title": "Flow Control — Lecture 5",
+                  "plannedDate": "2026-08-10"
+                },
+                {
+                  "title": "Flow Control — Lecture 6",
+                  "plannedDate": "2026-08-11"
+                }
+              ]
+            },
+            {
+              "title": "Transport Layer",
+              "lectures": [
+                {
+                  "title": "Transport Layer — Lecture 1",
+                  "plannedDate": "2026-08-12"
+                },
+                {
+                  "title": "Transport Layer — Lecture 2",
+                  "plannedDate": "2026-08-13"
+                },
+                {
+                  "title": "Transport Layer — Lecture 3",
+                  "plannedDate": "2026-08-14"
+                },
+                {
+                  "title": "Transport Layer — Lecture 4",
+                  "plannedDate": "2026-08-17"
+                },
+                {
+                  "title": "Transport Layer — Lecture 5",
+                  "plannedDate": "2026-08-18"
+                },
+                {
+                  "title": "Transport Layer — Lecture 6",
+                  "plannedDate": "2026-08-19"
+                },
+                {
+                  "title": "Transport Layer — Lecture 7",
+                  "plannedDate": "2026-08-20"
+                },
+                {
+                  "title": "Transport Layer — Lecture 8",
+                  "plannedDate": "2026-08-21"
+                },
+                {
+                  "title": "Transport Layer — Lecture 9",
+                  "plannedDate": "2026-08-24"
+                },
+                {
+                  "title": "Transport Layer — Lecture 10",
+                  "plannedDate": "2026-08-25"
+                }
+              ]
+            },
+            {
+              "title": "Application Layer",
+              "lectures": [
+                {
+                  "title": "Application Layer — Lecture 1",
+                  "plannedDate": "2026-08-26"
+                },
+                {
+                  "title": "Application Layer — Lecture 2",
+                  "plannedDate": "2026-08-27"
+                },
+                {
+                  "title": "Application Layer — Lecture 3",
+                  "plannedDate": "2026-08-28"
+                },
+                {
+                  "title": "Application Layer — Lecture 4",
+                  "plannedDate": "2026-08-31"
+                }
+              ]
+            },
+            {
+              "title": "IPv4 Address",
+              "lectures": [
+                {
+                  "title": "IPv4 Address — Lecture 1",
+                  "plannedDate": "2026-09-01"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 2",
+                  "plannedDate": "2026-09-02"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 3",
+                  "plannedDate": "2026-09-03"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 4",
+                  "plannedDate": "2026-09-04"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 5",
+                  "plannedDate": "2026-09-07"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 6",
+                  "plannedDate": "2026-09-08"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 7",
+                  "plannedDate": "2026-09-09"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 8",
+                  "plannedDate": "2026-09-10"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 9",
+                  "plannedDate": "2026-09-11"
+                },
+                {
+                  "title": "IPv4 Address — Lecture 10",
+                  "plannedDate": "2026-09-14"
+                }
+              ]
+            },
+            {
+              "title": "IPv4 Header",
+              "lectures": [
+                {
+                  "title": "IPv4 Header — Lecture 1",
+                  "plannedDate": "2026-09-15"
+                },
+                {
+                  "title": "IPv4 Header — Lecture 2",
+                  "plannedDate": "2026-09-16"
+                },
+                {
+                  "title": "IPv4 Header — Lecture 3",
+                  "plannedDate": "2026-09-17"
+                },
+                {
+                  "title": "IPv4 Header — Lecture 4",
+                  "plannedDate": "2026-09-18"
+                },
+                {
+                  "title": "IPv4 Header — Lecture 5",
+                  "plannedDate": "2026-09-21"
+                }
+              ]
+            },
+            {
+              "title": "Routing",
+              "lectures": [
+                {
+                  "title": "Routing — Lecture 1",
+                  "plannedDate": "2026-09-22"
+                },
+                {
+                  "title": "Routing — Lecture 2",
+                  "plannedDate": "2026-09-23"
+                },
+                {
+                  "title": "Routing — Lecture 3",
+                  "plannedDate": "2026-09-24"
+                },
+                {
+                  "title": "Routing — Lecture 4",
+                  "plannedDate": "2026-09-25"
+                },
+                {
+                  "title": "Routing — Lecture 5",
+                  "plannedDate": "2026-09-28"
+                }
+              ]
+            },
+            {
+              "title": "Error Control",
+              "lectures": [
+                {
+                  "title": "Error Control — Lecture 1",
+                  "plannedDate": "2026-09-29"
+                },
+                {
+                  "title": "Error Control — Lecture 2",
+                  "plannedDate": "2026-09-30"
+                },
+                {
+                  "title": "Error Control — Lecture 3",
+                  "plannedDate": "2026-10-01"
+                },
+                {
+                  "title": "Error Control — Lecture 4",
+                  "plannedDate": "2026-10-02"
+                },
+                {
+                  "title": "Error Control — Lecture 5",
+                  "plannedDate": "2026-10-05"
+                },
+                {
+                  "title": "Error Control — Lecture 6",
+                  "plannedDate": "2026-10-06"
+                }
+              ]
+            },
+            {
+              "title": "MAC Sublayer",
+              "lectures": [
+                {
+                  "title": "MAC Sublayer — Lecture 1",
+                  "plannedDate": "2026-10-07"
+                },
+                {
+                  "title": "MAC Sublayer — Lecture 2",
+                  "plannedDate": "2026-10-08"
+                },
+                {
+                  "title": "MAC Sublayer — Lecture 3",
+                  "plannedDate": "2026-10-09"
+                },
+                {
+                  "title": "MAC Sublayer — Lecture 4",
+                  "plannedDate": "2026-10-12"
+                },
+                {
+                  "title": "MAC Sublayer — Lecture 5",
+                  "plannedDate": "2026-10-13"
+                },
+                {
+                  "title": "MAC Sublayer — Lecture 6",
+                  "plannedDate": "2026-10-14"
+                }
+              ]
+            },
+            {
+              "title": "Miscellaneous Topics",
+              "lectures": [
+                {
+                  "title": "Miscellaneous Topics — Lecture 1",
+                  "plannedDate": "2026-10-15"
+                },
+                {
+                  "title": "Miscellaneous Topics — Lecture 2",
+                  "plannedDate": "2026-10-16"
+                }
+              ]
+            }
+          ],
+          "dpps": [
+            {
+              "title": "DPP 01 · Introduction",
+              "chapterTitle": "Introduction",
+              "plannedDate": "2026-07-28",
+              "syllabus": "Introduction",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · Network Delays",
+              "chapterTitle": "Network Delays",
+              "plannedDate": "2026-08-03",
+              "syllabus": "Network Delays",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · Flow Control",
+              "chapterTitle": "Flow Control",
+              "plannedDate": "2026-08-11",
+              "syllabus": "Flow Control",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · Transport Layer",
+              "chapterTitle": "Transport Layer",
+              "plannedDate": "2026-08-25",
+              "syllabus": "Transport Layer",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · Application Layer",
+              "chapterTitle": "Application Layer",
+              "plannedDate": "2026-08-31",
+              "syllabus": "Application Layer",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · IPv4 Address",
+              "chapterTitle": "IPv4 Address",
+              "plannedDate": "2026-09-14",
+              "syllabus": "IPv4 Address",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · IPv4 Header",
+              "chapterTitle": "IPv4 Header",
+              "plannedDate": "2026-09-21",
+              "syllabus": "IPv4 Header",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · Routing",
+              "chapterTitle": "Routing",
+              "plannedDate": "2026-09-28",
+              "syllabus": "Routing",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · Error Control",
+              "chapterTitle": "Error Control",
+              "plannedDate": "2026-10-06",
+              "syllabus": "Error Control",
+              "rawLabel": "DPP-01"
+            },
+            {
+              "title": "DPP 01 · MAC Sublayer",
+              "chapterTitle": "MAC Sublayer",
+              "plannedDate": "2026-10-14",
+              "syllabus": "MAC Sublayer",
+              "rawLabel": "DPP-01"
+            }
+          ],
+          "tests": [
+            {
+              "title": "Weekly Test 1",
+              "kind": "weekly",
+              "plannedDate": "2026-08-02",
+              "syllabus": "Introduction",
+              "chapterTitles": [
+                "Introduction"
+              ],
+              "rawLabel": "Weekly Test 01 - 02/08/2026"
+            },
+            {
+              "title": "Weekly Test 2",
+              "kind": "weekly",
+              "plannedDate": "2026-08-09",
+              "syllabus": "Network Delays",
+              "chapterTitles": [
+                "Network Delays"
+              ],
+              "rawLabel": "Weekly Test 02 -09/08/2026"
+            },
+            {
+              "title": "Weekly Test 3",
+              "kind": "weekly",
+              "plannedDate": "2026-08-16",
+              "syllabus": "Flow Control",
+              "chapterTitles": [
+                "Flow Control"
+              ],
+              "rawLabel": "Weekly Test 03 -16/08/2026"
+            },
+            {
+              "title": "Weekly Test 4",
+              "kind": "weekly",
+              "plannedDate": "2026-08-23",
+              "syllabus": "Transport Layer",
+              "chapterTitles": [
+                "Transport Layer"
+              ],
+              "rawLabel": "Weekly Test 04 -23/08/2026"
+            },
+            {
+              "title": "Weekly Test 5",
+              "kind": "weekly",
+              "plannedDate": "2026-08-30",
+              "syllabus": "Transport Layer",
+              "chapterTitles": [
+                "Transport Layer"
+              ],
+              "rawLabel": "Weekly Test 05 -30/08/2026"
+            },
+            {
+              "title": "Weekly Test 6",
+              "kind": "weekly",
+              "plannedDate": "2026-09-06",
+              "syllabus": "Application Layer",
+              "chapterTitles": [
+                "Application Layer"
+              ],
+              "rawLabel": "Weekly Test 06 -06/09/2026"
+            },
+            {
+              "title": "Weekly Test 7",
+              "kind": "weekly",
+              "plannedDate": "2026-09-13",
+              "syllabus": "IPv4 Address",
+              "chapterTitles": [
+                "IPv4 Address"
+              ],
+              "rawLabel": "Weekly Test 07-13/09/2026"
+            },
+            {
+              "title": "Weekly Test 8",
+              "kind": "weekly",
+              "plannedDate": "2026-09-20",
+              "syllabus": "IPv4 Address",
+              "chapterTitles": [
+                "IPv4 Address"
+              ],
+              "rawLabel": "Weekly Test 08 -20/09/2026"
+            },
+            {
+              "title": "Weekly Test 9",
+              "kind": "weekly",
+              "plannedDate": "2026-09-27",
+              "syllabus": "IPv4 Header",
+              "chapterTitles": [
+                "IPv4 Header"
+              ],
+              "rawLabel": "Weekly Test 09 -27/09/2026"
+            },
+            {
+              "title": "Weekly Test 10",
+              "kind": "weekly",
+              "plannedDate": "2026-10-04",
+              "syllabus": "Routing",
+              "chapterTitles": [
+                "Routing"
+              ],
+              "rawLabel": "Weekly Test 09 -04/10/2026"
+            },
+            {
+              "title": "Weekly Test 11",
+              "kind": "weekly",
+              "plannedDate": "2026-10-11",
+              "syllabus": "Error Control",
+              "chapterTitles": [
+                "Error Control"
+              ],
+              "rawLabel": "Weekly Test 10 -11/10/2026"
+            },
+            {
+              "title": "Weekly Test 12",
+              "kind": "weekly",
+              "plannedDate": "2026-10-18",
+              "syllabus": "MAC Sublayer; Miscellaneous Topics",
+              "chapterTitles": [
+                "MAC Sublayer",
+                "Miscellaneous Topics"
+              ],
+              "rawLabel": "Weekly Test 11 -18/10/2026"
+            },
+            {
+              "title": "Full Syllabus Test",
+              "kind": "full_syllabus",
+              "plannedDate": "2026-10-25",
+              "syllabus": "Introduction; Network Delays; Flow Control; Transport Layer; Application Layer; IPv4 Address; IPv4 Header; Routing; Error Control; MAC Sublayer; Miscellaneous Topics",
+              "chapterTitles": [
+                "Introduction",
+                "Network Delays",
+                "Flow Control",
+                "Transport Layer",
+                "Application Layer",
+                "IPv4 Address",
+                "IPv4 Header",
+                "Routing",
+                "Error Control",
+                "MAC Sublayer",
+                "Miscellaneous Topics"
+              ],
+              "rawLabel": "Full Syllabus Test -25/10/2026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subjectId": "pw-ae",
+      "subjectName": "Aptitude",
+      "subjectCode": "AE",
+      "placeholder": true,
+      "sections": [
+        {
+          "id": "aptitude",
+          "label": "Aptitude",
+          "originTag": "PW Batch 2026 · Aptitude",
+          "targetHours": 90,
+          "sourceFile": null,
+          "chapters": [],
+          "dpps": [],
+          "tests": []
+        }
+      ]
+    }
+  ]
+}

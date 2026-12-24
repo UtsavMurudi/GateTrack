@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GATE Command Center Sync</title>
+  <style>
+    :root {
+      --bg-canvas: #090909;
+      --surface: #111111;
+      --surface-line: #536477;
+      --control-fill: #243347;
+      --control-hover: #304663;
+      --control-line: #8a9db4;
+      --text-primary: #ffffff;
+      --text-muted: #a3a3a3;
+      --text-dim: #8c8c8c;
+      --amber: #ffe066;
+      --olive: #34d399;
+      --cobalt: #60a5fa;
+      --red: #e5484d;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      width: 348px;
+      padding: 10px;
+      font-family: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .module {
+      background: var(--surface);
+      border-radius: 16px;
+      border: 1px solid var(--surface-line);
+      box-shadow: 0 12px 34px -16px rgba(0, 0, 0, 0.7);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-code {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 2px 0 0;
+      letter-spacing: -0.01em;
+    }
+
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 9999px;
+      background: #090909;
+      border: 1px solid #536477;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .health-pill:hover {
+      border-color: #9ac5ff;
+      color: var(--text-primary);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+
+    .dot-off {
+      background: var(--surface-line);
+    }
+
+    .dot-olive {
+      background: var(--olive);
+    }
+
+    .dot-amber {
+      background: var(--amber);
+    }
+
+    .dot-cobalt {
+      background: var(--cobalt);
+    }
+
+    .dot-red {
+      background: var(--red);
+    }
+
+    .panel {
+      background: var(--bg-canvas);
+      border-radius: 12px;
+      border: 1px solid var(--surface-line);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .site-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .site-label {
+      color: var(--text-dim);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .site-value {
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: right;
+      max-width: 210px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #536477;
+    }
+
+    .stat-cell {
+      background: #111111;
+      border: 1px solid #536477;
+      border-radius: 4px;
+      padding: 5px 6px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--amber);
+      line-height: 1.1;
+    }
+
+    .stat-name {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .status-box {
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-muted);
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: #090909;
+      border: 1px solid #536477;
+      display: flex;
+      gap: 7px;
+      align-items: flex-start;
+    }
+
+    .status-box.ok {
+      border-color: #204e3a;
+      color: #c4f5c8;
+      background: #173a2b;
+    }
+
+    .status-box.warn {
+      border-color: #ffe066;
+      color: #ffe066;
+      background: rgba(255, 224, 102, 0.14);
+    }
+
+    .status-box.error {
+      border-color: #e5484d;
+      color: #ffffff;
+      background: rgba(229, 72, 77, 0.14);
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .row-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    button.action-btn {
+      appearance: none;
+      width: 100%;
+      border-radius: 9999px;
+      padding: 8px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--control-fill);
+      color: var(--text-primary);
+      border: 1px solid var(--control-line);
+      transition: background-color 150ms ease, border-color 150ms ease, transform 100ms ease;
+    }
+
+    button.action-btn:hover:not(:disabled) {
+      border-color: #9ac5ff;
+      background: var(--control-hover);
+    }
+
+    button.action-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button.action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.action-btn.primary {
+      background: #21569f;
+      color: #ffffff;
+      border-color: #a2c8fa;
+    }
+
+    button.action-btn.primary:hover:not(:disabled) {
+      background: #304663;
+    }
+
+    button.action-btn.highlight {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 1px rgba(255, 224, 102, 0.35);
+    }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-dim);
+      letter-spacing: 0.04em;
+      padding-top: 2px;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--cobalt);
+      font-size: 11px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="module">
+    <div class="header">
+      <div>
+        <div class="brand-code mono">GCC SYNC · ZEN</div>
+        <h1 class="brand-title">GATE Command Center</h1>
+      </div>
+      <button id="healthBtn" class="health-pill mono" title="Click to recheck local API">
+        <span id="healthDot" class="dot dot-off"></span>
+        <span id="healthText">CHECK</span>
+      </button>
+    </div>
+
+    <div class="panel">
+      <div class="site-row">
+        <span class="site-label mono">Active Tab</span>
+        <span id="siteBadge" class="site-value mono">Detecting...</span>
+      </div>
+      <div class="site-row">
+        <span class="site-label mono">Target API</span>
+        <span id="endpointText" class="site-value mono">127.0.0.1:3001</span>
+      </div>
+      <div id="statsGrid" class="stats-grid hidden">
+        <div class="stat-cell">
+          <div id="stat1Num" class="stat-num mono">0</div>
+          <div id="stat1Name" class="stat-name mono">Items</div>
+        </div>
+        <div class="stat-cell">
+          <div id="stat2Num" class="stat-num mono">0</div>
+          <div id="stat2Name" class="stat-name mono">Units</div>
+        </div>
+        <div class="stat-cell">
+          <div id="stat3Num" class="stat-num mono">0</div>
+          <div id="stat3Name" class="stat-name mono">Extra</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="statusBox" class="status-box mono">
+      <span id="statusDot" class="dot dot-cobalt"></span>
+      <span id="statusText">Open pw.live or thegategrind.online and press Extract &amp; Preview.</span>
+    </div>
+
+    <div class="actions">
+      <button id="extractBtn" class="action-btn primary mono" disabled>
+        <span class="dot dot-amber"></span>
+        <span id="extractBtnLabel">Extract &amp; Send to Preview</span>
+      </button>
+
+      <div class="row-actions">
+        <button id="copyBtn" class="action-btn mono" disabled>Copy JSON</button>
+        <button id="downloadBtn" class="action-btn mono" disabled>Download JSON</button>
+      </div>
+    </div>
+
+    <div class="footer mono">
+      <span>Read-only · Zero credentials</span>
+      <button id="openAppBtn" class="link-btn mono">Open App ↗</button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

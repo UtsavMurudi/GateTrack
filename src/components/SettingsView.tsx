@@ -1,0 +1,529 @@
+import React, { useRef, useState } from 'react';
+import type {
+  AppMeta,
+  AppSettings,
+  BackupInfo,
+  TickTickStatus,
+} from '@shared/types';
+import { api } from '@/utils/api';
+import {
+  ConfirmModal,
+  SurfaceCard,
+  RangeSlider,
+  FieldInput,
+  PanelFrame,
+  StatusDot,
+  ActionButton,
+} from './ui';
+import { Database, Download, KeyRound, Sparkles, Trash2, Upload } from 'lucide-react';
+
+export interface SettingsViewProps {
+  settings: AppSettings;
+  meta: AppMeta;
+  ticktickStatus: TickTickStatus;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onRefresh: () => Promise<void>;
+  onLoadDemo: () => Promise<void>;
+  onWipeDemo: () => Promise<void>;
+  onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  settings,
+  meta,
+  ticktickStatus,
+  onUpdateSettings,
+  onRefresh,
+  onLoadDemo,
+  onWipeDemo,
+  onNotify,
+}) => {
+  const [examDate, setExamDate] = useState(settings.examDate);
+  const [timezoneOffset, setTimezoneOffset] = useState(settings.timezoneOffset);
+  const [ticktickToken, setTicktickToken] = useState('');
+  const [backups, setBackups] = useState<BackupInfo[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [wipeConfirmOpen, setWipeConfirmOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    setExamDate(settings.examDate);
+    setTimezoneOffset(settings.timezoneOffset);
+  }, [settings.examDate, settings.timezoneOffset]);
+
+  const loadBackups = async () => {
+    try {
+      const res = await api.get<{ backups: BackupInfo[] }>('/sync/backups');
+      setBackups(res.backups);
+    } catch {
+      // Ignore offline backup listing errors
+    }
+  };
+
+  React.useEffect(() => {
+    void loadBackups();
+  }, []);
+
+  const handleSaveTarget = async () => {
+    setBusy('target');
+    try {
+      await onUpdateSettings({ examDate, timezoneOffset });
+      onNotify('Exam date & timezone saved.', 'olive');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (ticktickToken.trim().length < 8) {
+      onNotify('Paste a valid TickTick Personal API Token (8+ chars).', 'amber');
+      return;
+    }
+    setBusy('token');
+    try {
+      await api.post('/ticktick/token', { token: ticktickToken.trim() });
+      setTicktickToken('');
+      await onRefresh();
+      onNotify('TickTick token saved securely to server/.env (never returned to UI).', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save token.', 'red');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleBackup = async () => {
+    setBusy('backup');
+    try {
+      await api.post('/sync/backup', { label: 'manual' });
+      await loadBackups();
+      onNotify('Created rolling backup in server/data/backups/.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to create backup.', 'red');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDownloadJson = async () => {
+    try {
+      const json = await api.downloadText('/sync/export-json');
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gcc-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      onNotify('Downloaded JSON workspace backup.', 'cobalt');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to download backup.', 'red');
+    }
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text) as Record<string, unknown>;
+      await api.post('/sync/restore', { data });
+      await onRefresh();
+      onNotify(`Restored workspace from ${file.name}.`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Invalid backup JSON file.', 'red');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleRestoreServerBackup = async (filename: string) => {
+    try {
+      await api.post('/sync/restore', { filename });
+      await onRefresh();
+      onNotify(`Restored snapshot ${filename}.`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to restore snapshot.', 'red');
+    }
+  };
+
+  const { masteryWeights } = settings;
+  const totalWeight = masteryWeights.lectures + masteryWeights.dpps + masteryWeights.pyqs;
+
+  return (
+    <div className="flex-col gap-4">
+      <div className="flex-between flex-wrap gap-2">
+        <div className="flex-col" style={{ gap: '2px' }}>
+          <span className="section-label-muted">WORKSPACE &amp; THEME</span>
+          <h2 className="page-title-mono" style={{ margin: 0 }}>
+            Settings
+          </h2>
+        </div>
+        <span className={`badge ${meta.isDemo ? 'badge-amber' : 'badge-olive'}`}>
+          <StatusDot color={meta.isDemo ? 'amber' : 'olive'} />
+          {meta.isDemo ? 'Demo Workspace' : 'Live Workspace'}
+        </span>
+      </div>
+
+      <section className="metal-card flex-between flex-wrap gap-4" style={{ padding: '20px' }}>
+        <div className="flex-col gap-2" style={{ minWidth: '220px' }}>
+          <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.85 }}>
+            System Snapshot · Backup · Theme
+          </span>
+          <div className="flex-row gap-4 flex-wrap font-mono-tech tabular-nums" style={{ fontSize: '12px' }}>
+            <span>Exam: <strong>{examDate}</strong></span>
+            <span>TZ: <strong>{timezoneOffset}</strong></span>
+            <span>Backups: <strong>{backups.length}</strong></span>
+          </div>
+        </div>
+        <div className="flex-row gap-2 flex-wrap">
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={() => void handleBackup()}
+            disabled={busy === 'backup'}
+          >
+            <Database size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+            Backup Now
+          </button>
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={() => void handleDownloadJson()}
+          >
+            <Download size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+            Export JSON
+          </button>
+        </div>
+      </section>
+
+      <div className="bento-grid">
+        {/* Exam Target & Capacity */}
+        <SurfaceCard
+          className="col-span-6"
+          code="Settings"
+          title="Exam Target & Capacity"
+          status="cobalt"
+        >
+          <div className="grid-2">
+            <FieldInput
+              label="GATE Exam Date"
+              type="date"
+              value={examDate}
+              onChange={(e) => setExamDate(e.target.value)}
+              hint="Default: 2028-02-05"
+            />
+            <FieldInput
+              label="Local Timezone Offset"
+              value={timezoneOffset}
+              onChange={(e) => setTimezoneOffset(e.target.value)}
+              placeholder="+0530"
+              hint="Used by TickTick Open API query"
+            />
+          </div>
+          <div className="flex-between flex-wrap gap-2">
+            <ActionButton
+              size="sm"
+              variant="primary"
+              disabled={busy === 'target'}
+              onClick={() => void handleSaveTarget()}
+            >
+              Save Exam Date &amp; Offset
+            </ActionButton>
+          </div>
+
+          <hr className="ui-divider" />
+
+          <div className="grid-2">
+            <RangeSlider
+              min={2}
+              max={10}
+              step={0.5}
+              value={+(settings.weekdayCapacityMinutes / 60).toFixed(1)}
+              onChange={(v) => void onUpdateSettings({ weekdayCapacityMinutes: Math.round(v * 60) })}
+              label="Weekday Capacity"
+              valueDisplay={`${(settings.weekdayCapacityMinutes / 60).toFixed(1)}h`}
+              accentColor="cobalt"
+            />
+            <RangeSlider
+              min={2}
+              max={12}
+              step={0.5}
+              value={+(settings.weekendCapacityMinutes / 60).toFixed(1)}
+              onChange={(v) => void onUpdateSettings({ weekendCapacityMinutes: Math.round(v * 60) })}
+              label="Weekend Capacity"
+              valueDisplay={`${(settings.weekendCapacityMinutes / 60).toFixed(1)}h`}
+              accentColor="amber"
+            />
+          </div>
+          <RangeSlider
+            min={1}
+            max={12}
+            step={0.5}
+            value={+(settings.dailyEffortTargetMinutes / 60).toFixed(1)}
+            onChange={(v) => {
+              const minutes = Math.round(v * 60);
+              void onUpdateSettings({
+                dailyEffortTargetMinutes: minutes,
+                weeklyEffortTargetMinutes: minutes * 7,
+              });
+            }}
+            label="Daily Effort Quota (Effort Telemetry)"
+            valueDisplay={`${(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h (${settings.dailyEffortTargetMinutes}m)`}
+            footerLeft="Used by the Effort Telemetry ring & dashboard quota"
+            footerRight="Independent of timetable capacity"
+            accentColor="cobalt"
+          />
+        </SurfaceCard>
+
+        {/* Mastery Weights (40/20/40) & TickTick Token */}
+        <SurfaceCard
+          className="col-span-6"
+          code="WEIGHTS & SECRETS"
+          title="Mastery Weights & TickTick API"
+          status={ticktickStatus.configured ? 'olive' : 'amber'}
+        >
+          <div className="flex-between">
+            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+              SUBJECT MASTERY FORMULA (AUTO-NORMALIZES ZERO BUCKETS)
+            </span>
+            <span className="badge badge-neutral">Sum: {totalWeight}%</span>
+          </div>
+
+          <div className="flex-col gap-2">
+            <RangeSlider
+              min={0}
+              max={100}
+              step={5}
+              value={masteryWeights.lectures}
+              onChange={(v) =>
+                void onUpdateSettings({
+                  masteryWeights: { ...masteryWeights, lectures: v },
+                })
+              }
+              label="Lectures Weight"
+              valueDisplay={`${masteryWeights.lectures}%`}
+              accentColor="cobalt"
+            />
+            <RangeSlider
+              min={0}
+              max={100}
+              step={5}
+              value={masteryWeights.dpps}
+              onChange={(v) =>
+                void onUpdateSettings({
+                  masteryWeights: { ...masteryWeights, dpps: v },
+                })
+              }
+              label="Subject DPPs Weight"
+              valueDisplay={`${masteryWeights.dpps}%`}
+              accentColor="amber"
+            />
+            <RangeSlider
+              min={0}
+              max={100}
+              step={5}
+              value={masteryWeights.pyqs}
+              onChange={(v) =>
+                void onUpdateSettings({
+                  masteryWeights: { ...masteryWeights, pyqs: v },
+                })
+              }
+              label="PYQs Weight"
+              valueDisplay={`${masteryWeights.pyqs}%`}
+              accentColor="olive"
+            />
+          </div>
+
+          <hr className="ui-divider" />
+
+          <PanelFrame padding="sm" className="flex-col gap-2">
+            <div className="flex-between">
+              <div className="flex-row gap-2">
+                <KeyRound size={13} className="text-amber" />
+                <strong style={{ fontSize: '12px' }}>TickTick Personal API Token</strong>
+              </div>
+              <span className={`badge ${ticktickStatus.configured ? 'badge-olive' : 'badge-amber'}`}>
+                <StatusDot color={ticktickStatus.configured ? 'olive' : 'amber'} />
+                {ticktickStatus.configured ? 'Configured in .env' : 'Not Configured'}
+              </span>
+            </div>
+            <form onSubmit={(e) => void handleSaveToken(e)} className="flex-row gap-2">
+              <div className="flex-1">
+                <FieldInput
+                  type="password"
+                  placeholder="Paste TickTick Personal API token..."
+                  value={ticktickToken}
+                  onChange={(e) => setTicktickToken(e.target.value)}
+                />
+              </div>
+              <ActionButton
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={busy === 'token' || !ticktickToken.trim()}
+              >
+                Save to .env
+              </ActionButton>
+            </form>
+            <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+              Stored exclusively in {ticktickStatus.envPath}. Never echoed back to the browser.
+            </span>
+          </PanelFrame>
+        </SurfaceCard>
+      </div>
+
+      {/* Zen Browser Companion Userscript */}
+      <SurfaceCard
+        code="ZEN BROWSER COMPANION"
+        title="Auto-Sync Userscript"
+        status="cobalt"
+      >
+        <PanelFrame padding="md" className="flex-col gap-2">
+          <div className="flex-row gap-2">
+            <StatusDot color="olive" />
+            <strong style={{ fontSize: '13px' }}>Permanent Userscript (Recommended)</strong>
+          </div>
+          <p className="font-mono-tech text-muted" style={{ fontSize: '11px', margin: 0, lineHeight: 1.5 }}>
+            Survives every Zen Browser restart with zero AMO signing.<br />
+            1. Install <strong>Violentmonkey</strong> (or Tampermonkey) once from Firefox Add-ons.<br />
+            2. Click <strong>Install GATE Grind Auto-Sync</strong> below (or import <code>extension/gcc-gategrind-autosync.user.js</code>).<br />
+            3. Enable the auto-apply toggle below for hands-off updates when you open/return to GATE Grind.
+          </p>
+          <div className="flex-row gap-2 flex-wrap">
+            <a
+              className="action-btn action-btn-default action-btn-sm"
+              href="/api/sync/userscript/gategrind.user.js"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Download size={12} />
+              Install GATE Grind Auto-Sync
+            </a>
+          </div>
+          <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+            Uses GM_xmlhttpRequest · 5-min throttle · Token never leaves the tab
+          </span>
+        </PanelFrame>
+
+        <PanelFrame padding="sm" className="flex-between flex-wrap gap-2">
+          <label className="flex-row gap-2" style={{ cursor: 'pointer', alignItems: 'center' }}>
+            <input
+              type="checkbox"
+              checked={Boolean(settings.autoApplyGateGrindApi)}
+              onChange={(e) => {
+                void onUpdateSettings({ autoApplyGateGrindApi: e.target.checked });
+              }}
+            />
+            <span className="font-mono-tech text-bright" style={{ fontSize: '11.5px', fontWeight: 600 }}>
+              Auto-apply GATE Grind API snapshots
+            </span>
+          </label>
+          <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
+            Only validated <code>api-v1</code> payloads auto-apply; legacy scrapes still wait for preview. List pins &amp; pass rules are preserved.
+          </span>
+        </PanelFrame>
+      </SurfaceCard>
+
+      {/* Backups, Restore & Demo Workspace */}
+      <SurfaceCard
+        code="BACKUPS & WORKSPACE"
+        title="JSON Backup, Restore & Demo Toggle"
+        status={meta.isDemo ? 'amber' : 'olive'}
+      >
+        <div className="flex-row gap-2 flex-wrap">
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={() => void handleBackup()}
+            disabled={busy === 'backup'}
+          >
+            <Database size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
+            Create Server Backup
+          </button>
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={() => void handleDownloadJson()}
+          >
+            <Download size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
+            Export JSON Backup
+          </button>
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
+            Restore JSON File
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleRestoreFile(e)}
+          />
+          <div style={{ marginLeft: 'auto' }} className="flex-row gap-2 flex-wrap">
+            <ActionButton size="sm" variant="primary" onClick={() => void onLoadDemo()}>
+              <Sparkles size={12} />
+              Load Demo Workspace
+            </ActionButton>
+            <ActionButton size="sm" variant="danger" onClick={() => setWipeConfirmOpen(true)}>
+              <Trash2 size={12} />
+              Wipe Workspace
+            </ActionButton>
+          </div>
+        </div>
+
+        {backups.length > 0 && (
+          <PanelFrame padding="sm">
+            <div className="flex-col gap-1">
+              {backups.slice(0, 5).map((b) => (
+                <div key={b.filename} className="ui-list-item" style={{ padding: '8px 10px' }}>
+                  <div>
+                    <div className="font-mono-tech text-bright" style={{ fontSize: '12px' }}>
+                      {b.filename}
+                    </div>
+                    <div className="ui-list-item-meta">
+                      {b.createdAt.slice(0, 19).replace('T', ' ')} · {Math.round(b.sizeBytes / 1024)} KB
+                    </div>
+                  </div>
+                  <ActionButton
+                    size="sm"
+                    variant="ghost"
+                    className="hit-expand"
+                    onClick={() => void handleRestoreServerBackup(b.filename)}
+                  >
+                    Restore
+                  </ActionButton>
+                </div>
+              ))}
+            </div>
+          </PanelFrame>
+        )}
+      </SurfaceCard>
+      <ConfirmModal
+        open={wipeConfirmOpen}
+        onClose={() => setWipeConfirmOpen(false)}
+        danger
+        requireText="WIPE"
+        title="Wipe Entire Workspace"
+        confirmLabel="Wipe Workspace"
+        description={
+          <>
+            This permanently deletes all subjects, timetable plans, revision logs, and saved lists
+            from your local database (a safety backup is created on the server first).
+          </>
+        }
+        onConfirm={async () => {
+          setWipeConfirmOpen(false);
+          await onWipeDemo();
+        }}
+      />
+    </div>
+  );
+};

@@ -1,0 +1,889 @@
+import React, { useState } from 'react';
+import type {
+  AppBootstrapResponse,
+  BlockType,
+  ScheduledBlock,
+} from '@shared/types';
+import { formatMinutes } from '@/utils/format';
+import {
+  SurfaceCard,
+  RangeSlider,
+  PanelFrame,
+  StatusDot,
+  ActionButton,
+  ProgressDial,
+  ProgressRing,
+} from './ui';
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, Sparkles, Upload } from 'lucide-react';
+
+export interface DashboardViewProps {
+  data: AppBootstrapResponse;
+  onNavigate: (tab: string) => void;
+  onToggleBlock: (date: string, block: ScheduledBlock) => Promise<void>;
+  onCapacityChange: (minutes: number) => Promise<void>;
+  onOpenCloseDay: () => void;
+  onOpenSyncModal: () => void;
+  onOpenAutoSync: () => void;
+  onLoadDemo: () => Promise<void>;
+  busyAction?: string | null;
+}
+
+function formatDisplayDate(iso: string): string {
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function blockStatusTone(type: BlockType, done: boolean): 'olive' | 'amber' | 'cobalt' | 'red' {
+  if (done) return 'olive';
+  if (type === 'dpp') return 'amber';
+  if (type === 'pyq') return 'cobalt';
+  if (type === 'revision') return 'red';
+  return 'cobalt';
+}
+
+function confidenceBadge(conf: 'low' | 'medium' | 'high') {
+  if (conf === 'low') return { cls: 'badge badge-red', led: 'red' as const, text: 'Low' };
+  if (conf === 'medium') return { cls: 'badge badge-amber', led: 'amber' as const, text: 'Medium' };
+  return { cls: 'badge badge-olive', led: 'olive' as const, text: 'High' };
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  data,
+  onNavigate,
+  onToggleBlock,
+  onCapacityChange,
+  onOpenCloseDay,
+  onOpenSyncModal,
+  onOpenAutoSync,
+  onLoadDemo,
+  busyAction,
+}) => {
+  const { countdown, mastery, settings, todayPlan, revisions, effortSummary, setupChecklist, meta } =
+    data;
+
+  const [expandedRevIds, setExpandedRevIds] = useState<Set<string>>(() => new Set());
+  const toggleRevExpanded = (id: string) => {
+    setExpandedRevIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const isEmpty = data.subjects.length === 0 && revisions.length === 0;
+  const capacityHours = +(settings.weekdayCapacityMinutes / 60).toFixed(1);
+  const effortPct =
+    settings.dailyEffortTargetMinutes > 0
+      ? Math.min(100, Math.round((effortSummary.dailyTotalMinutes / settings.dailyEffortTargetMinutes) * 100))
+      : 0;
+  const topRevisions = revisions.slice(0, 5);
+  const dueCount = revisions.filter((r) => r.isDue).length;
+  const todayPendingCount = todayPlan
+    ? todayPlan.blocks.filter((b) => b.status !== 'completed').length
+    : 0;
+  const todayTotalCount = todayPlan ? todayPlan.blocks.length : 0;
+
+  const activeIds = settings.activeSubjectIds ?? [];
+  const activeSet = new Set(activeIds);
+  const activeOrder = new Map(activeIds.map((id, idx) => [id, idx]));
+  const activeMatches = mastery.subjects
+    .filter((s) => activeSet.has(s.subjectId))
+    .sort((a, b) => (activeOrder.get(a.subjectId) ?? 0) - (activeOrder.get(b.subjectId) ?? 0));
+  const featuredSubjects = activeMatches.length > 0 ? activeMatches : mastery.subjects.slice(0, 3);
+  const showingActiveSubjects = activeMatches.length > 0;
+  const bufferLabel =
+    countdown.bufferDays === undefined
+      ? 'No backlog queued'
+      : countdown.bufferDays >= 0
+        ? `+${countdown.bufferDays}d buffer · On pace`
+        : `${countdown.bufferDays}d behind · Adjust cap`;
+
+  const ringColors: Array<'olive' | 'amber' | 'cobalt' | 'red'> = ['olive', 'amber', 'cobalt', 'red'];
+
+  const checklistSteps = [
+    {
+      done: setupChecklist.hasSubjects,
+      title: 'Sync Physics Wallah Curriculum',
+      desc: 'Use the Zen Browser extension, bookmarklet, or Paste Text/CSV import.',
+      actionLabel: 'Open Sync Preview',
+      onClick: onOpenSyncModal,
+    },
+    {
+      done: setupChecklist.hasPyqData,
+      title: 'Link The GATE Grind PYQs',
+      desc: 'Import PYQ counts or quick-log solved problems per subject.',
+      actionLabel: 'Open PYQ Grind',
+      onClick: () => onNavigate('pyq'),
+    },
+    {
+      done: setupChecklist.hasTickTickToken,
+      title: 'Configure TickTick API Token',
+      desc: 'Save your Personal API Token locally to server/.env for Effort Ring telemetry.',
+      actionLabel: 'Open Settings',
+      onClick: () => onNavigate('settings'),
+    },
+    {
+      done: setupChecklist.examDateSet,
+      title: 'Confirm Target Exam Date',
+      desc: `Currently locked to ${formatDisplayDate(settings.examDate)} (${countdown.daysRemaining}d remaining).`,
+      actionLabel: 'Adjust in Settings',
+      onClick: () => onNavigate('settings'),
+    },
+  ];
+
+  return (
+    <div className="flex-col gap-4">
+      {/* HERO BLUEPRINT PANEL: Heading, Readiness Snapshot & Single Pop CTA */}
+      <section
+        className="blueprint-panel"
+        style={{
+          padding: '20px 22px',
+          color: '#ffffff',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '16px',
+        }}
+      >
+        <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+          <div
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: '11px',
+              fontWeight: 600,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              opacity: 0.88,
+              marginBottom: '6px',
+            }}
+          >
+            GATE Command // Engineer&apos;s Workbench · {countdown.phase}
+          </div>
+          <h1
+            className="page-title-mono"
+            style={{ margin: 0, color: '#ffffff', lineHeight: 1.15 }}
+          >
+            Dashboard
+          </h1>
+          <div
+            className="flex-row gap-3 flex-wrap tabular-nums"
+            style={{
+              marginTop: '10px',
+              fontFamily: 'var(--font-mono)',
+              fontSize: '12px',
+              color: 'rgba(255,255,255,0.92)',
+            }}
+          >
+            <span>
+              <strong>{Math.round(mastery.overallPct)}%</strong> overall mastery
+            </span>
+            <span>·</span>
+            <span>
+              <strong>{todayPendingCount}</strong>/{todayTotalCount} blocks left today
+            </span>
+            <span>·</span>
+            <span>
+              <strong>{dueCount}</strong> revisions due
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="btn-pop"
+          onClick={() => onNavigate('timetable')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            cursor: 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          Open Today&apos;s Plan
+          <ArrowRight size={16} className="nudge-arrow" />
+        </button>
+      </section>
+
+      {isEmpty && (
+        <SurfaceCard
+          code="FIRST-LAUNCH SETUP"
+          title="Guided Setup Checklist"
+          status="amber"
+          headerRight={
+            <div className="flex-row gap-2">
+              <ActionButton
+                variant="primary"
+                size="sm"
+                status="olive"
+                disabled={busyAction === 'demo'}
+                onClick={() => void onLoadDemo()}
+              >
+                <Sparkles size={13} />
+                {busyAction === 'demo' ? 'Loading Demo...' : 'Load Demo Workspace'}
+              </ActionButton>
+              <ActionButton size="sm" status="olive" onClick={onOpenAutoSync}>
+                <Upload size={13} />
+                Auto-Sync pw.live
+              </ActionButton>
+              <ActionButton size="sm" status="cobalt" onClick={onOpenSyncModal}>
+                <Upload size={13} />
+                Paste / JSON
+              </ActionButton>
+            </div>
+          }
+        >
+          <PanelFrame padding="md" className="flex-col gap-3">
+            <div className="feedback-callout" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', lineHeight: 1.55 }}>
+              <StatusDot color="cobalt" />
+              <span>
+                Clean workspace initialized targeting <strong>{formatDisplayDate(settings.examDate)}</strong>. Zero hidden fake data — connect your real sources below or explore with a clearly badged, one-click wipeable Demo Workspace.
+              </span>
+            </div>
+            <div className="grid-2">
+              {checklistSteps.map((step) => (
+                <div
+                  key={step.title}
+                  className={`ui-list-item ${step.done ? 'ui-list-item-done' : ''}`}
+                >
+                  <div className="flex-row gap-2 flex-1" style={{ alignItems: 'flex-start' }}>
+                    <StatusDot color={step.done ? 'olive' : 'amber'} />
+                    <div className="flex-1">
+                      <div className="ui-list-item-title">{step.title}</div>
+                      <div className="ui-list-item-meta">{step.desc}</div>
+                    </div>
+                  </div>
+                  <ActionButton size="sm" variant="ghost" onClick={step.onClick}>
+                    {step.actionLabel}
+                    <ArrowRight size={12} />
+                  </ActionButton>
+                </div>
+              ))}
+            </div>
+          </PanelFrame>
+        </SurfaceCard>
+      )}
+
+      {/* UPPER INSTRUMENT GRID: Today's Execution + Focus Effort + Subject Mastery */}
+      <div className="bento-grid">
+        {/* Today's Execution Dial (replaces redundant exam countdown shown in sidebar) */}
+        {(() => {
+          const totalBlocks = todayPlan?.blocks.length ?? 0;
+          const completedBlocks = todayPlan
+            ? todayPlan.blocks.filter((b) => b.status === 'completed').length
+            : 0;
+          const doneMinutes = todayPlan
+            ? todayPlan.blocks
+                .filter((b) => b.status === 'completed')
+                .reduce((acc, b) => acc + (b.actualMinutes ?? b.plannedMinutes), 0)
+            : 0;
+          const plannedMinutes = todayPlan
+            ? todayPlan.blocks.reduce((acc, b) => acc + b.plannedMinutes, 0)
+            : 0;
+          const execPct =
+            totalBlocks > 0 ? Math.round((completedBlocks / totalBlocks) * 100) : 0;
+          const nextBlock =
+            todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
+
+          return (
+            <div
+              className="col-span-4"
+              role="button"
+              tabIndex={0}
+              aria-label="Open Timetable for Today's Progress"
+              onClick={() => onNavigate('timetable')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onNavigate('timetable');
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', cursor: 'pointer' }}
+            >
+              <SurfaceCard
+                className="interactive-card flex-1"
+                code="Today's Progress"
+                status={totalBlocks === 0 ? 'off' : completedBlocks === totalBlocks ? 'olive' : 'cobalt'}
+                headerRight={
+                  <span className="flex-row gap-1 font-mono-tech text-cobalt" style={{ fontSize: '11px', fontWeight: 600 }}>
+                    Details
+                    <ArrowRight size={12} className="nudge-arrow" />
+                  </span>
+                }
+                footer={
+                  <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
+                    <span className="text-dim" style={{ fontSize: '11px' }}>
+                      Pace {meta.currentPaceFactor.toFixed(2)}×
+                    </span>
+                    <span className="tabular-nums text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
+                      {formatMinutes(doneMinutes)} / {formatMinutes(plannedMinutes)}
+                    </span>
+                  </div>
+                }
+              >
+                <div className="flex-row gap-3 flex-1" style={{ alignItems: 'center' }}>
+                  <ProgressDial
+                    value={totalBlocks > 0 ? `${completedBlocks}/${totalBlocks}` : '—'}
+                    sublabel="BLOCKS"
+                    progress={totalBlocks > 0 ? completedBlocks / totalBlocks : 0}
+                    size={104}
+                    color={totalBlocks > 0 && completedBlocks === totalBlocks ? 'olive' : 'cobalt'}
+                    ariaLabel="Today's completed blocks"
+                  />
+                  <PanelFrame padding="sm" className="flex-1 flex-col" style={{ minWidth: 0, justifyContent: 'center' }}>
+                    <div className="tabular-nums text-bright" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2 }}>
+                      {totalBlocks === 0
+                        ? 'No blocks yet'
+                        : completedBlocks === totalBlocks
+                          ? 'All done today'
+                          : `${execPct}% complete`}
+                    </div>
+                    <div
+                      className="text-muted"
+                      style={{
+                        fontSize: '12px',
+                        marginTop: '4px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={nextBlock ? `${nextBlock.subjectCode} · ${nextBlock.title}` : undefined}
+                    >
+                      {nextBlock
+                        ? `Up next: ${nextBlock.subjectCode} · ${nextBlock.title}`
+                        : totalBlocks > 0
+                          ? 'Ready to close day'
+                          : 'Pick active subjects in Timetable'}
+                    </div>
+                    <div
+                      className="flex-row gap-2"
+                      style={{
+                        marginTop: '8px',
+                        paddingTop: '8px',
+                        borderTop: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <StatusDot color={dueCount > 0 ? 'amber' : 'olive'} />
+                      <span
+                        className={`tabular-nums ${dueCount > 0 ? 'text-amber' : 'text-olive'}`}
+                        style={{ fontSize: '11.5px', fontWeight: 600 }}
+                      >
+                        {dueCount > 0 ? `${dueCount} revision${dueCount === 1 ? '' : 's'} due` : 'Revisions clear'}
+                      </span>
+                    </div>
+                  </PanelFrame>
+                </div>
+              </SurfaceCard>
+            </div>
+          );
+        })()}
+
+        {/* TickTick Effort Ring */}
+        <div
+          className="col-span-4"
+          role="button"
+          tabIndex={0}
+          aria-label="Open Effort Telemetry"
+          onClick={() => onNavigate('ticktick')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onNavigate('ticktick');
+            }
+          }}
+          style={{ display: 'flex', flexDirection: 'column', cursor: 'pointer' }}
+        >
+          <SurfaceCard
+            className="interactive-card flex-1"
+            code="Focus Effort"
+            headerRight={
+              <span className="flex-row gap-1 font-mono-tech text-cobalt" style={{ fontSize: '11px', fontWeight: 600 }}>
+                Details
+                <ArrowRight size={12} className="nudge-arrow" />
+              </span>
+            }
+            footer={
+              <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
+                <span className="text-dim" style={{ fontSize: '11px' }}>TickTick Sync</span>
+                <span className="tabular-nums text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
+                  {formatMinutes(effortSummary.dailyTotalMinutes)} / {(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h
+                </span>
+              </div>
+            }
+          >
+            <div className="flex-row gap-3 flex-1" style={{ alignItems: 'stretch' }}>
+              <PanelFrame
+                padding="sm"
+                className="flex-col"
+                style={{ alignItems: 'center', justifyContent: 'center', width: '132px', flexShrink: 0, gap: '4px' }}
+              >
+                <ProgressRing
+                  percent={effortPct}
+                  color="cobalt"
+                  size={100}
+                  valueText={formatMinutes(effortSummary.dailyTotalMinutes)}
+                  subText={`/ ${(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h`}
+                  ariaLabel="Daily focus effort quota"
+                />
+                <span className="font-mono-tech text-cobalt" style={{ fontSize: '10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  {effortPct}% QUOTA
+                </span>
+              </PanelFrame>
+
+              <PanelFrame padding="sm" className="flex-col gap-2 flex-1" style={{ minWidth: 0, justifyContent: 'center' }}>
+                <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                  <StatusDot color="olive" />
+                  <span
+                    className="font-mono-tech text-muted"
+                    style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase' }}
+                  >
+                    Stopwatch
+                  </span>
+                </div>
+                <div className="tabular-nums text-bright" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+                  {effortSummary.stopwatchMinutes}m
+                  <span className="text-muted" style={{ fontSize: '11.5px', fontWeight: 500, marginLeft: '5px' }}>
+                    today
+                  </span>
+                </div>
+                <div
+                  className="flex-between font-mono-tech tabular-nums text-muted"
+                  style={{
+                    fontSize: '11px',
+                    paddingTop: '8px',
+                    borderTop: '1px solid var(--border-subtle)',
+                    whiteSpace: 'nowrap',
+                    gap: '6px',
+                  }}
+                >
+                  <span>7d: {formatMinutes(effortSummary.weeklyTotalMinutes)}</span>
+                  <span className="text-cobalt" style={{ fontWeight: 600 }}>{effortPct}%</span>
+                </div>
+              </PanelFrame>
+            </div>
+          </SurfaceCard>
+        </div>
+
+        {/* Subject Mastery 40/20/40 */}
+        <div
+          className="col-span-4"
+          style={{ display: 'flex', flexDirection: 'column' }}
+        >
+          <SurfaceCard
+            className="interactive-card flex-1"
+            code={showingActiveSubjects ? 'Subject Mastery · Studying' : 'Subject Mastery'}
+            headerRight={
+              <button
+                type="button"
+                className="flex-row gap-1 font-mono-tech text-cobalt"
+                style={{
+                  appearance: 'none',
+                  border: 0,
+                  background: 'transparent',
+                  padding: 0,
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+                onClick={() => onNavigate('curriculum')}
+              >
+                Details
+                <ArrowRight size={12} className="nudge-arrow" />
+              </button>
+            }
+            footer={
+              <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
+                <span className="text-dim" style={{ fontSize: '11px' }}>
+                  {Math.round(settings.masteryWeights.lectures)}/{Math.round(settings.masteryWeights.dpps)}/{Math.round(settings.masteryWeights.pyqs)}% L·D·P
+                </span>
+                <span className="tabular-nums text-body" style={{ fontSize: '11px', fontWeight: 600 }}>
+                  {mastery.dppsDone}/{mastery.dppsTotal} DPPs
+                </span>
+              </div>
+            }
+          >
+            <PanelFrame padding="sm" className="flex-1 flex-col" style={{ justifyContent: 'center' }}>
+              {featuredSubjects.length === 0 ? (
+                <div className="ui-empty-state" style={{ padding: '20px 10px' }}>
+                  <span className="font-mono-tech text-muted" style={{ fontSize: '11px' }}>
+                    No subjects synced yet
+                  </span>
+                  <ActionButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNavigate('curriculum');
+                    }}
+                  >
+                    Add Subject
+                  </ActionButton>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns:
+                      featuredSubjects.length === 1
+                        ? '1fr'
+                        : featuredSubjects.length === 2
+                          ? 'repeat(2, minmax(0, 1fr))'
+                          : 'repeat(3, minmax(0, 1fr))',
+                    gap: '8px',
+                  }}
+                >
+                  {featuredSubjects.map((s, idx) => (
+                    <div
+                      key={s.subjectId}
+                      className="flex-col"
+                      style={{ alignItems: 'center', gap: '3px' }}
+                    >
+                      <ProgressRing
+                        percent={s.masteryPct}
+                        color={s.accent ?? ringColors[idx % ringColors.length]}
+                        size={featuredSubjects.length === 1 ? 88 : 72}
+                        valueText={`${Math.round(s.masteryPct)}%`}
+                        label={`${s.subjectCode} ${Math.round(s.masteryPct)}%`}
+                      />
+                      {s.pyqAccuracyPct !== undefined && (
+                        <span
+                          className="font-mono-tech tabular-nums text-muted"
+                          style={{ fontSize: '9.5px', fontWeight: 600 }}
+                        >
+                          acc {Math.round(s.pyqAccuracyPct)}%
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </PanelFrame>
+          </SurfaceCard>
+        </div>
+      </div>
+
+      {/* CORKBOARD QUICK-ACTION LAUNCHER */}
+      <section className="corkboard-panel" aria-label="Quick Sprint Launchers" style={{ padding: '18px' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '16px',
+          }}
+        >
+          <button
+            type="button"
+            className="note-card note-yellow"
+            onClick={() => onNavigate('timetable')}
+          >
+            <div className="flex-between" style={{ width: '100%' }}>
+              <div className="note-title">Today&apos;s Queue</div>
+              <ArrowRight size={14} className="nudge-arrow" />
+            </div>
+            <div
+              className="tabular-nums"
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
+            >
+              {data.goalSummary?.status === 'no_active_subjects'
+                ? 'Pick active subjects'
+                : `${todayPendingCount} pending · ${capacityHours.toFixed(1)}h cap`}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="note-card note-sky"
+            onClick={() => onNavigate('revision')}
+          >
+            <div className="flex-between" style={{ width: '100%' }}>
+              <div className="note-title">Revision Sprint</div>
+              <ArrowRight size={14} className="nudge-arrow" />
+            </div>
+            <div
+              className="tabular-nums"
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
+            >
+              {dueCount} due · {revisions.length} tracked
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="note-card note-mint"
+            onClick={() => onNavigate('pyq')}
+          >
+            <div className="flex-between" style={{ width: '100%' }}>
+              <div className="note-title">PYQ Grind</div>
+              <ArrowRight size={14} className="nudge-arrow" />
+            </div>
+            <div
+              className="tabular-nums"
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
+            >
+              {mastery.dppsDone}/{mastery.dppsTotal} DPPs · {Math.round(mastery.overallPct)}% mastery
+              {data.gateGrindSnapshot?.aptitude?.topics?.length
+                ? ` · ${data.gateGrindSnapshot.aptitude.topics.length} apt`
+                : data.gateGrindSnapshot?.tests?.length
+                  ? ` · ${data.gateGrindSnapshot.tests.length} tests`
+                  : ''}
+            </div>
+          </button>
+        </div>
+      </section>
+
+      {/* LOWER INSTRUMENT GRID: M-02 Today's Timetable + M-05 Spaced Repetition */}
+      <div className="bento-grid">
+        {/* M-02: Today's Frozen Timetable */}
+        <SurfaceCard
+          className="col-span-5"
+          title="Today's Timetable"
+          titleBadge={
+            <span className="badge badge-cobalt">
+              <Lock size={10} />
+              {todayPlan?.frozen ? 'Frozen' : 'Active'}
+            </span>
+          }
+          headerRight={
+            <ActionButton size="sm" onClick={onOpenCloseDay} disabled={!todayPlan}>
+              Close Day &amp; Update Pace
+            </ActionButton>
+          }
+        >
+          <PanelFrame padding="sm" className="flex-col gap-2 flex-1">
+            {!todayPlan || todayPlan.blocks.length === 0 ? (
+              <div className="ui-empty-state" style={{ padding: '26px 12px' }}>
+                <CheckCircle2 size={20} className="text-dim" />
+                <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
+                  {data.goalSummary?.status === 'no_active_subjects'
+                    ? 'Pick active subjects in Timetable to build your daily study list.'
+                    : 'No blocks queued for today.'}
+                </span>
+                <ActionButton size="sm" variant="ghost" onClick={() => onNavigate('timetable')}>
+                  {data.goalSummary?.status === 'no_active_subjects' ? 'Pick Active Subjects' : 'View Timetable'}
+                </ActionButton>
+              </div>
+            ) : (
+              (() => {
+                const firstPendingIdx = todayPlan.blocks.findIndex((b) => b.status !== 'completed');
+                return todayPlan.blocks.slice(0, 6).map((block, idx) => {
+                  const done = block.status === 'completed';
+                  const isFocusActive = !done && idx === firstPendingIdx;
+                  return (
+                    <div
+                      key={block.id}
+                      className={`ui-list-item ${done ? 'ui-list-item-done' : ''} ${isFocusActive ? 'focus-active' : ''}`}
+                    >
+                      <div className="flex-row gap-2 flex-1" style={{ minWidth: 0 }}>
+                        <button
+                          type="button"
+                          className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}
+                          aria-label={`Toggle ${block.title}`}
+                          onClick={() => void onToggleBlock(todayPlan.date, block)}
+                        >
+                          {done ? <Check size={12} className="check-morph" /> : null}
+                        </button>
+                        <div className="flex-1" style={{ minWidth: 0 }}>
+                          <div className="ui-list-item-title">
+                            {block.subjectCode} · {block.title}
+                          </div>
+                          <div className="ui-list-item-meta">
+                            {block.plannedMinutes}m planned · {block.meta ? `${block.meta} · ` : ''}
+                            {block.type.toUpperCase()}
+                          </div>
+                        </div>
+                      </div>
+                      <StatusDot color={blockStatusTone(block.type, done)} />
+                    </div>
+                  );
+                });
+              })()
+            )}
+            {todayPlan && todayPlan.blocks.length > 6 && (
+              <button
+                type="button"
+                className="btn-rect"
+                onClick={() => onNavigate('timetable')}
+                style={{ width: '100%', justifyContent: 'center', marginTop: '4px' }}
+              >
+                +{todayPlan.blocks.length - 6} more in Timetable →
+              </button>
+            )}
+          </PanelFrame>
+
+          <RangeSlider
+            min={3.5}
+            max={8}
+            step={0.5}
+            value={capacityHours}
+            onChange={(val) => void onCapacityChange(Math.round(val * 60))}
+            label={`Daily Capacity · ${capacityHours.toFixed(1)} hrs`}
+            valueDisplay={`Pace: ${meta.currentPaceFactor.toFixed(2)}×`}
+            footerLeft="Whole blocks only · Never split"
+            footerRight="3.5h — 8.0h"
+            accentColor="cobalt"
+          />
+        </SurfaceCard>
+
+        {/* Spaced Repetition Due First */}
+        <SurfaceCard
+          className="col-span-7"
+          title="Revision Queue"
+          status="red"
+          headerRight={
+            <button
+              type="button"
+              className="ui-tab"
+              style={{ padding: '3px 10px', fontSize: '11px' }}
+              onClick={() => onNavigate('revision')}
+            >
+              Open Full Queue
+            </button>
+          }
+          footer={
+            <div className="flex-between">
+              <span className="text-dim" style={{ fontSize: '11px' }}>Auto-sorted oldest &amp; overdue first</span>
+              <div className="flex-row gap-2">
+                {revisions.length > topRevisions.length && (
+                  <button
+                    type="button"
+                    className="tip-dismiss"
+                    onClick={() => onNavigate('revision')}
+                  >
+                    +{revisions.length - topRevisions.length} more →
+                  </button>
+                )}
+                <span className="text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>{dueCount} due</span>
+              </div>
+            </div>
+          }
+        >
+          <PanelFrame padding="md" className="flex-col gap-3 flex-1" style={{ justifyContent: 'space-between' }}>
+            {topRevisions.length === 0 ? (
+              <div className="ui-empty-state">
+                <StatusDot color="olive" />
+                <h3 className="ui-empty-title">Queue clear</h3>
+                <p className="ui-empty-desc">
+                  Chapters auto-enroll here when their last PW lecture is completed, or you can add any chapter manually.
+                </p>
+                <ActionButton size="sm" onClick={() => onNavigate('revision')}>
+                  Open Revision Queue
+                </ActionButton>
+              </div>
+            ) : (
+              <div className="ui-table-wrap">
+                <table className="ui-table">
+                  <thead>
+                    <tr>
+                      <th>Chapter</th>
+                      <th>Days</th>
+                      <th>Stage</th>
+                      <th>Confidence</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {topRevisions.map((row, idx) => {
+                      const badge = confidenceBadge(row.confidence);
+                      const isExpanded = expandedRevIds.has(row.id);
+                      const rowCls =
+                        idx === 0 && row.isDue
+                          ? 'row-focus-active'
+                          : !row.isDue
+                            ? 'row-focus-dimmed'
+                            : '';
+                      return (
+                        <React.Fragment key={row.id}>
+                          <tr className={rowCls}>
+                            <td className="text-bright" style={{ fontWeight: 600 }}>
+                              {row.chapterTitle}{' '}
+                              <span className="text-muted font-mono-tech" style={{ fontSize: '11px', fontWeight: 400 }}>
+                                ({row.subjectName})
+                              </span>
+                            </td>
+                            <td
+                              className={`font-mono-tech ${row.isDue ? 'text-amber' : 'text-body'}`}
+                              style={{ fontWeight: 600 }}
+                            >
+                              {row.daysSinceRevision}d
+                            </td>
+                            <td className="font-mono-tech">{row.stageLabel}</td>
+                            <td>
+                              <span className={badge.cls}>
+                                <StatusDot color={badge.led} />
+                                {badge.text}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn-expand hit-expand"
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleRevExpanded(row.id)}
+                              >
+                                {isExpanded ? 'Hide' : 'Method'}
+                                <ChevronDown size={12} className="expand-chevron" />
+                              </button>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr className={rowCls}>
+                              <td
+                                colSpan={5}
+                                style={{
+                                  fontFamily: 'var(--font-mono)',
+                                  fontSize: '12px',
+                                  lineHeight: 1.5,
+                                  color: 'var(--text-secondary)',
+                                  paddingTop: '6px',
+                                  paddingBottom: '12px',
+                                  borderTop: 'none',
+                                }}
+                              >
+                                <span className="text-dim" style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', marginRight: '8px' }}>
+                                  METHOD:
+                                </span>
+                                {row.actionMethod}
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div
+              className="flex-between"
+              style={{
+                paddingTop: '10px',
+                borderTop: '1px solid var(--border-subtle)',
+              }}
+            >
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+                QUEUE LOAD: {dueCount} DUE BLOCK{dueCount === 1 ? '' : 'S'} · STEP-BACK PROTOCOL ACTIVE
+              </span>
+              <div className="meter-strip" aria-hidden="true">
+                {Array.from({ length: 6 }).map((_, idx) => {
+                  const active = idx < Math.min(6, dueCount);
+                  const tone = idx < 2 ? 'olive' : idx < 4 ? 'amber' : 'red';
+                  return (
+                    <span
+                      key={idx}
+                      className={`meter-seg ${active ? `meter-seg-${tone}` : ''}`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </PanelFrame>
+        </SurfaceCard>
+      </div>
+    </div>
+  );
+};

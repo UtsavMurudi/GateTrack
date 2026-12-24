@@ -1,0 +1,355 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { gateGrindApiCore } from '../extension/gategrind-api-core.js';
+import { validateGateGrindPayload } from '../server/services/gateGrindPayload.js';
+
+interface Capture {
+  urls: string[];
+  authHeaders: string[];
+  subjectTestResultsBody: unknown;
+}
+
+function jsonResponse(status: number, data: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => (data === undefined ? '' : JSON.stringify(data)),
+  };
+}
+
+function createMockEnv() {
+  const capture: Capture = {
+    urls: [],
+    authHeaders: [],
+    subjectTestResultsBody: null,
+  };
+  const storage: Record<string, string> = {
+    'pyq-gate-token': 'secret-token-value',
+    'pyq-gate-subject-done:676': JSON.stringify({
+      'cs-algo-test-1': { score: 18, max: 25, at: 1766000000000 },
+    }),
+  };
+  const branchNames: Record<string, string> = {
+    CS: 'Computer Science (Dynamic)',
+    DA: 'Data Science & AI (Dynamic)',
+  };
+  const fetchMock = async (url: string, opts: { headers?: Record<string, string>; method?: string; body?: string } = {}) => {
+    capture.urls.push(url);
+    if (opts.headers && opts.headers.Authorization) {
+      capture.authHeaders.push(opts.headers.Authorization);
+    }
+    const decoded = decodeURIComponent(url);
+    if (url.endsWith('/api/auth/me')) {
+      return jsonResponse(200, { id: 676, displayId: 'tester', targetPapers: ['CS', 'DA'] });
+    }
+    if (url.endsWith('/api/users/me/stats')) {
+      return jsonResponse(200, { accuracyPercent: 80.77, totalAttempts: 3, correctAttempts: 2 });
+    }
+    if (url.endsWith('/api/users/me/activity')) {
+      return jsonResponse(200, { currentStreak: 2, longestStreak: 5 });
+    }
+    if (url.includes('/api/users/me/attempts')) {
+      return jsonResponse(200, {
+        content: [
+          { questionId: 1, subjectId: 10, isCorrect: false, attemptedAt: '2026-12-10T10:00:00Z' },
+          { questionId: 1, subjectId: 10, isCorrect: true, attemptedAt: '2026-12-11T10:00:00Z' },
+          { questionId: 2, subjectId: 10, isCorrect: false, attemptedAt: '2026-12-12T10:00:00Z' },
+          { questionId: 9, subjectId: 11, isCorrect: true, attemptedAt: '2026-12-12T10:00:00Z' },
+        ],
+        last: true,
+      });
+    }
+    if (url.endsWith('/api/subjects')) {
+      return jsonResponse(200, [
+        { id: 10, name: 'Algorithms', retired: false },
+        { id: 11, name: 'Retired Subject', retired: true },
+        { id: 20, name: 'Linear Algebra', retired: false },
+      ]);
+    }
+    if (url.endsWith('/api/aptitude/attempts')) {
+      return jsonResponse(200, {
+        total: 3,
+        attempts: [
+          { id: 1, kind: 'DAILY', date: '2026-12-14' },
+          { id: 2, kind: 'RANDOM', date: '2026-12-15' },
+          { id: 3, kind: 'PRACTICE', date: '2026-12-16' },
+        ],
+        topics: [{ topic: 'Grammar', answered: 5, correct: 4, questions: 5 }],
+      });
+    }
+    if (url.endsWith('/api/aptitude/daily')) {
+      return jsonResponse(200, {
+        date: '2026-12-24',
+        today: null,
+        week: [{ date: '2026-12-24', done: false }],
+      });
+    }
+    if (url.endsWith('/api/lists')) {
+      return jsonResponse(200, [
+        {
+          id: 55,
+          name: 'Graphs Tricky',
+          questionIds: [1, 2, 3],
+          updatedAt: '2026-12-20T00:00:00Z',
+        },
+      ]);
+    }
+    if (url.endsWith('/api/checkpoints/me')) {
+      return jsonResponse(200, [
+        { topicId: 100, attempts: 1, bestScore: 5, maxScore: 24, passed: false },
+      ]);
+    }
+    if (url.endsWith('/api/exams')) {
+      return jsonResponse(200, [
+        { branch: branchNames.CS, branchCode: 'CS' },
+        { branch: branchNames.DA, branchCode: 'DA' },
+      ]);
+    }
+    if (url.includes('/api/syllabus?branch=')) {
+      if (decoded.includes(branchNames.CS)) {
+        return jsonResponse(200, {
+          branch: branchNames.CS,
+          subjects: [
+            {
+              id: 10,
+              name: 'Algorithms',
+              weight: 10,
+              topics: [
+                { id: 100, name: 'Basics', questionCount: 10 },
+                { id: 101, name: 'Graphs', questionCount: 20 },
+              ],
+              checkpoints: [
+                { topicId: 100, maxScore: 24 },
+                { topicId: 101, maxScore: 24 },
+              ],
+            },
+            {
+              id: 11,
+              name: 'Retired Subject',
+              weight: 0,
+              topics: [{ id: 110, name: 'Old', questionCount: 50 }],
+              checkpoints: [],
+            },
+          ],
+        });
+      }
+      return jsonResponse(200, {
+        branch: branchNames.DA,
+        subjects: [
+          {
+            id: 20,
+            name: 'Linear Algebra',
+            weight: 10,
+            topics: [{ id: 200, name: 'Matrices', questionCount: 19 }],
+            checkpoints: [{ topicId: 200, maxScore: 20 }],
+          },
+        ],
+      });
+    }
+    if (url.includes('/api/users/me/statistics/tests')) {
+      return jsonResponse(200, [
+        {
+          attempt_id: 'a1',
+          test_id: '100',
+          kind: 'CHECKPOINT',
+          score: 5,
+          max_score: 24,
+          created_at: '2026-12-20T10:00:00Z',
+          statistics: null,
+        },
+        {
+          attempt_id: 'a2',
+          test_id: 'cs-algo-test-1',
+          kind: 'SUBJECT_TEST',
+          score: 18,
+          max_score: 25,
+          created_at: '2026-12-21T10:00:00Z',
+          statistics: null,
+        },
+        {
+          attempt_id: 'a3',
+          test_id: '2026-12-14',
+          kind: 'APTITUDE_DAILY',
+          score: 3.67,
+          max_score: 12,
+          created_at: '2026-12-14T10:00:00Z',
+          statistics: null,
+        },
+      ]);
+    }
+    if (url.endsWith('/subject-tests/catalog.json')) {
+      return jsonResponse(200, {
+        subjects: [
+          {
+            branch: 'CS',
+            subject: 'Algorithms',
+            tests: [
+              { id: 'cs-algo-test-1', title: 'Algorithms Test 1', marks: 25 },
+              { id: 'cs-algo-test-2', title: 'Algorithms Test 2', marks: 20 },
+            ],
+          },
+        ],
+      });
+    }
+    if (url.endsWith('/api/subject-tests/results')) {
+      capture.subjectTestResultsBody = JSON.parse(opts.body || '{}');
+      return jsonResponse(200, {
+        results: {
+          'cs-algo-test-1': { score: 20, max: 25, at: 1766000000000 },
+          'cs-algo-test-2': { score: 12, max: 20, at: 1766000000000 },
+        },
+      });
+    }
+    if (url.includes('/api/mocks?branch=')) {
+      return jsonResponse(200, []);
+    }
+    return jsonResponse(404, { error: `unmocked ${url}` });
+  };
+
+  const env = {
+    location: {
+      hostname: 'thegategrind.online',
+      origin: 'https://thegategrind.online',
+      href: 'https://thegategrind.online/profile#progress',
+    },
+    document: { title: 'Profile · The GATE Grind' },
+    localStorage: {
+      getItem: (key: string) => (key in storage ? storage[key] : null),
+    },
+    fetch: fetchMock,
+  };
+  return { env, capture, branchNames };
+}
+
+test('gateGrindApiCore extracts normalized authenticated API progress and never includes the token', async () => {
+  const { env, capture, branchNames } = createMockEnv();
+  const payload = await gateGrindApiCore(env as never);
+
+  assert.equal(payload.source, 'thegategrind.online');
+  assert.equal(payload.strategy, 'api-v1');
+  assert.equal(payload.apiVersion, 1);
+  assert.equal(payload.branch, `${branchNames.CS} + ${branchNames.DA}`);
+  assert.deepEqual(payload.branches, [branchNames.CS, branchNames.DA]);
+
+  // Dynamic branch names were used for the syllabus API calls.
+  assert.ok(
+    capture.urls.some((u) => decodeURIComponent(u).includes(`/api/syllabus?branch=${branchNames.CS}`)),
+  );
+  assert.ok(
+    capture.urls.some((u) => decodeURIComponent(u).includes(`/api/syllabus?branch=${branchNames.DA}`)),
+  );
+
+  // Subject totals use real syllabus question counts; retired subjects excluded.
+  assert.equal(payload.subjects.length, 2);
+  const algo = payload.subjects.find((s) => s.name === 'Algorithms');
+  assert.ok(algo);
+  assert.equal(algo.pyqTotal, 30);
+  assert.equal(algo.pyqTarget, 30);
+  assert.equal(algo.pyqSolved, 2); // latest unique questions (q1 & q2), retired subject attempt ignored
+  assert.equal(algo.accuracyPercent, 50); // q1 latest correct, q2 wrong
+  assert.equal(algo.checkpointsDone, 0);
+  assert.equal(algo.checkpointsTotal, 2);
+
+  const la = payload.subjects.find((s) => s.name === 'Linear Algebra');
+  assert.ok(la);
+  assert.equal(la.pyqTotal, 19);
+  assert.equal(la.checkpointsTotal, 1);
+
+  assert.equal(payload.progress.overallPyqSolved, 2);
+  assert.equal(payload.progress.overallPyqTotal, 49);
+  assert.equal(payload.progress.syllabusDone, 0);
+  assert.equal(payload.progress.syllabusTotal, 3);
+  assert.equal(payload.progress.streakDays, 2);
+  assert.equal(payload.progress.bestStreakDays, 5);
+  assert.equal(payload.progress.accuracyPercent, 80.8);
+  assert.equal(payload.progress.totalAttempts, 3);
+  assert.equal(payload.progress.correctAttempts, 2);
+
+  assert.equal(payload.aptitude.dailyCompleted, false);
+  assert.equal(payload.aptitude.timedTestsTaken, 3);
+  assert.equal(payload.aptitude.topics.length, 1);
+  assert.equal(payload.aptitude.topics[0].title, 'Grammar');
+  assert.equal(payload.aptitude.topics[0].accuracyPercent, 80);
+
+  assert.equal(payload.lists.length, 1);
+  assert.equal(payload.lists[0].id, '55');
+  assert.equal(payload.lists[0].name, 'Graphs Tricky');
+  assert.equal(payload.lists[0].itemCount, 3);
+  assert.equal(payload.lists[0].url, 'https://thegategrind.online/lists/55');
+
+  // Local subject-test result was submitted to the server for merging. The statistics
+  // feed wins when the same test is already there; results-only entries are added once.
+  assert.deepEqual(capture.subjectTestResultsBody, {
+    results: [{ id: 'cs-algo-test-1', score: 18, max: 25 }],
+  });
+  const subjectTest = payload.tests.find(
+    (t) => t.kind === 'subject_test' && t.title === 'Algorithms Test 1',
+  );
+  assert.ok(subjectTest);
+  assert.equal(subjectTest.score, 18);
+  assert.equal(subjectTest.maxScore, 25);
+  assert.equal(subjectTest.subjectName, 'Algorithms');
+
+  const subjectTest2 = payload.tests.filter(
+    (t) => t.kind === 'subject_test' && t.title === 'Algorithms Test 2',
+  );
+  assert.equal(subjectTest2.length, 1);
+  assert.equal(subjectTest2[0].score, 12);
+  assert.equal(subjectTest2[0].maxScore, 20);
+  assert.equal(subjectTest2[0].subjectName, 'Algorithms');
+
+  const checkpoint = payload.tests.find((t) => t.kind === 'checkpoint');
+  assert.ok(checkpoint);
+  assert.equal(checkpoint.title, 'Checkpoint · Basics');
+  assert.equal(checkpoint.subjectName, 'Algorithms');
+  assert.equal(checkpoint.maxScore, 24);
+
+  assert.ok(payload.tests.some((t) => t.kind === 'aptitude_daily'));
+
+  // Token is used only in Authorization headers, never in the returned payload.
+  assert.ok(capture.authHeaders.length > 0);
+  assert.ok(capture.authHeaders.every((h) => h === 'Bearer secret-token-value'));
+  const serialized = JSON.stringify(payload);
+  assert.ok(!serialized.includes('secret-token-value'));
+  assert.ok(!serialized.includes('pyq-gate-token'));
+  assert.ok(!serialized.includes('"token"'));
+
+  // The normalized payload passes strict server validation in authenticated API mode.
+  const validated = validateGateGrindPayload(payload);
+  assert.equal(validated.ok, true);
+  if (validated.ok) {
+    assert.equal(validated.apiMode, true);
+    assert.deepEqual(validated.payload.subjects, payload.subjects);
+  }
+});
+
+test('gateGrindApiCore detects dailyCompleted from test history when /api/aptitude/daily fails', async () => {
+  const { env } = createMockEnv();
+  const baseFetch = env.fetch;
+  const now = new Date();
+  const todayYmd =
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  env.fetch = async (url: string, opts?: { headers?: Record<string, string>; method?: string; body?: string }) => {
+    if (url.endsWith('/api/aptitude/daily')) {
+      return jsonResponse(500, { error: 'temporarily unavailable' });
+    }
+    if (url.includes('/api/users/me/statistics/tests')) {
+      return jsonResponse(200, [
+        {
+          attempt_id: 'daily-today',
+          test_id: todayYmd,
+          kind: 'APTITUDE_DAILY',
+          score: 6,
+          max_score: 12,
+          created_at: `${todayYmd}T07:55:00Z`,
+          statistics: null,
+        },
+      ]);
+    }
+    return baseFetch(url, opts);
+  };
+
+  const payload = await gateGrindApiCore(env as never);
+  assert.equal(payload.aptitude.dailyCompleted, true);
+});

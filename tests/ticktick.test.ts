@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createEmptyDatabase } from '../server/store.js';
+import {
+  buildTickTickFocusResponse,
+  fetchTickTickFocusRecords,
+  formatTickTickTimestamp,
+  mergeTickTickSessions,
+  toLocalDateString,
+} from '../server/services/ticktick.js';
+
+test('formats explicit local timezone offset (+0530 IST) and maps UTC timestamps to local date', () => {
+  assert.equal(formatTickTickTimestamp('2026-12-23', '00:00:00', '+0530'), '2026-12-23T00:00:00+0530');
+  // 2026-12-22T20:00:00Z is 2026-12-23 01:30 IST
+  assert.equal(toLocalDateString('2026-12-22T20:00:00Z', '+0530'), '2026-12-23');
+});
+
+test('fetches only Stopwatch (type=1), skips type=0 records, resolves taskId titles, and preserves manual assignments on merge', async () => {
+  const capturedUrls: string[] = [];
+  const mockFetch = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.includes('/open/v1/focus')) {
+      capturedUrls.push(url);
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'f1',
+            taskId: 't1',
+            type: 1,
+            startTime: '2026-12-23T07:00:00+0530',
+            endTime: '2026-12-23T08:00:00+0530',
+            tags: ['OS'],
+          },
+          {
+            id: 'f2',
+            title: 'Evening Stopwatch',
+            type: 1,
+            startTime: '2026-12-23T18:00:00+0530',
+            endTime: '2026-12-23T18:50:00+0530',
+            tags: [],
+          },
+          {
+            id: 'f3',
+            title: 'Short Stopwatch',
+            type: 1,
+            duration: 120, // 120 seconds = 2 minutes (must NOT become 120 minutes!)
+            startTime: '2026-12-23T09:00:00+0530',
+            tags: [],
+          },
+          {
+            id: 'f-legacy-pomo',
+            title: 'Ignored Pomodoro',
+            type: 0,
+            startTime: '2026-12-23T12:00:00+0530',
+            endTime: '2026-12-23T12:25:00+0530',
+            tags: ['OS'],
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/open/v1/project')) {
+      return new Response(JSON.stringify([{ id: 'p1' }]), { status: 200 });
+    }
+    if (url.includes('/open/v1/project/p1/data')) {
+      return new Response(
+        JSON.stringify({ tasks: [{ id: 't1', title: 'OS Morning Lecture' }] }),
+        { status: 200 },
+      );
+    }
+    return new Response('[]', { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const live = await fetchTickTickFocusRecords(
+    'fake-token',
+    '2026-12-23',
+    '2026-12-23',
+    '+0530',
+    {},
+    { fetchFn: mockFetch },
+  );
+
+  assert.equal(capturedUrls.length, 1);
+  assert.ok(capturedUrls[0].includes('type=1'));
+  assert.ok(!capturedUrls.some((u) => u.includes('type=0')));
+  assert.ok(capturedUrls.every((u) => u.includes(encodeURIComponent('+0530')) || u.includes('+0530')));
+  assert.equal(live.sessions.find((s) => s.id === 'f-legacy-pomo'), undefined);
+  const s1 = live.sessions.find((s) => s.id === 'f1')!;
+  const s2 = live.sessions.find((s) => s.id === 'f2')!;
+  const s3 = live.sessions.find((s) => s.id === 'f3')!;
+  assert.equal(s1.title, 'OS Morning Lecture');
+  assert.equal(s1.durationMinutes, 60);
+  assert.equal(s2.durationMinutes, 50);
+  assert.equal(s3.durationMinutes, 2); // 120 seconds -> 2 minutes
+
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      chapters: [],
+      dpps: [],
+      pyqTarget: 100,
+      pyqSolved: 0,
+      pyqLogs: [],
+    },
+    {
+      id: 'subj-dbms',
+      code: 'DBMS',
+      name: 'Database Systems',
+      order: 2,
+      chapters: [],
+      dpps: [],
+      pyqTarget: 100,
+      pyqSolved: 0,
+      pyqLogs: [],
+    },
+  ];
+
+  // Existing manual override on f2 (type=1) must survive re-sync merge;
+  // legacy cached type=0 session must be dropped during merge.
+  const existing = [
+    {
+      id: 'f2',
+      type: 1 as const,
+      title: 'Evening Stopwatch',
+      tags: [],
+      startTime: '2026-12-23T18:00:00+0530',
+      endTime: '2026-12-23T18:50:00+0530',
+      durationMinutes: 50,
+      date: '2026-12-23',
+      subjectId: 'subj-dbms',
+      manualAssignment: true,
+      cachedAt: '2026-12-23T19:00:00Z',
+    },
+    {
+      id: 'legacy-pomo',
+      type: 0 as const,
+      title: 'Legacy Pomodoro',
+      tags: ['OS'],
+      startTime: '2026-12-23T15:00:00+0530',
+      endTime: '2026-12-23T15:25:00+0530',
+      durationMinutes: 25,
+      date: '2026-12-23',
+      subjectId: 'subj-os',
+      manualAssignment: true,
+      cachedAt: '2026-12-23T15:30:00Z',
+    },
+  ];
+
+  const merged = mergeTickTickSessions(existing, live.sessions, db.subjects, db.aliases);
+  const f1 = merged.find((s) => s.id === 'f1')!;
+  const f2 = merged.find((s) => s.id === 'f2')!;
+  assert.equal(f1.subjectId, 'subj-os'); // auto-matched from tag OS
+  assert.equal(f2.subjectId, 'subj-dbms'); // manual assignment preserved
+  assert.equal(merged.find((s) => s.id === 'legacy-pomo'), undefined);
+});
+
+test('always counts unassigned Stopwatch (type=1) sessions in Total Effort and excludes legacy type=0', () => {
+  const db = createEmptyDatabase('+0530');
+  db.ticktickCache.sessions = [
+    {
+      id: 's1',
+      type: 1,
+      title: 'Stopwatch Unassigned',
+      tags: [],
+      startTime: '2026-12-23T08:00:00+0530',
+      endTime: '2026-12-23T09:00:00+0530',
+      durationMinutes: 60,
+      date: '2026-12-23',
+      cachedAt: '2026-12-23T10:00:00Z',
+    },
+    {
+      id: 's2',
+      type: 0,
+      title: 'Legacy Pomodoro Unassigned',
+      tags: [],
+      startTime: '2026-12-23T10:00:00+0530',
+      endTime: '2026-12-23T10:25:00+0530',
+      durationMinutes: 25,
+      date: '2026-12-23',
+      cachedAt: '2026-12-23T10:30:00Z',
+    },
+  ];
+
+  const focus = buildTickTickFocusResponse(db, '2026-12-23', 'cache');
+  assert.equal(focus.dailyTotalMinutes, 60);
+  assert.equal(focus.weeklyTotalMinutes, 60);
+  assert.equal(focus.stopwatchMinutes, 60);
+  assert.equal(focus.unassignedMinutes, 60);
+  assert.equal(focus.unassignedCount, 1);
+  assert.equal(focus.sessions.length, 1);
+  assert.equal(focus.allCachedSessions.length, 1);
+});

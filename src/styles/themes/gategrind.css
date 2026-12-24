@@ -1,0 +1,259 @@
+/*
+ * GATE Command Center — GateGrind Theme (DESIGN.md)
+ * Dark-first engineer's workbench: obsidian canvas, cool steel-blue hairlines,
+ * JetBrains Mono precision, pill-vs-sharp geometry, and tactile stationery accents.
+ *
+ * Edit ONLY this file (or paste overrides in Settings -> Custom CSS) to re-skin the entire app.
+ */
+
+:root {
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --font-sans: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-hand: 'Caveat', cursive;
+  --font-pixel: 'Jersey 10', 'JetBrains Mono', monospace;
+
+  --radius-card: 16px;
+  --radius-panel: 12px;
+  --radius-control: 9999px;
+  --radius-sharp: 0px;
+  --radius-feature: 20px;
+  --radius-pill: 9999px;
+
+  --spring: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --transition-fast: 150ms var(--spring);
+  --transition-smooth: 240ms var(--spring);
+
+  --blur-glass: none;
+  --bg-backdrop: none;
+  --rail-width: 244px;
+  --rail-width-collapsed: 72px;
+
+  /* Typography */
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+}
+
+/* =========================================================================
+   DARK MODE (PRIMARY) — Obsidian Canvas + Cool Steel-Blue Chrome
+   ========================================================================= */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* GateGrind alias tokens */
+  --surface-line: #536477;
+  --control-line: #8a9db4;
+  --control-fill: #243347;
+  --control-hover: #304663;
+  --control-selected: #263f60;
+  --control-selected-line: #9ac5ff;
+  --blue-action-line: #a2c8fa;
+  --primary-line: #607c99;
+  --surface-shadow: 0 12px 34px -16px rgba(0, 0, 0, 0.7);
+
+  /* Core surfaces */
+  --bg-canvas: #090909;
+  --bg-backdrop: none;
+  --bg-container: #111111;
+  --bg-container-solid: #111111;
+  --bg-container-elevated: #111111;
+  --bg-subtle: #111111;
+  --bg-hover: color-mix(in srgb, #7db5ff 9%, #111111);
+  --bg-active: #263f60;
+  --bg-input: #111111;
+  --bg-rail: #090909;
+  --bg-overlay: rgba(9, 9, 9, 0.78);
+
+  /* Hairlines */
+  --border-primary: var(--surface-line);
+  --border-subtle: rgba(83, 100, 119, 0.45);
+  --border-strong: var(--control-line);
+  --border-specular: transparent;
+
+  /* Ink */
+  --text-primary: #ffffff;
+  --text-secondary: #b0b8c2;
+  --text-tertiary: #9eb0c2;
+  --text-inverse: #090909;
+
+  /* Semantic accents */
+  --accent-primary: #21569f;
+  --accent-ink: #60a5fa;
+  --accent-primary-hover: #304663;
+  --accent-soft: #243347;
+  --accent-border: #a2c8fa;
+  --accent-glow: transparent;
+
+  /* Stationery & tactile palette */
+  --sky-pop: #60a5fa;
+  --pop-yellow: #ffe066;
+  --countdown-gold: #ffe14d;
+  --countdown-ink: #181203;
+  --blueprint-emerald: #0f5c48;
+  --feedback-ice: #193442;
+  --feedback-line: #507185;
+  --feedback-accent: #c3dfef;
+  --feedback-shadow: #091a24;
+  --coral-ring: #e5675f;
+  --whatsapp-mint: #c4f5c8;
+  --metal-mid: #62747f;
+  --metal-line: #667580;
+  --weightage-top-bar: #7db5ff;
+  --weightage-bar: #53728b;
+
+  /* Status */
+  --status-positive: #34d399;
+  --status-positive-bg: #173a2b;
+  --status-positive-hi: #204e3a;
+  --status-positive-soft: #173a2b;
+  --status-positive-border: #204e3a;
+  --status-positive-glow: transparent;
+
+  --status-warning: #ffe066;
+  --status-warning-soft: rgba(255, 224, 102, 0.14);
+  --status-warning-border: rgba(255, 224, 102, 0.45);
+  --status-warning-glow: transparent;
+
+  --status-negative: #e5484d;
+  --status-negative-soft: rgba(229, 72, 77, 0.14);
+  --status-negative-border: rgba(229, 72, 77, 0.45);
+  --status-negative-glow: transparent;
+
+  --status-off: #536477;
+
+  /* Elevation & hard offset shadows */
+  --shadow-card: 0 12px 34px -16px rgba(0, 0, 0, 0.7);
+  --shadow-sm: none;
+  --shadow-btn: none;
+  --shadow-btn-primary: inset 0 1px 0 rgba(162, 200, 250, 0.35), 0 4px 14px -4px rgba(0, 0, 0, 0.6);
+  --shadow-modal: 0 24px 64px -16px rgba(0, 0, 0, 0.85), 0 0 0 1px var(--surface-line);
+  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--control-line);
+  --shadow-nav-active: 3px 3px 0 #60a5fa;
+  --shadow-pop: 4px 4px 0 var(--text-primary);
+  --shadow-feedback: 5px 5px 0 var(--feedback-shadow);
+  --shadow-hover-pop: 3px 3px 0 var(--text-primary);
+
+  /* Active-focus hierarchy */
+  --focus-dim-opacity: 0.56;
+  --focus-active-bg: var(--control-selected);
+  --focus-active-shadow: inset 0 0 0 1px var(--control-selected-line);
+
+  /* Rings & tracks */
+  --track-bg: rgba(255, 255, 255, 0.14);
+  --switch-track: var(--control-fill);
+  --switch-thumb: #ffffff;
+}
+
+/* =========================================================================
+   LIGHT MODE — Crisp Paper White + Exact Steel-Blue Parity
+   ========================================================================= */
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* GateGrind alias tokens */
+  --surface-line: #aab6c5;
+  --control-line: #6e8095;
+  --control-fill: #edf3fa;
+  --control-hover: #deeafa;
+  --control-selected: #d6e8fc;
+  --control-selected-line: #235a94;
+  --blue-action-line: #132f53;
+  --primary-line: #597693;
+  --surface-shadow: 0 12px 34px -20px rgba(20, 37, 63, 0.35);
+
+  /* Core surfaces */
+  --bg-canvas: #ffffff;
+  --bg-backdrop: none;
+  --bg-container: #ffffff;
+  --bg-container-solid: #ffffff;
+  --bg-container-elevated: #ffffff;
+  --bg-subtle: #fafafa;
+  --bg-hover: color-mix(in srgb, #7db5ff 9%, #ffffff);
+  --bg-active: #d6e8fc;
+  --bg-input: #ffffff;
+  --bg-rail: #ffffff;
+  --bg-overlay: rgba(20, 37, 63, 0.36);
+
+  /* Hairlines */
+  --border-primary: var(--surface-line);
+  --border-subtle: rgba(170, 182, 197, 0.55);
+  --border-strong: var(--control-line);
+  --border-specular: transparent;
+
+  /* Ink */
+  --text-primary: #000000;
+  --text-secondary: #595959;
+  --text-tertiary: #616161;
+  --text-inverse: #ffffff;
+
+  /* Semantic accents */
+  --accent-primary: #21569f;
+  --accent-ink: #1e4d8f;
+  --accent-primary-hover: #304663;
+  --accent-soft: #edf3fa;
+  --accent-border: #132f53;
+  --accent-glow: transparent;
+
+  /* Stationery & tactile palette */
+  --sky-pop: #60a5fa;
+  --pop-yellow: #ffe066;
+  --countdown-gold: #ffe14d;
+  --countdown-ink: #181203;
+  --blueprint-emerald: #0f5c48;
+  --feedback-ice: #d5eaf4;
+  --feedback-line: #233c49;
+  --feedback-accent: #233c49;
+  --feedback-shadow: #233c49;
+  --coral-ring: #e5675f;
+  --whatsapp-mint: #c4f5c8;
+  --metal-mid: #d2d9df;
+  --metal-line: #a4adb5;
+  --weightage-top-bar: #427caf;
+  --weightage-bar: #96b3cb;
+
+  /* Status */
+  --status-positive: #0f5c48;
+  --status-positive-bg: #e7f6ee;
+  --status-positive-hi: #ccebd9;
+  --status-positive-soft: rgba(15, 92, 72, 0.1);
+  --status-positive-border: rgba(15, 92, 72, 0.35);
+  --status-positive-glow: transparent;
+
+  --status-warning: #8a5a00;
+  --status-warning-soft: rgba(255, 224, 102, 0.35);
+  --status-warning-border: #8a5a00;
+  --status-warning-glow: transparent;
+
+  --status-negative: #e5484d;
+  --status-negative-soft: rgba(229, 72, 77, 0.1);
+  --status-negative-border: rgba(229, 72, 77, 0.45);
+  --status-negative-glow: transparent;
+
+  --status-off: #aab6c5;
+
+  /* Elevation & hard offset shadows */
+  --shadow-card: 0 12px 34px -20px rgba(20, 37, 63, 0.35);
+  --shadow-sm: none;
+  --shadow-btn: none;
+  --shadow-btn-primary: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px -4px rgba(19, 47, 83, 0.3);
+  --shadow-modal: 0 24px 64px -20px rgba(20, 37, 63, 0.35), 0 0 0 1px var(--surface-line);
+  --shadow-thumb: 0 1px 3px rgba(20, 37, 63, 0.22), 0 0 0 1px var(--control-line);
+  --shadow-nav-active: 3px 3px 0 #60a5fa;
+  --shadow-pop: 4px 4px 0 var(--text-primary);
+  --shadow-feedback: 5px 5px 0 var(--feedback-shadow);
+  --shadow-hover-pop: 3px 3px 0 var(--text-primary);
+
+  /* Active-focus hierarchy */
+  --focus-dim-opacity: 0.56;
+  --focus-active-bg: var(--control-selected);
+  --focus-active-shadow: inset 0 0 0 1px var(--control-selected-line);
+
+  /* Rings & tracks */
+  --track-bg: rgba(20, 37, 63, 0.1);
+  --switch-track: var(--control-fill);
+  --switch-thumb: #ffffff;
+}

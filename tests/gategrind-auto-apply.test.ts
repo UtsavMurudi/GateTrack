@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import test from 'node:test';
+
+async function startTempServer() {
+  const originalCwd = process.cwd();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-auto-apply-'));
+  process.chdir(tmpDir);
+
+  const { createApp } = await import('../server/index.js');
+  const { clearPendingPreviews } = await import('../server/services/previewQueue.js');
+  clearPendingPreviews();
+
+  const app = createApp();
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  return {
+    baseUrl,
+    close: async () => {
+      server.closeAllConnections?.();
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+      process.chdir(originalCwd);
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // Windows occasionally delays releasing temp dir handles briefly.
+      }
+    },
+  };
+}
+
+function makeApiPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    source: 'thegategrind.online',
+    strategy: 'api-v1',
+    apiVersion: 1,
+    capturedAt: '2026-12-24T08:15:00.000Z',
+    branch: 'Computer Science',
+    routesScanned: ['/api/syllabus', '/api/aptitude/daily'],
+    subjects: [
+      {
+        name: 'Algorithms',
+        pyqSolved: 12,
+        pyqTotal: 100,
+        pyqTarget: 100,
+        checkpointsDone: 1,
+        checkpointsTotal: 4,
+      },
+    ],
+    aptitude: {
+      dailyCompleted: true,
+      timedTestsTaken: 18,
+      topics: [{ title: 'Grammar', completed: true, attempts: 10, accuracyPercent: 90 }],
+    },
+    lists: [
+      {
+        id: 'list-1',
+        name: 'Graphs Tricky',
+        itemCount: 4,
+        url: 'https://thegategrind.online/lists/list-1',
+      },
+    ],
+    tests: [
+      {
+        attemptId: 'daily-2026-12-24',
+        title: 'Daily Aptitude · 2026-12-24',
+        kind: 'aptitude_daily',
+        status: 'completed',
+        score: 6,
+        maxScore: 12,
+        dateHint: '2026-12-24',
+      },
+    ],
+    progress: {
+      branch: 'Computer Science',
+      overallPyqSolved: 12,
+      overallPyqTotal: 100,
+      syllabusDone: 1,
+      syllabusTotal: 4,
+      streakDays: 1,
+    },
+    ...overrides,
+  };
+}
+
+test('autoApplyGateGrindApi defaults to false, persists, and controls API-v1 auto-apply', async () => {
+  const ctx = await startTempServer();
+  try {
+    // 1. Default off: setting is false and API-v1 preview stays queued
+    const initialRes = await fetch(`${ctx.baseUrl}/api/bootstrap`);
+    assert.equal(initialRes.status, 200);
+    const initial = (await initialRes.json()) as {
+      settings: { autoApplyGateGrindApi?: boolean };
+      subjects: Array<{ name: string; pyqSolved: number }>;
+    };
+    assert.equal(initial.settings.autoApplyGateGrindApi, false);
+
+    const queuedRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(makeApiPayload()),
+    });
+    assert.equal(queuedRes.status, 200);
+    const queuedPreview = (await queuedRes.json()) as { autoApplied?: boolean };
+    assert.equal(queuedPreview.autoApplied, undefined);
+
+    const pendingBefore = (await (
+      await fetch(`${ctx.baseUrl}/api/sync/pending-previews`)
+    ).json()) as { previews: unknown[] };
+    assert.equal(pendingBefore.previews.length, 1);
+
+    const bootBefore = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
+      subjects: unknown[];
+    };
+    assert.equal(bootBefore.subjects.length, 0);
+
+    // 2. Enable toggle via PATCH /api/settings
+    const patchRes = await fetch(`${ctx.baseUrl}/api/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoApplyGateGrindApi: true }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patched = (await patchRes.json()) as {
+      settings: { autoApplyGateGrindApi?: boolean };
+    };
+    assert.equal(patched.settings.autoApplyGateGrindApi, true);
+
+    // 3. Valid api-v1 payload auto-applies immediately and leaves NO new pending preview
+    const autoRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://thegategrind.online',
+      },
+      body: JSON.stringify(makeApiPayload()),
+    });
+    assert.equal(autoRes.status, 200);
+    assert.equal(autoRes.headers.get('access-control-allow-origin'), 'https://thegategrind.online');
+    const autoPreview = (await autoRes.json()) as { autoApplied?: boolean; previewId: string };
+    assert.equal(autoPreview.autoApplied, true);
+
+    const pendingAfter = (await (
+      await fetch(`${ctx.baseUrl}/api/sync/pending-previews`)
+    ).json()) as { previews: Array<{ previewId: string }> };
+    assert.ok(!pendingAfter.previews.some((p) => p.previewId === autoPreview.previewId));
+
+    const bootAfter = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
+      subjects: Array<{ name: string; pyqSolved: number }>;
+      gateGrindSnapshot?: {
+        aptitude?: { dailyCompleted?: boolean; timedTestsTaken?: number };
+        lists?: Array<{ id: string; name: string; showOnPass?: string }>;
+      };
+    };
+    assert.equal(bootAfter.subjects.length, 1);
+    assert.equal(bootAfter.subjects[0].name, 'Algorithms');
+    assert.equal(bootAfter.subjects[0].pyqSolved, 12);
+    assert.equal(bootAfter.gateGrindSnapshot?.aptitude?.dailyCompleted, true);
+    assert.equal(bootAfter.gateGrindSnapshot?.aptitude?.timedTestsTaken, 18);
+
+    // 4. Pin a list rule and confirm subsequent auto-apply preserves it
+    const pinRes = await fetch(`${ctx.baseUrl}/api/sync/gategrind/lists/list-1`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ showOnPass: '3plus' }),
+    });
+    assert.equal(pinRes.status, 200);
+
+    const resyncRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        makeApiPayload({
+          lists: [
+            {
+              id: 'list-1',
+              name: 'Graphs Tricky',
+              itemCount: 7,
+              url: 'https://thegategrind.online/lists/list-1',
+            },
+          ],
+        }),
+      ),
+    });
+    assert.equal(resyncRes.status, 200);
+    const bootResync = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
+      gateGrindSnapshot?: { lists?: Array<{ id: string; itemCount: number; showOnPass: string }> };
+    };
+    assert.equal(bootResync.gateGrindSnapshot?.lists?.[0]?.itemCount, 7);
+    assert.equal(bootResync.gateGrindSnapshot?.lists?.[0]?.showOnPass, '3plus');
+
+    // 5. Legacy non-API payload MUST NOT auto-apply even when the setting is on
+    const legacyRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'thegategrind.online',
+        subjects: [{ name: 'Legacy Subject', pyqSolved: 5, pyqTarget: 50 }],
+      }),
+    });
+    assert.equal(legacyRes.status, 200);
+    const legacyPreview = (await legacyRes.json()) as { autoApplied?: boolean };
+    assert.equal(legacyPreview.autoApplied, undefined);
+
+    const bootLegacy = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
+      subjects: Array<{ name: string }>;
+    };
+    assert.ok(!bootLegacy.subjects.some((s) => s.name === 'Legacy Subject'));
+  } finally {
+    await ctx.close();
+  }
+});

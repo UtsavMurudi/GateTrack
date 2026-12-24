@@ -33,15 +33,25 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
 
 ## Quick Start
 
-### Option 1: Download a Portable Release (Windows)
+### Option 1: One-Line PowerShell Install *(Windows, recommended)*
+
+Paste this into PowerShell — no admin rights or Git required (just **Node.js 20+**):
+
+```powershell
+iwr -useb https://raw.githubusercontent.com/UtsavMurudi/gate-command-center/main/scripts/install.ps1 | iex
+```
+
+This downloads the latest release to `%LOCALAPPDATA%\GATECommandCenter`, creates **Desktop** and **Start Menu** shortcuts (`GATE Command Center`), and **preserves your existing `server\data\` and `.env`** whenever you re-run it to update.
+
+On first launch, a clean empty `server/data/db.json` is created automatically. Click **Load Demo Workspace** inside the app to explore, or add your own subjects.
+
+### Option 2: Download a Portable Release (Windows)
 
 1. Download the latest `gate-command-center-v*-win-portable.zip` from the **[Releases](https://github.com/UtsavMurudi/gate-command-center/releases)** page.
 2. Unzip it anywhere and make sure **Node.js 20+** is installed.
 3. Double-click **`start.bat`** and open **`http://127.0.0.1:3001`**.
 
-On first launch, a clean empty `server/data/db.json` is created automatically. Click **Load Demo Workspace** inside the app to explore, or add your own subjects.
-
-### Option 2: Run from Source
+### Option 3: Run from Source
 
 ```bash
 git clone https://github.com/UtsavMurudi/gate-command-center.git

@@ -172,8 +172,10 @@ if (isMain) {
       { file: EXTENSION_CORE_OUTPUT, expected: expectedCore },
       { file: USERSCRIPT_OUTPUT, expected: expectedUserscript },
     ];
+    const normalizeEol = (s) => s.replace(/\r\n/g, '\n');
     const stale = targets.filter(
-      ({ file, expected }) => !fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== expected,
+      ({ file, expected }) =>
+        !fs.existsSync(file) || normalizeEol(fs.readFileSync(file, 'utf8')) !== normalizeEol(expected),
     );
     if (stale.length > 0) {
       for (const { file } of stale) {

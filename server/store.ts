@@ -11,6 +11,7 @@ import type {
 } from './types.js';
 import { DEFAULT_MASTERY_WEIGHTS } from './services/mastery.js';
 import { addDays, createRevisionRow } from './services/spacedRepetition.js';
+import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.js';
 import { ensureTimetableInitialized } from './services/scheduler.js';
 import { toLocalDateString } from './services/ticktick.js';
 
@@ -116,6 +117,8 @@ export function createDefaultSettings(): AppSettings {
     flexStreakTargetDays: 5,
     plannedRestDays: [],
     flexStreakMinTickTickMinutes: 15,
+    srDesiredRetention: 0.9,
+    recallRevealEnabled: true,
     timetableGoal: {
       mode: 'hours_per_day',
       includeDpps: true,
@@ -252,9 +255,24 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
         1,
         Math.min(240, Math.round(Number(raw.settings?.flexStreakMinTickTickMinutes ?? 15) || 15)),
       ),
+      srDesiredRetention: clampDesiredRetention(raw.settings?.srDesiredRetention),
+      recallRevealEnabled: raw.settings?.recallRevealEnabled !== false,
     },
     subjects: rawSubjects,
-    revisions: Array.isArray(raw.revisions) ? raw.revisions : [],
+    revisions: Array.isArray(raw.revisions)
+      ? raw.revisions.map((r) =>
+          r.fsrs
+            ? r
+            : {
+                ...r,
+                fsrs: initFsrsStateFromLegacy(
+                  r.intervalDays || 3,
+                  r.confidence || 'medium',
+                  r.totalRevisions || 0,
+                ),
+              },
+        )
+      : [],
     timetable: raw.timetable && typeof raw.timetable === 'object' ? raw.timetable : {},
     aliases: Array.isArray(raw.aliases) ? raw.aliases : [],
     ticktickCache: {
@@ -269,6 +287,10 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       raw.gateGrindSnapshot && typeof raw.gateGrindSnapshot === 'object'
         ? raw.gateGrindSnapshot
         : undefined,
+    mistakes: Array.isArray(raw.mistakes) ? raw.mistakes : [],
+    mockPostMortems: Array.isArray(raw.mockPostMortems) ? raw.mockPostMortems : [],
+    syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
+    dailyCheckIns: Array.isArray(raw.dailyCheckIns) ? raw.dailyCheckIns : [],
   };
 }
 

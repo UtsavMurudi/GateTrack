@@ -17,6 +17,7 @@ import type {
 } from '../types.js';
 import { deriveSubjectCode, normalizeText, resolveSubjectAlias } from './aliasMapper.js';
 import { isGateGrindApiPayload } from './gateGrindPayload.js';
+import { syncPostMortemsFromSnapshot } from './analysis.js';
 
 const ACCENT_CYCLE: LedAccent[] = ['amber', 'olive', 'cobalt', 'red'];
 
@@ -652,9 +653,22 @@ export function applyGateGrindSync(
       tests: [...mergedTestsMap.values()],
     };
     db.gateGrindSnapshot = nextSnapshot;
+    syncPostMortemsFromSnapshot(db);
   }
 
   db.meta.lastGateGrindSyncAt = nowIso;
+  if (!Array.isArray(db.syncAuditLog)) db.syncAuditLog = [];
+  db.syncAuditLog.unshift({
+    id: `aud-${randomUUID().slice(0, 8)}`,
+    at: nowIso,
+    source: 'gategrind',
+    apiMode,
+    added: counts.added,
+    updated: counts.updated,
+    kept: counts.kept,
+    warnings: payload.warnings ?? [],
+  });
+  if (db.syncAuditLog.length > 40) db.syncAuditLog = db.syncAuditLog.slice(0, 40);
   return {
     applied: true,
     kind: 'gategrind',

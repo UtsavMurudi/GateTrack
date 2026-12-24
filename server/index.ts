@@ -15,6 +15,7 @@ import {
   computeFlexStreak,
   computeNextNearestWins,
 } from './services/activity.js';
+import { resolvePrerequisiteIds } from './services/prereqs.js';
 import {
   buildTickTickFocusResponse,
   getEnvFilePath,
@@ -27,6 +28,7 @@ import { timetableRouter } from './routes/timetable.js';
 import { revisionRouter } from './routes/revision.js';
 import { ticktickRouter } from './routes/ticktick.js';
 import { settingsRouter } from './routes/settings.js';
+import { analysisRouter } from './routes/analysis.js';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 3001);
@@ -172,7 +174,16 @@ export function createApp(): express.Express {
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
     const goalSummary = computeGoalSummary(db, today);
-    const revisions = sortRevisionsByUrgency(db.revisions, today);
+    const subjById = new Map(db.subjects.map((s) => [s.id, s]));
+    const revisions = sortRevisionsByUrgency(db.revisions, today).map((row) => {
+      const subj = subjById.get(row.subjectId);
+      const prereqCodes = subj
+        ? resolvePrerequisiteIds(subj, db.subjects)
+            .map((id) => subjById.get(id)?.code)
+            .filter((c): c is string => Boolean(c))
+        : [];
+      return { ...row, prereqCodes };
+    });
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
     const activityHeatmap = buildActivityHeatmap(db, today, 112);
@@ -229,6 +240,7 @@ export function createApp(): express.Express {
   app.use('/api/revision', revisionRouter);
   app.use('/api/ticktick', ticktickRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/analysis', analysisRouter);
 
   // Unknown API route handler
   app.use('/api', (_req, res) => {

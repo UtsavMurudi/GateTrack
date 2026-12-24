@@ -505,6 +505,35 @@
     if (Number.isFinite(score)) test.score = score;
     if (Number.isFinite(maxScore)) test.maxScore = maxScore;
 
+    // Normalize optional per-question attempt details when present on the API response.
+    const rawQs = arr(row.questions || row.questionDetails || row.question_results || row.attempts);
+    if (rawQs.length > 0) {
+      const normalizedQs = rawQs
+        .map(function (q, qIdx) {
+          if (!q || typeof q !== 'object') return null;
+          const rawSt = String(q.status || q.result || (q.is_correct === true ? 'correct' : q.is_correct === false ? 'wrong' : q.attempted === false ? 'unattempted' : '')).toLowerCase();
+          let st = '';
+          if (rawSt === 'correct' || rawSt === 'right') st = 'correct';
+          else if (rawSt === 'wrong' || rawSt === 'incorrect') st = 'wrong';
+          else if (rawSt === 'unattempted' || rawSt === 'skipped') st = 'unattempted';
+          if (!st) return null;
+          const item = {
+            questionRef: String(q.questionRef || q.question_id || q.questionId || ('Q' + (qIdx + 1))).slice(0, 80),
+            status: st,
+          };
+          if (q.topic || q.topicName || q.topic_name) {
+            item.topic = String(q.topic || q.topicName || q.topic_name).slice(0, 160);
+          }
+          const marksNum = Number(q.marks !== undefined ? q.marks : q.marks_awarded);
+          if (Number.isFinite(marksNum) && marksNum >= -10 && marksNum <= 50) item.marks = marksNum;
+          const secsNum = Number(q.timeSeconds !== undefined ? q.timeSeconds : q.time_seconds);
+          if (Number.isFinite(secsNum) && secsNum >= 0 && secsNum <= 36000) item.timeSeconds = Math.round(secsNum);
+          return item;
+        })
+        .filter(Boolean);
+      if (normalizedQs.length > 0) test.questionDetails = normalizedQs.slice(0, 200);
+    }
+
     if (rawKind === 'CHECKPOINT') {
       const topic = topicMeta.get(testId);
       const cp = checkpointByTopic.get(testId);

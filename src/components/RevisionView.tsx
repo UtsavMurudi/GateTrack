@@ -121,6 +121,21 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [filterMode, setFilterMode] = useState<'all' | 'due' | 'overdue'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [recallMode, setRecallMode] = useState(true);
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
+  const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
+  const revealRow = (id: string) =>
+    setRevealedIds((prev) => new Set([...prev, id]));
+
+  const loadInterleaved = async () => {
+    try {
+      const res = await api.get<{ items: Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> }>('/revision/interleaved-drill?count=15');
+      setInterleaved(res.items);
+      onNotify(`Generated interleaved 15-Q drill across ${res.items.length} subject(s).`, 'cobalt');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to build interleaved drill.', 'red');
+    }
+  };
 
   const filteredRows = rows.filter((r) => {
     if (filterMode === 'due' && !r.isDue) return false;
@@ -281,6 +296,22 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           >
             Export TSV (Sheets)
           </button>
+          <a
+            href="/api/analysis/war-sheet"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-rect"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+          >
+            Final War Sheet
+          </a>
+          <button
+            type="button"
+            className="btn-rect"
+            onClick={() => void loadInterleaved()}
+          >
+            Interleaved Drill
+          </button>
         </div>
       </div>
 
@@ -290,10 +321,19 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             Retention Insights
           </span>
           <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit', opacity: 0.92 }}>
-            Cadence: 3 → 7 → 14 → 30 → 60 → 120 → 180 → 240 days · Low steps back 1 stage, Med repeats, High advances.
+            FSRS-5/6 adaptive DSR scheduler · Low = Lapse Repair, Med = Hard, High = Good · Blank-sheet recall active.
           </span>
         </div>
-        <div className="flex-row gap-3 font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700, color: 'inherit' }}>
+        <div className="flex-row gap-3 font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700, color: 'inherit', alignItems: 'center' }}>
+          <label className="flex-row gap-1" style={{ cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>
+            <input
+              type="checkbox"
+              checked={recallMode}
+              onChange={(e) => setRecallMode(e.target.checked)}
+            />
+            Recall reveal
+          </label>
+          <span>·</span>
           <span>{dueCount} due</span>
           <span>·</span>
           <span>{overdueCount} overdue</span>
@@ -302,7 +342,30 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         </div>
       </div>
 
-      {nextDueRow && (
+      {interleaved && interleaved.length > 0 && (
+        <PanelFrame padding="sm" className="flex-col gap-2">
+          <div className="flex-between">
+            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+              INTERLEAVED MIXED-SUBJECT DRILL (15 Qs · STRATEGY DISCRIMINATION)
+            </span>
+            <ActionButton size="sm" variant="ghost" onClick={() => setInterleaved(null)}>
+              <X size={11} />
+              Close
+            </ActionButton>
+          </div>
+          <div className="flex-row gap-2 flex-wrap">
+            {interleaved.map((it, idx) => (
+              <span key={`${it.subjectCode}-${idx}`} className="badge badge-cobalt">
+                {it.questionQuota}Q · {it.subjectCode}: {it.chapterTitle} ({it.reason})
+              </span>
+            ))}
+          </div>
+        </PanelFrame>
+      )}
+
+      {nextDueRow && (() => {
+        const isRevealed = !recallMode || revealedIds.has(nextDueRow.id);
+        return (
         <div className="stem-box flex-col gap-3">
           <div className="flex-between flex-wrap gap-2">
             <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
@@ -311,20 +374,53 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 ACTIVE REVISION · {nextDueRow.subjectName}
               </span>
             </div>
-            <span className="badge badge-neutral tabular-nums">
-              {formatStageBadge(nextDueRow.stageIndex, nextDueRow.stageLabel)} · {nextDueRow.daysSinceRevision}d elapsed
-              {nextDueRow.daysOverdue > 0 ? ` (+${nextDueRow.daysOverdue}d overdue)` : ''}
-            </span>
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              {nextDueRow.retrievabilityPct !== undefined && (
+                <span className="badge badge-cobalt tabular-nums">
+                  R {nextDueRow.retrievabilityPct}% · S {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · D {nextDueRow.fsrsDifficulty ?? 5}
+                </span>
+              )}
+              <span className="badge badge-neutral tabular-nums">
+                {formatStageBadge(nextDueRow.stageIndex, nextDueRow.stageLabel)} · {nextDueRow.daysSinceRevision}d elapsed
+                {nextDueRow.daysOverdue > 0 ? ` (+${nextDueRow.daysOverdue}d overdue)` : ''}
+              </span>
+            </div>
           </div>
           <div className="flex-between flex-wrap gap-3" style={{ alignItems: 'center' }}>
             <div className="flex-col gap-1" style={{ minWidth: 0, flex: 1 }}>
               <div className="font-mono-tech text-bright" style={{ fontSize: '18px', fontWeight: 700 }}>
                 {nextDueRow.chapterTitle}
               </div>
-              <div className="font-mono-tech text-muted" style={{ fontSize: '12.5px' }}>
-                Method: {nextDueRow.actionMethod}
-              </div>
-              {(() => {
+              {!isRevealed ? (
+                <div className="feedback-callout flex-between flex-wrap gap-2" style={{ marginTop: '6px', padding: '10px 14px' }}>
+                  <span className="font-mono-tech" style={{ fontSize: '12px' }}>
+                    Blank-sheet active recall: write key formulas &amp; concepts from memory before revealing hints.
+                  </span>
+                  <ActionButton size="sm" variant="primary" onClick={() => revealRow(nextDueRow.id)}>
+                    Reveal Notes &amp; Grade
+                  </ActionButton>
+                </div>
+              ) : (
+                <>
+                  <div className="font-mono-tech text-muted" style={{ fontSize: '12.5px' }}>
+                    Method: {nextDueRow.actionMethod}
+                  </div>
+                  {(nextDueRow.lastStepBack || nextDueRow.confidence === 'low') &&
+                    ((nextDueRow as EnrichedRevisionRow & { prereqCodes?: string[] }).prereqCodes?.length ?? 0) > 0 && (
+                      <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '4px' }}>
+                        <span className="badge badge-amber" style={{ fontSize: '10px' }}>
+                          Prereq repair: revisit {(nextDueRow as EnrichedRevisionRow & { prereqCodes?: string[] }).prereqCodes!.join(', ')}
+                        </span>
+                      </div>
+                    )}
+                  {nextDueRow.notes && (
+                    <div className="font-mono-tech text-body" style={{ fontSize: '12px', marginTop: '4px' }}>
+                      Notes: {nextDueRow.notes}
+                    </div>
+                  )}
+                </>
+              )}
+              {isRevealed && (() => {
                 const promptLists = listsForRevisionRow(nextDueRow, gateGrindSnapshot);
                 if (promptLists.length === 0) return null;
                 return (
@@ -365,7 +461,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                     type="button"
                     className={`conf-btn conf-btn-${opt.level}${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
                     aria-pressed={isSelected}
-                    disabled={busyId === nextDueRow.id}
+                    disabled={busyId === nextDueRow.id || !isRevealed}
                     onClick={() => void handleReview(nextDueRow, opt.level)}
                     title={opt.title}
                   >
@@ -378,9 +474,9 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 type="button"
                 className="btn-pop"
                 aria-pressed={nextDueRow.confidence === 'high'}
-                disabled={busyId === nextDueRow.id}
+                disabled={busyId === nextDueRow.id || !isRevealed}
                 onClick={() => void handleReview(nextDueRow, 'high')}
-                title="Advance 1 stage"
+                title="Grade Good (FSRS adaptive interval)"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               >
                 {pendingReview?.id === nextDueRow.id &&
@@ -389,14 +485,15 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 ) : (
                   <>
                     {nextDueRow.confidence === 'high' && <Check size={13} />}
-                    Mark High (+1 Stage)
+                    Mark Good (FSRS)
                   </>
                 )}
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       <SurfaceCard
         code="REVISION METHOD GUIDE"

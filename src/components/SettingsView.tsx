@@ -46,6 +46,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
   const [verifyResult, setVerifyResult] = useState<BackupVerificationResult | null>(null);
+  const [canary, setCanary] = useState<{ healthy: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; driftWarnings: string[] } | null>(null);
+  const [syncAudit, setSyncAudit] = useState<Array<{ id: string; at: string; source: string; added: number; updated: number; kept: number; snapshotBackupFilename?: string }>>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [wipeConfirmOpen, setWipeConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -57,12 +59,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const loadBackups = async () => {
     try {
-      const [bRes, dRes] = await Promise.all([
+      const [bRes, dRes, cRes, aRes] = await Promise.all([
         api.get<{ backups: BackupInfo[] }>('/sync/backups'),
         api.get<DiagnosticsReport>('/settings/diagnostics'),
+        api.get<{ healthy: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; driftWarnings: string[] }>('/sync/gategrind/canary'),
+        api.get<{ entries: Array<{ id: string; at: string; source: string; added: number; updated: number; kept: number; snapshotBackupFilename?: string }> }>('/sync/audit'),
       ]);
       setBackups(bRes.backups);
       setDiagnostics(dRes);
+      setCanary(cRes);
+      setSyncAudit(aRes.entries ?? []);
       if (dRes.latestBackup) setVerifyResult(dRes.latestBackup);
     } catch {
       // Ignore offline backup listing errors
@@ -307,6 +313,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             footerRight="Independent of timetable capacity"
             accentColor="cobalt"
           />
+          <RangeSlider
+            min={0.85}
+            max={0.94}
+            step={0.01}
+            value={settings.srDesiredRetention ?? 0.9}
+            onChange={(v) => void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) })}
+            label="FSRS-5/6 Desired Retention"
+            valueDisplay={`${Math.round((settings.srDesiredRetention ?? 0.9) * 100)}%`}
+            footerLeft="0.85 = fewer reviews · 0.90 sweet spot"
+            footerRight="0.94 = dense exam sprint"
+            accentColor="olive"
+          />
         </SurfaceCard>
 
         {/* Mastery Weights (40/20/40) & TickTick Token */}
@@ -456,6 +474,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Only validated <code>api-v1</code> payloads auto-apply; legacy scrapes still wait for preview. List pins &amp; pass rules are preserved.
           </span>
         </PanelFrame>
+
+        {canary && (
+          <PanelFrame padding="sm" className="flex-col gap-2">
+            <div className="flex-between flex-wrap gap-2">
+              <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                <StatusDot color={canary.healthy ? 'olive' : 'amber'} />
+                <strong style={{ fontSize: '12px' }}>GATE Grind Canary Health</strong>
+              </div>
+              <span className={`badge ${canary.healthy ? 'badge-olive' : 'badge-amber'}`}>
+                {canary.healthy ? 'Schema Healthy' : `${canary.driftWarnings.length} Check(s) Attention`}
+              </span>
+            </div>
+            <div className="flex-row gap-2 flex-wrap">
+              {canary.checks.map((c) => (
+                <span key={c.name} className={`badge ${c.ok ? 'badge-neutral' : 'badge-amber'}`} style={{ fontSize: '9.5px' }}>
+                  {c.ok ? '✓' : '!'} {c.name}: {c.detail}
+                </span>
+              ))}
+            </div>
+          </PanelFrame>
+        )}
+
+        {syncAudit.length > 0 && (
+          <PanelFrame padding="sm" className="flex-col gap-1">
+            <span className="section-label-muted" style={{ fontSize: '9.5px' }}>SYNC AUDIT LOG &amp; ROLLBACK</span>
+            {syncAudit.slice(0, 5).map((entry) => (
+              <div key={entry.id} className="ui-list-item" style={{ padding: '7px 10px' }}>
+                <div className="font-mono-tech tabular-nums" style={{ fontSize: '11px' }}>
+                  <strong className="text-bright">{entry.source.toUpperCase()}</strong> · {entry.at.slice(0, 16).replace('T', ' ')} · +{entry.added} / ~{entry.updated} / ={entry.kept}
+                </div>
+                {entry.snapshotBackupFilename && (
+                  <ActionButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void handleRestoreServerBackup(entry.snapshotBackupFilename!)}
+                  >
+                    Rollback
+                  </ActionButton>
+                )}
+              </div>
+            ))}
+          </PanelFrame>
+        )}
       </SurfaceCard>
 
       {/* Backups, Restore & Demo Workspace */}

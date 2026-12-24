@@ -71,9 +71,22 @@ textarea,
   caret-color: var(--sky-pop, #60a5fa);
 }
 
+html {
+  scroll-padding-top: 72px;
+  scroll-padding-bottom: 72px;
+}
+
 :focus-visible {
   outline: 2px solid var(--control-selected-line, #9ac5ff);
   outline-offset: 2px;
+  scroll-margin-top: 64px;
+  scroll-margin-bottom: 64px;
+}
+
+/* Native zero-dependency virtualization for long chapter/lecture lists (UX-09) */
+.virtual-chapter-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 72px;
 }
 
 * {

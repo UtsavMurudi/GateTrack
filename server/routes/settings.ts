@@ -61,6 +61,14 @@ settingsRouter.patch('/', (req, res) => {
     }
     numericPatch.paceEwmaAlpha = parsed;
   }
+  if (body.srDesiredRetention !== undefined) {
+    const parsed = parseFiniteFloat(body.srDesiredRetention, 0.85, 0.94);
+    if (parsed === null) {
+      res.status(400).json({ error: 'srDesiredRetention must be between 0.85 and 0.94.' });
+      return;
+    }
+    numericPatch.srDesiredRetention = Math.round(parsed * 100) / 100;
+  }
 
   const updated = mutateDatabase((db) => {
     let shouldRecalcFuture = false;
@@ -91,6 +99,9 @@ settingsRouter.patch('/', (req, res) => {
     }
     if (typeof body.autoApplyGateGrindApi === 'boolean') {
       db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
+    }
+    if (typeof body.recallRevealEnabled === 'boolean') {
+      db.settings.recallRevealEnabled = body.recallRevealEnabled;
     }
     if (Array.isArray(body.plannedRestDays)) {
       db.settings.plannedRestDays = [

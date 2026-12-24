@@ -307,6 +307,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             footerRight="Independent of timetable capacity"
             accentColor="cobalt"
           />
+          <RangeSlider
+            min={0.85}
+            max={0.94}
+            step={0.01}
+            value={settings.srDesiredRetention ?? 0.9}
+            onChange={(v) => void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) })}
+            label="FSRS-5/6 Desired Retention"
+            valueDisplay={`${Math.round((settings.srDesiredRetention ?? 0.9) * 100)}%`}
+            footerLeft="0.85 = fewer reviews · 0.90 sweet spot"
+            footerRight="0.94 = dense exam sprint"
+            accentColor="olive"
+          />
         </SurfaceCard>
 
         {/* Mastery Weights (40/20/40) & TickTick Token */}

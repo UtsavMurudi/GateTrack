@@ -3,10 +3,11 @@ import { Router } from 'express';
 import type { ConfidenceLevel } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import {
-  applyRevisionReview,
+  applyFsrsRevisionReview,
   createRevisionRow,
   sortRevisionsByUrgency,
 } from '../services/spacedRepetition.js';
+import { clampDesiredRetention } from '../services/fsrs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
 import { isValidIsoDate } from '../services/validation.js';
 
@@ -67,10 +68,11 @@ revisionRouter.post('/', (req, res) => {
 });
 
 revisionRouter.post('/:id/review', (req, res) => {
-  const { confidence, date, note } = req.body as {
+  const { confidence, date, note, overrideStageIndex } = req.body as {
     confidence?: ConfidenceLevel;
     date?: string;
     note?: string;
+    overrideStageIndex?: number;
   };
   if (!confidence || !['low', 'medium', 'high'].includes(confidence)) {
     res.status(400).json({ error: "Confidence must be 'low', 'medium', or 'high'." });
@@ -86,15 +88,18 @@ revisionRouter.post('/:id/review', (req, res) => {
     if (idx === -1) return null;
     const prev = db.revisions[idx];
     const today = date || getTodayLocal(db.settings.timezoneOffset);
-    const updated = applyRevisionReview(prev, confidence, today, note);
+    const dr = clampDesiredRetention(db.settings.srDesiredRetention);
+    const updated = applyFsrsRevisionReview(prev, confidence, today, note, dr, overrideStageIndex);
     db.revisions[idx] = updated;
 
     const transitionSummary =
-      confidence === 'low'
-        ? `Stepped back: ${prev.intervalDays}d -> ${updated.intervalDays}d`
-        : confidence === 'medium'
-          ? `Repeated stage: ${updated.intervalDays}d`
-          : `Advanced: ${prev.intervalDays}d -> ${updated.intervalDays}d`;
+      typeof overrideStageIndex === 'number'
+        ? `Manual override: ${prev.intervalDays}d -> ${updated.intervalDays}d`
+        : confidence === 'low'
+          ? `FSRS lapse repair: ${prev.intervalDays}d -> ${updated.intervalDays}d`
+          : confidence === 'medium'
+            ? `FSRS Hard: ${prev.intervalDays}d -> ${updated.intervalDays}d`
+            : `FSRS Good: ${prev.intervalDays}d -> ${updated.intervalDays}d`;
 
     return {
       row: updated,

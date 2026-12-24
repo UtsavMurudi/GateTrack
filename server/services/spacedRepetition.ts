@@ -9,6 +9,14 @@ import type {
   Subject,
 } from '../types.js';
 import { normalizeText } from './aliasMapper.js';
+import {
+  DEFAULT_DESIRED_RETENTION,
+  clampDesiredRetention,
+  computeRetrievability,
+  confidenceToRating,
+  initFsrsStateFromLegacy,
+  stepFsrs,
+} from './fsrs.js';
 
 export const SR_INTERVALS = [3, 7, 14, 30, 60, 120, 180, 240] as const;
 
@@ -107,6 +115,78 @@ export function createRevisionRow(input: {
     actionMethod,
     notes: input.notes,
     history: [],
+    fsrs: initFsrsStateFromLegacy(intervalDays, confidence, 0),
+  };
+}
+
+/**
+ * Transitions a chapter using the FSRS-5/6 DSR scheduler (default), while supporting
+ * manual stage override (`overrideStageIndex` in 0..7).
+ */
+export function applyFsrsRevisionReview(
+  row: RevisionRow,
+  confidence: ConfidenceLevel,
+  reviewDate: string,
+  note?: string,
+  desiredRetention = DEFAULT_DESIRED_RETENTION,
+  overrideStageIndex?: number,
+): RevisionRow {
+  const prevStage = clampStageIndex(row.stageIndex);
+  const prevIntervalDays = Math.max(1, row.intervalDays || intervalForStage(prevStage));
+  const elapsedDays = Math.max(0, diffDays(row.lastRevisedDate, reviewDate));
+  const prevFsrs = row.fsrs ?? initFsrsStateFromLegacy(prevIntervalDays, row.confidence, row.totalRevisions);
+  const dr = clampDesiredRetention(desiredRetention);
+
+  let nextStage: number;
+  let nextIntervalDays: number;
+  let nextFsrs = prevFsrs;
+  let lastStepBack = false;
+
+  if (typeof overrideStageIndex === 'number' && Number.isFinite(overrideStageIndex)) {
+    nextStage = clampStageIndex(overrideStageIndex);
+    nextIntervalDays = intervalForStage(nextStage);
+    nextFsrs = {
+      ...prevFsrs,
+      stability: Math.max(1, nextIntervalDays),
+      reps: (prevFsrs.reps || 0) + 1,
+      desiredRetention: dr,
+    };
+  } else {
+    const rating = confidenceToRating(confidence);
+    const step = stepFsrs(prevFsrs, rating, elapsedDays, dr);
+    nextStage = step.stageIndex;
+    nextIntervalDays = step.intervalDays;
+    nextFsrs = step.nextState;
+    lastStepBack = confidence === 'low';
+  }
+
+  const nextDueDate = addDays(reviewDate, nextIntervalDays);
+  const actionMethod = getActionMethod(nextStage, confidence, lastStepBack);
+
+  const entry: RevisionHistoryEntry = {
+    date: reviewDate,
+    confidence,
+    prevStage,
+    nextStage,
+    prevIntervalDays,
+    nextIntervalDays,
+    actionMethod,
+    note,
+  };
+
+  return {
+    ...row,
+    stageIndex: nextStage,
+    intervalDays: nextIntervalDays,
+    lastRevisedDate: reviewDate,
+    nextDueDate,
+    confidence,
+    totalRevisions: (row.totalRevisions || 0) + 1,
+    lastStepBack,
+    actionMethod,
+    notes: note !== undefined ? note : row.notes,
+    history: [...(row.history || []), entry],
+    fsrs: nextFsrs,
   };
 }
 
@@ -182,15 +262,21 @@ export function enrichRevisionRow(row: RevisionRow, today: string): EnrichedRevi
   const daysOverdue = diffDays(row.nextDueDate, today);
   const isDue = daysOverdue >= 0;
   const urgencyScore = computeUrgencyScore(row, today);
-  const stageLabel = `S${row.stageIndex + 1} · ${row.intervalDays}d`;
+  const stageLabel = `FSRS · ${row.intervalDays}d`;
+  const fsrs = row.fsrs ?? initFsrsStateFromLegacy(row.intervalDays, row.confidence, row.totalRevisions);
+  const retrievabilityPct = Math.round(computeRetrievability(daysSinceRevision, fsrs.stability) * 100);
 
   return {
     ...row,
+    fsrs,
     daysSinceRevision,
     daysOverdue,
     isDue,
     urgencyScore,
     stageLabel,
+    retrievabilityPct,
+    fsrsStabilityDays: Math.round(fsrs.stability * 10) / 10,
+    fsrsDifficulty: Math.round(fsrs.difficulty * 10) / 10,
   };
 }
 

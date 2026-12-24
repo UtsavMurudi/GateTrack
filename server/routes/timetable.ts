@@ -122,6 +122,24 @@ timetableRouter.patch('/goal', (req, res) => {
   res.json(payload);
 });
 
+timetableRouter.post('/rest-day', (req, res) => {
+  const { date, isRestDay } = (req.body ?? {}) as { date?: string; isRestDay?: boolean };
+  const target = date ?? getTodayLocal(getDatabase().settings.timezoneOffset);
+  if (!isValidDate(target)) {
+    res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
+    return;
+  }
+  const result = mutateDatabase((db) => {
+    const current = new Set(db.settings.plannedRestDays ?? []);
+    const nextState = typeof isRestDay === 'boolean' ? isRestDay : !current.has(target);
+    if (nextState) current.add(target);
+    else current.delete(target);
+    db.settings.plannedRestDays = [...current].sort();
+    return { date: target, isRestDay: nextState, plannedRestDays: db.settings.plannedRestDays };
+  });
+  res.json(result);
+});
+
 timetableRouter.post('/rebuild-today', (_req, res) => {
   const payload = mutateDatabase((db) => {
     const today = getTodayLocal(db.settings.timezoneOffset);

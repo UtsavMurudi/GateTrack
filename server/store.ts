@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AppDatabase, AppSettings, BackupInfo, Subject } from './types.js';
+import type {
+  AppDatabase,
+  AppSettings,
+  BackupInfo,
+  BackupVerificationResult,
+  DiagnosticsReport,
+  Subject,
+} from './types.js';
 import { DEFAULT_MASTERY_WEIGHTS } from './services/mastery.js';
 import { addDays, createRevisionRow } from './services/spacedRepetition.js';
 import { ensureTimetableInitialized } from './services/scheduler.js';
@@ -10,7 +17,79 @@ import { toLocalDateString } from './services/ticktick.js';
 export const DATA_DIR = path.join(process.cwd(), 'server', 'data');
 export const DB_PATH = path.join(DATA_DIR, 'db.json');
 export const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
-const MAX_BACKUPS = 20;
+const GFS_RECENT_KEEP = 5;
+const GFS_DAILY_KEEP = 7;
+const GFS_WEEKLY_KEEP = 4;
+const GFS_MONTHLY_KEEP = 12;
+
+function writeFileDurable(filePath: string, content: string): void {
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  const fd = fs.openSync(tmpPath, 'w');
+  try {
+    fs.writeFileSync(fd, content, 'utf-8');
+    try {
+      fs.fsyncSync(fd);
+    } catch {
+      // Some Windows virtual filesystems reject fsync on handles; keep atomic rename intact.
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmpPath, filePath);
+}
+
+function isoWeekKey(date: Date): string {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/**
+ * Pure Grandfather-Father-Son (7d / 4w / 12m) backup retention selector.
+ * Always keeps the newest `GFS_RECENT_KEEP` files so rapid pre-wipe/pre-demo snapshots remain safe.
+ */
+export function selectGfsBackupsToKeep(
+  files: Array<{ name: string; mtime: number }>,
+): { keep: Set<string>; tiers: Map<string, 'recent' | 'daily' | 'weekly' | 'monthly'> } {
+  const sorted = [...files].sort((a, b) => b.mtime - a.mtime);
+  const keep = new Set<string>();
+  const tiers = new Map<string, 'recent' | 'daily' | 'weekly' | 'monthly'>();
+  const seenDays = new Set<string>();
+  const seenWeeks = new Set<string>();
+  const seenMonths = new Set<string>();
+
+  for (let i = 0; i < sorted.length; i += 1) {
+    const f = sorted[i];
+    const d = new Date(f.mtime);
+    const dayKey = d.toISOString().slice(0, 10);
+    const weekKey = isoWeekKey(d);
+    const monthKey = dayKey.slice(0, 7);
+
+    if (i < GFS_RECENT_KEEP) {
+      keep.add(f.name);
+      tiers.set(f.name, 'recent');
+    }
+    if (!seenDays.has(dayKey) && seenDays.size < GFS_DAILY_KEEP) {
+      seenDays.add(dayKey);
+      keep.add(f.name);
+      if (!tiers.has(f.name)) tiers.set(f.name, 'daily');
+    }
+    if (!seenWeeks.has(weekKey) && seenWeeks.size < GFS_WEEKLY_KEEP) {
+      seenWeeks.add(weekKey);
+      keep.add(f.name);
+      if (!tiers.has(f.name)) tiers.set(f.name, 'weekly');
+    }
+    if (!seenMonths.has(monthKey) && seenMonths.size < GFS_MONTHLY_KEEP) {
+      seenMonths.add(monthKey);
+      keep.add(f.name);
+      if (!tiers.has(f.name)) tiers.set(f.name, 'monthly');
+    }
+  }
+  return { keep, tiers };
+}
 
 export function getTodayLocal(tzOffset = '+0530'): string {
   return toLocalDateString(new Date().toISOString(), tzOffset);
@@ -34,6 +113,9 @@ export function createDefaultSettings(): AppSettings {
     autoApplyGateGrindApi: false,
     activeSubjectIds: [],
     subjectTargetDates: {},
+    flexStreakTargetDays: 5,
+    plannedRestDays: [],
+    flexStreakMinTickTickMinutes: 15,
     timetableGoal: {
       mode: 'hours_per_day',
       includeDpps: true,
@@ -142,6 +224,13 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeRevisions: rawGoal?.includeRevisions !== false,
   };
 
+  const rawRestDays = Array.isArray(raw.settings?.plannedRestDays)
+    ? raw.settings!.plannedRestDays
+    : [];
+  const plannedRestDays = [
+    ...new Set(rawRestDays.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))),
+  ].sort();
+
   return {
     meta: { ...base.meta, ...(raw.meta ?? {}) },
     settings: {
@@ -154,6 +243,15 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       activeSubjectIds,
       subjectTargetDates,
       timetableGoal,
+      flexStreakTargetDays: Math.max(
+        1,
+        Math.min(7, Math.round(Number(raw.settings?.flexStreakTargetDays ?? 5) || 5)),
+      ),
+      plannedRestDays,
+      flexStreakMinTickTickMinutes: Math.max(
+        1,
+        Math.min(240, Math.round(Number(raw.settings?.flexStreakMinTickTickMinutes ?? 15) || 15)),
+      ),
     },
     subjects: rawSubjects,
     revisions: Array.isArray(raw.revisions) ? raw.revisions : [],
@@ -241,14 +339,12 @@ export function getDatabase(): AppDatabase {
 }
 
 /**
- * Atomic write using temp file + rename so db.json is never half-written.
+ * Atomic, fsync-flushed write using temp file + rename so db.json is never half-written.
  */
 export function saveDatabase(db: AppDatabase): void {
   ensureDirs();
   const payload = JSON.stringify(db, null, 2);
-  const tmpPath = `${DB_PATH}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
-  fs.writeFileSync(tmpPath, payload, 'utf-8');
-  fs.renameSync(tmpPath, DB_PATH);
+  writeFileDurable(DB_PATH, payload);
   cachedDb = db;
 }
 
@@ -267,11 +363,11 @@ export function createBackup(label = 'auto'): BackupInfo {
   const filename = `gcc-${safeLabel}-${stamp}.json`;
   const fullPath = path.join(BACKUPS_DIR, filename);
   const content = JSON.stringify(db, null, 2);
-  fs.writeFileSync(fullPath, content, 'utf-8');
+  writeFileDurable(fullPath, content);
   db.meta.lastBackupAt = new Date().toISOString();
   saveDatabase(db);
 
-  // Rolling backup retention
+  // GFS rolling backup retention (5 recent + 7 daily + 4 weekly + 12 monthly)
   const files = fs
     .readdirSync(BACKUPS_DIR)
     .filter((f) => f.endsWith('.json'))
@@ -281,9 +377,11 @@ export function createBackup(label = 'auto'): BackupInfo {
     }))
     .sort((a, b) => b.mtime - a.mtime);
 
-  for (const stale of files.slice(MAX_BACKUPS)) {
+  const { keep } = selectGfsBackupsToKeep(files);
+  for (const candidate of files) {
+    if (keep.has(candidate.name)) continue;
     try {
-      fs.unlinkSync(path.join(BACKUPS_DIR, stale.name));
+      fs.unlinkSync(path.join(BACKUPS_DIR, candidate.name));
     } catch {
       // ignore cleanup errors
     }
@@ -293,23 +391,160 @@ export function createBackup(label = 'auto'): BackupInfo {
     filename,
     createdAt: new Date().toISOString(),
     sizeBytes: Buffer.byteLength(content, 'utf-8'),
+    retentionTier: 'recent',
   };
 }
 
 export function listBackups(): BackupInfo[] {
   ensureDirs();
-  return fs
+  const entries = fs
     .readdirSync(BACKUPS_DIR)
     .filter((f) => f.endsWith('.json'))
     .map((filename) => {
       const stat = fs.statSync(path.join(BACKUPS_DIR, filename));
       return {
-        filename,
+        name: filename,
+        mtime: stat.mtimeMs,
         createdAt: stat.mtime.toISOString(),
         sizeBytes: stat.size,
       };
     })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.mtime - a.mtime);
+
+  const { tiers } = selectGfsBackupsToKeep(entries);
+  return entries.map((e) => ({
+    filename: e.name,
+    createdAt: e.createdAt,
+    sizeBytes: e.sizeBytes,
+    retentionTier: tiers.get(e.name),
+  }));
+}
+
+export function verifyBackupFile(filename: string): BackupVerificationResult {
+  ensureDirs();
+  const safeName = path.basename(filename);
+  const fullPath = path.join(BACKUPS_DIR, safeName);
+  const checkedAt = new Date().toISOString();
+  if (!fs.existsSync(fullPath)) {
+    return {
+      filename: safeName,
+      valid: false,
+      checkedAt,
+      sizeBytes: 0,
+      error: `Backup file not found: ${safeName}`,
+    };
+  }
+  const sizeBytes = fs.statSync(fullPath).size;
+  try {
+    const raw = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as Partial<AppDatabase>;
+    const normalized = normalizeLoadedDb(raw, true);
+    const lecturesCount = normalized.subjects.reduce(
+      (sum, s) => sum + s.chapters.reduce((cs, ch) => cs + ch.lectures.length, 0),
+      0,
+    );
+    return {
+      filename: safeName,
+      valid: true,
+      checkedAt,
+      sizeBytes,
+      subjectsCount: normalized.subjects.length,
+      lecturesCount,
+      revisionsCount: normalized.revisions.length,
+    };
+  } catch (err) {
+    return {
+      filename: safeName,
+      valid: false,
+      checkedAt,
+      sizeBytes,
+      error: err instanceof Error ? err.message : 'Failed to parse backup JSON.',
+    };
+  }
+}
+
+export function verifyLatestBackup(): BackupVerificationResult | null {
+  const backups = listBackups();
+  if (backups.length === 0) return null;
+  return verifyBackupFile(backups[0].filename);
+}
+
+export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): DiagnosticsReport {
+  ensureDirs();
+  const subjectIds = new Set(db.subjects.map((s) => s.id));
+  const chapterIds = new Set(db.subjects.flatMap((s) => s.chapters.map((c) => c.id)));
+
+  let chapters = 0;
+  let lectures = 0;
+  let dpps = 0;
+  let pyqLogs = 0;
+  let plannedTests = 0;
+  for (const s of db.subjects) {
+    chapters += s.chapters.length;
+    for (const ch of s.chapters) lectures += ch.lectures.length;
+    dpps += s.dpps.length;
+    pyqLogs += s.pyqLogs.length;
+    plannedTests += s.plannedTests?.length ?? 0;
+  }
+
+  let orphanedRevisions = 0;
+  for (const r of db.revisions) {
+    if (!subjectIds.has(r.subjectId) || (r.chapterId && !chapterIds.has(r.chapterId))) {
+      orphanedRevisions += 1;
+    }
+  }
+  let orphanedBlocks = 0;
+  for (const plan of Object.values(db.timetable)) {
+    for (const b of plan.blocks) {
+      if (!subjectIds.has(b.subjectId)) orphanedBlocks += 1;
+    }
+  }
+  const orphanedAliases = db.aliases.filter((a) => !subjectIds.has(a.subjectId)).length;
+  const orphanedTickTickSessions = db.ticktickCache.sessions.filter(
+    (s) => Boolean(s.subjectId && !subjectIds.has(s.subjectId)),
+  ).length;
+
+  let dbSizeBytes = 0;
+  try {
+    dbSizeBytes = fs.statSync(DB_PATH).size;
+  } catch {
+    dbSizeBytes = 0;
+  }
+  const backups = listBackups();
+
+  return {
+    generatedAt: new Date().toISOString(),
+    schemaVersion: db.meta.schemaVersion,
+    nodeVersion: process.version,
+    uptimeSeconds: Math.round(process.uptime()),
+    dbSizeBytes,
+    backupCount: backups.length,
+    retentionPolicy: `GFS (${GFS_RECENT_KEEP} recent + ${GFS_DAILY_KEEP}d / ${GFS_WEEKLY_KEEP}w / ${GFS_MONTHLY_KEEP}m)`,
+    latestBackup: verifyLatestBackup(),
+    counts: {
+      subjects: db.subjects.length,
+      chapters,
+      lectures,
+      dpps,
+      pyqLogs,
+      revisions: db.revisions.length,
+      plannedTests,
+      dayPlans: Object.keys(db.timetable).length,
+      aliases: db.aliases.length,
+      ticktickSessions: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
+      gateGrindTests: db.gateGrindSnapshot?.tests?.length ?? 0,
+    },
+    orphans: {
+      revisions: orphanedRevisions,
+      timetableBlocks: orphanedBlocks,
+      aliases: orphanedAliases,
+      ticktickSessions: orphanedTickTickSessions,
+    },
+    syncFreshness: {
+      lastGateGrindSyncAt: db.meta.lastGateGrindSyncAt,
+      lastTickTickSyncAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
+      lastBackupAt: db.meta.lastBackupAt,
+    },
+  };
 }
 
 export function restoreBackup(input: { filename?: string; data?: Partial<AppDatabase> }): AppDatabase {

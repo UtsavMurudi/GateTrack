@@ -3,6 +3,8 @@ import type {
   AppMeta,
   AppSettings,
   BackupInfo,
+  BackupVerificationResult,
+  DiagnosticsReport,
   TickTickStatus,
 } from '@shared/types';
 import { api } from '@/utils/api';
@@ -42,6 +44,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [timezoneOffset, setTimezoneOffset] = useState(settings.timezoneOffset);
   const [ticktickToken, setTicktickToken] = useState('');
   const [backups, setBackups] = useState<BackupInfo[]>([]);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
+  const [verifyResult, setVerifyResult] = useState<BackupVerificationResult | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [wipeConfirmOpen, setWipeConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -53,10 +57,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const loadBackups = async () => {
     try {
-      const res = await api.get<{ backups: BackupInfo[] }>('/sync/backups');
-      setBackups(res.backups);
+      const [bRes, dRes] = await Promise.all([
+        api.get<{ backups: BackupInfo[] }>('/sync/backups'),
+        api.get<DiagnosticsReport>('/settings/diagnostics'),
+      ]);
+      setBackups(bRes.backups);
+      setDiagnostics(dRes);
+      if (dRes.latestBackup) setVerifyResult(dRes.latestBackup);
     } catch {
       // Ignore offline backup listing errors
+    }
+  };
+
+  const handleVerifyBackup = async (filename?: string) => {
+    setBusy('verify');
+    try {
+      const res = await api.post<{ result: BackupVerificationResult }>(
+        '/settings/backups/verify',
+        filename ? { filename } : {},
+      );
+      setVerifyResult(res.result);
+      onNotify(
+        res.result.valid
+          ? `Backup verified OK: ${res.result.filename} (${res.result.subjectsCount ?? 0} subjects).`
+          : `Backup verification failed: ${res.result.error ?? 'Unknown error'}`,
+        res.result.valid ? 'olive' : 'red',
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Verification failed.', 'red');
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -482,27 +512,129 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {backups.length > 0 && (
           <PanelFrame padding="sm">
             <div className="flex-col gap-1">
-              {backups.slice(0, 5).map((b) => (
+              {backups.slice(0, 6).map((b) => (
                 <div key={b.filename} className="ui-list-item" style={{ padding: '8px 10px' }}>
                   <div>
-                    <div className="font-mono-tech text-bright" style={{ fontSize: '12px' }}>
-                      {b.filename}
+                    <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                      <span className="font-mono-tech text-bright" style={{ fontSize: '12px' }}>
+                        {b.filename}
+                      </span>
+                      {b.retentionTier && (
+                        <span className="badge badge-neutral" style={{ fontSize: '9px', padding: '1px 6px' }}>
+                          {b.retentionTier.toUpperCase()}
+                        </span>
+                      )}
                     </div>
                     <div className="ui-list-item-meta">
                       {b.createdAt.slice(0, 19).replace('T', ' ')} · {Math.round(b.sizeBytes / 1024)} KB
                     </div>
                   </div>
-                  <ActionButton
-                    size="sm"
-                    variant="ghost"
-                    className="hit-expand"
-                    onClick={() => void handleRestoreServerBackup(b.filename)}
-                  >
-                    Restore
-                  </ActionButton>
+                  <div className="flex-row gap-1">
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      className="hit-expand"
+                      disabled={busy === 'verify'}
+                      onClick={() => void handleVerifyBackup(b.filename)}
+                    >
+                      Verify
+                    </ActionButton>
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      className="hit-expand"
+                      onClick={() => void handleRestoreServerBackup(b.filename)}
+                    >
+                      Restore
+                    </ActionButton>
+                  </div>
                 </div>
               ))}
             </div>
+          </PanelFrame>
+        )}
+
+        {diagnostics && (
+          <PanelFrame padding="sm" className="flex-col gap-2">
+            <div className="flex-between flex-wrap gap-2">
+              <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                <StatusDot
+                  color={
+                    diagnostics.orphans.revisions +
+                      diagnostics.orphans.timetableBlocks +
+                      diagnostics.orphans.aliases +
+                      diagnostics.orphans.ticktickSessions >
+                    0
+                      ? 'amber'
+                      : diagnostics.latestBackup && !diagnostics.latestBackup.valid
+                        ? 'red'
+                        : 'olive'
+                  }
+                />
+                <strong style={{ fontSize: '12px' }}>Data Integrity &amp; Diagnostics</strong>
+                <span className="badge badge-neutral" style={{ fontSize: '9px' }}>
+                  {diagnostics.retentionPolicy}
+                </span>
+              </div>
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                disabled={busy === 'verify' || backups.length === 0}
+                onClick={() => void handleVerifyBackup()}
+              >
+                Self-Test Latest Backup
+              </ActionButton>
+            </div>
+            <div className="grid-2 font-mono-tech tabular-nums" style={{ fontSize: '11px', gap: '8px' }}>
+              <div className="ui-list-item" style={{ padding: '8px 10px' }}>
+                <span className="text-muted">DB Size / Node</span>
+                <span className="text-bright">
+                  {Math.max(1, Math.round(diagnostics.dbSizeBytes / 1024))} KB · {diagnostics.nodeVersion}
+                </span>
+              </div>
+              <div className="ui-list-item" style={{ padding: '8px 10px' }}>
+                <span className="text-muted">Records</span>
+                <span className="text-bright">
+                  {diagnostics.counts.subjects} subj · {diagnostics.counts.lectures} lec · {diagnostics.counts.revisions} rev
+                </span>
+              </div>
+              <div className="ui-list-item" style={{ padding: '8px 10px' }}>
+                <span className="text-muted">Orphan Checks</span>
+                <span
+                  className={
+                    diagnostics.orphans.revisions +
+                      diagnostics.orphans.timetableBlocks +
+                      diagnostics.orphans.aliases +
+                      diagnostics.orphans.ticktickSessions >
+                    0
+                      ? 'text-amber'
+                      : 'text-olive'
+                  }
+                >
+                  {diagnostics.orphans.revisions} rev · {diagnostics.orphans.timetableBlocks} blk ·{' '}
+                  {diagnostics.orphans.aliases} alias · {diagnostics.orphans.ticktickSessions} tt
+                </span>
+              </div>
+              <div className="ui-list-item" style={{ padding: '8px 10px' }}>
+                <span className="text-muted">Last Syncs</span>
+                <span className="text-bright">
+                  GG: {diagnostics.syncFreshness.lastGateGrindSyncAt ? diagnostics.syncFreshness.lastGateGrindSyncAt.slice(0, 10) : 'never'} ·{' '}
+                  TT: {diagnostics.syncFreshness.lastTickTickSyncAt ? diagnostics.syncFreshness.lastTickTickSyncAt.slice(0, 10) : 'never'}
+                </span>
+              </div>
+            </div>
+            {verifyResult && (
+              <div className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
+                Latest backup self-test:{' '}
+                <strong className={verifyResult.valid ? 'text-olive' : 'text-red'}>
+                  {verifyResult.valid ? 'PASS' : 'FAIL'}
+                </strong>{' '}
+                · {verifyResult.filename}
+                {verifyResult.valid
+                  ? ` (${verifyResult.subjectsCount ?? 0} subj, ${verifyResult.lecturesCount ?? 0} lec, ${verifyResult.revisionsCount ?? 0} rev)`
+                  : ` (${verifyResult.error})`}
+              </div>
+            )}
           </PanelFrame>
         )}
       </SurfaceCard>

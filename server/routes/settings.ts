@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { AliasMatchType, AliasRule, AliasSource, AppSettings } from '../types.js';
-import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
+import {
+  computeIntegrityDiagnostics,
+  getDatabase,
+  getTodayLocal,
+  mutateDatabase,
+  verifyBackupFile,
+  verifyLatestBackup,
+} from '../store.js';
 import { isSafeRegexPattern, resolveSubjectFromTagsOrTitle } from '../services/aliasMapper.js';
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
@@ -33,6 +40,8 @@ settingsRouter.patch('/', (req, res) => {
     ['revisionBlockMinutes', 15, 120],
     ['dailyEffortTargetMinutes', 30, 720],
     ['weeklyEffortTargetMinutes', 60, 5040],
+    ['flexStreakTargetDays', 1, 7],
+    ['flexStreakMinTickTickMinutes', 1, 240],
   ];
   for (const [key, min, max] of intFields) {
     if (body[key] !== undefined) {
@@ -83,6 +92,15 @@ settingsRouter.patch('/', (req, res) => {
     if (typeof body.autoApplyGateGrindApi === 'boolean') {
       db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
     }
+    if (Array.isArray(body.plannedRestDays)) {
+      db.settings.plannedRestDays = [
+        ...new Set(
+          body.plannedRestDays.filter(
+            (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d),
+          ),
+        ),
+      ].sort();
+    }
 
     if (shouldRecalcFuture) {
       const today = getTodayLocal(db.settings.timezoneOffset);
@@ -93,6 +111,21 @@ settingsRouter.patch('/', (req, res) => {
   });
 
   res.json({ settings: updated });
+});
+
+settingsRouter.get('/diagnostics', (_req, res) => {
+  const report = computeIntegrityDiagnostics(getDatabase());
+  res.json(report);
+});
+
+settingsRouter.post('/backups/verify', (req, res) => {
+  const { filename } = (req.body ?? {}) as { filename?: string };
+  const result = filename ? verifyBackupFile(filename) : verifyLatestBackup();
+  if (!result) {
+    res.status(404).json({ error: 'No backups found to verify.' });
+    return;
+  }
+  res.json({ result });
 });
 
 settingsRouter.get('/aliases', (_req, res) => {

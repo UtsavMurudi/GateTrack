@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createEmptyDatabase } from '../server/store.js';
+import {
+  buildActivityHeatmap,
+  buildDoneList,
+  computeFlexStreak,
+  computeNextNearestWins,
+} from '../server/services/activity.js';
+import { addDays } from '../server/services/spacedRepetition.js';
+
+test('buildActivityHeatmap and computeFlexStreak credit any logged progress and preserve planned rest days', () => {
+  const today = '2026-12-24';
+  const db = createEmptyDatabase('+0530');
+  db.settings.flexStreakTargetDays = 5;
+  db.settings.plannedRestDays = [addDays(today, -1)];
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating System',
+      order: 1,
+      pyqTarget: 100,
+      pyqSolved: 10,
+      pyqLogs: [
+        { id: 'p1', subjectId: 'subj-os', date: addDays(today, -2), count: 10, correctCount: 8, source: 'manual' },
+      ],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'Processes',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'L1', order: 1, durationMinutes: 60, completed: true, completedAt: today },
+            { id: 'l2', title: 'L2', order: 2, durationMinutes: 60, completed: true, completedAt: addDays(today, -3) },
+            { id: 'l3', title: 'L3', order: 3, durationMinutes: 60, completed: false },
+          ],
+        },
+      ],
+      dpps: [
+        { id: 'd1', subjectId: 'subj-os', title: 'DPP 1', estimatedMinutes: 30, completed: true, completedAt: addDays(today, -4) },
+      ],
+    },
+  ];
+  db.ticktickCache.sessions = [
+    {
+      id: 'tt-1',
+      type: 1,
+      title: 'OS Focus',
+      tags: [],
+      startTime: `${addDays(today, -5)}T10:00:00+0530`,
+      endTime: `${addDays(today, -5)}T10:25:00+0530`,
+      durationMinutes: 25,
+      date: addDays(today, -5),
+      cachedAt: `${addDays(today, -5)}T10:25:00Z`,
+    },
+  ];
+
+  const heatmap = buildActivityHeatmap(db, today, 28);
+  assert.equal(heatmap.length, 28);
+  const streak = computeFlexStreak(db, today, heatmap);
+  assert.equal(streak.activeDaysIn7, 5);
+  assert.equal(streak.plannedRestDaysIn7, 1);
+  assert.equal(streak.creditedDaysIn7, 6);
+  assert.equal(streak.goalMetThisWeek, true);
+  assert.equal(streak.consecutiveWeeks, 1);
+  assert.equal(streak.todayIsActive, true);
+});
+
+test('buildDoneList aggregates today completions without duplicating linked block lectures', () => {
+  const today = '2026-12-24';
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'OS',
+      order: 1,
+      pyqTarget: 50,
+      pyqSolved: 5,
+      pyqLogs: [
+        { id: 'p1', subjectId: 'subj-os', date: today, count: 5, correctCount: 4, source: 'manual' },
+      ],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'CPU',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'Scheduling', order: 1, durationMinutes: 60, actualMinutes: 55, completed: true, completedAt: today },
+            { id: 'l2', title: 'Deadlocks', order: 2, durationMinutes: 45, completed: true, completedAt: today },
+          ],
+        },
+      ],
+      dpps: [],
+    },
+  ];
+  db.timetable = {
+    [today]: {
+      date: today,
+      frozen: true,
+      closed: false,
+      capacityMinutes: 240,
+      plannedMinutes: 60,
+      adjustedMinutes: 60,
+      blocks: [
+        {
+          id: 'b1',
+          type: 'lecture',
+          subjectId: 'subj-os',
+          subjectCode: 'OS',
+          subjectName: 'OS',
+          lectureId: 'l1',
+          title: 'Scheduling',
+          plannedMinutes: 60,
+          adjustedMinutes: 60,
+          actualMinutes: 55,
+          status: 'completed',
+          locked: false,
+          order: 1,
+        },
+      ],
+    },
+  };
+
+  const done = buildDoneList(db, today);
+  // b1 (dedupes l1), l2, p1
+  assert.equal(done.length, 3);
+  assert.ok(done.some((i) => i.id === 'blk-b1'));
+  assert.ok(done.some((i) => i.id === 'lec-l2'));
+  assert.ok(done.some((i) => i.id === 'pyq-p1'));
+});
+
+test('computeNextNearestWins surfaces closest tangible milestones first', () => {
+  const today = '2026-12-24';
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'OS',
+      order: 1,
+      pyqTarget: 100,
+      pyqSolved: 23,
+      pyqLogs: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'Paging',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: '1', order: 1, durationMinutes: 30, completed: true },
+            { id: 'l2', title: '2', order: 2, durationMinutes: 30, completed: true },
+            { id: 'l3', title: '3', order: 3, durationMinutes: 30, completed: true },
+            { id: 'l4', title: '4', order: 4, durationMinutes: 30, completed: false },
+          ],
+        },
+      ],
+      dpps: [],
+    },
+  ];
+  const wins = computeNextNearestWins(db, today, 3);
+  assert.ok(wins.length >= 2);
+  assert.equal(wins[0].id, 'subj-pyq-subj-os'); // 23/25 = 92%
+  assert.equal(wins[0].remaining, 2);
+  assert.equal(wins[1].remaining, 1);
+  assert.equal(wins[1].pct, 75);
+});

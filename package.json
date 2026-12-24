@@ -3,7 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Local-first GATE 2028 preparation hub with dark-first GateGrind workbench UI, adaptive timetable, spaced repetition, PW/GATE Grind sync, and TickTick effort telemetry.",
+  "description": "Local-first GATE 2028 preparation hub with dark-first GateGrind workbench UI, adaptive timetable, spaced repetition, GATE Grind sync, and TickTick effort telemetry.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UtsavMurudi/gate-command-center.git"
+  },
+  "homepage": "https://github.com/UtsavMurudi/gate-command-center#readme",
+  "bugs": {
+    "url": "https://github.com/UtsavMurudi/gate-command-center/issues"
+  },
   "scripts": {
     "dev": "concurrently -k -n API,UI -c yellow,cyan \"tsx watch server/index.ts\" \"vite\"",
     "dev:client": "vite",
@@ -15,6 +23,7 @@
     "build:extension": "node scripts/build-extension-core.mjs",
     "check:extension": "node scripts/build-extension-core.mjs --check",
     "import:planners": "tsx scripts/import-pw-planners.ts",
+    "seed:subjects": "tsx scripts/seed-subjects.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test && npm run check:extension"

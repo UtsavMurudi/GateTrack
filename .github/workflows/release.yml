@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  package-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+      - name: Assemble portable Windows zip
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $stage = "release/gate-command-center-$tag-win-portable"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          Copy-Item -Recurse "dist" "$stage/dist"
+          Copy-Item -Recurse "dist-server" "$stage/dist-server"
+          Copy-Item -Recurse "extension" "$stage/extension"
+          New-Item -ItemType Directory -Path "$stage/server/fixtures" -Force | Out-Null
+          Copy-Item "server/fixtures/subjectsTemplate.json" "$stage/server/fixtures/subjectsTemplate.json"
+          New-Item -ItemType Directory -Path "$stage/scripts" -Force | Out-Null
+          Copy-Item "scripts/launch-hidden.vbs","scripts/run-server-hidden.ps1","scripts/install-autostart.ps1","scripts/uninstall-autostart.ps1" "$stage/scripts/"
+          Copy-Item "package.json","package-lock.json","start.bat","README.md","LICENSE" "$stage/"
+
+          # Install production-only dependencies so users only need Node.js installed
+          Push-Location $stage
+          npm ci --omit=dev
+          Pop-Location
+
+          $zip = "release/gate-command-center-$tag-win-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          Write-Output "Built $zip"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release/gate-command-center-*-win-portable.zip

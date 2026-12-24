@@ -15,6 +15,7 @@ server/data/backups/
 *.log
 npm-debug.log*
 .impeccable/hook.cache.json
+.gemini/settings.json
 
 # OS / Editor
 .DS_Store

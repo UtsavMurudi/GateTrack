@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: README & Setup Guide
+    url: https://github.com/UtsavMurudi/gate-command-center#readme
+    about: Quick start, data privacy notes, and troubleshooting.
+  - name: Security Policy
+    url: https://github.com/UtsavMurudi/gate-command-center/security/policy
+    about: Please report security issues privately here instead of in public issues.

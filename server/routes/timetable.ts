@@ -16,6 +16,11 @@ import {
 } from '../services/scheduler.js';
 import { isValidIsoDate } from '../services/validation.js';
 import { addDays, maybeAutoAddChapterToRevision } from '../services/spacedRepetition.js';
+import { buildTimetableIcs } from '../services/icsExport.js';
+import {
+  computeActivePrereqWarnings,
+  computeRecommendedSubjectOrder,
+} from '../services/prereqs.js';
 
 const GOAL_MODES: TimetableGoalMode[] = ['hours_per_day', 'active_in_days', 'syllabus_in_days'];
 
@@ -120,6 +125,26 @@ timetableRouter.patch('/goal', (req, res) => {
   });
 
   res.json(payload);
+});
+
+timetableRouter.get('/export-ics', (_req, res) => {
+  const db = getDatabase();
+  const today = getTodayLocal(db.settings.timezoneOffset);
+  const ics = buildTimetableIcs(db, today);
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="gcc-timetable-${today}.ics"`);
+  res.send(ics);
+});
+
+timetableRouter.get('/prerequisites', (_req, res) => {
+  const db = getDatabase();
+  const ordered = computeRecommendedSubjectOrder(db.subjects).map((s) => ({
+    id: s.id,
+    code: s.code,
+    name: s.name,
+  }));
+  const warnings = computeActivePrereqWarnings(db);
+  res.json({ recommendedOrder: ordered, warnings });
 });
 
 timetableRouter.post('/rest-day', (req, res) => {

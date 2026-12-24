@@ -123,8 +123,19 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [recallMode, setRecallMode] = useState(true);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
+  const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
   const revealRow = (id: string) =>
     setRevealedIds((prev) => new Set([...prev, id]));
+
+  const loadInterleaved = async () => {
+    try {
+      const res = await api.get<{ items: Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> }>('/revision/interleaved-drill?count=15');
+      setInterleaved(res.items);
+      onNotify(`Generated interleaved 15-Q drill across ${res.items.length} subject(s).`, 'cobalt');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to build interleaved drill.', 'red');
+    }
+  };
 
   const filteredRows = rows.filter((r) => {
     if (filterMode === 'due' && !r.isDue) return false;
@@ -294,6 +305,13 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           >
             Final War Sheet
           </a>
+          <button
+            type="button"
+            className="btn-rect"
+            onClick={() => void loadInterleaved()}
+          >
+            Interleaved Drill
+          </button>
         </div>
       </div>
 
@@ -323,6 +341,27 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           <span>{highConfCount} high</span>
         </div>
       </div>
+
+      {interleaved && interleaved.length > 0 && (
+        <PanelFrame padding="sm" className="flex-col gap-2">
+          <div className="flex-between">
+            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+              INTERLEAVED MIXED-SUBJECT DRILL (15 Qs · STRATEGY DISCRIMINATION)
+            </span>
+            <ActionButton size="sm" variant="ghost" onClick={() => setInterleaved(null)}>
+              <X size={11} />
+              Close
+            </ActionButton>
+          </div>
+          <div className="flex-row gap-2 flex-wrap">
+            {interleaved.map((it, idx) => (
+              <span key={`${it.subjectCode}-${idx}`} className="badge badge-cobalt">
+                {it.questionQuota}Q · {it.subjectCode}: {it.chapterTitle} ({it.reason})
+              </span>
+            ))}
+          </div>
+        </PanelFrame>
+      )}
 
       {nextDueRow && (() => {
         const isRevealed = !recallMode || revealedIds.has(nextDueRow.id);
@@ -366,6 +405,14 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   <div className="font-mono-tech text-muted" style={{ fontSize: '12.5px' }}>
                     Method: {nextDueRow.actionMethod}
                   </div>
+                  {(nextDueRow.lastStepBack || nextDueRow.confidence === 'low') &&
+                    ((nextDueRow as EnrichedRevisionRow & { prereqCodes?: string[] }).prereqCodes?.length ?? 0) > 0 && (
+                      <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '4px' }}>
+                        <span className="badge badge-amber" style={{ fontSize: '10px' }}>
+                          Prereq repair: revisit {(nextDueRow as EnrichedRevisionRow & { prereqCodes?: string[] }).prereqCodes!.join(', ')}
+                        </span>
+                      </div>
+                    )}
                   {nextDueRow.notes && (
                     <div className="font-mono-tech text-body" style={{ fontSize: '12px', marginTop: '4px' }}>
                       Notes: {nextDueRow.notes}

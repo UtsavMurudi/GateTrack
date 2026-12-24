@@ -15,6 +15,7 @@ import {
   computeFlexStreak,
   computeNextNearestWins,
 } from './services/activity.js';
+import { resolvePrerequisiteIds } from './services/prereqs.js';
 import {
   buildTickTickFocusResponse,
   getEnvFilePath,
@@ -173,7 +174,16 @@ export function createApp(): express.Express {
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
     const goalSummary = computeGoalSummary(db, today);
-    const revisions = sortRevisionsByUrgency(db.revisions, today);
+    const subjById = new Map(db.subjects.map((s) => [s.id, s]));
+    const revisions = sortRevisionsByUrgency(db.revisions, today).map((row) => {
+      const subj = subjById.get(row.subjectId);
+      const prereqCodes = subj
+        ? resolvePrerequisiteIds(subj, db.subjects)
+            .map((id) => subjById.get(id)?.code)
+            .filter((c): c is string => Boolean(c))
+        : [];
+      return { ...row, prereqCodes };
+    });
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
     const activityHeatmap = buildActivityHeatmap(db, today, 112);

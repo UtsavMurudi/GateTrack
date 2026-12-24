@@ -8,6 +8,7 @@ import {
   sortRevisionsByUrgency,
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
+import { buildInterleavedDrill, resolvePrerequisiteIds } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
 import { isValidIsoDate } from '../services/validation.js';
 
@@ -16,13 +17,30 @@ export const revisionRouter = Router();
 revisionRouter.get('/', (_req, res) => {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
-  const rows = sortRevisionsByUrgency(db.revisions, today);
+  const byId = new Map(db.subjects.map((s) => [s.id, s]));
+  const rows = sortRevisionsByUrgency(db.revisions, today).map((row) => {
+    const subj = byId.get(row.subjectId);
+    const prereqCodes = subj
+      ? resolvePrerequisiteIds(subj, db.subjects)
+          .map((id) => byId.get(id)?.code)
+          .filter((c): c is string => Boolean(c))
+      : [];
+    return { ...row, prereqCodes };
+  });
   res.json({
     today,
     rows,
     dueCount: rows.filter((r) => r.isDue).length,
     totalCount: rows.length,
   });
+});
+
+revisionRouter.get('/interleaved-drill', (req, res) => {
+  const db = getDatabase();
+  const today = getTodayLocal(db.settings.timezoneOffset);
+  const count = Number(req.query.count ?? 15);
+  const items = buildInterleavedDrill(db, today, Number.isFinite(count) ? count : 15);
+  res.json({ today, totalQuestions: items.reduce((a, b) => a + b.questionQuota, 0), items });
 });
 
 revisionRouter.post('/', (req, res) => {

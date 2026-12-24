@@ -89,6 +89,26 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
     }
   };
 
+  const handleQuickAlias = async (pattern: string, subjectId: string) => {
+    if (!pattern.trim() || !subjectId) return;
+    try {
+      const res = await api.post<{ rematchedTickTickSessions: number }>('/settings/aliases', {
+        pattern: pattern.trim(),
+        matchType: 'contains',
+        source: 'ticktick',
+        subjectId,
+      });
+      await loadFocus(date, false);
+      await onRefreshBootstrap();
+      onNotify(
+        `Saved alias "${pattern.trim()}" · auto-matched ${res.rematchedTickTickSessions} session(s).`,
+        'olive',
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save alias rule.', 'red');
+    }
+  };
+
   const dailyTotal = focus?.dailyTotalMinutes ?? 0;
   const targetMin = settings.dailyEffortTargetMinutes || 240;
   const effortPct = Math.min(100, Math.round((dailyTotal / targetMin) * 100));
@@ -297,7 +317,14 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
       <SurfaceCard
         code="LOCAL FOCUS SESSIONS"
         title={`Sessions on ${date} (${sessions.length})`}
-        status="cobalt"
+        status={unassignedCount > 0 ? 'amber' : 'cobalt'}
+        titleBadge={
+          unassignedCount > 0 ? (
+            <span className="badge badge-amber">
+              {unassignedCount} unmapped
+            </span>
+          ) : undefined
+        }
       >
         {sessions.length === 0 ? (
           <div className="feedback-callout flex-col gap-2" style={{ alignItems: 'center', textAlign: 'center', padding: '26px 20px' }}>
@@ -364,6 +391,21 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
                               })),
                             ]}
                           />
+                          {session.subjectId && !session.autoMatchedBy && (
+                            <ActionButton
+                              size="sm"
+                              variant="ghost"
+                              title="Create alias rule from this session title/tag to auto-match future sessions"
+                              onClick={() =>
+                                void handleQuickAlias(
+                                  session.tags[0] ?? session.taskTitle ?? session.title,
+                                  session.subjectId!,
+                                )
+                              }
+                            >
+                              +Alias
+                            </ActionButton>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -179,6 +179,7 @@ syncRouter.post('/apply/gategrind', (req, res) => {
   }
   payload = validated.payload;
 
+  const backup = createBackup('pre-gg-sync');
   const result = mutateDatabase((db) => {
     const today = getTodayLocal(db.settings.timezoneOffset);
     const applied = applyGateGrindSync(db, payload!, today, {
@@ -186,6 +187,9 @@ syncRouter.post('/apply/gategrind', (req, res) => {
       saveAliasRules: body.saveAliasRules !== false,
       overwritePyqSolved: Boolean(body.overwritePyqSolved),
     });
+    if (db.syncAuditLog && db.syncAuditLog[0]) {
+      db.syncAuditLog[0].snapshotBackupFilename = backup.filename;
+    }
     ensureTimetableInitialized(db, today, 14);
     recalculateFutureOnly(db, today, 13);
     return applied;
@@ -193,6 +197,26 @@ syncRouter.post('/apply/gategrind', (req, res) => {
 
   if (body?.previewId) deletePendingPreview(body.previewId);
   res.json(result);
+});
+
+syncRouter.get('/audit', (_req, res) => {
+  const db = getDatabase();
+  res.json({ entries: db.syncAuditLog ?? [] });
+});
+
+syncRouter.get('/gategrind/canary', (_req, res) => {
+  const db = getDatabase();
+  const snap = db.gateGrindSnapshot;
+  const checks = [
+    { name: 'snapshot_present', ok: Boolean(snap), detail: snap ? `Captured ${snap.capturedAt.slice(0, 10)}` : 'No GATE Grind sync yet' },
+    { name: 'api_v1_schema', ok: Boolean(snap && snap.apiVersion === 1), detail: snap?.apiVersion === 1 ? 'api-v1 validated' : 'Legacy or missing apiVersion' },
+    { name: 'routes_scanned', ok: Boolean(snap && snap.routesScanned.length >= 6), detail: `${snap?.routesScanned.length ?? 0} routes recorded` },
+    { name: 'pyq_totals', ok: Boolean(snap && (snap.overallPyqTotal ?? 0) > 0), detail: snap ? `${snap.overallPyqSolved ?? 0}/${snap.overallPyqTotal ?? 0} PYQs` : 'Missing totals' },
+    { name: 'test_history', ok: Boolean(snap && Array.isArray(snap.tests)), detail: `${snap?.tests?.length ?? 0} test attempts` },
+  ];
+  const healthy = checks.every((c) => c.ok);
+  const driftWarnings = checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`);
+  res.json({ healthy, checks, driftWarnings, lastSyncedAt: db.meta.lastGateGrindSyncAt });
 });
 
 syncRouter.patch('/gategrind/lists/:id', (req, res) => {

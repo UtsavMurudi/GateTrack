@@ -106,6 +106,20 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   onFocusRequestHandled,
 }) => {
   const [recalcBusy, setRecalcBusy] = useState(false);
+  const [prereqInfo, setPrereqInfo] = useState<{
+    recommendedOrder: Array<{ id: string; code: string; name: string }>;
+    warnings: Array<{ subjectId: string; subjectCode: string; message: string }>;
+  } | null>(null);
+
+  React.useEffect(() => {
+    void api
+      .get<{
+        recommendedOrder: Array<{ id: string; code: string; name: string }>;
+        warnings: Array<{ subjectId: string; subjectCode: string; message: string }>;
+      }>('/timetable/prerequisites')
+      .then((res) => setPrereqInfo(res))
+      .catch(() => {});
+  }, [settings.activeSubjectIds]);
   const [goalBusy, setGoalBusy] = useState(false);
   const [expandedBlockIds, setExpandedBlockIds] = useState<Set<string>>(() => new Set());
   const [focusTarget, setFocusTarget] = useState<{ date: string; blockId: string } | null>(null);
@@ -320,6 +334,14 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             <RefreshCw size={12} />
             {recalcBusy ? 'Packing...' : 'Recalc Future Only'}
           </button>
+          <a
+            href="/api/timetable/export-ics"
+            download="gcc-timetable.ics"
+            className="btn-rect"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            Export .ics
+          </a>
           <ActionButton
             size="sm"
             variant="primary"
@@ -331,6 +353,22 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           </ActionButton>
         </div>
       </div>
+
+      {prereqInfo && prereqInfo.warnings.length > 0 && (
+        <div className="feedback-callout flex-between flex-wrap gap-2" style={{ padding: '10px 14px' }}>
+          <div className="flex-col gap-1">
+            <span className="font-mono-tech" style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase' }}>
+              Prerequisite Sequence Check
+            </span>
+            <span className="font-mono-tech" style={{ fontSize: '11.5px' }}>
+              {prereqInfo.warnings.map((w) => w.message).join(' · ')}
+            </span>
+          </div>
+          <span className="badge badge-neutral" style={{ fontSize: '9.5px' }}>
+            Order: {prereqInfo.recommendedOrder.map((s) => s.code).join(' → ')}
+          </span>
+        </div>
+      )}
 
       {/* Collapsible Goal Summary Strip */}
       <div

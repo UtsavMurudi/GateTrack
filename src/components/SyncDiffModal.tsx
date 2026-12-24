@@ -2,8 +2,6 @@ import React, { useMemo, useState } from 'react';
 import type {
   GateGrindSyncPayload,
   ParsedTextResult,
-  PwSyncPayload,
-  SourceSwitchMode,
   Subject,
   SyncApplyResult,
   SyncPreviewResult,
@@ -29,11 +27,10 @@ export interface SyncDiffModalProps {
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
-const SAMPLE_PASTE = `Operating Systems
-1. Process Scheduling - 1h 35m
-2. CPU Scheduling Numericals - 95m
-3. Deadlocks & Banker's Algorithm - 01:22:00
-DPP #4 Deadlocks - 40m - 12 questions`;
+const SAMPLE_PASTE = `OS: 42/180 PYQs
+DBMS: 55/160 PYQs
+Algorithms | 30 / 140
+CN, 28, 130`;
 
 export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
   open,
@@ -50,21 +47,16 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
   const [preview, setPreview] = useState<SyncPreviewResult | null>(initialPreview);
   const [aliasOverrides, setAliasOverrides] = useState<Record<string, string>>({});
   const [saveAliasRules, setSaveAliasRules] = useState(true);
-  const [switchMode, setSwitchMode] = useState<SourceSwitchMode>('merge_keep_progress');
   const [overwritePyqSolved, setOverwritePyqSolved] = useState(false);
 
   const [pasteText, setPasteText] = useState('');
   const [defaultSubjectName, setDefaultSubjectName] = useState('');
-  const [defaultChapterTitle, setDefaultChapterTitle] = useState('');
   const [parsed, setParsed] = useState<ParsedTextResult | null>(null);
-
-  const [jsonKind, setJsonKind] = useState<'pw' | 'gategrind'>('pw');
   const [jsonText, setJsonText] = useState('');
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync incoming external preview when modal opens
   React.useEffect(() => {
     if (open) {
       if (initialPreview) {
@@ -89,15 +81,13 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
   }, [subjects]);
 
   const runPreview = async (
-    kind: 'pw' | 'gategrind',
-    payload: PwSyncPayload | GateGrindSyncPayload,
+    payload: GateGrindSyncPayload,
     overrides: Record<string, string> = aliasOverrides
   ) => {
     setBusy(true);
     setError(null);
     try {
-      const endpoint = kind === 'pw' ? '/sync/preview/pw' : '/sync/preview/gategrind';
-      const result = await api.post<SyncPreviewResult>(endpoint, {
+      const result = await api.post<SyncPreviewResult>('/sync/preview/gategrind', {
         ...payload,
         aliasOverrides: overrides,
       });
@@ -112,7 +102,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
   const handleParseText = async () => {
     if (!pasteText.trim()) {
-      setError('Paste lecture notes, a chapter table, or CSV rows first.');
+      setError('Paste GATE Grind PYQ counts or CSV rows first.');
       return;
     }
     setBusy(true);
@@ -121,15 +111,12 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
       const result = await api.post<ParsedTextResult>('/sync/parse-text', {
         text: pasteText,
         defaultSubjectName: defaultSubjectName.trim() || undefined,
-        defaultChapterTitle: defaultChapterTitle.trim() || undefined,
       });
       setParsed(result);
-      if (result.detectedKind === 'gategrind' && result.gateGrindPayload.subjects.length > 0) {
-        await runPreview('gategrind', result.gateGrindPayload, {});
-      } else if (result.pwPayload.subjects.length > 0) {
-        await runPreview('pw', result.pwPayload, {});
+      if (result.gateGrindPayload.subjects.length > 0) {
+        await runPreview(result.gateGrindPayload, {});
       } else {
-        setError('Could not detect any lectures, DPPs, or PYQ counts in pasted text.');
+        setError('Could not detect any PYQ counts in pasted text.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to parse pasted text.');
@@ -140,7 +127,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
   const handlePreviewJson = async () => {
     if (!jsonText.trim()) {
-      setError('Paste JSON exported from the Zen extension or bookmarklet.');
+      setError('Paste JSON exported from the GATE Grind extension, userscript, or bookmarklet.');
       return;
     }
     setError(null);
@@ -150,19 +137,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
         setError('JSON must contain a top-level "subjects" array.');
         return;
       }
-      const detectedKind: 'pw' | 'gategrind' =
-        raw.source === 'thegategrind.online' ||
-        (raw.subjects[0] &&
-          typeof raw.subjects[0] === 'object' &&
-          'pyqSolved' in (raw.subjects[0] as Record<string, unknown>))
-          ? 'gategrind'
-          : jsonKind;
-      setJsonKind(detectedKind);
-      await runPreview(
-        detectedKind,
-        raw as unknown as PwSyncPayload | GateGrindSyncPayload,
-        {}
-      );
+      await runPreview(raw as unknown as GateGrindSyncPayload, {});
     } catch {
       setError('Invalid JSON syntax. Verify you copied the complete payload.');
     }
@@ -173,25 +148,16 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const endpoint =
-        preview.kind === 'pw' ? '/sync/apply/pw' : '/sync/apply/gategrind';
-      const payloadFromParsed =
-        parsed && preview.kind === 'pw'
-          ? parsed.pwPayload
-          : parsed && preview.kind === 'gategrind'
-            ? parsed.gateGrindPayload
-            : undefined;
-      const result = await api.post<SyncApplyResult>(endpoint, {
+      const result = await api.post<SyncApplyResult>('/sync/apply/gategrind', {
         previewId: preview.previewId,
-        payload: payloadFromParsed,
+        payload: parsed ? parsed.gateGrindPayload : undefined,
         aliasOverrides,
         saveAliasRules,
-        switchMode,
-        ...(preview.kind === 'gategrind' ? { overwritePyqSolved } : {}),
+        overwritePyqSolved,
       });
       onApplied(result);
       onNotify(
-        `Applied ${preview.kind.toUpperCase()} sync: +${result.counts.added} added, ~${result.counts.updated} updated, =${result.counts.kept} kept.`,
+        `Applied GATE Grind sync: +${result.counts.added} added, ~${result.counts.updated} updated, =${result.counts.kept} kept.`,
         'olive'
       );
       setPreview(null);
@@ -218,7 +184,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
   };
 
   const gateGrindStats = useMemo(() => {
-    if (!preview || preview.kind !== 'gategrind') return null;
+    if (!preview) return null;
     let aptitude = 0;
     let lists = 0;
     let tests = 0;
@@ -241,13 +207,13 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
       open={open}
       onClose={onClose}
       code="NON-DESTRUCTIVE DIFF"
-      title="Sync Preview & Smart Import"
+      title="GATE Grind Preview & Smart Import"
       status={preview ? 'amber' : 'cobalt'}
       width="xl"
       footer={
         <div className="flex-between" style={{ width: '100%', flexWrap: 'wrap' }}>
           <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-            PRESERVES COMPLETED TICKS, ACTUAL MINUTES, CONFIDENCE & NOTES
+            PRESERVES COMPLETED TICKS, ACTUAL MINUTES, PLANNED TESTS & NOTES
           </span>
           <div className="flex-row gap-2">
             <ActionButton variant="ghost" size="sm" onClick={onClose}>
@@ -293,7 +259,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
             >
               <span className="flex-row gap-1">
                 <FileText size={13} />
-                Paste Text / CSV
+                Paste PYQs / CSV
               </span>
             </button>
             <button
@@ -328,25 +294,17 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
         {tab === 'paste' && (
           <PanelFrame padding="md" className="flex-col gap-3">
-            <div className="grid-2">
-              <FieldInput
-                label="Default Subject (optional)"
-                placeholder="e.g. Operating Systems"
-                value={defaultSubjectName}
-                onChange={(e) => setDefaultSubjectName(e.target.value)}
-              />
-              <FieldInput
-                label="Default Chapter (optional)"
-                placeholder="e.g. Process Management"
-                value={defaultChapterTitle}
-                onChange={(e) => setDefaultChapterTitle(e.target.value)}
-              />
-            </div>
+            <FieldInput
+              label="Default Subject (optional)"
+              placeholder="e.g. Operating Systems"
+              value={defaultSubjectName}
+              onChange={(e) => setDefaultSubjectName(e.target.value)}
+            />
 
             <div className="field-wrap">
               <div className="flex-between">
                 <label className="field-label" htmlFor="gcc-smart-paste">
-                  Lecture List, Table, CSV, or PYQ Counts
+                  GATE Grind PYQ Counts or CSV Rows
                 </label>
                 <ActionButton
                   variant="ghost"
@@ -360,12 +318,12 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
                 id="gcc-smart-paste"
                 className="field-textarea"
                 rows={7}
-                placeholder="Paste rows like 'Process Scheduling - 1h 35m', 'DPP #4 - 40m', or 'OS: 42/180 PYQs'..."
+                placeholder="Paste rows like 'OS: 42/180 PYQs', 'DBMS | 55 / 160', or 'CN, 28, 130'..."
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
               />
               <span className="field-hint">
-                Detects durations (1h 35m, 95m, 01:35:00), DPPs, and PYQ solved/target ratios automatically.
+                Detects subject PYQ solved/target ratios automatically. Add chapters/lectures directly in Curriculum &amp; DPPs.
               </span>
             </div>
 
@@ -396,24 +354,15 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
         {tab === 'json' && (
           <PanelFrame padding="md" className="flex-col gap-3">
-            <FieldSelect
-              label="Payload Source"
-              value={jsonKind}
-              onChange={(e) => setJsonKind(e.target.value as 'pw' | 'gategrind')}
-              options={[
-                { value: 'pw', label: 'Physics Wallah (pw.live)' },
-                { value: 'gategrind', label: 'The GATE Grind (thegategrind.online)' },
-              ]}
-            />
             <div className="field-wrap">
               <label className="field-label" htmlFor="gcc-json-paste">
-                JSON Clipboard Fallback Payload
+                GATE Grind JSON Payload
               </label>
               <textarea
                 id="gcc-json-paste"
                 className="field-textarea"
                 rows={8}
-                placeholder='{"subjects": [{"name": "Operating Systems", "chapters": [...]}]}'
+                placeholder='{"source": "thegategrind.online", "subjects": [{"name": "Operating Systems", "pyqSolved": 42, "pyqTotal": 180}]}'
                 value={jsonText}
                 onChange={(e) => setJsonText(e.target.value)}
               />
@@ -440,11 +389,11 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
                   <StatusDot color="off" />
                   <h3 className="ui-empty-title">No active sync preview</h3>
                   <p className="ui-empty-desc">
-                    Trigger a sync from the Zen Browser companion extension / bookmarklet, or paste raw text, CSV, or JSON in the adjacent tabs.
+                    Trigger a sync from the GATE Grind userscript, bookmarklet, or extension, or paste PYQ counts / JSON in the adjacent tabs.
                   </p>
                   <div className="flex-row gap-2">
                     <ActionButton size="sm" onClick={() => setTab('paste')}>
-                      Paste Text / CSV
+                      Paste PYQs / CSV
                     </ActionButton>
                     <ActionButton size="sm" onClick={() => setTab('json')}>
                       Paste JSON
@@ -454,83 +403,60 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
               </PanelFrame>
             ) : (
               <>
-                {preview.kind === 'gategrind' && (
-                  <PanelFrame padding="sm" className="flex-col gap-2">
-                    {preview.apiMode ? (
-                      <div className="flex-between flex-wrap gap-2">
-                        <span className="font-mono-tech text-bright" style={{ fontSize: '11.5px' }}>
-                          Authenticated API snapshot: authoritative replacement of subjects, aptitude,
-                          saved lists &amp; test history. User list pins/pass rules are preserved.
-                        </span>
-                        <span className="badge badge-olive">API SNAPSHOT</span>
-                      </div>
-                    ) : (
-                      <div className="flex-between flex-wrap gap-2">
-                        <label className="flex-row gap-2 font-mono-tech text-bright" style={{ fontSize: '11.5px', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={overwritePyqSolved}
-                            onChange={(e) => setOverwritePyqSolved(e.target.checked)}
-                          />
-                          <span>Trust GATE Grind exact PYQ count (allow overwrite)</span>
-                        </label>
-                        <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                          Default keeps monotonic max() · legacy payload
-                        </span>
-                      </div>
-                    )}
-                    {preview.warnings && preview.warnings.length > 0 && (
-                      <div className="ui-alert ui-alert-warn" style={{ fontSize: '11.5px' }}>
-                        <span>
-                          {preview.warnings.join(' ')}
-                        </span>
-                      </div>
-                    )}
-                    {gateGrindStats &&
-                      (gateGrindStats.aptitude > 0 ||
-                        gateGrindStats.lists > 0 ||
-                        gateGrindStats.tests > 0 ||
-                        gateGrindStats.accuracy > 0 ||
-                        gateGrindStats.checkpoints > 0) && (
-                        <div className="flex-row gap-2 flex-wrap tabular-nums">
-                          {gateGrindStats.aptitude > 0 && (
-                            <span className="badge badge-cobalt">Aptitude: {gateGrindStats.aptitude}</span>
-                          )}
-                          {gateGrindStats.lists > 0 && (
-                            <span className="badge badge-olive">Saved Lists: {gateGrindStats.lists}</span>
-                          )}
-                          {gateGrindStats.tests > 0 && (
-                            <span className="badge badge-amber">Tests: {gateGrindStats.tests}</span>
-                          )}
-                          {gateGrindStats.accuracy > 0 && (
-                            <span className="badge badge-neutral">Accuracy: {gateGrindStats.accuracy}</span>
-                          )}
-                          {gateGrindStats.checkpoints > 0 && (
-                            <span className="badge badge-neutral">Checkpoints: {gateGrindStats.checkpoints}</span>
-                          )}
-                        </div>
-                      )}
-                  </PanelFrame>
-                )}
-
-                {preview.kind === 'pw' && (
-                  <PanelFrame padding="sm" className="flex-between flex-wrap gap-2">
-                    <span className="font-mono-tech text-muted" style={{ fontSize: '11px' }}>
-                      FACULTY MERGE MODE
-                    </span>
-                    <div style={{ minWidth: '280px' }}>
-                      <FieldSelect
-                        value={switchMode}
-                        onChange={(e) => setSwitchMode(e.target.value as SourceSwitchMode)}
-                        options={[
-                          { value: 'merge_keep_progress', label: 'Merge (Keep Completed Progress)' },
-                          { value: 'switch_archive_old', label: 'Switch Faculty (Archive Old Uncompleted)' },
-                          { value: 'supplementary', label: 'Add as Supplementary (Keep Both Tagged)' },
-                        ]}
-                      />
+                <PanelFrame padding="sm" className="flex-col gap-2">
+                  {preview.apiMode ? (
+                    <div className="flex-between flex-wrap gap-2">
+                      <span className="font-mono-tech text-bright" style={{ fontSize: '11.5px' }}>
+                        Authenticated API snapshot: authoritative replacement of subjects, aptitude,
+                        saved lists &amp; test history. User list pins/pass rules are preserved.
+                      </span>
+                      <span className="badge badge-olive">API SNAPSHOT</span>
                     </div>
-                  </PanelFrame>
-                )}
+                  ) : (
+                    <div className="flex-between flex-wrap gap-2">
+                      <label className="flex-row gap-2 font-mono-tech text-bright" style={{ fontSize: '11.5px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={overwritePyqSolved}
+                          onChange={(e) => setOverwritePyqSolved(e.target.checked)}
+                        />
+                        <span>Trust GATE Grind exact PYQ count (allow overwrite)</span>
+                      </label>
+                      <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+                        Default keeps monotonic max() · legacy payload
+                      </span>
+                    </div>
+                  )}
+                  {preview.warnings && preview.warnings.length > 0 && (
+                    <div className="ui-alert ui-alert-warn" style={{ fontSize: '11.5px' }}>
+                      <span>{preview.warnings.join(' ')}</span>
+                    </div>
+                  )}
+                  {gateGrindStats &&
+                    (gateGrindStats.aptitude > 0 ||
+                      gateGrindStats.lists > 0 ||
+                      gateGrindStats.tests > 0 ||
+                      gateGrindStats.accuracy > 0 ||
+                      gateGrindStats.checkpoints > 0) && (
+                      <div className="flex-row gap-2 flex-wrap tabular-nums">
+                        {gateGrindStats.aptitude > 0 && (
+                          <span className="badge badge-cobalt">Aptitude: {gateGrindStats.aptitude}</span>
+                        )}
+                        {gateGrindStats.lists > 0 && (
+                          <span className="badge badge-olive">Saved Lists: {gateGrindStats.lists}</span>
+                        )}
+                        {gateGrindStats.tests > 0 && (
+                          <span className="badge badge-amber">Tests: {gateGrindStats.tests}</span>
+                        )}
+                        {gateGrindStats.accuracy > 0 && (
+                          <span className="badge badge-neutral">Accuracy: {gateGrindStats.accuracy}</span>
+                        )}
+                        {gateGrindStats.checkpoints > 0 && (
+                          <span className="badge badge-neutral">Checkpoints: {gateGrindStats.checkpoints}</span>
+                        )}
+                      </div>
+                    )}
+                </PanelFrame>
 
                 {preview.unmatchedAliases.length > 0 && (
                   <PanelFrame padding="md" className="flex-col gap-2">

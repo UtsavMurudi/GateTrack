@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
@@ -15,7 +16,6 @@ import {
   readTickTickToken,
 } from './services/ticktick.js';
 import { syncRouter } from './routes/sync.js';
-import { pwAutoRouter } from './routes/pwAuto.js';
 import { curriculumRouter } from './routes/curriculum.js';
 import { timetableRouter } from './routes/timetable.js';
 import { revisionRouter } from './routes/revision.js';
@@ -24,17 +24,45 @@ import { settingsRouter } from './routes/settings.js';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 3001);
+const SERVER_STARTED_AT = new Date().toISOString();
+
+function readBuildInfo(): { distServerMtime: string | null; gitSha: string | null } {
+  const selfDir = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(selfDir, '..');
+  const entry = path.join(repoRoot, 'dist-server', 'index.js');
+  let distServerMtime: string | null = null;
+  try {
+    distServerMtime = fs.statSync(entry).mtime.toISOString();
+  } catch {
+    distServerMtime = null;
+  }
+  let gitSha: string | null = null;
+  try {
+    gitSha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1500,
+    }).trim() || null;
+  } catch {
+    gitSha = null;
+  }
+  return { distServerMtime, gitSha };
+}
+
+const BUILD_INFO = readBuildInfo();
 
 const LOCAL_APP_ORIGINS = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3001',
   'http://127.0.0.1:3001',
+  `http://localhost:${PORT}`,
+  `http://127.0.0.1:${PORT}`,
 ]);
 
 const EXTENSION_ALLOWED_ROUTES = new Map<string, Set<string>>([
   ['/api/health', new Set(['GET'])],
-  ['/api/sync/preview/pw', new Set(['POST'])],
   ['/api/sync/preview/gategrind', new Set(['POST'])],
 ]);
 
@@ -122,6 +150,9 @@ export function createApp(): express.Express {
       today: getTodayLocal(db.settings.timezoneOffset),
       isDemo: db.meta.isDemo,
       subjectsCount: db.subjects.length,
+      startedAt: SERVER_STARTED_AT,
+      distServerMtime: BUILD_INFO.distServerMtime,
+      gitSha: BUILD_INFO.gitSha,
       timestamp: new Date().toISOString(),
     });
   });
@@ -178,7 +209,6 @@ export function createApp(): express.Express {
     res.json(snapshot);
   });
 
-  app.use('/api/sync/auto', pwAutoRouter);
   app.use('/api/sync', syncRouter);
   app.use('/api/curriculum', curriculumRouter);
   app.use('/api/timetable', timetableRouter);

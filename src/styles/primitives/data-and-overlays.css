@@ -1,0 +1,468 @@
+/* =========================================================================
+   FORM FIELDS (12px radius, steel-blue hairline)
+   ========================================================================= */
+.field-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field-label {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.field-input,
+.field-select,
+.field-textarea {
+  width: 100%;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-container);
+  border: 1px solid var(--control-line, var(--border-primary));
+  border-radius: var(--radius-panel, 12px);
+  padding: 10px 14px;
+  outline: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.field-input,
+.field-select { height: 38px; padding: 0 12px; }
+.field-textarea { resize: vertical; line-height: 1.55; font-size: 12.5px; }
+.field-input:focus,
+.field-select:focus,
+.field-textarea:focus {
+  border-color: var(--control-selected-line, #9ac5ff);
+  box-shadow: none;
+}
+.field-hint { font-size: 11px; color: var(--text-tertiary); }
+
+/* =========================================================================
+   BADGES / TAG PILLS
+   ========================================================================= */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill, 9999px);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+.badge-amber { background: var(--status-warning-soft); color: var(--status-warning); border-color: var(--status-warning-border); }
+.badge-olive { background: var(--status-positive-soft); color: var(--status-positive); border-color: var(--status-positive-border); }
+.badge-cobalt { background: var(--control-fill, var(--accent-soft)); color: var(--text-primary); border-color: var(--control-selected-line, var(--accent-border)); }
+.badge-red { background: var(--status-negative-soft); color: var(--status-negative); border-color: var(--status-negative-border); }
+.badge-neutral { background: var(--control-fill, var(--bg-subtle)); color: var(--text-secondary); border-color: var(--surface-line, var(--border-primary)); }
+
+/* =========================================================================
+   LIST ITEMS & CHECKBOXES
+   ========================================================================= */
+.ui-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle, color-mix(in srgb, var(--surface-line, #536477) 45%, transparent));
+  border-radius: var(--radius-panel, 12px);
+  transition:
+    opacity 180ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+.ui-list-item:hover {
+  border-color: var(--control-line, var(--border-strong));
+  background: color-mix(in srgb, var(--weightage-top-bar, #7db5ff) 6%, var(--bg-container));
+}
+.ui-list-item.focus-active {
+  background: var(--control-selected, var(--focus-active-bg));
+  border-color: var(--control-selected-line, var(--accent-border));
+  box-shadow: inset 0 0 0 1px var(--control-selected-line, var(--accent-border));
+}
+.ui-list-item-done { background: color-mix(in srgb, var(--bg-subtle) 85%, transparent); }
+.focus-dimmed { color: var(--text-secondary); }
+.ui-list-item-done:hover,
+.focus-dimmed:hover,
+.focus-dimmed:focus-within { color: var(--text-primary); }
+.ui-list-item-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.ui-list-item-done .ui-list-item-title { text-decoration: line-through; color: var(--text-secondary); }
+.ui-list-item-meta { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+.ui-checkbox {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1.5px solid var(--control-line, var(--border-strong));
+  background: var(--bg-canvas);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  color: #090909;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 100ms ease;
+}
+.ui-checkbox:active { transform: scale(0.92); }
+.ui-checkbox-checked {
+  background: var(--status-positive, #34d399);
+  border-color: var(--status-positive, #34d399);
+  color: #090909;
+}
+[data-theme="light"] .ui-checkbox-checked {
+  color: #ffffff;
+}
+
+/* =========================================================================
+   TABLES
+   ========================================================================= */
+.ui-table-wrap { width: 100%; overflow-x: auto; }
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-table thead th {
+  text-align: left;
+  padding: 9px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  border-bottom: 1px solid var(--surface-line, var(--border-primary));
+  white-space: nowrap;
+}
+.ui-table tbody td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border-subtle, color-mix(in srgb, var(--surface-line, #536477) 40%, transparent));
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+.ui-table tbody tr { transition: background-color 150ms ease, opacity 180ms ease; }
+.ui-table tbody tr:last-child td { border-bottom: none; }
+.ui-table tbody tr:hover { background: color-mix(in srgb, var(--weightage-top-bar, #7db5ff) 7%, var(--bg-container)); }
+.ui-table tbody tr.row-focus-active { background: var(--control-selected, var(--accent-soft)); }
+.ui-table tbody tr.row-focus-dimmed { color: var(--text-secondary); }
+.ui-table tbody tr.row-focus-dimmed td { color: var(--text-secondary); }
+.ui-table tbody tr.row-focus-dimmed:hover td { color: var(--text-primary); }
+
+/* =========================================================================
+   TABS
+   ========================================================================= */
+.ui-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-container);
+  border: 1px solid var(--control-line, var(--surface-line));
+  border-radius: var(--radius-pill, 9999px);
+}
+.ui-tab {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill, 9999px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.ui-tab:hover { color: var(--text-primary); }
+.ui-tab.active {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-canvas);
+  font-weight: 700;
+}
+
+/* Alerts */
+.ui-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-panel, 12px);
+  font-size: 12.5px;
+  line-height: 1.5;
+  border: 1px solid var(--surface-line, var(--border-primary));
+}
+.ui-alert-info { background: var(--feedback-ice, var(--accent-soft)); border-color: var(--feedback-line, var(--accent-border)); color: var(--feedback-accent, var(--text-primary)); }
+.ui-alert-warn { background: var(--status-warning-soft); border-color: var(--status-warning-border); color: var(--text-primary); }
+.ui-alert-danger { background: var(--status-negative-soft); border-color: var(--status-negative-border); color: var(--status-negative); }
+.ui-alert-success { background: var(--status-positive-soft); border-color: var(--status-positive-border); color: var(--text-primary); }
+
+/* Progress bars */
+.ui-meter-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--track-bg);
+  overflow: hidden;
+}
+.ui-meter-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--weightage-top-bar, var(--accent-primary));
+  transform-origin: left center;
+  transition: transform 220ms var(--spring, ease-out);
+}
+.ui-meter-fill-olive { background: var(--status-positive); }
+.ui-meter-fill-amber { background: var(--status-warning); }
+.ui-meter-fill-cobalt { background: var(--weightage-top-bar, var(--accent-primary)); }
+.ui-meter-fill-red { background: var(--status-negative); }
+
+.ui-seg-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; }
+.ui-seg { height: 5px; border-radius: 2px; background: var(--track-bg); }
+.ui-seg-on { background: var(--weightage-top-bar, var(--accent-primary)); }
+
+.meter-strip { display: flex; gap: 3px; align-items: center; }
+.meter-seg { width: 10px; height: 4px; border-radius: 2px; background: var(--track-bg); }
+.meter-seg-olive { background: var(--status-positive); }
+.meter-seg-amber { background: var(--status-warning); }
+.meter-seg-cobalt { background: var(--weightage-top-bar, var(--accent-primary)); }
+.meter-seg-red { background: var(--status-negative); }
+
+/* Empty state */
+.ui-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 18px;
+}
+.ui-empty-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.ui-empty-desc { margin: 0; max-width: 440px; font-size: 13px; color: var(--text-secondary); }
+
+.ui-divider {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 4px 0;
+  width: 100%;
+}
+
+/* =========================================================================
+   MODALS & TOASTS — Crisp Steel-Blue Hairlines, Zero Heavy Glass Haze
+   ========================================================================= */
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modal-panel-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes modal-panel-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(4px) scale(0.98); }
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg-overlay, rgba(0, 0, 0, 0.72));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: modal-backdrop-in 150ms ease-out;
+}
+.modal-backdrop.is-closing {
+  animation: modal-backdrop-in 140ms ease-in reverse forwards;
+}
+.modal-dialog {
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-container-solid, var(--bg-container));
+  border: 1px solid var(--surface-line, var(--border-primary));
+  border-radius: var(--radius-card, 16px);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  animation: modal-panel-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.modal-backdrop.is-closing .modal-dialog {
+  animation: modal-panel-out 140ms ease-in forwards;
+}
+.modal-dialog > .surface-card {
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+}
+.modal-sm, .modal-width-sm { max-width: 440px; }
+.modal-md, .modal-width-md { max-width: 600px; }
+.modal-lg, .modal-width-lg { max-width: 780px; }
+.modal-xl, .modal-width-xl { max-width: 960px; }
+.modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border-subtle); }
+.modal-body { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.modal-scroll-body { max-height: calc(88vh - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 4px; }
+.modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border-subtle); background: var(--bg-subtle); }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(6px); }
+}
+.toast-stack { position: fixed; right: 20px; bottom: 20px; z-index: 120; display: flex; flex-direction: column; gap: 8px; max-width: 400px; pointer-events: none; }
+@media (max-width: 640px) {
+  .toast-stack { left: 12px; right: 12px; bottom: 72px; max-width: none; }
+}
+.toast-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 12px 11px 14px;
+  border-radius: var(--radius-panel, 12px);
+  background: var(--bg-container-solid, var(--bg-container));
+  border: 1px solid var(--surface-line, var(--border-primary));
+  box-shadow: var(--shadow-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  pointer-events: auto;
+  animation: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-item.is-exiting {
+  animation: toast-out 140ms ease-in forwards;
+}
+.toast-action-btn {
+  appearance: none;
+  border: 1px solid var(--control-line);
+  background: var(--control-fill);
+  color: var(--text-primary);
+  border-radius: 9999px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.toast-action-btn:hover {
+  background: var(--control-hover);
+  border-color: var(--control-selected-line);
+}
+.toast-dismiss-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 3px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.toast-dismiss-btn:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+.toast-olive { border-left: 3px solid var(--status-positive); }
+.toast-amber { border-left: 3px solid var(--status-warning); }
+.toast-cobalt { border-left: 3px solid var(--sky-pop, #60a5fa); }
+.toast-red { border-left: 3px solid var(--status-negative); }
+
+/* =========================================================================
+   MANDATORY TACTILE & STATIONERY UTILITY CLASSES (Shared Contract)
+   ========================================================================= */
+
+/* Brutalist Pop Yellow CTA — sharp 0px, 4px 4px 0 hard offset shadow */
+.btn-pop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 0px;
+  background: var(--pop-yellow, #ffe066);
+  color: #000000;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid #000000;
+  box-shadow: var(--shadow-pop, 4px 4px 0 var(--text-primary));
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+}
+.btn-pop:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--text-primary);
+}
+.btn-pop:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--text-primary);
+}
+.btn-pop:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-pop.btn-exit:hover:not(:disabled),
+.btn-exit:hover:not(:disabled) {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #ffffff;
+}
+
+/* Sharp Rectangular Utility CTA — 0px, 1px border, tracked 11px mono */
+.btn-rect {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 0px;
+  border: 1px solid var(--text-primary);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+}
+.btn-rect:hover:not(:disabled) {
+  box-shadow: var(--shadow-hover-pop, 3px 3px 0 var(--text-primary));
+  transform: translate(-1px, -1px);
+}
+.btn-rect:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--text-primary);
+}
+.btn-rect:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+

@@ -3,8 +3,8 @@
  *
  * Uses `browser.*` Promises when available, with a safe `chrome.*` callback wrapper fallback.
  * - Checks http://127.0.0.1:3001/api/health
- * - Triggers the active-tab semantic extractor (pw.live or thegategrind.online)
- * - POSTs extracted JSON to /api/sync/preview/pw or /api/sync/preview/gategrind
+ * - Triggers the active-tab authenticated GATE Grind API extractor
+ * - POSTs extracted JSON to /api/sync/preview/gategrind
  * - Automatically copies JSON to clipboard and highlights Download JSON fallback if localhost
  *   is unreachable, offline, or blocked by CSP/mixed-content.
  */
@@ -19,7 +19,7 @@
   const state = {
     serverOnline: false,
     activeTab: null,
-    mode: null, // 'pw' | 'gategrind' | null
+    mode: null, // 'gategrind' | null
     lastPayload: null,
     busy: false,
   };
@@ -130,9 +130,6 @@
     try {
       const parsed = new URL(rawUrl);
       const host = parsed.hostname.toLowerCase();
-      if (host === 'pw.live' || host.endsWith('.pw.live')) {
-        return { mode: 'pw', label: 'pw.live' };
-      }
       if (host === 'thegategrind.online' || host.endsWith('.thegategrind.online')) {
         return { mode: 'gategrind', label: 'thegategrind.online' };
       }
@@ -148,16 +145,7 @@
       return;
     }
 
-    if (mode === 'pw') {
-      const stats = payload.stats || {};
-      els.stat1Num.textContent = String(stats.chapters || 0);
-      els.stat1Name.textContent = 'Chapters';
-      els.stat2Num.textContent = String(stats.lectures || 0);
-      els.stat2Name.textContent = 'Lectures';
-      els.stat3Num.textContent = String((stats.dpps || 0) + (stats.notes || 0));
-      els.stat3Name.textContent = 'DPPs/Notes';
-      els.statsGrid.classList.remove('hidden');
-    } else if (mode === 'gategrind') {
+    if (mode === 'gategrind') {
       const totals = payload.totals || {};
       els.stat1Num.textContent = String(totals.pyqSolved || 0);
       els.stat1Name.textContent = 'PYQ Solved';
@@ -236,16 +224,14 @@
     setBusy(true);
     els.downloadBtn.classList.remove('highlight');
 
-    const msgType = state.mode === 'pw' ? 'GCC_EXTRACT_PW' : 'GCC_EXTRACT_GATEGRIND';
-    const endpoint = state.mode === 'pw' ? '/api/sync/preview/pw' : '/api/sync/preview/gategrind';
+    const msgType = 'GCC_EXTRACT_GATEGRIND';
+    const endpoint = '/api/sync/preview/gategrind';
 
     try {
       setStatus(
         '',
         'cobalt',
-        state.mode === 'gategrind'
-          ? `Reading authenticated GATE Grind progress via site API (token stays in this tab)...`
-          : `Reading visible semantic data from ${els.siteBadge.textContent}...`
+        'Reading authenticated GATE Grind progress via site API (token stays in this tab)...'
       );
       let response;
       try {
@@ -366,18 +352,14 @@
       state.mode = detected.mode;
       els.siteBadge.textContent = detected.label;
 
-      if (detected.mode === 'pw') {
-        els.endpointText.textContent = '/api/sync/preview/pw';
-        els.extractBtn.disabled = false;
-        setStatus('', 'cobalt', 'PW tab detected. Ready to extract headings, lecture durations, DPPs & notes.');
-      } else if (detected.mode === 'gategrind') {
+      if (detected.mode === 'gategrind') {
         els.endpointText.textContent = '/api/sync/preview/gategrind';
         els.extractBtn.disabled = false;
         setStatus('', 'cobalt', 'GATE Grind tab detected. Ready to fetch authenticated progress via site API (token stays in this tab).');
       } else {
         els.endpointText.textContent = '127.0.0.1:3001';
         els.extractBtn.disabled = true;
-        setStatus('warn', 'amber', 'Navigate to pw.live or thegategrind.online to extract curriculum or PYQ stats.');
+        setStatus('warn', 'amber', 'Navigate to thegategrind.online to extract PYQ & progress stats.');
       }
     } catch (err) {
       els.siteBadge.textContent = 'Tab unavailable';

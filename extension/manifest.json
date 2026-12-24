@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GATE Command Center Sync",
   "version": "1.0.0",
-  "description": "Local-first Zen Browser (Firefox/Gecko) companion to extract PW curriculum and authenticated GATE Grind API progress (normalized data only; no credentials stored).",
+  "description": "Local-first Zen Browser (Firefox/Gecko) companion to extract authenticated GATE Grind API progress (normalized data only; no credentials stored).",
   "browser_specific_settings": {
     "gecko": {
       "id": "gate-command-center@local.zen",
@@ -14,8 +14,6 @@
     "clipboardWrite"
   ],
   "host_permissions": [
-    "https://pw.live/*",
-    "https://*.pw.live/*",
     "https://thegategrind.online/*",
     "https://*.thegategrind.online/*",
     "http://127.0.0.1:3001/*"
@@ -25,16 +23,6 @@
     "default_popup": "popup.html"
   },
   "content_scripts": [
-    {
-      "matches": [
-        "https://pw.live/*",
-        "https://*.pw.live/*"
-      ],
-      "js": [
-        "content/pw-extractor.js"
-      ],
-      "run_at": "document_idle"
-    },
     {
       "matches": [
         "https://thegategrind.online/*",

@@ -13,15 +13,16 @@
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/index.js",
     "build:extension": "node scripts/build-extension-core.mjs",
+    "check:extension": "node scripts/build-extension-core.mjs --check",
     "import:planners": "tsx scripts/import-pw-planners.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "check": "npm run typecheck && npm test && npm run check:extension"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "lucide-react": "^0.475.0",
-    "playwright-core": "^1.66.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

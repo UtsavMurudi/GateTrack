@@ -125,18 +125,20 @@ try {
             -WindowStyle Hidden `
             -RedirectStandardOutput $ServerOutLog `
             -RedirectStandardError $ServerErrLog `
-            -Wait `
             -PassThru
 
+        $childPid = $proc.Id
+        Write-LauncherLog "Launched server PID=$childPid ($NodeArgs)."
+        $proc.WaitForExit()
         $exitCode = $proc.ExitCode
         if ($exitCode -eq 0) {
-            Write-LauncherLog 'Server exited cleanly (code 0).'
+            Write-LauncherLog "Server PID=$childPid exited cleanly (code 0)."
             exit 0
         }
 
         # If another instance already bound port 3001 while we started, step aside cleanly.
         if (Test-GccHealthy) {
-            Write-LauncherLog "Server exited (code $exitCode), but http://127.0.0.1:3001 is already healthy."
+            Write-LauncherLog "Server PID=$childPid exited (code $exitCode), but http://127.0.0.1:3001 is already healthy."
             exit 0
         }
 
@@ -147,7 +149,12 @@ try {
             if ($crashTimes[$i] -lt $cutoff) { $crashTimes.RemoveAt($i) }
         }
 
-        Write-LauncherLog "Server exited unexpectedly with code $exitCode ($($crashTimes.Count)/5 crashes in 60s)."
+        $errTail = ''
+        if (Test-Path -LiteralPath $ServerErrLog) {
+            $lastLine = Get-Content -LiteralPath $ServerErrLog -Tail 1 -ErrorAction SilentlyContinue
+            if ($lastLine) { $errTail = " | stderr: $lastLine" }
+        }
+        Write-LauncherLog "Server PID=$childPid exited unexpectedly with code $exitCode ($($crashTimes.Count)/5 crashes in 60s)$errTail"
         if ($crashTimes.Count -ge 5) {
             Write-LauncherLog 'Crash limit reached (5 in 60s); stopping supervisor. Check server.err.log.'
             exit 1

@@ -163,12 +163,31 @@ const isMain =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
-  const output = buildExtensionCoreScript();
-  fs.mkdirSync(path.dirname(EXTENSION_CORE_OUTPUT), { recursive: true });
-  fs.writeFileSync(EXTENSION_CORE_OUTPUT, output, 'utf8');
-  console.log(`Generated ${path.relative(ROOT, EXTENSION_CORE_OUTPUT)} (${output.length} bytes)`);
+  const checkOnly = process.argv.includes('--check');
+  const expectedCore = buildExtensionCoreScript();
+  const expectedUserscript = buildUserscript();
 
-  const userscript = buildUserscript();
-  fs.writeFileSync(USERSCRIPT_OUTPUT, userscript, 'utf8');
-  console.log(`Generated ${path.relative(ROOT, USERSCRIPT_OUTPUT)} (${userscript.length} bytes)`);
+  if (checkOnly) {
+    const targets = [
+      { file: EXTENSION_CORE_OUTPUT, expected: expectedCore },
+      { file: USERSCRIPT_OUTPUT, expected: expectedUserscript },
+    ];
+    const stale = targets.filter(
+      ({ file, expected }) => !fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== expected,
+    );
+    if (stale.length > 0) {
+      for (const { file } of stale) {
+        console.error(`Out of sync: ${path.relative(ROOT, file)} (run npm run build:extension)`);
+      }
+      process.exit(1);
+    }
+    console.log('Extension generated files are in sync.');
+  } else {
+    fs.mkdirSync(path.dirname(EXTENSION_CORE_OUTPUT), { recursive: true });
+    fs.writeFileSync(EXTENSION_CORE_OUTPUT, expectedCore, 'utf8');
+    console.log(`Generated ${path.relative(ROOT, EXTENSION_CORE_OUTPUT)} (${expectedCore.length} bytes)`);
+
+    fs.writeFileSync(USERSCRIPT_OUTPUT, expectedUserscript, 'utf8');
+    console.log(`Generated ${path.relative(ROOT, USERSCRIPT_OUTPUT)} (${expectedUserscript.length} bytes)`);
+  }
 }

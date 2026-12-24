@@ -46,10 +46,11 @@ describe('HTTP routes & store security/integrity integration', () => {
   });
 
   after(async () => {
+    server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     process.chdir(ORIGINAL_CWD);
     if (tempDir && fs.existsSync(tempDir)) {
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -362,53 +363,38 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(db.revisions[0].chapterId, 'ch-1');
   });
 
-  it('keeps previewPwSync aligned with applyPwSync in supplementary mode', async () => {
-    const { applyPwSync, previewPwSync } = await import('../server/services/syncDiff.js');
-    const { createEmptyDatabase } = await import('../server/store.js');
-    const db = createEmptyDatabase('+0530');
-    db.subjects.push({
-      id: 'subj-1',
-      code: 'OS',
-      name: 'Operating Systems',
-      order: 1,
-      pyqTarget: 10,
-      pyqSolved: 0,
-      pyqLogs: [],
-      dpps: [],
-      chapters: [
-        {
-          id: 'ch-old',
-          subjectId: 'subj-1',
-          title: 'Scheduling',
-          order: 1,
-          originTag: 'Batch · Faculty A',
-          lectures: [{ id: 'lec-old', title: 'CPU Intro', order: 1, durationMinutes: 60, completed: false }],
-        },
-      ],
+  it('returns 404 for removed PW live sync endpoints', async () => {
+    const autoStatus = await req('/api/sync/auto/status');
+    assert.equal(autoStatus.status, 404);
+
+    const previewPw = await req('/api/sync/preview/pw', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjects: [] }),
     });
+    assert.equal(previewPw.status, 404);
 
-    const payload = {
-      source: 'pw.live',
-      subjects: [
-        {
-          name: 'Operating Systems',
-          originTag: 'Khazana · Faculty B',
-          sourceBinding: { kind: 'khazana' as const, facultyName: 'Faculty B', switchMode: 'supplementary' as const },
-          chapters: [
-            {
-              title: 'Scheduling',
-              lectures: [{ title: 'CPU Intro', durationMinutes: 75 }],
-            },
-          ],
-        },
-      ],
+    const applyPw = await req('/api/sync/apply/pw', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjects: [] }),
+    });
+    assert.equal(applyPw.status, 404);
+  });
+
+  it('exposes build metadata in /api/health', async () => {
+    const res = await req('/api/health');
+    assert.equal(res.status, 200);
+    const body = res.json() as {
+      ok: boolean;
+      startedAt?: string;
+      distServerMtime?: string | null;
+      gitSha?: string | null;
     };
-
-    const preview = previewPwSync(db, payload, undefined, false, 'supplementary');
-    assert.equal(preview.items.some((item) => item.kind === 'chapter' && item.status === 'added'), true);
-
-    applyPwSync(db, payload, '2026-12-24', { switchMode: 'supplementary' });
-    assert.equal(db.subjects[0].chapters.length, 2);
+    assert.equal(body.ok, true);
+    assert.ok(typeof body.startedAt === 'string' && body.startedAt.length > 0);
+    assert.ok('distServerMtime' in body);
+    assert.ok('gitSha' in body);
   });
 
   it('syncs stopwatch/manual actualMinutes bidirectionally between Timetable and Curriculum for lectures and DPPs', async () => {
@@ -610,14 +596,6 @@ describe('HTTP routes & store security/integrity integration', () => {
       body: JSON.stringify({ token: 'validtoken\nCHROME_PATH=evil' }),
     });
     assert.equal(badToken.status, 400);
-
-    // PW preview rejects malformed subject entries
-    const badPw = await req('/api/sync/preview/pw', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subjects: [{ name: 123, chapters: 'nope' }] }),
-    });
-    assert.equal(badPw.status, 400);
 
     // CSV export includes DPP actualMinutes
     const csvRes = await req('/api/sync/export-csv');

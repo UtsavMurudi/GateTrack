@@ -6,7 +6,6 @@ import type {
   AppDatabase,
   GateGrindSyncPayload,
   ListPassRule,
-  PwSyncPayload,
   SyncApplyRequest,
 } from '../types.js';
 import {
@@ -21,9 +20,7 @@ import {
 } from '../store.js';
 import {
   applyGateGrindSync,
-  applyPwSync,
   previewGateGrindSync,
-  previewPwSync,
 } from '../services/syncDiff.js';
 import { validateGateGrindPayload } from '../services/gateGrindPayload.js';
 import {
@@ -128,72 +125,6 @@ syncRouter.get('/pending-previews/:id', (req, res) => {
 syncRouter.delete('/pending-previews/:id', (req, res) => {
   const deleted = deletePendingPreview(req.params.id);
   res.json({ deleted });
-});
-
-syncRouter.post('/preview/pw', (req, res) => {
-  const body = req.body as PwSyncPayload & {
-    aliasOverrides?: Record<string, string>;
-    switchMode?: SyncApplyRequest['switchMode'];
-  };
-  if (!body || !Array.isArray(body.subjects)) {
-    res.status(400).json({ error: 'Invalid PW sync payload: expected { subjects: [...] }' });
-    return;
-  }
-  const invalidSubject = body.subjects.find(
-    (s) => !s || typeof s !== 'object' || typeof s.name !== 'string' || !s.name.trim() || !Array.isArray(s.chapters),
-  );
-  if (invalidSubject !== undefined) {
-    res.status(400).json({ error: 'Invalid PW sync payload: each subject needs a non-empty name and chapters array.' });
-    return;
-  }
-  const db = getDatabase();
-  const payload: PwSyncPayload = {
-    source: body.source,
-    capturedAt: body.capturedAt,
-    scanMode: body.scanMode,
-    respectPinnedKhazana: body.respectPinnedKhazana,
-    subjects: body.subjects,
-  };
-  const preview = previewPwSync(
-    db,
-    payload,
-    body.aliasOverrides,
-    undefined,
-    body.switchMode,
-  );
-  storePendingPreview('pw', payload, preview);
-  res.json(preview);
-});
-
-syncRouter.post('/apply/pw', (req, res) => {
-  const body = req.body as SyncApplyRequest;
-  let payload = body?.payload as PwSyncPayload | undefined;
-  if (!payload && body?.previewId) {
-    const cached = getPendingPreview(body.previewId);
-    if (cached && cached.kind === 'pw') {
-      payload = cached.payload as PwSyncPayload;
-    }
-  }
-  if (!payload || !Array.isArray(payload.subjects)) {
-    res.status(400).json({ error: 'Missing PW payload or expired previewId.' });
-    return;
-  }
-
-  const result = mutateDatabase((db) => {
-    const today = getTodayLocal(db.settings.timezoneOffset);
-    const applied = applyPwSync(db, payload!, today, {
-      aliasOverrides: body.aliasOverrides,
-      saveAliasRules: body.saveAliasRules !== false,
-      switchMode: body.switchMode,
-      respectPinnedKhazana: body.respectPinnedKhazana,
-    });
-    ensureTimetableInitialized(db, today, 14);
-    recalculateFutureOnly(db, today, 13);
-    return applied;
-  });
-
-  if (body?.previewId) deletePendingPreview(body.previewId);
-  res.json(result);
 });
 
 syncRouter.post('/preview/gategrind', (req, res) => {
@@ -307,16 +238,15 @@ syncRouter.patch('/gategrind/lists/:id', (req, res) => {
 });
 
 syncRouter.post('/parse-text', (req, res) => {
-  const { text, defaultSubjectName, defaultChapterTitle } = req.body as {
+  const { text, defaultSubjectName } = req.body as {
     text?: string;
     defaultSubjectName?: string;
-    defaultChapterTitle?: string;
   };
   if (typeof text !== 'string' || !text.trim()) {
     res.status(400).json({ error: 'Provide non-empty text to parse.' });
     return;
   }
-  const parsed = parsePastedText(text, { defaultSubjectName, defaultChapterTitle });
+  const parsed = parsePastedText(text, { defaultSubjectName });
   res.json(parsed);
 });
 

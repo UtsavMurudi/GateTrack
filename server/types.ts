@@ -470,55 +470,6 @@ export interface CountdownInfo {
 
 // --- Sync Payloads & Diff Preview ---
 
-export interface IncomingPwLecture {
-  externalId?: string;
-  title: string;
-  durationMinutes?: number;
-  durationText?: string;
-  order?: number;
-  notesUrl?: string;
-  notes?: string;
-  originTag?: string;
-  completed?: boolean;
-}
-
-export interface IncomingPwChapter {
-  externalId?: string;
-  title: string;
-  order?: number;
-  lectures: IncomingPwLecture[];
-  notes?: string;
-  originTag?: string;
-}
-
-export interface IncomingPwDpp {
-  externalId?: string;
-  title: string;
-  chapterTag?: string;
-  questionCount?: number;
-  estimatedMinutes?: number;
-  completed?: boolean;
-  notes?: string;
-}
-
-export interface IncomingPwSubject {
-  externalId?: string;
-  name: string;
-  code?: string;
-  chapters: IncomingPwChapter[];
-  dpps?: IncomingPwDpp[];
-  originTag?: string;
-  sourceBinding?: SubjectSourceBinding;
-}
-
-export interface PwSyncPayload {
-  source?: string;
-  capturedAt?: string;
-  scanMode?: 'batch' | 'current_page' | 'pinned_subject' | 'all_sources';
-  respectPinnedKhazana?: boolean;
-  subjects: IncomingPwSubject[];
-}
-
 export interface IncomingGateGrindSubject {
   name: string;
   code?: string;
@@ -599,7 +550,7 @@ export interface UnmatchedAliasEntry {
 
 export interface SyncPreviewResult {
   previewId: string;
-  kind: 'pw' | 'gategrind';
+  kind: 'gategrind';
   createdAt: string;
   apiMode?: boolean;
   autoApplied?: boolean;
@@ -615,17 +566,15 @@ export interface SyncPreviewResult {
 
 export interface SyncApplyRequest {
   previewId?: string;
-  payload?: PwSyncPayload | GateGrindSyncPayload;
+  payload?: GateGrindSyncPayload;
   aliasOverrides?: Record<string, string>; // rawName -> existing subjectId or '__create__'
   saveAliasRules?: boolean;
-  switchMode?: SourceSwitchMode;
-  respectPinnedKhazana?: boolean;
   overwritePyqSolved?: boolean;
 }
 
 export interface PendingPreviewSummary {
   previewId: string;
-  kind: 'pw' | 'gategrind';
+  kind: 'gategrind';
   createdAt: string;
   counts: {
     added: number;
@@ -636,65 +585,9 @@ export interface PendingPreviewSummary {
   unmatchedCount: number;
 }
 
-export type PwAutoJobStatus =
-  | 'idle'
-  | 'launching'
-  | 'awaiting_login'
-  | 'scanning'
-  | 'paused_captcha'
-  | 'done'
-  | 'error'
-  | 'cancelled';
-
-export interface PwAutoLogEntry {
-  at: string;
-  level: 'info' | 'warn' | 'error' | 'success';
-  message: string;
-}
-
-export interface PwAutoJobState {
-  status: PwAutoJobStatus;
-  target: 'pw' | 'gategrind' | null;
-  browserOpen: boolean;
-  chromePath: string | null;
-  currentUrl: string | null;
-  currentSubject: string | null;
-  currentChapter: string | null;
-  subjectsFound: number;
-  chaptersFound: number;
-  lecturesFound: number;
-  dppsFound: number;
-  previewId: string | null;
-  error: string | null;
-  logs: PwAutoLogEntry[];
-  updatedAt: string;
-}
-
-export interface PwAutoScanRequest {
-  mode: 'batch' | 'current_page' | 'pinned_subject' | 'all_sources' | 'gategrind';
-  subjectId?: string;
-  facultyName?: string;
-  programLabel?: string;
-  switchMode?: SourceSwitchMode;
-  respectPinnedKhazana?: boolean;
-  maxSubjects?: number;
-  branch?: string;
-  routes?: string[];
-}
-
-export interface PwPinSourceRequest {
-  subjectId: string;
-  sourceUrl?: string;
-  kind?: SourceKind;
-  facultyName?: string;
-  programLabel?: string;
-  switchMode?: SourceSwitchMode;
-  scanNow?: boolean;
-}
-
 export interface SyncApplyResult {
   applied: boolean;
-  kind: 'pw' | 'gategrind';
+  kind: 'gategrind';
   counts: {
     added: number;
     updated: number;
@@ -706,13 +599,10 @@ export interface SyncApplyResult {
 }
 
 export interface ParsedTextResult {
-  detectedKind: 'pw' | 'gategrind' | 'mixed';
+  detectedKind: 'gategrind';
   subjectName?: string;
-  lectures: IncomingPwLecture[];
-  dpps: IncomingPwDpp[];
   pyqEntries: IncomingGateGrindSubject[];
   warnings: string[];
-  pwPayload: PwSyncPayload;
   gateGrindPayload: GateGrindSyncPayload;
 }
 

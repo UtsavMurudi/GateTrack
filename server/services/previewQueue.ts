@@ -1,13 +1,12 @@
 import type {
   GateGrindSyncPayload,
   PendingPreviewSummary,
-  PwSyncPayload,
   SyncPreviewResult,
 } from '../types.js';
 
 export interface StoredPreviewEntry {
-  kind: 'pw' | 'gategrind';
-  payload: PwSyncPayload | GateGrindSyncPayload;
+  kind: 'gategrind';
+  payload: GateGrindSyncPayload;
   preview: SyncPreviewResult;
   createdAtMs: number;
 }
@@ -25,8 +24,8 @@ export function prunePendingPreviews(nowMs = Date.now()): void {
 }
 
 export function storePendingPreview(
-  kind: 'pw' | 'gategrind',
-  payload: PwSyncPayload | GateGrindSyncPayload,
+  kind: 'gategrind',
+  payload: GateGrindSyncPayload,
   preview: SyncPreviewResult,
 ): PendingPreviewSummary {
   prunePendingPreviews();

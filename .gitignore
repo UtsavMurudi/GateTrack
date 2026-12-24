@@ -10,11 +10,11 @@ server/.env
 server/data/db.json
 server/data/db.json.tmp
 server/data/backups/
-server/data/pw-browser-profile/
 
-# Logs
+# Logs & local hook cache
 *.log
 npm-debug.log*
+.impeccable/hook.cache.json
 
 # OS / Editor
 .DS_Store

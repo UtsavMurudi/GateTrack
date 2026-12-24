@@ -3,7 +3,6 @@ import type {
   Chapter,
   DppItem,
   GateGrindProgressSnapshot,
-  GateGrindSavedList,
   Lecture,
   OverallMasterySummary,
   PlannedTest,
@@ -11,7 +10,6 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { normalizeMatchText as normMatch } from '@/utils/format';
 import {
   ConfirmModal,
   SurfaceCard,
@@ -22,8 +20,11 @@ import {
   ActionButton,
   ProgressRing,
 } from './ui';
+import { SubjectRail, formatHours, listsForSubject } from './curriculum/SubjectRail';
+import { DppsPanel, type DppEditDraft } from './curriculum/DppsPanel';
+import { PlannedTestsPanel, type TestEditDraft } from './curriculum/PlannedTestsPanel';
+import { TargetHoursPanel } from './curriculum/TargetHoursPanel';
 import {
-  BookOpen,
   Bookmark,
   CalendarDays,
   Check,
@@ -33,10 +34,8 @@ import {
   Layers,
   Pencil,
   Plus,
-  RefreshCw,
   Save,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 
@@ -52,46 +51,6 @@ interface LectureEditDraft {
   minutes: string;
   plannedDate: string;
   notes: string;
-}
-
-interface DppEditDraft {
-  title: string;
-  chapterTag: string;
-  plannedDate: string;
-  syllabus: string;
-  estimatedMinutes: string;
-  questionCount: string;
-  notes: string;
-}
-
-interface TestEditDraft {
-  title: string;
-  kind: PlannedTest['kind'];
-  plannedDate: string;
-  syllabus: string;
-}
-
-function testKindLabel(kind: PlannedTest['kind']): string {
-  if (kind === 'full_syllabus') return 'Full Syllabus';
-  if (kind === 'weekly') return 'Weekly';
-  return 'Test';
-}
-
-function formatHours(hours: number): string {
-  return Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100);
-}
-
-function listsForSubject(
-  subject: Subject,
-  snapshot?: GateGrindProgressSnapshot
-): GateGrindSavedList[] {
-  if (!snapshot?.lists?.length) return [];
-  const subjNorm = normMatch(subject.name);
-  return snapshot.lists.filter((list) => {
-    if (list.subjectId && list.subjectId === subject.id) return true;
-    if (subjNorm && list.subjectName && normMatch(list.subjectName) === subjNorm) return true;
-    return false;
-  });
 }
 
 function readBoolPref(key: string, fallback: boolean): boolean {
@@ -119,7 +78,6 @@ export interface CurriculumViewProps {
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
   onOpenSyncModal: () => void;
-  onOpenAutoSync: (mode: 'batch' | 'khazana', subjectId?: string) => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -130,7 +88,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   gateGrindSnapshot,
   onRefresh,
   onOpenSyncModal,
-  onOpenAutoSync,
   onNotify,
 }) => {
   const activeOrder = useMemo(
@@ -992,107 +949,22 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       </section>
 
       <div className="bento-grid">
-      {/* Left rail: Subject Selector + Add */}
-      <SurfaceCard
-        className="col-span-4"
-        code="SUBJECT BANK"
-        title="PW Subjects"
-        status="cobalt"
-        headerRight={
-          <div className="flex-row gap-2">
-            <ActionButton size="sm" status="olive" onClick={() => onOpenAutoSync('batch')}>
-              <Layers size={12} />
-              Auto-Sync
-            </ActionButton>
-            <ActionButton size="sm" status="cobalt" onClick={onOpenSyncModal}>
-              <Upload size={12} />
-              Paste
-            </ActionButton>
-          </div>
-        }
-      >
-        <PanelFrame padding="sm" className="flex-col gap-2">
-          {sortedSubjects.length === 0 ? (
-            <div className="ui-empty-state" style={{ padding: '20px 10px' }}>
-              <BookOpen size={20} className="text-dim" />
-              <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
-                No subjects yet. Add one below or sync PW.
-              </span>
-            </div>
-          ) : (
-            sortedSubjects.map((subj) => {
-              const m = mastery.subjects.find((x) => x.subjectId === subj.id);
-              const subjPct = m ? Math.round(m.masteryPct) : 0;
-              const isTopSubj = subjPct > 0 && subjPct === topSubjectMasteryPct;
-              const isStudying = activeOrder.has(subj.id);
-              const active = subj.id === selectedId;
-              return (
-                <button
-                  key={subj.id}
-                  type="button"
-                  className={`action-btn action-btn-default action-btn-nav ${active ? 'active' : ''}`}
-                  onClick={() => selectSubject(subj.id)}
-                >
-                  <div className="flex-col flex-1" style={{ gap: '3px', textAlign: 'left', minWidth: 0, flex: '1 1 0', paddingRight: '8px' }}>
-                    <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
-                      <span className="curriculum-subject-name" style={{ fontWeight: 700 }}>{subj.name}</span>
-                      {isStudying && (
-                        <span className="badge badge-cobalt" style={{ fontSize: '9px', padding: '1px 5px' }}>
-                          Studying
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-mono-tech curriculum-subject-meta" style={{ fontSize: '10px', opacity: 0.78 }}>
-                      {subj.code} · {subj.chapters.length} ch · {subj.dpps.length} DPP
-                      {subj.syllabusCheckpoints
-                        ? ` · CP ${subj.syllabusCheckpoints.done}/${subj.syllabusCheckpoints.total}`
-                        : ''}
-                      {subj.sourceBinding?.kind === 'khazana'
-                        ? ` · KHAZANA${subj.sourceBinding.facultyName ? `: ${subj.sourceBinding.facultyName}` : ''}`
-                        : ''}
-                    </span>
-                    {showProgress && (
-                      <div className="weightage-track" style={{ height: '4px', marginTop: '2px' }}>
-                        <div
-                          className={`weightage-fill ${isTopSubj ? 'is-top' : ''}`}
-                          style={{ transform: `scaleX(${Math.min(100, Math.max(0, subjPct)) / 100})` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-row gap-2" style={{ flexShrink: 0 }}>
-                    <span className="font-mono-tech tabular-nums" style={{ fontSize: '11px', fontWeight: 700 }}>
-                      {subjPct}%
-                    </span>
-                    <StatusDot color={active ? 'amber' : isStudying ? 'cobalt' : 'off'} />
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </PanelFrame>
-
-        <form onSubmit={(e) => void handleAddSubject(e)} className="flex-col gap-2">
-          <div className="grid-2" style={{ gap: '8px' }}>
-            <FieldInput
-              label="New Subject"
-              placeholder="e.g. Operating Systems"
-              value={newSubjectName}
-              onChange={(e) => setNewSubjectName(e.target.value)}
-            />
-            <FieldInput
-              label="Code"
-              placeholder="OS"
-              value={newSubjectCode}
-              onChange={(e) => setNewSubjectCode(e.target.value)}
-            />
-          </div>
-          <ActionButton type="submit" size="sm" variant="primary" disabled={busy || !newSubjectName.trim()}>
-            <Plus size={13} />
-            Add Subject
-          </ActionButton>
-        </form>
-      </SurfaceCard>
+      <SubjectRail
+        sortedSubjects={sortedSubjects}
+        mastery={mastery}
+        activeOrder={activeOrder}
+        selectedId={selectedId}
+        showProgress={showProgress}
+        topSubjectMasteryPct={topSubjectMasteryPct}
+        busy={busy}
+        newSubjectName={newSubjectName}
+        newSubjectCode={newSubjectCode}
+        onNewSubjectNameChange={setNewSubjectName}
+        onNewSubjectCodeChange={setNewSubjectCode}
+        onSelectSubject={selectSubject}
+        onAddSubject={(e) => void handleAddSubject(e)}
+        onOpenSyncModal={onOpenSyncModal}
+      />
 
       {/* Right pane: Subject Mastery Breakdown + Chapters/Lectures + Subject DPPs */}
       <div className="col-span-8 flex-col gap-4">
@@ -1124,17 +996,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                   {activeSubject.sourceBinding?.kind === 'khazana' && (
                     <span className="badge badge-amber">
                       <StatusDot color="amber" />
-                      Pinned · Khazana{activeSubject.sourceBinding.facultyName ? `: ${activeSubject.sourceBinding.facultyName}` : ''}
+                      Khazana{activeSubject.sourceBinding.facultyName ? `: ${activeSubject.sourceBinding.facultyName}` : ''}
                     </span>
                   )}
-                  <ActionButton
-                    size="sm"
-                    status="amber"
-                    onClick={() => onOpenAutoSync('khazana', activeSubject.id)}
-                  >
-                    <Bookmark size={12} />
-                    {activeSubject.sourceBinding?.kind === 'khazana' ? 'Edit Khazana Pin' : 'Pin Khazana Faculty'}
-                  </ActionButton>
                   <ActionButton
                     variant="danger"
                     size="sm"
@@ -1261,7 +1125,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         Save Source
                       </ActionButton>
                       <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
-                        Switching Batch / Khazana keeps your existing chapters, lectures, and progress. PW auto-sync skips Khazana-pinned subjects.
+                        Batch / Khazana labels keep your existing chapters, lectures, and progress intact.
                       </span>
                     </div>
                   </PanelFrame>
@@ -1349,7 +1213,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 {activeSubject.chapters.length === 0 ? (
                   <PanelFrame padding="md">
                     <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
-                      No chapters yet. Add a chapter above or sync from pw.live.
+                      No chapters yet. Add a chapter above.
                     </span>
                   </PanelFrame>
                 ) : (
@@ -1695,535 +1559,69 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               )}
             </SurfaceCard>
 
-            {/* Dedicated Subject DPPs Manager */}
-            <SurfaceCard
-              code="SUBJECT DPPs"
-              title={`Subject DPPs (${activeSubject.dpps.filter((d) => d.completed).length} / ${activeSubject.dpps.length})`}
-              status="amber"
-            >
-              <PanelFrame padding="sm" className="flex-col gap-2">
-                {activeSubject.dpps.length === 0 ? (
-                  <span className="font-mono-tech text-muted" style={{ fontSize: '12px', padding: '6px' }}>
-                    No subject-level DPPs yet. Add one below or import from PW.
-                  </span>
-                ) : (() => {
-                  const visibleDpps = pendingOnly
-                    ? activeSubject.dpps.filter((d) => !d.completed)
-                    : activeSubject.dpps;
-                  if (visibleDpps.length === 0) {
-                    return (
-                      <span className="font-mono-tech text-olive" style={{ fontSize: '12px', padding: '6px' }}>
-                        All {activeSubject.dpps.length} DPP(s) complete — hidden by Pending only.
-                      </span>
-                    );
-                  }
-                  return visibleDpps.map((dpp) =>
-                    editingDppId === dpp.id ? (
-                      <div
-                        key={dpp.id}
-                        className="flex-col gap-2"
-                        style={{
-                          padding: '8px 10px',
-                          border: '1px solid rgba(255,255,255,0.12)',
-                          borderRadius: 'var(--radius-panel)',
-                        }}
-                      >
-                        <div className="grid-2" style={{ gap: '8px' }}>
-                          <FieldInput
-                            label="DPP title"
-                            value={dppEditDraft.title}
-                            onChange={(e) =>
-                              setDppEditDraft((prev) => ({ ...prev, title: e.target.value }))
-                            }
-                          />
-                          <FieldInput
-                            label="Chapter tag"
-                            value={dppEditDraft.chapterTag}
-                            onChange={(e) =>
-                              setDppEditDraft((prev) => ({ ...prev, chapterTag: e.target.value }))
-                            }
-                          />
-                        </div>
-                        <div className="grid-4" style={{ gap: '8px' }}>
-                          <FieldInput
-                            label="Planner ref date"
-                            type="date"
-                            value={dppEditDraft.plannedDate}
-                            onChange={(e) =>
-                              setDppEditDraft((prev) => ({ ...prev, plannedDate: e.target.value }))
-                            }
-                          />
-                          <FieldInput
-                            label="Est min"
-                            type="number"
-                            min={10}
-                            max={240}
-                            value={dppEditDraft.estimatedMinutes}
-                            onChange={(e) =>
-                              setDppEditDraft((prev) => ({
-                                ...prev,
-                                estimatedMinutes: e.target.value,
-                              }))
-                            }
-                          />
-                          <FieldInput
-                            label="Questions"
-                            type="number"
-                            min={0}
-                            max={200}
-                            value={dppEditDraft.questionCount}
-                            onChange={(e) =>
-                              setDppEditDraft((prev) => ({
-                                ...prev,
-                                questionCount: e.target.value,
-                              }))
-                            }
-                          />
-                          <FieldInput
-                            label="Notes"
-                            value={dppEditDraft.notes}
-                            onChange={(e) =>
-                              setDppEditDraft((prev) => ({ ...prev, notes: e.target.value }))
-                            }
-                          />
-                        </div>
-                        <FieldInput
-                          label="Syllabus / topics covered"
-                          placeholder="e.g. Limits, Continuity, Differentiability"
-                          value={dppEditDraft.syllabus}
-                          onChange={(e) =>
-                            setDppEditDraft((prev) => ({ ...prev, syllabus: e.target.value }))
-                          }
-                        />
-                        <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-                          <ActionButton
-                            size="sm"
-                            status="olive"
-                            disabled={!dppEditDraft.title.trim()}
-                            onClick={() => void handleSaveDppEdit(dpp)}
-                          >
-                            <Save size={12} />
-                            Save DPP
-                          </ActionButton>
-                          <ActionButton
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setEditingDppId(null)}
-                          >
-                            <X size={12} />
-                            Cancel
-                          </ActionButton>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        key={dpp.id}
-                        className={`ui-list-item ${dpp.completed ? 'ui-list-item-done' : ''}`}
-                      >
-                        <button
-                          type="button"
-                          className={`ui-checkbox hit-expand ${dpp.completed ? 'ui-checkbox-checked' : ''}`}
-                          aria-label={`Toggle ${dpp.title}`}
-                          onClick={() => void handleToggleDpp(dpp)}
-                        >
-                          {dpp.completed && <Check size={12} strokeWidth={3} className="check-morph" />}
-                        </button>
-                        <div className="flex-1" style={{ minWidth: 0 }}>
-                          <div className="ui-list-item-title">{dpp.title}</div>
-                          <div className="ui-list-item-meta">
-                            {dpp.estimatedMinutes}m est
-                            {dpp.actualMinutes !== undefined ? ` · ${dpp.actualMinutes}m actual` : ''}
-                            {dpp.questionCount ? ` · ${dpp.questionCount} questions` : ''}
-                            {dpp.chapterTag ? ` · Tag: ${dpp.chapterTag}` : ''}
-                            {dpp.plannedDate ? ` · ${dpp.plannedDate}` : ''}
-                          </div>
-                          {dpp.syllabus && (
-                            <div className="ui-list-item-meta" style={{ opacity: 0.82 }}>
-                              Syllabus: {dpp.syllabus}
-                            </div>
-                          )}
-                        </div>
-                        <input
-                          type="number"
-                          min={1}
-                          max={600}
-                          className="field-input"
-                          style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
-                          placeholder={`${dpp.estimatedMinutes}m`}
-                          value={
-                            dppActualDrafts[dpp.id] ??
-                            (dpp.actualMinutes !== undefined ? String(dpp.actualMinutes) : '')
-                          }
-                          onChange={(e) =>
-                            setDppActualDrafts((prev) => ({
-                              ...prev,
-                              [dpp.id]: e.target.value,
-                            }))
-                          }
-                          onBlur={() => void handleSaveDppActualMinutes(dpp)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              e.currentTarget.blur();
-                            }
-                          }}
-                          title="Actual minutes spent"
-                          aria-label={`Actual minutes for ${dpp.title}`}
-                        />
-                        {savedFlashId === dpp.id && (
-                          <span className="font-mono-tech text-olive" style={{ fontSize: '11px', fontWeight: 700 }}>
-                            ✓ Saved
-                          </span>
-                        )}
-                        <StatusDot color={dpp.completed ? 'olive' : 'amber'} />
-                        <ActionButton
-                          variant="ghost"
-                          size="sm"
-                          className="hit-expand"
-                          onClick={() => startEditDpp(dpp)}
-                          aria-label={`Edit DPP ${dpp.title}`}
-                        >
-                          <Pencil size={12} />
-                        </ActionButton>
-                        <ActionButton
-                          variant="ghost"
-                          size="sm"
-                          className="hit-expand"
-                          onClick={() => void handleDeleteDpp(dpp)}
-                          aria-label={`Delete DPP ${dpp.title}`}
-                        >
-                          <Trash2 size={12} />
-                        </ActionButton>
-                      </div>
-                    )
-                  );
-                })()}
-              </PanelFrame>
+            <DppsPanel
+              subject={activeSubject}
+              pendingOnly={pendingOnly}
+              editingDppId={editingDppId}
+              dppEditDraft={dppEditDraft}
+              dppActualDrafts={dppActualDrafts}
+              savedFlashId={savedFlashId}
+              newDppTitle={newDppTitle}
+              newDppTag={newDppTag}
+              newDppDate={newDppDate}
+              newDppMin={newDppMin}
+              newDppQs={newDppQs}
+              newDppSyllabus={newDppSyllabus}
+              onSetEditingDppId={setEditingDppId}
+              onChangeDppEditDraft={setDppEditDraft}
+              onChangeDppActualDraft={(id, value) =>
+                setDppActualDrafts((prev) => ({ ...prev, [id]: value }))
+              }
+              onStartEditDpp={startEditDpp}
+              onSaveDppEdit={(dpp) => void handleSaveDppEdit(dpp)}
+              onToggleDpp={(dpp) => void handleToggleDpp(dpp)}
+              onSaveDppActualMinutes={(dpp) => void handleSaveDppActualMinutes(dpp)}
+              onDeleteDpp={(dpp) => void handleDeleteDpp(dpp)}
+              onNewDppTitleChange={setNewDppTitle}
+              onNewDppTagChange={setNewDppTag}
+              onNewDppDateChange={setNewDppDate}
+              onNewDppMinChange={setNewDppMin}
+              onNewDppQsChange={setNewDppQs}
+              onNewDppSyllabusChange={setNewDppSyllabus}
+              onAddDpp={(e) => void handleAddDpp(e)}
+            />
 
-              <form onSubmit={(e) => void handleAddDpp(e)} className="flex-col gap-2">
-                <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
-                  <FieldInput
-                    label="DPP Title"
-                    placeholder="Subject DPP #4"
-                    value={newDppTitle}
-                    onChange={(e) => setNewDppTitle(e.target.value)}
-                  />
-                  <FieldInput
-                    label="Chapter Tag"
-                    placeholder="Optional"
-                    value={newDppTag}
-                    onChange={(e) => setNewDppTag(e.target.value)}
-                  />
-                  <FieldInput
-                    label="Ref date"
-                    type="date"
-                    value={newDppDate}
-                    onChange={(e) => setNewDppDate(e.target.value)}
-                  />
-                  <div className="grid-2" style={{ gap: '6px' }}>
-                    <FieldInput
-                      label="Min"
-                      type="number"
-                      min={10}
-                      max={240}
-                      value={newDppMin}
-                      onChange={(e) => setNewDppMin(e.target.value)}
-                    />
-                    <FieldInput
-                      label="Qs"
-                      type="number"
-                      min={0}
-                      max={200}
-                      value={newDppQs}
-                      onChange={(e) => setNewDppQs(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'end' }}>
-                  <div className="flex-1" style={{ minWidth: '220px' }}>
-                    <FieldInput
-                      label="Syllabus / topics"
-                      placeholder="Optional syllabus covered by this DPP"
-                      value={newDppSyllabus}
-                      onChange={(e) => setNewDppSyllabus(e.target.value)}
-                    />
-                  </div>
-                  <ActionButton type="submit" size="sm" variant="primary" disabled={!newDppTitle.trim()}>
-                    <Plus size={13} />
-                    Add DPP
-                  </ActionButton>
-                </div>
-              </form>
-            </SurfaceCard>
+            <PlannedTestsPanel
+              subject={activeSubject}
+              editingTestId={editingTestId}
+              testEditDraft={testEditDraft}
+              newTestTitle={newTestTitle}
+              newTestKind={newTestKind}
+              newTestDate={newTestDate}
+              newTestSyllabus={newTestSyllabus}
+              onSetEditingTestId={setEditingTestId}
+              onChangeTestEditDraft={setTestEditDraft}
+              onStartEditTest={startEditPlannedTest}
+              onSaveTestEdit={(test) => void handleSavePlannedTestEdit(test)}
+              onToggleTest={(test) => void handleTogglePlannedTest(test)}
+              onDeleteTest={(test) => void handleDeletePlannedTest(test)}
+              onNewTestTitleChange={setNewTestTitle}
+              onNewTestKindChange={setNewTestKind}
+              onNewTestDateChange={setNewTestDate}
+              onNewTestSyllabusChange={setNewTestSyllabus}
+              onAddTest={(e) => void handleAddPlannedTest(e)}
+            />
 
-            {/* Planned / Weekly / Full-Syllabus Tests */}
-            <SurfaceCard
-              code="PLANNED TESTS"
-              title={`Planned Tests (${(activeSubject.plannedTests ?? []).filter((t) => t.completed).length} / ${(activeSubject.plannedTests ?? []).length})`}
-              status="cobalt"
-            >
-              <PanelFrame padding="sm" className="flex-col gap-2">
-                {(activeSubject.plannedTests ?? []).length === 0 ? (
-                  <span className="font-mono-tech text-muted" style={{ fontSize: '12px', padding: '6px' }}>
-                    No planner tests yet. Weekly and full-syllabus tests from the planner appear here, kept separate from GATE Grind test snapshots.
-                  </span>
-                ) : (
-                  [...(activeSubject.plannedTests ?? [])]
-                    .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate) || a.title.localeCompare(b.title))
-                    .map((test) =>
-                      editingTestId === test.id ? (
-                        <div
-                          key={test.id}
-                          className="flex-col gap-2"
-                          style={{
-                            padding: '8px 10px',
-                            border: '1px solid rgba(255,255,255,0.12)',
-                            borderRadius: 'var(--radius-panel)',
-                          }}
-                        >
-                          <div className="grid-3" style={{ gap: '8px' }}>
-                            <FieldInput
-                              label="Test title"
-                              value={testEditDraft.title}
-                              onChange={(e) =>
-                                setTestEditDraft((prev) => ({ ...prev, title: e.target.value }))
-                              }
-                            />
-                            <FieldSelect
-                              label="Kind"
-                              value={testEditDraft.kind}
-                              onChange={(e) =>
-                                setTestEditDraft((prev) => ({
-                                  ...prev,
-                                  kind: e.target.value as PlannedTest['kind'],
-                                }))
-                              }
-                            >
-                              <option value="weekly">Weekly</option>
-                              <option value="full_syllabus">Full Syllabus</option>
-                              <option value="other">Other</option>
-                            </FieldSelect>
-                            <FieldInput
-                              label="Ref date"
-                              type="date"
-                              value={testEditDraft.plannedDate}
-                              onChange={(e) =>
-                                setTestEditDraft((prev) => ({
-                                  ...prev,
-                                  plannedDate: e.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                          <FieldInput
-                            label="Syllabus"
-                            value={testEditDraft.syllabus}
-                            onChange={(e) =>
-                              setTestEditDraft((prev) => ({ ...prev, syllabus: e.target.value }))
-                            }
-                          />
-                          <div className="flex-row gap-2">
-                            <ActionButton
-                              size="sm"
-                              status="olive"
-                              disabled={
-                                !testEditDraft.title.trim() || !testEditDraft.plannedDate
-                              }
-                              onClick={() => void handleSavePlannedTestEdit(test)}
-                            >
-                              <Save size={12} />
-                              Save Test
-                            </ActionButton>
-                            <ActionButton
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setEditingTestId(null)}
-                            >
-                              <X size={12} />
-                              Cancel
-                            </ActionButton>
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          key={test.id}
-                          className={`ui-list-item ${test.completed ? 'ui-list-item-done' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            className={`ui-checkbox hit-expand ${test.completed ? 'ui-checkbox-checked' : ''}`}
-                            aria-label={`Toggle planned test ${test.title}`}
-                            onClick={() => void handleTogglePlannedTest(test)}
-                          >
-                            {test.completed && (
-                              <Check size={12} strokeWidth={3} className="check-morph" />
-                            )}
-                          </button>
-                          <div className="flex-1" style={{ minWidth: 0 }}>
-                            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                              <div className="ui-list-item-title">{test.title}</div>
-                              <span
-                                className={`badge ${test.kind === 'full_syllabus' ? 'badge-amber' : 'badge-cobalt'}`}
-                              >
-                                {testKindLabel(test.kind)}
-                              </span>
-                            </div>
-                            <div className="ui-list-item-meta">
-                              <CalendarDays size={10} style={{ verticalAlign: '-1px' }} />{' '}
-                              {test.plannedDate}
-                              {test.syllabus ? ` · ${test.syllabus}` : ''}
-                            </div>
-                          </div>
-                          <ActionButton
-                            variant="ghost"
-                            size="sm"
-                            className="hit-expand"
-                            onClick={() => startEditPlannedTest(test)}
-                            aria-label={`Edit planned test ${test.title}`}
-                          >
-                            <Pencil size={12} />
-                          </ActionButton>
-                          <ActionButton
-                            variant="ghost"
-                            size="sm"
-                            className="hit-expand"
-                            onClick={() => void handleDeletePlannedTest(test)}
-                            aria-label={`Delete planned test ${test.title}`}
-                          >
-                            <Trash2 size={12} />
-                          </ActionButton>
-                        </div>
-                      )
-                    )
-                )}
-              </PanelFrame>
-
-              <form onSubmit={(e) => void handleAddPlannedTest(e)} className="flex-col gap-2">
-                <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
-                  <FieldInput
-                    label="Test title"
-                    placeholder="e.g. Weekly Test 13"
-                    value={newTestTitle}
-                    onChange={(e) => setNewTestTitle(e.target.value)}
-                  />
-                  <FieldSelect
-                    label="Kind"
-                    value={newTestKind}
-                    onChange={(e) => setNewTestKind(e.target.value as PlannedTest['kind'])}
-                  >
-                    <option value="weekly">Weekly</option>
-                    <option value="full_syllabus">Full Syllabus</option>
-                    <option value="other">Other</option>
-                  </FieldSelect>
-                  <FieldInput
-                    label="Ref date"
-                    type="date"
-                    value={newTestDate}
-                    onChange={(e) => setNewTestDate(e.target.value)}
-                  />
-                  <ActionButton
-                    type="submit"
-                    size="sm"
-                    variant="primary"
-                    disabled={!newTestTitle.trim() || !newTestDate}
-                  >
-                    <Plus size={13} />
-                    Add Test
-                  </ActionButton>
-                </div>
-                <FieldInput
-                  label="Syllabus"
-                  placeholder="Chapters / topics covered"
-                  value={newTestSyllabus}
-                  onChange={(e) => setNewTestSyllabus(e.target.value)}
-                />
-              </form>
-            </SurfaceCard>
-
-            {/* Target Hours & Plan Sections (low-frequency edit — kept at the bottom) */}
-            {(activeSubject.planSections?.length ?? 0) > 0 && (() => {
-              const sections = activeSubject.planSections ?? [];
-              const chapterById = new Map(activeSubject.chapters.map((chapter) => [chapter.id, chapter]));
-              const totalTarget = sections.reduce((sum, section) => sum + Number(section.targetHours || 0), 0);
-              return (
-                <SurfaceCard
-                  code="TARGET HOURS"
-                  title={`Plan Sections (${formatHours(totalTarget)}h total)`}
-                  status="olive"
-                  headerRight={
-                    <div className="flex-row gap-2 flex-wrap">
-                      <ActionButton size="sm" status="olive" disabled={busy} onClick={() => void handleSaveHours()}>
-                        <Save size={12} />
-                        Save Hours
-                      </ActionButton>
-                      <ActionButton size="sm" status="amber" disabled={busy} onClick={() => void handleRebalance()}>
-                        <RefreshCw size={12} />
-                        Rebalance Durations
-                      </ActionButton>
-                    </div>
-                  }
-                >
-                  <PanelFrame padding="sm" className="flex-col gap-2">
-                    {sections.map((section) => {
-                      const lectures = section.chapterIds.flatMap(
-                        (chapterId) => chapterById.get(chapterId)?.lectures ?? []
-                      );
-                      const allocated = lectures.reduce((sum, lec) => sum + lec.durationMinutes, 0);
-                      const targetMinutes = Math.round(Number(section.targetHours || 0) * 60);
-                      const done = lectures.filter((lec) => lec.completed).length;
-                      const diff = allocated - targetMinutes;
-                      return (
-                        <div key={section.id} className="flex-between flex-wrap gap-2" style={{ padding: '4px 2px' }}>
-                          <div className="flex-col" style={{ gap: '2px', minWidth: '180px', flex: 1 }}>
-                            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                              <strong style={{ fontSize: '13px' }}>{section.label}</strong>
-                              <span className="badge badge-neutral tabular-nums">
-                                {done}/{lectures.length} Lec
-                              </span>
-                              {Math.abs(diff) <= 1 ? (
-                                <span className="badge badge-olive tabular-nums">Allocated {allocated}m ✓</span>
-                              ) : (
-                                <span className="badge badge-amber tabular-nums">
-                                  Allocated {allocated}m ({diff > 0 ? '+' : ''}{diff}m vs target)
-                                </span>
-                              )}
-                            </div>
-                            <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
-                              {section.originTag ?? 'Plan'} · {section.sourceFile ?? 'Manual sections'}
-                              {section.lastRebalancedAt
-                                ? ` · last rebalanced ${new Date(section.lastRebalancedAt).toLocaleDateString()}`
-                                : ''}
-                            </span>
-                          </div>
-                          <div className="flex-row gap-2" style={{ alignItems: 'end' }}>
-                            <div style={{ width: '120px' }}>
-                              <FieldInput
-                                label="Target hours"
-                                type="number"
-                                min={0}
-                                step={0.5}
-                                value={hourDrafts[section.id] ?? formatHours(section.targetHours)}
-                                onChange={(e) =>
-                                  setHourDrafts((prev) => ({ ...prev, [section.id]: e.target.value }))
-                                }
-                              />
-                            </div>
-                            <span className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11px', paddingBottom: '10px' }}>
-                              {lectures.length > 0
-                                ? `~${Math.round((Math.round(Number(section.targetHours || 0) * 60) / lectures.length) * 10) / 10}m / lec`
-                                : 'No lectures yet'}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
-                      Edit hours and Save Hours to update targets. Rebalance overwrites planned minutes for incomplete lectures only (completed lectures stay fixed; rebalanced minutes become manual overrides protected from future PW sync).
-                    </span>
-                  </PanelFrame>
-                </SurfaceCard>
-              );
-            })()}
+            <TargetHoursPanel
+              subject={activeSubject}
+              hourDrafts={hourDrafts}
+              busy={busy}
+              onChangeHourDraft={(sectionId, value) =>
+                setHourDrafts((prev) => ({ ...prev, [sectionId]: value }))
+              }
+              onSaveHours={() => void handleSaveHours()}
+              onRebalance={() => void handleRebalance()}
+            />
           </>
         )}
       </div>

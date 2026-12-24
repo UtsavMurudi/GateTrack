@@ -23,7 +23,6 @@ export interface DashboardViewProps {
   onCapacityChange: (minutes: number) => Promise<void>;
   onOpenCloseDay: () => void;
   onOpenSyncModal: () => void;
-  onOpenAutoSync: () => void;
   onLoadDemo: () => Promise<void>;
   busyAction?: string | null;
 }
@@ -56,7 +55,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onCapacityChange,
   onOpenCloseDay,
   onOpenSyncModal,
-  onOpenAutoSync,
   onLoadDemo,
   busyAction,
 }) => {
@@ -225,10 +223,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <Sparkles size={13} />
                 {busyAction === 'demo' ? 'Loading Demo...' : 'Load Demo Workspace'}
-              </ActionButton>
-              <ActionButton size="sm" status="olive" onClick={onOpenAutoSync}>
-                <Upload size={13} />
-                Auto-Sync pw.live
               </ActionButton>
               <ActionButton size="sm" status="cobalt" onClick={onOpenSyncModal}>
                 <Upload size={13} />

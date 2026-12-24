@@ -189,8 +189,6 @@ export const App: React.FC = () => {
   const [syncPreview, setSyncPreview] = useState<SyncPreviewResult | null>(null);
   const [pendingPreviews, setPendingPreviews] = useState<PendingPreviewSummary[]>([]);
   const [autoSyncOpen, setAutoSyncOpen] = useState(false);
-  const [autoSyncMode, setAutoSyncMode] = useState<'batch' | 'khazana' | 'pw' | 'gategrind'>('pw');
-  const [autoSyncSubjectId, setAutoSyncSubjectId] = useState<string | undefined>(undefined);
   const [closeDayOpen, setCloseDayOpen] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -411,9 +409,7 @@ export const App: React.FC = () => {
     [pendingPreviews, notify, fetchPendingPreviews],
   );
 
-  const openAutoSync = useCallback((mode: 'batch' | 'khazana' | 'pw' | 'gategrind' = 'pw', subjectId?: string) => {
-    setAutoSyncMode(mode);
-    setAutoSyncSubjectId(subjectId);
+  const openGateGrindSync = useCallback(() => {
     setAutoSyncOpen(true);
   }, []);
 
@@ -702,7 +698,6 @@ export const App: React.FC = () => {
                 }
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}
-                onOpenAutoSync={() => openAutoSync('batch')}
                 onLoadDemo={handleLoadDemo}
                 busyAction={busyAction}
               />
@@ -716,7 +711,6 @@ export const App: React.FC = () => {
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
                 onOpenSyncModal={() => openSyncModal('paste')}
-                onOpenAutoSync={(mode, subjectId) => openAutoSync(mode, subjectId)}
                 onNotify={notify}
               />
             )}
@@ -750,7 +744,7 @@ export const App: React.FC = () => {
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
                 onOpenSyncModal={openSyncModal}
-                onOpenAutoSync={() => openAutoSync('gategrind')}
+                onOpenAutoSync={openGateGrindSync}
                 onNotify={notify}
               />
             )}
@@ -813,20 +807,9 @@ export const App: React.FC = () => {
       <PwAutoSyncModal
         open={autoSyncOpen}
         onClose={() => setAutoSyncOpen(false)}
-        subjects={data?.subjects ?? []}
-        initialMode={autoSyncMode}
-        initialSubjectId={autoSyncSubjectId}
         onOpenSyncModal={() => {
           setAutoSyncOpen(false);
           openSyncModal('paste');
-        }}
-        onSourcePinned={() => {
-          void loadBootstrap();
-        }}
-        onPreviewReady={(previewId) => {
-          setAutoSyncOpen(false);
-          void fetchPendingPreviews();
-          void openPendingPreview(previewId);
         }}
         onNotify={notify}
       />

@@ -9,7 +9,7 @@ import {
   rebalanceSubjectDurations,
   type PlannerFixture,
 } from '../server/services/plannerImport.js';
-import { applyGateGrindSync, applyPwSync, previewPwSync } from '../server/services/syncDiff.js';
+import { applyGateGrindSync } from '../server/services/syncDiff.js';
 import type { Chapter, Lecture, Subject } from '../server/types.js';
 
 const fixturePath = path.join(process.cwd(), 'server', 'fixtures', 'pwPlanners2026.json');
@@ -243,7 +243,7 @@ test('rebalance updates incomplete lectures evenly, keeps completed fixed, and m
   assert.equal(completed.durationOverride, undefined);
 });
 
-test('PW sync preserves manual lecture duration overrides, and GATE Grind sync cannot erase planned tests', () => {
+test('planner re-import preserves manual lecture duration overrides, and GATE Grind sync cannot erase planned tests', () => {
   const db = createEmptyDatabase('+0530');
   importPwPlanners(db, fixture);
   const em = db.subjects.find((subject) => subject.id === 'gg-cs-em')!;
@@ -253,34 +253,7 @@ test('PW sync preserves manual lecture duration overrides, and GATE Grind sync c
   const plannedTestsBefore = JSON.stringify(em.plannedTests);
   const plannedTestCount = em.plannedTests!.length;
 
-  const pwPayload = {
-    source: 'pw',
-    subjects: [
-      {
-        name: 'Engineering Mathematics',
-        chapters: [
-          {
-            title: em.chapters[0].title,
-            lectures: [
-              {
-                externalId: lecture.externalId,
-                title: lecture.title,
-                durationMinutes: 120,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-
-  const preview = previewPwSync(db, pwPayload);
-  const keptLectureDiff = preview.items.find((item) => item.kind === 'lecture' && item.subjectName === 'Engineering Mathematics');
-  assert.ok(keptLectureDiff);
-  assert.equal(keptLectureDiff!.status, 'kept');
-  assert.ok(keptLectureDiff!.preservedFields?.some((field) => field.includes('manual override')));
-
-  applyPwSync(db, pwPayload, '2026-12-24');
+  importPwPlanners(db, fixture);
   assert.equal(lecture.durationMinutes, 45);
   assert.equal(lecture.actualMinutes, undefined);
 

@@ -27,6 +27,7 @@ import { timetableRouter } from './routes/timetable.js';
 import { revisionRouter } from './routes/revision.js';
 import { ticktickRouter } from './routes/ticktick.js';
 import { settingsRouter } from './routes/settings.js';
+import { analysisRouter } from './routes/analysis.js';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 3001);
@@ -229,6 +230,7 @@ export function createApp(): express.Express {
   app.use('/api/revision', revisionRouter);
   app.use('/api/ticktick', ticktickRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/analysis', analysisRouter);
 
   // Unknown API route handler
   app.use('/api', (_req, res) => {

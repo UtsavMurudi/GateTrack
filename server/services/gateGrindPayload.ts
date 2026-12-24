@@ -279,6 +279,30 @@ function sanitizeTest(raw: unknown, index: number): GateGrindTestAttempt {
   }
   const accuracyPercent = readNumber(raw, 'accuracyPercent', { min: 0, max: 100 });
   const dateHint = readString(raw, 'dateHint', { max: 60 });
+  const rawQuestions = optionalArray(raw, 'questionDetails', 200);
+  const questionDetails = rawQuestions
+    ? rawQuestions
+        .map((q) => {
+          if (!isPlainObject(q)) return null;
+          const questionRef = readString(q, 'questionRef', { max: 80 });
+          const qStatus = q.status;
+          if (!questionRef || (qStatus !== 'correct' && qStatus !== 'wrong' && qStatus !== 'unattempted')) {
+            return null;
+          }
+          const topic = readString(q, 'topic', { max: 160 });
+          const marks = readNumber(q, 'marks', { min: -10, max: 50 });
+          const timeSeconds = readNumber(q, 'timeSeconds', { min: 0, max: 36_000, integer: true });
+          const entry: NonNullable<GateGrindTestAttempt['questionDetails']>[number] = {
+            questionRef,
+            status: qStatus,
+          };
+          if (topic) entry.topic = topic;
+          if (marks !== undefined) entry.marks = marks;
+          if (timeSeconds !== undefined) entry.timeSeconds = timeSeconds;
+          return entry;
+        })
+        .filter((x): x is NonNullable<GateGrindTestAttempt['questionDetails']>[number] => x !== null)
+    : undefined;
   const clean: GateGrindTestAttempt = { title, kind, status };
   if (attemptId) clean.attemptId = attemptId;
   if (subjectId) clean.subjectId = subjectId;
@@ -287,6 +311,7 @@ function sanitizeTest(raw: unknown, index: number): GateGrindTestAttempt {
   if (maxScore !== undefined) clean.maxScore = maxScore;
   if (accuracyPercent !== undefined) clean.accuracyPercent = accuracyPercent;
   if (dateHint) clean.dateHint = dateHint;
+  if (questionDetails && questionDetails.length > 0) clean.questionDetails = questionDetails;
   return clean;
 }
 

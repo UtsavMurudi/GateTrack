@@ -18,6 +18,7 @@ import {
   ProgressRing,
 } from './ui';
 import { Check, ExternalLink, Plus, Target, Upload } from 'lucide-react';
+import { AnalysisWorkbench } from './pyq/AnalysisWorkbench';
 
 function testsForSubject(
   subject: Subject,
@@ -609,6 +610,11 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               </PanelFrame>
             </SurfaceCard>
           )}
+          <AnalysisWorkbench
+            subjects={subjects}
+            onRefresh={onRefresh}
+            onNotify={onNotify}
+          />
         </>
       )}
     </div>

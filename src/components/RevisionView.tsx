@@ -285,6 +285,15 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           >
             Export TSV (Sheets)
           </button>
+          <a
+            href="/api/analysis/war-sheet"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-rect"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+          >
+            Final War Sheet
+          </a>
         </div>
       </div>
 

@@ -1,8 +1,8 @@
 # GATE Command Center
 
-[![CI](https://github.com/UtsavMurudi/gate-command-center/actions/workflows/ci.yml/badge.svg)](https://github.com/UtsavMurudi/gate-command-center/actions/workflows/ci.yml)
+[![CI](https://github.com/UtsavMurudi/GateTrack/actions/workflows/ci.yml/badge.svg)](https://github.com/UtsavMurudi/GateTrack/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/UtsavMurudi/gate-command-center)](https://github.com/UtsavMurudi/gate-command-center/releases)
+[![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
 A **local-first GATE 2028 preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI, adaptive timetable with EWMA pacing, spaced repetition, PYQ tracking, authenticated GATE Grind sync, and TickTick Stopwatch-only effort telemetry.
 
@@ -38,7 +38,7 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
 Paste this into PowerShell — no admin rights or Git required (just **Node.js 20+**):
 
 ```powershell
-iwr -useb https://raw.githubusercontent.com/UtsavMurudi/gate-command-center/main/scripts/install.ps1 | iex
+iwr -useb https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.ps1 | iex
 ```
 
 This downloads the latest release to `%LOCALAPPDATA%\GATECommandCenter`, creates **Desktop** and **Start Menu** shortcuts (`GATE Command Center`), and **preserves your existing `server\data\` and `.env`** whenever you re-run it to update.
@@ -47,15 +47,15 @@ On first launch, a clean empty `server/data/db.json` is created automatically. C
 
 ### Option 2: Download a Portable Release (Windows)
 
-1. Download the latest `gate-command-center-v*-win-portable.zip` from the **[Releases](https://github.com/UtsavMurudi/gate-command-center/releases)** page.
+1. Download the latest `GateTrack-v*-win-portable.zip` from the **[Releases](https://github.com/UtsavMurudi/GateTrack/releases)** page.
 2. Unzip it anywhere and make sure **Node.js 20+** is installed.
 3. Double-click **`start.bat`** and open **`http://127.0.0.1:3001`**.
 
 ### Option 3: Run from Source
 
 ```bash
-git clone https://github.com/UtsavMurudi/gate-command-center.git
-cd gate-command-center
+git clone https://github.com/UtsavMurudi/GateTrack.git
+cd GateTrack
 npm install
 npm run build
 npm start
@@ -111,7 +111,7 @@ node scripts/verify-ui.mjs  # Isolated API + headless CDP smoke check (temp db.j
 
 ## Contributing & Security
 
-- Report bugs or suggest features using the **[Issue templates](https://github.com/UtsavMurudi/gate-command-center/issues/new/choose)**.
+- Report bugs or suggest features using the **[Issue templates](https://github.com/UtsavMurudi/GateTrack/issues/new/choose)**.
 - See **[CONTRIBUTING.md](CONTRIBUTING.md)** for branch/PR workflow and **[CODING_STANDARDS.md](CODING_STANDARDS.md)** for review rules.
 - Report security issues privately via **[SECURITY.md](SECURITY.md)**.
 - Release history lives in **[CHANGELOG.md](CHANGELOG.md)**.

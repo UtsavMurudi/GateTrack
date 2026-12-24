@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { AliasMatchType, AliasRule, AliasSource, AppSettings } from '../types.js';
-import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
+import {
+  computeIntegrityDiagnostics,
+  getDatabase,
+  getTodayLocal,
+  mutateDatabase,
+  verifyBackupFile,
+  verifyLatestBackup,
+} from '../store.js';
 import { isSafeRegexPattern, resolveSubjectFromTagsOrTitle } from '../services/aliasMapper.js';
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
@@ -93,6 +100,21 @@ settingsRouter.patch('/', (req, res) => {
   });
 
   res.json({ settings: updated });
+});
+
+settingsRouter.get('/diagnostics', (_req, res) => {
+  const report = computeIntegrityDiagnostics(getDatabase());
+  res.json(report);
+});
+
+settingsRouter.post('/backups/verify', (req, res) => {
+  const { filename } = (req.body ?? {}) as { filename?: string };
+  const result = filename ? verifyBackupFile(filename) : verifyLatestBackup();
+  if (!result) {
+    res.status(404).json({ error: 'No backups found to verify.' });
+    return;
+  }
+  res.json({ result });
 });
 
 settingsRouter.get('/aliases', (_req, res) => {

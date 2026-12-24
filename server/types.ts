@@ -324,6 +324,9 @@ export interface AppSettings {
   activeSubjectIds?: string[];
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
+  flexStreakTargetDays?: number; // 1..7 active/rest days per 7-day window
+  plannedRestDays?: string[]; // YYYY-MM-DD dates preserving flex streak
+  flexStreakMinTickTickMinutes?: number; // min TickTick stopwatch minutes to count as active day
 }
 
 export interface PaceHistoryEntry {
@@ -669,12 +672,107 @@ export interface TickTickFocusResponse {
   allCachedSessions: TickTickSession[];
 }
 
-// --- Backups & Bootstrap ---
+// --- Backups, Diagnostics & Activity ---
 
 export interface BackupInfo {
   filename: string;
   createdAt: string;
   sizeBytes: number;
+  retentionTier?: 'recent' | 'daily' | 'weekly' | 'monthly';
+}
+
+export interface BackupVerificationResult {
+  filename: string;
+  valid: boolean;
+  checkedAt: string;
+  sizeBytes: number;
+  subjectsCount?: number;
+  lecturesCount?: number;
+  revisionsCount?: number;
+  error?: string;
+}
+
+export interface DiagnosticsReport {
+  generatedAt: string;
+  schemaVersion: number;
+  nodeVersion: string;
+  uptimeSeconds: number;
+  dbSizeBytes: number;
+  backupCount: number;
+  retentionPolicy: string;
+  latestBackup: BackupVerificationResult | null;
+  counts: {
+    subjects: number;
+    chapters: number;
+    lectures: number;
+    dpps: number;
+    pyqLogs: number;
+    revisions: number;
+    plannedTests: number;
+    dayPlans: number;
+    aliases: number;
+    ticktickSessions: number;
+    gateGrindTests: number;
+  };
+  orphans: {
+    revisions: number;
+    timetableBlocks: number;
+    aliases: number;
+    ticktickSessions: number;
+  };
+  syncFreshness: {
+    lastGateGrindSyncAt?: string;
+    lastTickTickSyncAt?: string;
+    lastBackupAt?: string;
+  };
+}
+
+export interface ActivityHeatmapDay {
+  date: string; // YYYY-MM-DD
+  level: 0 | 1 | 2 | 3 | 4;
+  score: number;
+  isActive: boolean;
+  isRestDay: boolean;
+  isToday: boolean;
+  lecturesDone: number;
+  dppsDone: number;
+  pyqsSolved: number;
+  revisionsDone: number;
+  blocksDone: number;
+  ticktickMinutes: number;
+}
+
+export interface FlexStreakSummary {
+  targetDaysPerWeek: number;
+  activeDaysIn7: number;
+  plannedRestDaysIn7: number;
+  creditedDaysIn7: number;
+  goalMetThisWeek: boolean;
+  consecutiveWeeks: number;
+  totalActiveDays: number;
+  todayIsRestDay: boolean;
+  todayIsActive: boolean;
+}
+
+export interface DoneListItem {
+  id: string;
+  kind: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'block' | 'ticktick';
+  title: string;
+  subjectCode?: string;
+  minutes?: number;
+  detail?: string;
+}
+
+export interface NextWinMilestone {
+  id: string;
+  subjectId?: string;
+  subjectCode?: string;
+  title: string;
+  remaining: number;
+  total: number;
+  pct: number;
+  unit: string;
+  targetTab: 'curriculum' | 'revision' | 'pyq' | 'timetable';
 }
 
 export interface AppBootstrapResponse {
@@ -691,6 +789,10 @@ export interface AppBootstrapResponse {
   aliases: AliasRule[];
   ticktickStatus: TickTickStatus;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
+  activityHeatmap?: ActivityHeatmapDay[];
+  flexStreak?: FlexStreakSummary;
+  doneListToday?: DoneListItem[];
+  nextNearestWins?: NextWinMilestone[];
   effortSummary: {
     dailyTotalMinutes: number;
     weeklyTotalMinutes: number;

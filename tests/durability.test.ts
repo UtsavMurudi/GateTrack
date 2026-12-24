@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  computeIntegrityDiagnostics,
+  createEmptyDatabase,
+  selectGfsBackupsToKeep,
+} from '../server/store.js';
+
+test('selectGfsBackupsToKeep retains recent, daily, weekly, and monthly tiers', () => {
+  const dayMs = 86_400_000;
+  const base = Date.UTC(2026, 11, 24, 12, 0, 0);
+  const files = [
+    // 10 rapid snapshots today
+    ...Array.from({ length: 10 }, (_, i) => ({
+      name: `rapid-${i}.json`,
+      mtime: base - i * 60_000,
+    })),
+    // Daily snapshots over past 12 days
+    ...Array.from({ length: 12 }, (_, d) => ({
+      name: `day-${d + 1}.json`,
+      mtime: base - (d + 1) * dayMs,
+    })),
+    // Older monthly snapshots across 6 months
+    ...Array.from({ length: 6 }, (_, m) => ({
+      name: `month-${m + 1}.json`,
+      mtime: base - (m + 2) * 32 * dayMs,
+    })),
+  ];
+
+  const { keep, tiers } = selectGfsBackupsToKeep(files);
+
+  // Newest 5 rapid snapshots preserved
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(keep.has(`rapid-${i}.json`), true);
+    assert.equal(tiers.get(`rapid-${i}.json`), 'recent');
+  }
+  // Older rapid snapshots on same day should be pruned
+  assert.equal(keep.has('rapid-9.json'), false);
+
+  // Recent monthly backups preserved
+  assert.equal(keep.has('month-1.json'), true);
+  assert.equal(keep.has('month-6.json'), true);
+  assert.equal(tiers.get('month-6.json'), 'monthly');
+});
+
+test('computeIntegrityDiagnostics detects orphaned revisions, blocks, aliases, and ticktick sessions', () => {
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-1',
+      code: 'OS',
+      name: 'Operating System',
+      order: 1,
+      chapters: [
+        { id: 'ch-1', subjectId: 'subj-1', title: 'Scheduling', order: 1, lectures: [] },
+      ],
+      dpps: [],
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+    },
+  ];
+  db.revisions = [
+    {
+      id: 'r-ok',
+      subjectId: 'subj-1',
+      subjectName: 'OS',
+      chapterId: 'ch-1',
+      chapterTitle: 'Scheduling',
+      stageIndex: 0,
+      intervalDays: 3,
+      lastRevisedDate: '2026-12-20',
+      nextDueDate: '2026-12-23',
+      confidence: 'medium',
+      totalRevisions: 1,
+      autoAdded: false,
+      actionMethod: 'Recall',
+      history: [],
+    },
+    {
+      id: 'r-orphan',
+      subjectId: 'subj-missing',
+      subjectName: 'Ghost',
+      stageIndex: 0,
+      intervalDays: 3,
+      chapterTitle: 'Lost',
+      lastRevisedDate: '2026-12-20',
+      nextDueDate: '2026-12-23',
+      confidence: 'low',
+      totalRevisions: 1,
+      autoAdded: false,
+      actionMethod: 'Recall',
+      history: [],
+    },
+  ];
+  db.timetable = {
+    '2026-12-24': {
+      date: '2026-12-24',
+      frozen: false,
+      closed: false,
+      capacityMinutes: 240,
+      plannedMinutes: 60,
+      adjustedMinutes: 60,
+      blocks: [
+        {
+          id: 'b-orphan',
+          type: 'lecture',
+          subjectId: 'subj-missing',
+          subjectCode: 'XX',
+          subjectName: 'Ghost',
+          title: 'Missing',
+          plannedMinutes: 60,
+          adjustedMinutes: 60,
+          status: 'pending',
+          locked: false,
+          order: 1,
+        },
+      ],
+    },
+  };
+  db.aliases = [
+    {
+      id: 'a-orphan',
+      pattern: 'ghost',
+      matchType: 'contains',
+      source: 'any',
+      subjectId: 'subj-missing',
+      createdAt: '2026-12-24T00:00:00Z',
+    },
+  ];
+  db.ticktickCache.sessions = [
+    {
+      id: 't-orphan',
+      type: 1,
+      title: 'Ghost focus',
+      tags: [],
+      startTime: '2026-12-24T10:00:00+0530',
+      endTime: '2026-12-24T10:30:00+0530',
+      durationMinutes: 30,
+      date: '2026-12-24',
+      subjectId: 'subj-missing',
+      cachedAt: '2026-12-24T10:30:00Z',
+    },
+  ];
+
+  const report = computeIntegrityDiagnostics(db);
+  assert.equal(report.counts.subjects, 1);
+  assert.equal(report.counts.chapters, 1);
+  assert.equal(report.orphans.revisions, 1);
+  assert.equal(report.orphans.timetableBlocks, 1);
+  assert.equal(report.orphans.aliases, 1);
+  assert.equal(report.orphans.ticktickSessions, 1);
+});

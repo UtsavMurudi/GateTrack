@@ -696,6 +696,23 @@ export const App: React.FC = () => {
                 onCapacityChange={(minutes) =>
                   handleUpdateSettings({ weekdayCapacityMinutes: minutes })
                 }
+                onToggleRestDay={async (date, isRestDay) => {
+                  try {
+                    await api.post('/timetable/rest-day', { date, isRestDay });
+                    await loadBootstrap();
+                    notify(
+                      isRestDay
+                        ? `Marked ${date} as a planned rest day (flex streak preserved).`
+                        : `Cleared rest day on ${date}.`,
+                      'cobalt',
+                    );
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Failed to update rest day.', 'red');
+                  }
+                }}
+                onUpdateFlexTarget={(days) =>
+                  handleUpdateSettings({ flexStreakTargetDays: days })
+                }
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}
                 onLoadDemo={handleLoadDemo}

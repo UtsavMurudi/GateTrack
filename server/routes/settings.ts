@@ -40,6 +40,8 @@ settingsRouter.patch('/', (req, res) => {
     ['revisionBlockMinutes', 15, 120],
     ['dailyEffortTargetMinutes', 30, 720],
     ['weeklyEffortTargetMinutes', 60, 5040],
+    ['flexStreakTargetDays', 1, 7],
+    ['flexStreakMinTickTickMinutes', 1, 240],
   ];
   for (const [key, min, max] of intFields) {
     if (body[key] !== undefined) {
@@ -89,6 +91,15 @@ settingsRouter.patch('/', (req, res) => {
     }
     if (typeof body.autoApplyGateGrindApi === 'boolean') {
       db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
+    }
+    if (Array.isArray(body.plannedRestDays)) {
+      db.settings.plannedRestDays = [
+        ...new Set(
+          body.plannedRestDays.filter(
+            (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d),
+          ),
+        ),
+      ].sort();
     }
 
     if (shouldRecalcFuture) {

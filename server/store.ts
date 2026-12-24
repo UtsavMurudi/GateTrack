@@ -113,6 +113,9 @@ export function createDefaultSettings(): AppSettings {
     autoApplyGateGrindApi: false,
     activeSubjectIds: [],
     subjectTargetDates: {},
+    flexStreakTargetDays: 5,
+    plannedRestDays: [],
+    flexStreakMinTickTickMinutes: 15,
     timetableGoal: {
       mode: 'hours_per_day',
       includeDpps: true,
@@ -221,6 +224,13 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeRevisions: rawGoal?.includeRevisions !== false,
   };
 
+  const rawRestDays = Array.isArray(raw.settings?.plannedRestDays)
+    ? raw.settings!.plannedRestDays
+    : [];
+  const plannedRestDays = [
+    ...new Set(rawRestDays.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))),
+  ].sort();
+
   return {
     meta: { ...base.meta, ...(raw.meta ?? {}) },
     settings: {
@@ -233,6 +243,15 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       activeSubjectIds,
       subjectTargetDates,
       timetableGoal,
+      flexStreakTargetDays: Math.max(
+        1,
+        Math.min(7, Math.round(Number(raw.settings?.flexStreakTargetDays ?? 5) || 5)),
+      ),
+      plannedRestDays,
+      flexStreakMinTickTickMinutes: Math.max(
+        1,
+        Math.min(240, Math.round(Number(raw.settings?.flexStreakMinTickTickMinutes ?? 15) || 15)),
+      ),
     },
     subjects: rawSubjects,
     revisions: Array.isArray(raw.revisions) ? raw.revisions : [],

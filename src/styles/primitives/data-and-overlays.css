@@ -466,3 +466,77 @@
   cursor: not-allowed;
 }
 
+
+/* =========================================================================
+   ACTIVITY HEATMAP (5-step accessible GateGrind steel/sky ramp)
+   ========================================================================= */
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.heatmap-col {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 4px;
+}
+.heatmap-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.08);
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+.heatmap-cell:hover,
+.heatmap-cell:focus-visible {
+  border-color: var(--control-selected-line, #9ac5ff);
+  outline: none;
+  transform: scale(1.12);
+}
+.heatmap-legend {
+  width: 11px;
+  height: 11px;
+  cursor: default;
+}
+.heatmap-legend:hover { transform: none; border-color: transparent; }
+.heatmap-lvl-0 { background: rgba(255, 255, 255, 0.08); border-color: rgba(83, 100, 119, 0.35); }
+.heatmap-lvl-1 { background: #1c3a5c; border-color: #2b5482; }
+.heatmap-lvl-2 { background: #21569f; border-color: #4f85cc; }
+.heatmap-lvl-3 { background: #3b82f6; border-color: #7db5ff; }
+.heatmap-lvl-4 { background: #9ac5ff; border-color: #dbeafe; }
+.heatmap-rest {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 224, 102, 0.22),
+    rgba(255, 224, 102, 0.22) 3px,
+    rgba(255, 255, 255, 0.05) 3px,
+    rgba(255, 255, 255, 0.05) 6px
+  );
+  border-color: rgba(255, 224, 102, 0.55);
+}
+.heatmap-today { box-shadow: 0 0 0 1.5px var(--pop-yellow, #ffe066); }
+.heatmap-selected { border-color: var(--text-primary, #ffffff); }
+
+[data-theme="light"] .heatmap-lvl-0 { background: #eef2f7; border-color: #cbd5e1; }
+[data-theme="light"] .heatmap-lvl-1 { background: #d6e8fc; border-color: #a2c8fa; }
+[data-theme="light"] .heatmap-lvl-2 { background: #9ac5ff; border-color: #60a5fa; }
+[data-theme="light"] .heatmap-lvl-3 { background: #3b82f6; border-color: #21569f; }
+[data-theme="light"] .heatmap-lvl-4 { background: #132f53; border-color: #0f2542; }
+[data-theme="light"] .heatmap-rest {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 224, 102, 0.45),
+    rgba(255, 224, 102, 0.45) 3px,
+    #f8fafc 3px,
+    #f8fafc 6px
+  );
+  border-color: #b45309;
+}

@@ -15,12 +15,16 @@ import {
   ProgressRing,
 } from './ui';
 import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, Sparkles, Upload } from 'lucide-react';
+import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
+import { DoneListAndWinsCard } from './dashboard/DoneListAndWinsCard';
 
 export interface DashboardViewProps {
   data: AppBootstrapResponse;
   onNavigate: (tab: string) => void;
   onToggleBlock: (date: string, block: ScheduledBlock) => Promise<void>;
   onCapacityChange: (minutes: number) => Promise<void>;
+  onToggleRestDay: (date: string, isRestDay: boolean) => Promise<void>;
+  onUpdateFlexTarget: (days: number) => Promise<void>;
   onOpenCloseDay: () => void;
   onOpenSyncModal: () => void;
   onLoadDemo: () => Promise<void>;
@@ -53,6 +57,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onToggleBlock,
   onCapacityChange,
+  onToggleRestDay,
+  onUpdateFlexTarget,
   onOpenCloseDay,
   onOpenSyncModal,
   onLoadDemo,
@@ -628,6 +634,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* CONSISTENCY HEATMAP, FLEX STREAK, DONE TODAY & NEXT WINS */}
+      {data.activityHeatmap && data.flexStreak && (
+        <div className="bento-grid">
+          <ActivityHeatmapCard
+            heatmap={data.activityHeatmap}
+            streak={data.flexStreak}
+            onToggleRestDay={onToggleRestDay}
+            onUpdateTargetDays={onUpdateFlexTarget}
+          />
+          <DoneListAndWinsCard
+            doneList={data.doneListToday ?? []}
+            nextWins={data.nextNearestWins ?? []}
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
 
       {/* LOWER INSTRUMENT GRID: M-02 Today's Timetable + M-05 Spaced Repetition */}
       <div className="bento-grid">

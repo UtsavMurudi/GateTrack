@@ -10,6 +10,12 @@ import { computeOverallMastery } from './services/mastery.js';
 import { computeCountdown, computeGoalSummary, ensureTimetableInitialized } from './services/scheduler.js';
 import { sortRevisionsByUrgency } from './services/spacedRepetition.js';
 import {
+  buildActivityHeatmap,
+  buildDoneList,
+  computeFlexStreak,
+  computeNextNearestWins,
+} from './services/activity.js';
+import {
   buildTickTickFocusResponse,
   getEnvFilePath,
   normalizeOffset,
@@ -169,6 +175,10 @@ export function createApp(): express.Express {
     const revisions = sortRevisionsByUrgency(db.revisions, today);
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
+    const activityHeatmap = buildActivityHeatmap(db, today, 112);
+    const flexStreak = computeFlexStreak(db, today, activityHeatmap);
+    const doneListToday = buildDoneList(db, today);
+    const nextNearestWins = computeNextNearestWins(db, today, 3);
 
     const snapshot: AppBootstrapResponse = {
       today,
@@ -183,6 +193,10 @@ export function createApp(): express.Express {
       goalSummary,
       aliases: db.aliases,
       gateGrindSnapshot: db.gateGrindSnapshot,
+      activityHeatmap,
+      flexStreak,
+      doneListToday,
+      nextNearestWins,
       ticktickStatus: {
         configured: hasToken,
         envPath: getEnvFilePath(),

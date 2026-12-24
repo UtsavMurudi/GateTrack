@@ -1233,7 +1233,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                     const isStarted = doneCount > 0;
                     const isExpanded = isChapterExpanded(ch);
                     return (
-                      <PanelFrame key={ch.id} padding="sm" className="flex-col gap-2">
+                      <PanelFrame key={ch.id} padding="sm" className="flex-col gap-2 virtual-chapter-row">
                         <div className="flex-between flex-wrap gap-2">
                           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
                             <button

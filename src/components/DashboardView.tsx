@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type {
   AppBootstrapResponse,
   BlockType,
   ScheduledBlock,
 } from '@shared/types';
+import { api } from '@/utils/api';
 import { formatMinutes } from '@/utils/format';
 import {
   SurfaceCard,
@@ -68,6 +69,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     data;
 
   const [expandedRevIds, setExpandedRevIds] = useState<Set<string>>(() => new Set());
+  const [energyCorr, setEnergyCorr] = useState<{
+    pairedDays: number;
+    highEnergyPace: number | null;
+    lowEnergyPace: number | null;
+    highSleepPace: number | null;
+    lowSleepPace: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    void api
+      .get<{
+        correlation: {
+          pairedDays: number;
+          highEnergyPace: number | null;
+          lowEnergyPace: number | null;
+          highSleepPace: number | null;
+          lowSleepPace: number | null;
+        };
+      }>('/settings/check-ins')
+      .then((res) => setEnergyCorr(res.correlation))
+      .catch(() => {});
+  }, [meta.paceHistory.length]);
   const toggleRevExpanded = (id: string) => {
     setExpandedRevIds((prev) => {
       const next = new Set(prev);
@@ -141,77 +164,114 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="flex-col gap-4">
       {/* HERO BLUEPRINT PANEL: Heading, Readiness Snapshot & Single Pop CTA */}
-      <section
-        className="blueprint-panel"
-        style={{
-          padding: '20px 22px',
-          color: '#ffffff',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '16px',
-        }}
-      >
-        <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-          <div
+      {(() => {
+        const phaseMeta: Record<typeof countdown.phase, { tip: string; ctaLabel: string; ctaTab: string }> = {
+          Foundation: {
+            tip: 'Focus: lectures, DPPs, active recall & flex-streak consistency.',
+            ctaLabel: "Open Today's Plan",
+            ctaTab: 'timetable',
+          },
+          'Deep PYQ Grind': {
+            tip: 'Focus: 3-pass PYQs, mistake notebook & confidence calibration.',
+            ctaLabel: 'Open PYQ Grind',
+            ctaTab: 'pyq',
+          },
+          'Mock & Revision': {
+            tip: 'Focus: mock post-mortems, FSRS queue & interleaved drills.',
+            ctaLabel: 'Open Revision Queue',
+            ctaTab: 'revision',
+          },
+          'Exam Sprint': {
+            tip: 'Focus: Final War Sheet, S+T rules & rapid formula recall.',
+            ctaLabel: 'Open PYQ & War Sheet',
+            ctaTab: 'pyq',
+          },
+        };
+        const pm = phaseMeta[countdown.phase];
+        return (
+          <section
+            className="blueprint-panel"
             style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              opacity: 0.88,
-              marginBottom: '6px',
+              padding: '20px 22px',
+              color: '#ffffff',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '16px',
             }}
           >
-            GATE Command // Engineer&apos;s Workbench · {countdown.phase}
-          </div>
-          <h1
-            className="page-title-mono"
-            style={{ margin: 0, color: '#ffffff', lineHeight: 1.15 }}
-          >
-            Dashboard
-          </h1>
-          <div
-            className="flex-row gap-3 flex-wrap tabular-nums"
-            style={{
-              marginTop: '10px',
-              fontFamily: 'var(--font-mono)',
-              fontSize: '12px',
-              color: 'rgba(255,255,255,0.92)',
-            }}
-          >
-            <span>
-              <strong>{Math.round(mastery.overallPct)}%</strong> overall mastery
-            </span>
-            <span>·</span>
-            <span>
-              <strong>{todayPendingCount}</strong>/{todayTotalCount} blocks left today
-            </span>
-            <span>·</span>
-            <span>
-              <strong>{dueCount}</strong> revisions due
-            </span>
-          </div>
-        </div>
+            <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+              <div
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  opacity: 0.88,
+                  marginBottom: '6px',
+                }}
+              >
+                GATE Command // Engineer&apos;s Workbench · {countdown.phase}
+              </div>
+              <h1
+                className="page-title-mono"
+                style={{ margin: 0, color: '#ffffff', lineHeight: 1.15 }}
+              >
+                Dashboard
+              </h1>
+              <div
+                className="flex-row gap-3 flex-wrap tabular-nums"
+                style={{
+                  marginTop: '10px',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '12px',
+                  color: 'rgba(255,255,255,0.92)',
+                }}
+              >
+                <span>
+                  <strong>{Math.round(mastery.overallPct)}%</strong> overall mastery
+                </span>
+                <span>·</span>
+                <span>
+                  <strong>{todayPendingCount}</strong>/{todayTotalCount} blocks left today
+                </span>
+                <span>·</span>
+                <span>
+                  <strong>{dueCount}</strong> revisions due
+                </span>
+              </div>
+              <div
+                style={{
+                  marginTop: '6px',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '11px',
+                  color: 'rgba(255,255,255,0.82)',
+                }}
+              >
+                {pm.tip}
+              </div>
+            </div>
 
-        <button
-          type="button"
-          className="btn-pop"
-          onClick={() => onNavigate('timetable')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            cursor: 'pointer',
-            flexShrink: 0,
-          }}
-        >
-          Open Today&apos;s Plan
-          <ArrowRight size={16} className="nudge-arrow" />
-        </button>
-      </section>
+            <button
+              type="button"
+              className="btn-pop"
+              onClick={() => onNavigate(pm.ctaTab)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {pm.ctaLabel}
+              <ArrowRight size={16} className="nudge-arrow" />
+            </button>
+          </section>
+        );
+      })()}
 
       {isEmpty && (
         <SurfaceCard
@@ -636,6 +696,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* CONSISTENCY HEATMAP, FLEX STREAK, DONE TODAY & NEXT WINS */}
+      {energyCorr && energyCorr.pairedDays > 0 && (
+        <div className="feedback-callout flex-between flex-wrap gap-2" style={{ padding: '10px 14px' }}>
+          <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase' }}>
+            Energy &amp; Sleep vs Pace ({energyCorr.pairedDays}d logged)
+          </span>
+          <span className="font-mono-tech tabular-nums" style={{ fontSize: '11.5px' }}>
+            High Energy: {energyCorr.highEnergyPace ? `${energyCorr.highEnergyPace.toFixed(2)}×` : '—'} · Low Energy:{' '}
+            {energyCorr.lowEnergyPace ? `${energyCorr.lowEnergyPace.toFixed(2)}×` : '—'} · High Sleep:{' '}
+            {energyCorr.highSleepPace ? `${energyCorr.highSleepPace.toFixed(2)}×` : '—'}
+          </span>
+        </div>
+      )}
       {data.activityHeatmap && data.flexStreak && (
         <div className="bento-grid">
           <ActivityHeatmapCard

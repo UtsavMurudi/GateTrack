@@ -1,6 +1,6 @@
 ﻿# GATE Command Center — One-line PowerShell Installer (Windows)
 # Usage:
-#   iwr -useb https://raw.githubusercontent.com/UtsavMurudi/gate-command-center/main/scripts/install.ps1 | iex
+#   iwr -useb https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.ps1 | iex
 #
 # Installs the latest portable GitHub Release to %LOCALAPPDATA%\GATECommandCenter,
 # preserves any existing server\data\ and server\.env on updates, and creates
@@ -9,7 +9,7 @@
 & {
     $ErrorActionPreference = 'Stop'
 
-    $Repo = 'UtsavMurudi/gate-command-center'
+    $Repo = 'UtsavMurudi/GateTrack'
     $InstallDir = Join-Path $env:LOCALAPPDATA 'GATECommandCenter'
     $ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
 

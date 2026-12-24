@@ -6,11 +6,11 @@
   "description": "Local-first GATE 2028 preparation hub with dark-first GateGrind workbench UI, adaptive timetable, spaced repetition, GATE Grind sync, and TickTick effort telemetry.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/UtsavMurudi/gate-command-center.git"
+    "url": "https://github.com/UtsavMurudi/GateTrack.git"
   },
-  "homepage": "https://github.com/UtsavMurudi/gate-command-center#readme",
+  "homepage": "https://github.com/UtsavMurudi/GateTrack#readme",
   "bugs": {
-    "url": "https://github.com/UtsavMurudi/gate-command-center/issues"
+    "url": "https://github.com/UtsavMurudi/GateTrack/issues"
   },
   "scripts": {
     "dev": "concurrently -k -n API,UI -c yellow,cyan \"tsx watch server/index.ts\" \"vite\"",

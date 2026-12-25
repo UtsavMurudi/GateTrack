@@ -18,7 +18,7 @@ import {
   StatusDot,
   ActionButton,
 } from './ui';
-import { Database, Download, KeyRound, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Database, Download, KeyRound, Play, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 
 function formatLocalDateTime(iso?: string): string {
   if (!iso) return 'never';
@@ -40,6 +40,7 @@ export interface SettingsViewProps {
   onRefresh: () => Promise<void>;
   onLoadDemo: () => Promise<void>;
   onWipeDemo: () => Promise<void>;
+  onOpenOnboarding: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -51,6 +52,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRefresh,
   onLoadDemo,
   onWipeDemo,
+  onOpenOnboarding,
   onNotify,
 }) => {
   const [examDate, setExamDate] = useState(settings.examDate);
@@ -295,6 +297,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
         <div className="flex-row gap-2 flex-wrap">
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={onOpenOnboarding}
+          >
+            <Play size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+            Setup Wizard
+          </button>
           <button
             type="button"
             className="btn-rect hit-expand"
@@ -665,6 +675,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         status={meta.isDemo ? 'amber' : 'olive'}
       >
         <div className="flex-row gap-2 flex-wrap">
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={onOpenOnboarding}
+          >
+            <Play size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+            Setup Wizard
+          </button>
           <button
             type="button"
             className="btn-rect hit-expand"

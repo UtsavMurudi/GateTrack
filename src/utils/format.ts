@@ -55,3 +55,12 @@ export function formatClosedTime(iso?: string): string | null {
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
+
+export function getBrowserTimezoneOffset(): string {
+  const offsetMinutes = -new Date().getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${sign}${hh}${mm}`;
+}

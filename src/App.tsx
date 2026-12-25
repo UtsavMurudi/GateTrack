@@ -42,6 +42,7 @@ import { SettingsView } from '@/components/SettingsView';
 import { SyncDiffModal } from '@/components/SyncDiffModal';
 import { PwAutoSyncModal } from '@/components/PwAutoSyncModal';
 import { CloseDayModal } from '@/components/CloseDayModal';
+import { OnboardingWizard } from '@/components/OnboardingWizard';
 import {
   BookOpen,
   CalendarDays,
@@ -186,6 +187,8 @@ export const App: React.FC = () => {
   const [pendingPreviews, setPendingPreviews] = useState<PendingPreviewSummary[]>([]);
   const [autoSyncOpen, setAutoSyncOpen] = useState(false);
   const [closeDayOpen, setCloseDayOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const onboardingAutoShownRef = useRef(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastCounter = useRef(1);
@@ -337,6 +340,19 @@ export const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (loading || !data || onboardingAutoShownRef.current) return;
+    const isFreshEmpty =
+      data.subjects.length === 0 &&
+      data.revisions.length === 0 &&
+      !data.meta.setupDismissed &&
+      !data.meta.onboardingCompletedAt;
+    if (isFreshEmpty) {
+      onboardingAutoShownRef.current = true;
+      setOnboardingOpen(true);
+    }
+  }, [loading, data]);
+
   const handleLoadDemo = async () => {
     setBusyAction('demo');
     try {
@@ -360,6 +376,54 @@ export const App: React.FC = () => {
       notify(err instanceof Error ? err.message : 'Failed to wipe workspace.', 'red');
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const handleSeedTemplate = async () => {
+    setBusyAction('seed');
+    try {
+      const res = await api.post<{ addedSubjects: number; skippedSubjects: number }>(
+        '/sync/seed-subjects',
+      );
+      await loadBootstrap();
+      notify(
+        res.addedSubjects > 0
+          ? `Loaded ${res.addedSubjects} GATE CS/IT template subject${res.addedSubjects === 1 ? '' : 's'}.`
+          : 'All GATE CS/IT template subjects are already present.',
+        'olive',
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to load syllabus template.', 'red');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleOnboardingComplete = async (navigateTab?: string) => {
+    setOnboardingOpen(false);
+    await loadBootstrap();
+    if (isNavKey(navigateTab)) {
+      setActiveTab(navigateTab);
+    }
+  };
+
+  const handleOnboardingSkip = async () => {
+    setOnboardingOpen(false);
+    try {
+      await api.patch('/settings/onboarding', { setupDismissed: true });
+      await loadBootstrap();
+      notify('Setup skipped — replay anytime from Dashboard or Settings.', 'cobalt');
+    } catch {
+      // Closing the wizard should never trap the user even if offline
+    }
+  };
+
+  const handleDismissChecklist = async () => {
+    try {
+      await api.patch('/settings/onboarding', { setupDismissed: true });
+      await loadBootstrap();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to dismiss checklist.', 'red');
     }
   };
 
@@ -748,6 +812,9 @@ export const App: React.FC = () => {
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}
                 onLoadDemo={handleLoadDemo}
+                onSeedTemplate={handleSeedTemplate}
+                onOpenOnboarding={() => setOnboardingOpen(true)}
+                onDismissChecklist={handleDismissChecklist}
                 busyAction={busyAction}
               />
             )}
@@ -830,6 +897,7 @@ export const App: React.FC = () => {
                 onRefresh={loadBootstrap}
                 onLoadDemo={handleLoadDemo}
                 onWipeDemo={handleWipeDemo}
+                onOpenOnboarding={() => setOnboardingOpen(true)}
                 onNotify={notify}
               />
             )}
@@ -876,6 +944,18 @@ export const App: React.FC = () => {
         onViewLog={handleViewClosedLog}
         onNotify={notify}
       />
+
+      {data && (
+        <OnboardingWizard
+          open={onboardingOpen}
+          data={data}
+          themeMode={mode}
+          onThemeChange={handleModeChange}
+          onComplete={handleOnboardingComplete}
+          onSkip={handleOnboardingSkip}
+          onNotify={notify}
+        />
+      )}
 
       {/* STICKY MOBILE BOTTOM NAV (<= 640px) */}
       <nav className="mobile-bottom-nav" aria-label="Quick navigation">

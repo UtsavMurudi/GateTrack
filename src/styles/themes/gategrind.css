@@ -228,9 +228,9 @@
   --status-warning-border: #8a5a00;
   --status-warning-glow: transparent;
 
-  --status-negative: #e5484d;
-  --status-negative-soft: rgba(229, 72, 77, 0.1);
-  --status-negative-border: rgba(229, 72, 77, 0.45);
+  --status-negative: #c92a2a;
+  --status-negative-soft: rgba(201, 42, 42, 0.1);
+  --status-negative-border: rgba(201, 42, 42, 0.42);
   --status-negative-glow: transparent;
 
   --status-off: #aab6c5;

@@ -1344,7 +1344,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                                     className="flex-col gap-2"
                                     style={{
                                       padding: '8px 10px',
-                                      border: '1px solid rgba(255,255,255,0.12)',
+                                      border: '1px solid var(--border-subtle)',
                                       borderRadius: 'var(--radius-panel)',
                                     }}
                                   >

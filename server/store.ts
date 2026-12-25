@@ -640,6 +640,7 @@ export function loadDemoWorkspace(): AppDatabase {
   const nowIso = new Date().toISOString();
   const db = createEmptyDatabase('+0530');
   db.meta.isDemo = true;
+  db.meta.setupDismissed = true;
   db.meta.currentPaceFactor = 1.08;
   db.meta.lastPwSyncAt = nowIso;
   db.meta.lastGateGrindSyncAt = nowIso;

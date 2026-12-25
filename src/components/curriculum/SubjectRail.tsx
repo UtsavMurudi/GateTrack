@@ -51,8 +51,9 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
   onAddSubject,
   onOpenSyncModal,
 }) => (
+  <div className="col-span-4" data-tour="curr-subject-rail" style={{ display: 'flex', flexDirection: 'column' }}>
   <SurfaceCard
-    className="col-span-4"
+    className="flex-1"
     code="SUBJECT BANK"
     title="Subjects"
     status="cobalt"
@@ -152,4 +153,5 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
       </ActionButton>
     </form>
   </SurfaceCard>
+  </div>
 );

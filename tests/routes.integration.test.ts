@@ -892,6 +892,124 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.ok(Object.keys(restoredDisk.timetable).length > 0);
   });
 
+  it('supports onboarding template summary, idempotent seeding, and onboarding meta endpoints', async () => {
+    // External origins MUST be blocked on onboarding & seed endpoints
+    const blockedSeed = await req('/api/sync/seed-subjects', {
+      method: 'POST',
+      headers: { Origin: 'https://thegategrind.online', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(blockedSeed.status, 403);
+
+    const blockedMeta = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { Origin: 'https://thegategrind.online', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ setupDismissed: true }),
+    });
+    assert.equal(blockedMeta.status, 403);
+
+    // Invalid onboarding payloads rejected
+    const badMeta = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ setupDismissed: 'yes' }),
+    });
+    assert.equal(badMeta.status, 400);
+    const badCompleted = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: 'true' }),
+    });
+    assert.equal(badCompleted.status, 400);
+    const badReset = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reset: 1 }),
+    });
+    assert.equal(badReset.status, 400);
+
+    // Template summary lists sanitized catalog
+    const tplRes = await req('/api/sync/subjects-template');
+    assert.equal(tplRes.status, 200);
+    const tpl = tplRes.json() as {
+      schemaVersion: number;
+      subjects: Array<{ id: string; code: string; lectureCount: number }>;
+    };
+    assert.equal(tpl.subjects.length, 11);
+    assert.ok(tpl.subjects.some((s) => s.code === 'EM' && s.lectureCount > 0));
+
+    // Seed selectively then full seed idempotently
+    const seedOne = await req('/api/sync/seed-subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjectIds: ['gg-cs-dl'] }),
+    });
+    assert.equal(seedOne.status, 200);
+    assert.equal((seedOne.json() as { addedSubjects: number }).addedSubjects, 1);
+
+    const seedAll = await req('/api/sync/seed-subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(seedAll.status, 200);
+    const seedAllBody = seedAll.json() as { addedSubjects: number; skippedSubjects: number };
+    assert.equal(seedAllBody.addedSubjects, 10);
+    assert.equal(seedAllBody.skippedSubjects, 1);
+
+    // No-op re-seed must skip creating another pre-subject-seed backup
+    const backupsBeforeNoOp = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
+    const seedNoOp = await req('/api/sync/seed-subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(seedNoOp.status, 200);
+    assert.equal((seedNoOp.json() as { addedSubjects: number }).addedSubjects, 0);
+    const backupsAfterNoOp = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
+    assert.equal(backupsAfterNoOp, backupsBeforeNoOp);
+
+    // Complete onboarding and verify bootstrap checklist fields
+    const completeRes = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(completeRes.status, 200);
+    const completeMeta = (completeRes.json() as {
+      meta: { setupDismissed: boolean; onboardingCompletedAt?: string; onboardingVersion?: number };
+    }).meta;
+    assert.equal(completeMeta.setupDismissed, true);
+    assert.ok(completeMeta.onboardingCompletedAt);
+    assert.equal(completeMeta.onboardingVersion, 1);
+
+    const boot = (await req('/api/bootstrap')).json() as {
+      setupChecklist: {
+        hasSubjects: boolean;
+        hasActiveSubjects: boolean;
+        hasGateGrindKey: boolean;
+        hasCompletedBlock: boolean;
+      };
+    };
+    assert.equal(boot.setupChecklist.hasSubjects, true);
+    assert.equal(boot.setupChecklist.hasActiveSubjects, false);
+    assert.equal(boot.setupChecklist.hasGateGrindKey, false);
+    assert.equal(boot.setupChecklist.hasCompletedBlock, false);
+
+    // Reset onboarding for replay
+    const resetRes = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reset: true }),
+    });
+    assert.equal(resetRes.status, 200);
+    const resetMeta = (resetRes.json() as {
+      meta: { setupDismissed: boolean; onboardingCompletedAt?: string };
+    }).meta;
+    assert.equal(resetMeta.setupDismissed, false);
+    assert.equal(resetMeta.onboardingCompletedAt, undefined);
+  });
+
   it('round-2 audit fixes: no-op auto-apply skip, partial backup validation, pyq date, dpp delete, revision restore, analysis routes', async () => {
       // No-op auto-apply GATE Grind sync does not churn backups or audit entries
       await req('/api/settings', {

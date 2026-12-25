@@ -44,9 +44,19 @@ import { SettingsView } from '@/components/SettingsView';
 import { SyncDiffModal } from '@/components/SyncDiffModal';
 import { PwAutoSyncModal } from '@/components/PwAutoSyncModal';
 import { CloseDayModal } from '@/components/CloseDayModal';
+import { OnboardingWizard } from '@/components/OnboardingWizard';
+import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
+import { WalkthroughSpotlight } from '@/components/WalkthroughSpotlight';
+import {
+  readCompletedWalkthroughs,
+  WALKTHROUGHS,
+  writeCompletedWalkthroughs,
+  type WalkthroughItem,
+} from '@/data/walkthroughs';
 import {
   BookOpen,
   CalendarDays,
+  HelpCircle,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -181,6 +191,16 @@ export const App: React.FC = () => {
   const [pendingPreviews, setPendingPreviews] = useState<PendingPreviewSummary[]>([]);
   const [autoSyncOpen, setAutoSyncOpen] = useState(false);
   const [closeDayOpen, setCloseDayOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const onboardingAutoShownRef = useRef(false);
+  const [walkthroughHubOpen, setWalkthroughHubOpen] = useState(false);
+  const [activeWalkthrough, setActiveWalkthrough] = useState<WalkthroughItem | null>(null);
+  const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
+  const [tourSequence, setTourSequence] = useState<string[] | null>(null);
+  const [completedWalkthroughs, setCompletedWalkthroughs] = useState<Set<string>>(() =>
+    readCompletedWalkthroughs(),
+  );
+  const [tourExpandGoalSeq, setTourExpandGoalSeq] = useState(0);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastCounter = useRef(1);
@@ -332,6 +352,19 @@ export const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (loading || !data || onboardingAutoShownRef.current) return;
+    const isFreshEmpty =
+      data.subjects.length === 0 &&
+      data.revisions.length === 0 &&
+      !data.meta.setupDismissed &&
+      !data.meta.onboardingCompletedAt;
+    if (isFreshEmpty) {
+      onboardingAutoShownRef.current = true;
+      setOnboardingOpen(true);
+    }
+  }, [loading, data]);
+
   const handleLoadDemo = async () => {
     setBusyAction('demo');
     try {
@@ -357,6 +390,137 @@ export const App: React.FC = () => {
       setBusyAction(null);
     }
   };
+
+  const handleSeedTemplate = async () => {
+    setBusyAction('seed');
+    try {
+      const res = await api.post<{ addedSubjects: number; skippedSubjects: number }>(
+        '/sync/seed-subjects',
+      );
+      await loadBootstrap();
+      notify(
+        res.addedSubjects > 0
+          ? `Loaded ${res.addedSubjects} GATE CS/IT template subject${res.addedSubjects === 1 ? '' : 's'}.`
+          : 'All GATE CS/IT template subjects are already present.',
+        'olive',
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to load syllabus template.', 'red');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const buildTourSequence = useCallback((startTab?: string): string[] => {
+    const allIds = WALKTHROUGHS.map((w) => w.id);
+    if (startTab === 'timetable') {
+      const idx = allIds.indexOf('timetable-setup');
+      if (idx > 0) return [...allIds.slice(idx), ...allIds.slice(0, idx)];
+    }
+    return allIds;
+  }, []);
+
+  const startFullGuidedTour = useCallback((startTab?: string) => {
+    const seq = buildTourSequence(startTab);
+    const first = WALKTHROUGHS.find((w) => w.id === seq[0]);
+    if (!first) return;
+    setWalkthroughHubOpen(false);
+    setTourSequence(seq);
+    setActiveWalkthrough(first);
+    setWalkthroughStepIndex(0);
+    setActiveTab(first.tab);
+  }, [buildTourSequence, setActiveTab]);
+
+  const handleOnboardingComplete = async (navigateTab?: string, startFullTour = false) => {
+    setOnboardingOpen(false);
+    await loadBootstrap();
+    if (isNavKey(navigateTab)) {
+      setActiveTab(navigateTab);
+    }
+    if (startFullTour) {
+      window.setTimeout(() => {
+        startFullGuidedTour(navigateTab);
+      }, 220);
+    }
+  };
+
+  const handleOnboardingSkip = async () => {
+    setOnboardingOpen(false);
+    try {
+      await api.patch('/settings/onboarding', { setupDismissed: true });
+      await loadBootstrap();
+      notify('Setup skipped — replay anytime from Dashboard or Settings.', 'cobalt');
+    } catch {
+      // Closing the wizard should never trap the user even if offline
+    }
+  };
+
+  const handleDismissChecklist = async () => {
+    try {
+      await api.patch('/settings/onboarding', { setupDismissed: true });
+      await loadBootstrap();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to dismiss checklist.', 'red');
+    }
+  };
+
+  const handleTourExpandGoal = useCallback(() => {
+    setTourExpandGoalSeq((n) => n + 1);
+  }, []);
+
+  const handleCloseWalkthrough = useCallback(() => {
+    setActiveWalkthrough(null);
+    setTourSequence(null);
+  }, []);
+
+  const handleBackToWalkthroughHub = useCallback(() => {
+    setActiveWalkthrough(null);
+    setTourSequence(null);
+    setWalkthroughHubOpen(true);
+  }, []);
+
+  const handleStartWalkthrough = useCallback((item: WalkthroughItem) => {
+    setWalkthroughHubOpen(false);
+    setTourSequence(null);
+    setActiveWalkthrough(item);
+    setWalkthroughStepIndex(0);
+    setActiveTab(item.tab);
+  }, [setActiveTab]);
+
+  const handleCompleteWalkthrough = useCallback((walkthroughId: string) => {
+    setCompletedWalkthroughs((prev) => {
+      const next = new Set(prev);
+      next.add(walkthroughId);
+      writeCompletedWalkthroughs(next);
+      return next;
+    });
+
+    if (tourSequence) {
+      const idx = tourSequence.indexOf(walkthroughId);
+      const nextId = idx >= 0 && idx < tourSequence.length - 1 ? tourSequence[idx + 1] : null;
+      const nextTour = nextId ? WALKTHROUGHS.find((w) => w.id === nextId) : null;
+      if (nextTour) {
+        setActiveWalkthrough(nextTour);
+        setWalkthroughStepIndex(0);
+        setActiveTab(nextTour.tab);
+        return;
+      }
+      setActiveWalkthrough(null);
+      setTourSequence(null);
+      notify(`All ${tourSequence.length} feature walkthroughs completed! Replay anytime from Guide.`, 'olive');
+      return;
+    }
+
+    setActiveWalkthrough(null);
+    notify('Walkthrough completed! Open Guide anytime to replay or explore more.', 'olive');
+  }, [notify, tourSequence, setActiveTab]);
+
+  const handleResetWalkthroughs = useCallback(() => {
+    const empty = new Set<string>();
+    setCompletedWalkthroughs(empty);
+    writeCompletedWalkthroughs(empty);
+    notify('Walkthrough progress reset.', 'cobalt');
+  }, [notify]);
 
   const fetchPendingPreviews = useCallback(async () => {
     if (document.visibilityState === 'hidden') return;
@@ -498,6 +662,7 @@ export const App: React.FC = () => {
           </div>
 
           {!railCollapsed && (
+            <div data-tour="rail-countdown">
             <PanelFrame padding="sm" className="flex-between">
               <div>
                 <span
@@ -535,12 +700,13 @@ export const App: React.FC = () => {
                 </div>
               </div>
             </PanelFrame>
+            </div>
           )}
 
           {/* Navigation */}
           <div>
             {!railCollapsed && <div className="section-label rail-nav-label">Study</div>}
-            <nav className="rail-nav">
+            <nav className="rail-nav" data-tour="rail-nav">
               {NAV_ITEMS.map((item) => {
                 const isActive = item.key === activeTab;
                 return (
@@ -698,10 +864,25 @@ export const App: React.FC = () => {
                 )}
               </div>
             )}
-            <ThemeSwitch mode={mode} onChange={handleModeChange} />
+            <div data-tour="topbar-theme" style={{ display: 'inline-flex' }}>
+              <ThemeSwitch mode={mode} onChange={handleModeChange} />
+            </div>
             <button
               type="button"
               className="btn-rect"
+              data-tour="topbar-guide"
+              onClick={() => setWalkthroughHubOpen(true)}
+              aria-label="Open feature walkthroughs guide"
+              title="Feature Walkthroughs & Guide"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
+            >
+              <HelpCircle size={12} aria-hidden="true" />
+              Guide
+            </button>
+            <button
+              type="button"
+              className="btn-rect"
+              data-tour="topbar-sync"
               onClick={() => {
                 if (pendingPreviews.length > 0) {
                   void openPendingPreview(pendingPreviews[0].previewId);
@@ -744,6 +925,10 @@ export const App: React.FC = () => {
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}
                 onLoadDemo={handleLoadDemo}
+                onSeedTemplate={handleSeedTemplate}
+                onOpenOnboarding={() => setOnboardingOpen(true)}
+                onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
+                onDismissChecklist={handleDismissChecklist}
                 busyAction={busyAction}
               />
             )}
@@ -779,6 +964,7 @@ export const App: React.FC = () => {
                 onNotify={notify}
                 openFocusBlockId={focusRequestBlockId}
                 onFocusRequestHandled={() => setFocusRequestBlockId(null)}
+                tourExpandGoalSeq={tourExpandGoalSeq}
               />
             )}
 
@@ -826,6 +1012,8 @@ export const App: React.FC = () => {
                 onRefresh={loadBootstrap}
                 onLoadDemo={handleLoadDemo}
                 onWipeDemo={handleWipeDemo}
+                onOpenOnboarding={() => setOnboardingOpen(true)}
+                onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
                 onNotify={notify}
               />
             )}
@@ -871,6 +1059,51 @@ export const App: React.FC = () => {
         }}
         onViewLog={handleViewClosedLog}
         onNotify={notify}
+      />
+
+      {data && (
+        <OnboardingWizard
+          open={onboardingOpen}
+          data={data}
+          themeMode={mode}
+          onThemeChange={handleModeChange}
+          onComplete={handleOnboardingComplete}
+          onSkip={handleOnboardingSkip}
+          onNotify={notify}
+        />
+      )}
+
+      <WalkthroughHubModal
+        open={walkthroughHubOpen}
+        completedIds={completedWalkthroughs}
+        onClose={() => setWalkthroughHubOpen(false)}
+        onStartWalkthrough={handleStartWalkthrough}
+        onStartFullTour={() => startFullGuidedTour(activeTab)}
+        onResetProgress={handleResetWalkthroughs}
+        onOpenSetupWizard={() => setOnboardingOpen(true)}
+      />
+
+      <WalkthroughSpotlight
+        walkthrough={activeWalkthrough}
+        stepIndex={walkthroughStepIndex}
+        sequenceInfo={(() => {
+          if (!tourSequence || !activeWalkthrough) return undefined;
+          const idx = tourSequence.indexOf(activeWalkthrough.id);
+          if (idx < 0) return undefined;
+          const nextId = idx < tourSequence.length - 1 ? tourSequence[idx + 1] : null;
+          const nextItem = nextId ? WALKTHROUGHS.find((w) => w.id === nextId) : null;
+          return {
+            current: idx + 1,
+            total: tourSequence.length,
+            nextTitle: nextItem?.title,
+          };
+        })()}
+        onStepChange={setWalkthroughStepIndex}
+        onNavigateTab={setActiveTab}
+        onExpandGoalPlanner={handleTourExpandGoal}
+        onComplete={handleCompleteWalkthrough}
+        onBackToHub={handleBackToWalkthroughHub}
+        onClose={handleCloseWalkthrough}
       />
 
       {/* STICKY MOBILE BOTTOM NAV (<= 640px) */}

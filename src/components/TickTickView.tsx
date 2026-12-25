@@ -137,7 +137,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
       </div>
 
       <div className="bento-grid">
-        <section className="metal-card col-span-5 flex-col gap-3" style={{ padding: '20px' }}>
+        <section className="metal-card col-span-5 flex-col gap-3" data-tour="tt-effort-hero" style={{ padding: '20px' }}>
           <div className="flex-between flex-wrap gap-2">
             <div className="flex-col" style={{ gap: '2px' }}>
               <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
@@ -250,8 +250,9 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
           </div>
         </section>
 
+        <div className="col-span-7" data-tour="tt-effort-subjects" style={{ display: 'flex', flexDirection: 'column' }}>
         <SurfaceCard
-          className="col-span-7"
+          className="flex-1"
           code="SUBJECT & AUTO-TAG RULES"
           title="Effort By Subject"
           status={unassignedCount > 0 ? 'amber' : 'olive'}
@@ -311,9 +312,11 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
             )}
           </div>
         </SurfaceCard>
+        </div>
       </div>
 
       {/* Cached Sessions List with One-Click Subject Dropdown */}
+      <div data-tour="tt-effort-sessions">
       <SurfaceCard
         code="LOCAL FOCUS SESSIONS"
         title={`Sessions on ${date} (${sessions.length})`}
@@ -416,6 +419,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
           </PanelFrame>
         )}
       </SurfaceCard>
+      </div>
     </div>
   );
 };

@@ -35,6 +35,12 @@ import {
 } from '../services/gateGrindDirect.js';
 import { getEnvFilePath } from '../services/ticktick.js';
 import {
+  countNewTemplateSubjects,
+  loadSubjectsTemplate,
+  mergeSubjectTemplate,
+  summarizeSubjectsTemplate,
+} from '../services/subjectSeed.js';
+import {
   deletePendingPreview,
   getPendingPreview,
   listPendingPreviews,
@@ -396,6 +402,54 @@ syncRouter.post('/demo/wipe', (_req, res) => {
   createBackup('pre-wipe');
   const db = wipeDemoWorkspace();
   res.json({ wiped: true, isDemo: db.meta.isDemo, subjectCount: db.subjects.length });
+});
+
+syncRouter.get('/subjects-template', (_req, res) => {
+  try {
+    const template = loadSubjectsTemplate();
+    res.json({
+      schemaVersion: template.schemaVersion,
+      subjects: summarizeSubjectsTemplate(template),
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load syllabus template.',
+    });
+  }
+});
+
+syncRouter.post('/seed-subjects', (req, res) => {
+  try {
+    const body = (req.body ?? {}) as { subjectIds?: unknown };
+    const subjectIds = Array.isArray(body.subjectIds)
+      ? body.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : undefined;
+    const template = loadSubjectsTemplate();
+    const pendingAdditions = countNewTemplateSubjects(
+      getDatabase().subjects,
+      template.subjects,
+      subjectIds,
+    );
+    if (pendingAdditions > 0) {
+      createBackup('pre-subject-seed');
+    }
+    const outcome = mutateDatabase((db) => {
+      const merged = mergeSubjectTemplate(db.subjects, template.subjects, subjectIds);
+      const today = getTodayLocal(db.settings.timezoneOffset);
+      ensureTimetableInitialized(db, today, 14);
+      recalculateFutureOnly(db, today, 13);
+      return {
+        ...merged,
+        totalTemplateSubjects: template.subjects.length,
+        subjects: [...db.subjects].sort((a, b) => a.order - b.order),
+      };
+    });
+    res.json(outcome);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to seed syllabus template.',
+    });
+  }
 });
 
 syncRouter.get('/backups', (_req, res) => {

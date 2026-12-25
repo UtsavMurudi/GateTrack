@@ -425,6 +425,8 @@ export interface AppMeta {
   currentPaceFactor: number;
   paceHistory: PaceHistoryEntry[];
   setupDismissed: boolean;
+  onboardingCompletedAt?: string;
+  onboardingVersion?: number;
   lastPwSyncAt?: string;
   lastGateGrindSyncAt?: string;
   lastTickTickSyncAt?: string;
@@ -889,6 +891,17 @@ export interface NextWinMilestone {
   targetTab: 'curriculum' | 'revision' | 'pyq' | 'timetable';
 }
 
+export interface SubjectTemplateSummary {
+  id: string;
+  code: string;
+  name: string;
+  accent?: LedAccent;
+  chapterCount: number;
+  lectureCount: number;
+  dppCount: number;
+  plannedTestCount: number;
+}
+
 export interface AppBootstrapResponse {
   today: string;
   meta: AppMeta;
@@ -915,8 +928,11 @@ export interface AppBootstrapResponse {
   };
   setupChecklist: {
     hasSubjects: boolean;
+    hasActiveSubjects: boolean;
     hasPyqData: boolean;
     hasTickTickToken: boolean;
+    hasGateGrindKey: boolean;
+    hasCompletedBlock: boolean;
     examDateSet: boolean;
     hasRevisions: boolean;
   };

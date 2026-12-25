@@ -15,6 +15,7 @@ import {
   computeNextNearestWins,
 } from './services/activity.js';
 import { resolvePrerequisiteIds } from './services/prereqs.js';
+import { readGateGrindKey } from './services/gateGrindDirect.js';
 import {
   buildTickTickFocusResponse,
   getEnvFilePath,
@@ -194,6 +195,10 @@ export function createApp(): express.Express {
     });
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
+    const hasGateGrindKey = Boolean(readGateGrindKey());
+    const hasCompletedBlock = Object.values(db.timetable).some((plan) =>
+      plan.blocks.some((b) => b.status === 'completed'),
+    );
     const activityHeatmap = buildActivityHeatmap(db, today, 365, db.settings.timezoneOffset);
     const doneListToday = buildDoneList(db, today, db.settings.timezoneOffset);
     const nextNearestWins = computeNextNearestWins(db, today, 3);
@@ -231,8 +236,11 @@ export function createApp(): express.Express {
       },
       setupChecklist: {
         hasSubjects: db.subjects.length > 0,
+        hasActiveSubjects: (db.settings.activeSubjectIds?.length ?? 0) > 0,
         hasPyqData: db.subjects.some((s) => s.pyqSolved > 0),
         hasTickTickToken: hasToken,
+        hasGateGrindKey,
+        hasCompletedBlock,
         examDateSet: Boolean(db.settings.examDate),
         hasRevisions: db.revisions.length > 0,
       },

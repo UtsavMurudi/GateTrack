@@ -817,7 +817,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             Syllabus
           </h2>
         </div>
-        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+        <div className="flex-row gap-2 flex-wrap" data-tour="curr-header-controls" style={{ alignItems: 'center' }}>
           <button
             type="button"
             className="declutter-chip"
@@ -857,7 +857,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         </div>
       )}
 
-      <section className="blueprint-panel flex-col gap-3" style={{ padding: '20px' }}>
+      <section className="blueprint-panel flex-col gap-3" data-tour="curr-blueprint" style={{ padding: '20px' }}>
         <div className="flex-between flex-wrap gap-3">
           <div className="flex-col" style={{ gap: '3px' }}>
             <span className="font-mono-tech" style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.82)' }}>
@@ -954,6 +954,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         ) : (
           <>
             {/* Mastery Breakdown */}
+            <div data-tour="curr-subject-header">
             <SurfaceCard
               code={`${activeSubject.code} // MASTERY TELEMETRY`}
               title={activeSubject.name}
@@ -1020,6 +1021,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 const isKhazana = sourceDraft.kind === 'khazana';
                 return (
                   <PanelFrame padding="sm" className="flex-col gap-2">
+                    <div data-tour="curr-source-panel" className="flex-col gap-2">
                     <div className="flex-between flex-wrap gap-2">
                       <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                         <span className="section-label-muted" style={{ fontSize: '10px' }}>
@@ -1100,6 +1102,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         Batch / Khazana labels keep your existing chapters, lectures, and progress intact.
                       </span>
                     </div>
+                    </div>
                   </PanelFrame>
                 );
               })()}
@@ -1134,8 +1137,10 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 );
               })()}
             </SurfaceCard>
+            </div>
 
             {/* Chapters & Lectures */}
+            <div data-tour="curr-chapters-card">
             <SurfaceCard
               code="CHAPTERS & LECTURES"
               title={`Chapters (${activeSubject.chapters.length})`}
@@ -1166,7 +1171,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                   onChange={(e) => setChapterQuery(e.target.value)}
                   aria-label="Filter chapters or lectures"
                 />
-                <form onSubmit={(e) => void handleAddChapter(e)} className="flex-row gap-2">
+                <form onSubmit={(e) => void handleAddChapter(e)} data-tour="curr-add-chapter" className="flex-row gap-2">
                   <div className="flex-1" style={{ minWidth: '140px' }}>
                     <FieldInput
                       placeholder="Add chapter title (e.g. Memory Management)"
@@ -1530,7 +1535,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 </details>
               )}
             </SurfaceCard>
+            </div>
 
+            <div data-tour="curr-dpps-panel">
             <DppsPanel
               subject={activeSubject}
               pendingOnly={pendingOnly}
@@ -1562,7 +1569,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               onNewDppSyllabusChange={setNewDppSyllabus}
               onAddDpp={(e) => void handleAddDpp(e)}
             />
+            </div>
 
+            <div data-tour="curr-tests-panel">
             <PlannedTestsPanel
               subject={activeSubject}
               editingTestId={editingTestId}
@@ -1583,7 +1592,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               onNewTestSyllabusChange={setNewTestSyllabus}
               onAddTest={(e) => void handleAddPlannedTest(e)}
             />
+            </div>
 
+            <div data-tour="curr-target-hours">
             <TargetHoursPanel
               subject={activeSubject}
               hourDrafts={hourDrafts}
@@ -1594,6 +1605,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               onSaveHours={() => void handleSaveHours()}
               onRebalance={() => void handleRebalance()}
             />
+            </div>
           </>
         )}
       </div>

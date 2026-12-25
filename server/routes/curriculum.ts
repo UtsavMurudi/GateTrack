@@ -25,7 +25,7 @@ import {
   recalculateFutureOnly,
   syncBlocksForEntity,
 } from '../services/scheduler.js';
-import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
+import { cleanTrimmedString, isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
 
 function validateHttpUrl(value: unknown): { ok: true; url?: string } | { ok: false } {
   const cleaned = cleanOptionalText(value);
@@ -50,9 +50,7 @@ const SWITCH_MODES: SourceSwitchMode[] = [
 ];
 
 function cleanOptionalText(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed || undefined;
+  return cleanTrimmedString(value);
 }
 
 function cleanOptionalDate(value: unknown): string | undefined {
@@ -76,7 +74,8 @@ curriculumRouter.get('/', (_req, res) => {
 
 curriculumRouter.post('/subjects', (req, res) => {
   const { name, code, accent, pyqTarget } = req.body as Partial<Subject>;
-  if (!name || !name.trim()) {
+  const cleanName = cleanOptionalText(name);
+  if (!cleanName) {
     res.status(400).json({ error: 'Subject name is required.' });
     return;
   }
@@ -88,8 +87,8 @@ curriculumRouter.post('/subjects', (req, res) => {
   const subject = mutateDatabase((db) => {
     const next: Subject = {
       id: id('subj'),
-      code: (code?.trim() || deriveSubjectCode(name)).toUpperCase(),
-      name: name.trim(),
+      code: (cleanOptionalText(code) || deriveSubjectCode(cleanName)).toUpperCase(),
+      name: cleanName,
       accent: accent && ACCENTS.includes(accent) ? accent : ACCENTS[db.subjects.length % ACCENTS.length],
       order: db.subjects.length + 1,
       chapters: [],
@@ -142,8 +141,10 @@ curriculumRouter.patch('/subjects/:subjectId', (req, res) => {
   const updated = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     if (!subj) return null;
-    if (body.name !== undefined && body.name.trim()) subj.name = body.name.trim();
-    if (body.code !== undefined && body.code.trim()) subj.code = body.code.trim().toUpperCase();
+    const cleanName = cleanOptionalText(body.name);
+    const cleanCode = cleanOptionalText(body.code);
+    if (cleanName) subj.name = cleanName;
+    if (cleanCode) subj.code = cleanCode.toUpperCase();
     if (body.accent && ACCENTS.includes(body.accent)) subj.accent = body.accent;
     if (pyqTarget !== undefined) subj.pyqTarget = pyqTarget;
     if (pyqSolved !== undefined) subj.pyqSolved = pyqSolved;
@@ -240,7 +241,8 @@ curriculumRouter.patch('/subjects/:subjectId/plan', (req, res) => {
     for (const incoming of body.sections!) {
       const existing = incoming.id ? sections.find((section) => section.id === incoming.id) : undefined;
       if (existing) {
-        if (incoming.label !== undefined && incoming.label.trim()) existing.label = incoming.label.trim();
+        const cleanLabel = cleanOptionalText(incoming.label);
+        if (cleanLabel) existing.label = cleanLabel;
         if (incoming.targetHours !== undefined) {
           existing.targetHours = Math.round(Number(incoming.targetHours) * 100) / 100;
         }
@@ -251,7 +253,7 @@ curriculumRouter.patch('/subjects/:subjectId/plan', (req, res) => {
               typeof chapterId === 'string' && subj.chapters.some((chapter) => chapter.id === chapterId),
           );
         }
-      } else if (incoming.id && incoming.label && incoming.targetHours !== undefined) {
+      } else if (incoming.id && cleanOptionalText(incoming.label) && incoming.targetHours !== undefined) {
         const chapterIds = Array.isArray(incoming.chapterIds)
           ? incoming.chapterIds.filter(
               (chapterId): chapterId is string =>
@@ -261,7 +263,7 @@ curriculumRouter.patch('/subjects/:subjectId/plan', (req, res) => {
           : [];
         sections.push({
           id: incoming.id,
-          label: incoming.label.trim(),
+          label: cleanOptionalText(incoming.label)!,
           targetHours: Math.round(Number(incoming.targetHours) * 100) / 100,
           sourceFile: cleanOptionalText(incoming.sourceFile),
           chapterIds,
@@ -319,7 +321,8 @@ curriculumRouter.post('/subjects/:subjectId/rebalance', (req, res) => {
 
 curriculumRouter.post('/subjects/:subjectId/planned-tests', (req, res) => {
   const body = req.body as Partial<PlannedTest>;
-  if (!body.title || !body.title.trim()) {
+  const cleanTitle = cleanOptionalText(body.title);
+  if (!cleanTitle) {
     res.status(400).json({ error: 'Test title is required.' });
     return;
   }
@@ -335,7 +338,7 @@ curriculumRouter.post('/subjects/:subjectId/planned-tests', (req, res) => {
     const item: PlannedTest = {
       id: id('ptest'),
       subjectId: subj.id,
-      title: body.title!.trim(),
+      title: cleanTitle,
       kind,
       plannedDate: body.plannedDate!,
       syllabus: typeof body.syllabus === 'string' ? body.syllabus.trim() : '',
@@ -367,10 +370,11 @@ curriculumRouter.patch('/subjects/:subjectId/planned-tests/:testId', (req, res) 
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     const item = subj?.plannedTests?.find((test) => test.id === req.params.testId);
     if (!subj || !item) return null;
-    if (body.title !== undefined && body.title.trim()) item.title = body.title.trim();
+    const cleanTitle = cleanOptionalText(body.title);
+    if (cleanTitle) item.title = cleanTitle;
     if (body.kind !== undefined && TEST_KINDS.includes(body.kind)) item.kind = body.kind;
     if (body.plannedDate !== undefined) item.plannedDate = body.plannedDate;
-    if (body.syllabus !== undefined) item.syllabus = body.syllabus.trim();
+    if (typeof body.syllabus === 'string') item.syllabus = body.syllabus.trim();
     if (Array.isArray(body.chapterTitles)) {
       item.chapterTitles = body.chapterTitles.filter(
         (value): value is string => typeof value === 'string',
@@ -411,17 +415,51 @@ curriculumRouter.delete('/subjects/:subjectId', (req, res) => {
     const idx = db.subjects.findIndex((s) => s.id === req.params.subjectId);
     if (idx === -1) return false;
     db.subjects.splice(idx, 1);
-    db.revisions = db.revisions.filter((r) => r.subjectId !== req.params.subjectId);
-    db.aliases = db.aliases.filter((a) => a.subjectId !== req.params.subjectId);
+    const removedId = req.params.subjectId;
+    db.revisions = db.revisions.filter((r) => r.subjectId !== removedId);
+    db.aliases = db.aliases.filter((a) => a.subjectId !== removedId);
+    for (const sess of db.ticktickCache.sessions) {
+      if (sess.subjectId === removedId) {
+        sess.subjectId = undefined;
+        sess.manualAssignment = false;
+        sess.autoMatchedBy = undefined;
+      }
+    }
+    for (const m of db.mistakes ?? []) {
+      if (m.subjectId === removedId) {
+        m.subjectId = undefined;
+        m.subjectCode = undefined;
+      }
+    }
+    for (const pm of db.mockPostMortems ?? []) {
+      if (pm.subjectId === removedId) {
+        pm.subjectId = undefined;
+        pm.subjectName = undefined;
+      }
+    }
+    if (db.gateGrindSnapshot) {
+      for (const l of db.gateGrindSnapshot.lists ?? []) {
+        if (l.subjectId === removedId) {
+          l.subjectId = undefined;
+          l.subjectName = undefined;
+        }
+      }
+      for (const t of db.gateGrindSnapshot.tests ?? []) {
+        if (t.subjectId === removedId) {
+          t.subjectId = undefined;
+          t.subjectName = undefined;
+        }
+      }
+    }
     if (Array.isArray(db.settings.activeSubjectIds)) {
       db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter(
-        (id) => id !== req.params.subjectId,
+        (id) => id !== removedId,
       );
     }
-    if (db.settings.subjectTargetDates && req.params.subjectId in db.settings.subjectTargetDates) {
-      delete db.settings.subjectTargetDates[req.params.subjectId];
+    if (db.settings.subjectTargetDates && removedId in db.settings.subjectTargetDates) {
+      delete db.settings.subjectTargetDates[removedId];
     }
-    pruneBlocksFromUnclosedPlans(db, (b) => b.subjectId === req.params.subjectId);
+    pruneBlocksFromUnclosedPlans(db, (b) => b.subjectId === removedId);
     const today = getTodayLocal(db.settings.timezoneOffset);
     recalculateFutureOnly(db, today, 13);
     return true;
@@ -435,7 +473,8 @@ curriculumRouter.delete('/subjects/:subjectId', (req, res) => {
 
 curriculumRouter.post('/subjects/:subjectId/chapters', (req, res) => {
   const { title, notes } = req.body as { title?: string; notes?: string };
-  if (!title || !title.trim()) {
+  const cleanTitle = cleanOptionalText(title);
+  if (!cleanTitle) {
     res.status(400).json({ error: 'Chapter title is required.' });
     return;
   }
@@ -445,7 +484,7 @@ curriculumRouter.post('/subjects/:subjectId/chapters', (req, res) => {
     const ch: Chapter = {
       id: id('ch'),
       subjectId: subj.id,
-      title: title.trim(),
+      title: cleanTitle,
       order: subj.chapters.length + 1,
       lectures: [],
       notes,
@@ -476,7 +515,8 @@ curriculumRouter.patch('/subjects/:subjectId/chapters/:chapterId', (req, res) =>
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     const ch = subj?.chapters.find((c) => c.id === req.params.chapterId);
     if (!ch) return null;
-    if (body.title !== undefined && body.title.trim()) ch.title = body.title.trim();
+    const cleanTitle = cleanOptionalText(body.title);
+    if (cleanTitle) ch.title = cleanTitle;
     if (body.notes !== undefined) ch.notes = body.notes;
     if (order !== undefined) ch.order = order;
     return ch;
@@ -514,8 +554,9 @@ curriculumRouter.delete('/subjects/:subjectId/chapters/:chapterId', (req, res) =
 });
 
 curriculumRouter.post('/subjects/:subjectId/chapters/:chapterId/lectures', (req, res) => {
-  const { title, durationMinutes, notesUrl, notes, plannedDate } = req.body as Partial<Lecture>;
-  if (!title || !title.trim()) {
+  const { title, durationMinutes, notes, plannedDate } = req.body as Partial<Lecture>;
+  const cleanTitle = cleanOptionalText(title);
+  if (!cleanTitle) {
     res.status(400).json({ error: 'Lecture title is required.' });
     return;
   }
@@ -531,11 +572,10 @@ curriculumRouter.post('/subjects/:subjectId/chapters/:chapterId/lectures', (req,
     if (!subj || !ch) return null;
     const lec: Lecture = {
       id: id('lec'),
-      title: title.trim(),
+      title: cleanTitle,
       order: ch.lectures.length + 1,
       durationMinutes: parsedDuration,
       completed: false,
-      notesUrl,
       notes,
       source: 'manual',
       plannedDate: cleanOptionalDate(plannedDate),
@@ -573,7 +613,8 @@ curriculumRouter.patch('/subjects/:subjectId/chapters/:chapterId/lectures/:lectu
     const lec = ch?.lectures.find((l) => l.id === req.params.lectureId);
     if (!subj || !ch || !lec) return null;
 
-    if (body.title !== undefined && body.title.trim()) lec.title = body.title.trim();
+    const cleanTitle = cleanOptionalText(body.title);
+    if (cleanTitle) lec.title = cleanTitle;
     if (parsedDuration !== undefined) {
       const durationChanged = parsedDuration !== lec.durationMinutes;
       lec.durationMinutes = parsedDuration;
@@ -591,7 +632,6 @@ curriculumRouter.patch('/subjects/:subjectId/chapters/:chapterId/lectures/:lectu
     if (body.actualMinutes !== undefined) {
       lec.actualMinutes = body.actualMinutes === null ? undefined : parsedActual;
     }
-    if (body.notesUrl !== undefined) lec.notesUrl = body.notesUrl;
     if (body.notes !== undefined) lec.notes = body.notes;
     if (body.completed !== undefined) {
       lec.completed = Boolean(body.completed);
@@ -662,7 +702,8 @@ curriculumRouter.delete('/subjects/:subjectId/chapters/:chapterId/lectures/:lect
 curriculumRouter.post('/subjects/:subjectId/dpps', (req, res) => {
   const { title, chapterTag, chapterId, questionCount, estimatedMinutes, notes, plannedDate, syllabus } =
     req.body as Partial<DppItem>;
-  if (!title || !title.trim()) {
+  const cleanTitle = cleanOptionalText(title);
+  if (!cleanTitle) {
     res.status(400).json({ error: 'DPP title is required.' });
     return;
   }
@@ -679,8 +720,8 @@ curriculumRouter.post('/subjects/:subjectId/dpps', (req, res) => {
       id: id('dpp'),
       subjectId: subj.id,
       chapterId,
-      chapterTag: chapterTag?.trim() || undefined,
-      title: title.trim(),
+      chapterTag: cleanOptionalText(chapterTag),
+      title: cleanTitle,
       questionCount: parsedQ,
       estimatedMinutes: parsedMin ?? db.settings.dppDefaultMinutes,
       completed: false,
@@ -719,7 +760,8 @@ curriculumRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     const item = subj?.dpps.find((d) => d.id === req.params.dppId);
     if (!item) return null;
-    if (body.title !== undefined && body.title.trim()) item.title = body.title.trim();
+    const cleanTitle = cleanOptionalText(body.title);
+    if (cleanTitle) item.title = cleanTitle;
     if (body.chapterTag !== undefined) item.chapterTag = body.chapterTag || undefined;
     if (parsedQ !== undefined) item.questionCount = parsedQ;
     if (parsedSolved !== undefined) item.solvedCount = parsedSolved;

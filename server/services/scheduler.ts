@@ -226,7 +226,8 @@ function buildSubjectTaskStream(
     remainingAdjustedMinutes += totalPyqMinutes;
     const pyqBlocksToQueue = Math.min(20, totalPyqBlocks);
     for (let i = 0; i < pyqBlocksToQueue; i += 1) {
-      const key = `pyq:${subject.id}:${i}`;
+      const title = `${subject.code} PYQ Set ${i + 1}`;
+      const key = `pyq:${subject.id}:${title}`;
       if (excludeKeys.has(key)) continue;
       items.push({
         key,
@@ -235,7 +236,7 @@ function buildSubjectTaskStream(
           subjectId: subject.id,
           subjectCode: subject.code,
           subjectName: subject.name,
-          title: `${subject.code} PYQ Set ${i + 1}`,
+          title,
           plannedMinutes: pyqBlockMin,
           meta: `${Math.min(15, pyqRemaining - i * 15)} Qs`,
         },
@@ -1124,6 +1125,22 @@ export function recalculateFutureOnly(
   });
 }
 
+function replayPaceHistory(
+  entries: AppDatabase['meta']['paceHistory'],
+  startIdx: number,
+  initialEwma: number,
+  alpha: number,
+): { paceHistory: AppDatabase['meta']['paceHistory']; finalEwma: number } {
+  let running = clampPaceFactor(initialEwma);
+  const before = entries.slice(0, startIdx);
+  const after = entries.slice(startIdx).map((entry) => {
+    const prev = running;
+    running = computeEwma(prev, entry.dailyFactor, alpha);
+    return { ...entry, prevEwma: prev, ewmaAfter: running };
+  });
+  return { paceHistory: [...before, ...after], finalEwma: running };
+}
+
 /**
  * End-of-Day Close Day flow:
  * 1. Applies optional per-lecture actualMinutes / completion overrides on `targetDate`.
@@ -1229,15 +1246,14 @@ export function closeDay(
         : plannedForPace;
 
   const dailyPaceFactor = clampPaceFactor(actualForPace / plannedForPace);
-  const existingEntry = db.meta.paceHistory.find((h) => h.date === targetDate);
+  const alpha = db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA;
+  const sortedBefore = [...db.meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
+  const existingIdx = sortedBefore.findIndex((h) => h.date === targetDate);
+  const existingEntry = existingIdx !== -1 ? sortedBefore[existingIdx] : undefined;
   const previousEwma = existingEntry?.prevEwma !== undefined
     ? clampPaceFactor(existingEntry.prevEwma)
     : clampPaceFactor(db.meta.currentPaceFactor || 1.0);
-  const newEwma = computeEwma(
-    previousEwma,
-    dailyPaceFactor,
-    db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA,
-  );
+  const newEwma = computeEwma(previousEwma, dailyPaceFactor, alpha);
 
   plan.closed = true;
   plan.frozen = true;
@@ -1247,9 +1263,8 @@ export function closeDay(
   plan.closedAt = new Date().toISOString();
   if (req.note) plan.note = req.note;
 
-  db.meta.currentPaceFactor = newEwma;
-  db.meta.paceHistory = [
-    ...db.meta.paceHistory.filter((h) => h.date !== targetDate),
+  const updatedHistory = [
+    ...sortedBefore.filter((h) => h.date !== targetDate),
     {
       date: targetDate,
       plannedMinutes: plannedForPace,
@@ -1261,6 +1276,10 @@ export function closeDay(
       rolledOverBlocks,
     },
   ].sort((a, b) => a.date.localeCompare(b.date));
+  const targetIdx = updatedHistory.findIndex((h) => h.date === targetDate);
+  const replayed = replayPaceHistory(updatedHistory, targetIdx + 1, newEwma, alpha);
+  db.meta.paceHistory = replayed.paceHistory;
+  db.meta.currentPaceFactor = replayed.finalEwma;
 
   // Only completed blocks are excluded from future scheduling; unfinished pending blocks roll smoothly forward.
   const completedKeys = new Set(
@@ -1269,7 +1288,7 @@ export function closeDay(
 
   const nextToday = addDays(targetDate, 1);
   const futurePlans = buildScheduleFromDate(db, nextToday, horizonDays, {
-    paceFactor: newEwma,
+    paceFactor: db.meta.currentPaceFactor,
     preserveExistingLocked: true,
     alreadyAssignedKeys: completedKeys,
   });
@@ -1316,20 +1335,16 @@ export function reopenDay(
   if (idx !== -1) {
     const removed = sorted[idx];
     const prior = idx > 0 ? sorted[idx - 1] : undefined;
-    let running =
+    const initialEwma =
       removed.prevEwma !== undefined
         ? clampPaceFactor(removed.prevEwma)
         : prior
           ? clampPaceFactor(prior.ewmaAfter)
           : 1.0;
-    const before = sorted.slice(0, idx);
-    const after = sorted.slice(idx + 1).map((entry) => {
-      const prev = running;
-      running = computeEwma(prev, entry.dailyFactor, alpha);
-      return { ...entry, prevEwma: prev, ewmaAfter: running };
-    });
-    nextHistory = [...before, ...after];
-    restoredEwma = running;
+    const withoutTarget = [...sorted.slice(0, idx), ...sorted.slice(idx + 1)];
+    const replayed = replayPaceHistory(withoutTarget, idx, initialEwma, alpha);
+    nextHistory = replayed.paceHistory;
+    restoredEwma = replayed.finalEwma;
   } else if (sorted.length > 0) {
     restoredEwma = clampPaceFactor(sorted[sorted.length - 1].ewmaAfter);
   }

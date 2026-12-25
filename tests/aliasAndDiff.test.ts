@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveSubjectAlias, resolveSubjectFromTagsOrTitle } from '../server/services/aliasMapper.js';
 import { parsePastedText } from '../server/services/textParser.js';
+import { applyGateGrindSync } from '../server/services/syncDiff.js';
+import { createEmptyDatabase } from '../server/store.js';
 
 test('aliasMapper matches exact, contains, regex, tags, and canonical codes case-insensitively', () => {
   const subjects = [
@@ -72,4 +74,45 @@ test('textParser extracts GATE Grind PYQ rows and warns on unrecognized lines', 
   assert.deepEqual(parsed.pyqEntries[2], { name: 'Algorithms', pyqSolved: 30, pyqTarget: 140 });
   assert.equal(parsed.warnings.length, 1);
   assert.match(parsed.warnings[0], /unrecognized/i);
+});
+
+test('legacy GATE Grind sync deduplicates existing tests carrying attemptId', () => {
+  const db = createEmptyDatabase('+0530');
+  db.gateGrindSnapshot = {
+    capturedAt: '2026-12-20T00:00:00.000Z',
+    routesScanned: [],
+    aptitude: { topics: [] },
+    lists: [],
+    tests: [
+      {
+        attemptId: 'att-42',
+        title: 'OS Subject Test 1',
+        kind: 'subject_test',
+        score: 70,
+        maxScore: 100,
+        status: 'completed',
+      },
+    ],
+  };
+
+  applyGateGrindSync(
+    db,
+    {
+      subjects: [],
+      tests: [
+        {
+          attemptId: 'att-42',
+          title: 'OS Subject Test 1',
+          kind: 'subject_test',
+          score: 75,
+          maxScore: 100,
+          status: 'completed',
+        },
+      ],
+    },
+    '2026-12-25',
+  );
+
+  assert.equal(db.gateGrindSnapshot.tests.length, 1);
+  assert.equal(db.gateGrindSnapshot.tests[0].score, 75);
 });

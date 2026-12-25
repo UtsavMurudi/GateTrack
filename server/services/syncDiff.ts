@@ -717,18 +717,18 @@ export function applyGateGrindSync(
       }
     }
 
+    const testMapKey = (t: GateGrindTestAttempt) =>
+      t.attemptId ? `id:${t.attemptId}` : `${t.kind}:${normalizeText(t.title)}`;
     const mergedTestsMap = new Map<string, GateGrindTestAttempt>();
     if (!apiMode) {
       for (const existing of prev?.tests ?? []) {
-        mergedTestsMap.set(`${existing.kind}:${normalizeText(existing.title)}`, existing);
+        mergedTestsMap.set(testMapKey(existing), existing);
       }
     }
     if (Array.isArray(payload.tests)) {
       for (const inTest of payload.tests) {
         if (!inTest.title || !inTest.title.trim()) continue;
-        const key = inTest.attemptId
-          ? `id:${inTest.attemptId}`
-          : `${inTest.kind}:${normalizeText(inTest.title)}`;
+        const key = testMapKey(inTest);
         const explicitSubj = inTest.subjectId
           ? db.subjects.find((s) => s.id === inTest.subjectId)
           : undefined;

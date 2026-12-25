@@ -1012,4 +1012,90 @@ describe('HTTP routes & store security/integrity integration', () => {
       assert.equal(warSheet.status, 200);
       assert.equal((await req(`/api/analysis/mistakes/${mstId}`, { method: 'DELETE' })).status, 200);
   });
+
+  it('bug-hunter fixes: rejects non-string filename and trim fields with 400, clears subjectId orphans on delete', async () => {
+    const badVerify = await req('/api/settings/backups/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 123 }),
+    });
+    assert.equal(badVerify.status, 400);
+
+    // Non-string string fields return 400 instead of 500 TypeError on .trim()
+    const badSubj = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 123 }),
+    });
+    assert.equal(badSubj.status, 400);
+    const badMistake = await req('/api/analysis/mistakes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket: 'S', prompt: { bad: true } }),
+    });
+    assert.equal(badMistake.status, 400);
+    const badRev = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapterTitle: 42 }),
+    });
+    assert.equal(badRev.status, 400);
+    const badAlias = await req('/api/settings/aliases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pattern: 99, subjectId: 's1' }),
+    });
+    assert.equal(badAlias.status, 400);
+
+    // Deleting a subject clears dangling subjectId references across linked records
+    const subjRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Orphan Check', code: 'ORC' }),
+    });
+    assert.equal(subjRes.status, 201);
+    const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
+
+    const mstRes = await req('/api/analysis/mistakes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket: 'C', subjectId: subjId, prompt: 'Linked mistake' }),
+    });
+    assert.equal(mstRes.status, 201);
+
+    await req('/api/sync/apply/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        payload: {
+          subjects: [{ name: 'Orphan Check', pyqSolved: 2, pyqTotal: 10 }],
+          lists: [{ id: 'list-orc', name: 'ORC List', itemCount: 2, subjectId: subjId }],
+          tests: [{ attemptId: 'att-orc', title: 'ORC Test', kind: 'subject_test', subjectId: subjId, status: 'completed' }],
+        },
+      }),
+    });
+
+    const delRes = await req(`/api/curriculum/subjects/${subjId}`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+
+    const analysis = (await req('/api/analysis')).json() as {
+      mistakes: Array<{ prompt: string; subjectId?: string; subjectCode?: string }>;
+      postMortems: Array<{ testTitle: string; subjectId?: string }>;
+    };
+    const m = analysis.mistakes.find((x) => x.prompt === 'Linked mistake')!;
+    assert.equal(m.subjectId, undefined);
+    assert.equal(m.subjectCode, undefined);
+    const pm = analysis.postMortems.find((x) => x.testTitle === 'ORC Test')!;
+    assert.equal(pm.subjectId, undefined);
+
+    const bootRes = await req('/api/bootstrap');
+    assert.equal(bootRes.status, 200);
+    const boot = bootRes.json() as {
+      gateGrindSnapshot?: { lists: Array<{ id: string; subjectId?: string }>; tests: Array<{ attemptId?: string; subjectId?: string }> };
+    };
+    const list = boot.gateGrindSnapshot?.lists.find((l) => l.id === 'list-orc');
+    assert.equal(list?.subjectId, undefined);
+    const testItem = boot.gateGrindSnapshot?.tests.find((t) => t.attemptId === 'att-orc');
+    assert.equal(testItem?.subjectId, undefined);
+  });
 });

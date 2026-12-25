@@ -13,7 +13,7 @@ import { isSafeRegexPattern, resolveSubjectFromTagsOrTitle } from '../services/a
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
 import { normalizeOffset } from '../services/ticktick.js';
-import { parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
+import { cleanTrimmedString, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
 
 export const settingsRouter = Router();
 
@@ -116,7 +116,11 @@ settingsRouter.get('/diagnostics', (_req, res) => {
 });
 
 settingsRouter.post('/backups/verify', (req, res) => {
-  const { filename } = (req.body ?? {}) as { filename?: string };
+  const { filename } = (req.body ?? {}) as { filename?: unknown };
+  if (filename !== undefined && typeof filename !== 'string') {
+    res.status(400).json({ error: 'filename must be a string.' });
+    return;
+  }
   const result = filename ? verifyBackupFile(filename) : verifyLatestBackup();
   if (!result) {
     res.status(404).json({ error: 'No backups found to verify.' });
@@ -137,13 +141,14 @@ settingsRouter.post('/aliases', (req, res) => {
     source?: AliasSource;
     subjectId?: string;
   };
-  if (!pattern || !pattern.trim() || !subjectId) {
+  const cleanPattern = cleanTrimmedString(pattern);
+  if (!cleanPattern || typeof subjectId !== 'string' || !subjectId) {
     res.status(400).json({ error: 'pattern and subjectId are required.' });
     return;
   }
   const safeMatchType =
     matchType && ['exact', 'contains', 'regex'].includes(matchType) ? matchType : 'contains';
-  if (safeMatchType === 'regex' && !isSafeRegexPattern(pattern)) {
+  if (safeMatchType === 'regex' && !isSafeRegexPattern(cleanPattern)) {
     res.status(400).json({ error: 'Unsafe or invalid regex pattern (max 120 chars, no nested quantifiers).' });
     return;
   }
@@ -153,7 +158,7 @@ settingsRouter.post('/aliases', (req, res) => {
     if (!subj) return null;
     const rule: AliasRule = {
       id: `alias-${randomUUID().slice(0, 8)}`,
-      pattern: pattern.trim(),
+      pattern: cleanPattern,
       matchType: matchType && ['exact', 'contains', 'regex'].includes(matchType) ? matchType : 'contains',
       source: source && ['any', 'pw', 'gategrind', 'ticktick'].includes(source) ? source : 'any',
       subjectId: subj.id,
@@ -200,8 +205,7 @@ settingsRouter.patch('/aliases/:id', (req, res) => {
     return;
   }
 
-  const nextPattern =
-    body.pattern !== undefined && body.pattern.trim() ? body.pattern.trim() : existing.pattern;
+  const nextPattern = cleanTrimmedString(body.pattern) ?? existing.pattern;
   const nextMatchType =
     body.matchType && ['exact', 'contains', 'regex'].includes(body.matchType)
       ? body.matchType

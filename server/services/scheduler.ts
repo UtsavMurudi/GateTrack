@@ -544,6 +544,18 @@ function blockIdentityKey(block: ScheduledBlock): string {
   return `pyq:${block.subjectId}:${block.title}`;
 }
 
+/**
+ * Returns block identity keys that are already accounted for on `plan`.
+ * Once a day is closed, only completed blocks stay excluded so pending items roll forward.
+ */
+function assignedKeysForDay(plan: DayPlan | undefined): Set<string> {
+  if (!plan) return new Set();
+  const assigned = plan.closed
+    ? plan.blocks.filter((b) => b.status === 'completed')
+    : plan.blocks;
+  return new Set(assigned.map(blockIdentityKey));
+}
+
 function allocateUniqueBlockId(
   dateStr: string,
   subjectCode: string,
@@ -932,7 +944,7 @@ export function ensureTimetableInitialized(
 
   let futurePlans: DayPlan[];
   if (!hasFuture) {
-    const todayKeys = new Set(existingToday.blocks.map(blockIdentityKey));
+    const todayKeys = assignedKeysForDay(existingToday);
     futurePlans = buildScheduleFromDate(db, tomorrow, horizonDays - 1, {
       paceFactor: db.meta.currentPaceFactor,
       preserveExistingLocked: true,
@@ -1113,11 +1125,8 @@ export function recalculateFutureOnly(
   today: string,
   horizonDays = 13,
 ): DayPlan[] {
-  const todayPlan = db.timetable[today];
-  const todayKeys = new Set<string>(
-    todayPlan ? todayPlan.blocks.map(blockIdentityKey) : [],
-  );
-  // Keep unfinished pending blocks from today out of `alreadyAssignedKeys` only after Close Day.
+  // After Close Day, only completed blocks stay excluded so pending items remain rolled forward.
+  const todayKeys = assignedKeysForDay(db.timetable[today]);
   return buildScheduleFromDate(db, addDays(today, 1), horizonDays, {
     paceFactor: db.meta.currentPaceFactor,
     preserveExistingLocked: true,
@@ -1302,9 +1311,7 @@ export function closeDay(
   db.meta.currentPaceFactor = replayed.finalEwma;
 
   // Only completed blocks are excluded from future scheduling; unfinished pending blocks roll smoothly forward.
-  const completedKeys = new Set(
-    plan.blocks.filter((b) => b.status === 'completed').map(blockIdentityKey),
-  );
+  const completedKeys = assignedKeysForDay(plan);
 
   const nextToday = addDays(targetDate, 1);
   const futurePlans = buildScheduleFromDate(db, nextToday, horizonDays, {
@@ -1379,7 +1386,7 @@ export function reopenDay(
   plan.ewmaAfter = undefined;
   recomputeDayTotals(plan);
 
-  const todayKeys = new Set(plan.blocks.map(blockIdentityKey));
+  const todayKeys = assignedKeysForDay(plan);
   const futurePlans = buildScheduleFromDate(db, addDays(targetDate, 1), Math.max(1, horizonDays - 1), {
     paceFactor: restoredEwma,
     preserveExistingLocked: true,

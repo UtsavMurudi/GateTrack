@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Subject } from '@shared/types';
 import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
-import { formatHours } from './SubjectRail';
+import { formatHoursInput } from './SubjectRail';
 import { RefreshCw, Save } from 'lucide-react';
 
 export interface TargetHoursPanelProps {
@@ -30,7 +30,7 @@ export const TargetHoursPanel: React.FC<TargetHoursPanelProps> = ({
   return (
     <SurfaceCard
       code="TARGET HOURS"
-      title={`Plan Sections (${formatHours(totalTarget)}h total)`}
+      title={`Plan Sections (${formatHoursInput(totalTarget)}h total)`}
       status="olive"
       headerRight={
         <div className="flex-row gap-2 flex-wrap">
@@ -85,7 +85,7 @@ export const TargetHoursPanel: React.FC<TargetHoursPanelProps> = ({
                     type="number"
                     min={0}
                     step={0.5}
-                    value={hourDrafts[section.id] ?? formatHours(section.targetHours)}
+                    value={hourDrafts[section.id] ?? formatHoursInput(section.targetHours)}
                     onChange={(e) => onChangeHourDraft(section.id, e.target.value)}
                   />
                 </div>

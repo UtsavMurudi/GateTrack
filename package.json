@@ -26,7 +26,8 @@
     "seed:subjects": "tsx scripts/seed-subjects.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "check": "npm run typecheck && npm test && npm run check:extension"
+    "check": "npm run typecheck && npm test && npm run check:extension",
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.spawnSync('git',['config','core.hookspath','.githooks'],{stdio:'ignore'})\""
   },
   "dependencies": {
     "cors": "^2.8.5",

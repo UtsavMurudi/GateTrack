@@ -48,8 +48,8 @@ analysisRouter.post('/mistakes', (req, res) => {
     const entry: MistakeEntry = {
       id: `mst-${randomUUID().slice(0, 8)}`,
       bucket: body.bucket!,
-      subjectId: subj?.id ?? body.subjectId,
-      subjectCode: subj?.code ?? body.subjectCode,
+      subjectId: subj?.id,
+      subjectCode: subj?.code,
       chapterId: body.chapterId,
       chapterTitle: cleanTrimmedString(body.chapterTitle),
       testId: body.testId,

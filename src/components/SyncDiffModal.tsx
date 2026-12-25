@@ -2,14 +2,12 @@ import React, { useMemo, useState } from 'react';
 import type {
   GateGrindSyncPayload,
   ParsedTextResult,
-  Subject,
   SyncApplyResult,
   SyncPreviewResult,
 } from '@shared/types';
 import { api } from '@/utils/api';
 import {
   FieldInput,
-  FieldSelect,
   PanelFrame,
   StatusDot,
   ActionButton,
@@ -20,7 +18,6 @@ import { FileCode2, FileText, GitCompare, Upload } from 'lucide-react';
 export interface SyncDiffModalProps {
   open: boolean;
   onClose: () => void;
-  subjects: Subject[];
   initialPreview?: SyncPreviewResult | null;
   initialTab?: 'preview' | 'paste' | 'json';
   onApplied: (result: SyncApplyResult) => void;
@@ -35,7 +32,6 @@ CN, 28, 130`;
 export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
   open,
   onClose,
-  subjects,
   initialPreview = null,
   initialTab = 'paste',
   onApplied,
@@ -45,8 +41,6 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     initialPreview ? 'preview' : initialTab
   );
   const [preview, setPreview] = useState<SyncPreviewResult | null>(initialPreview);
-  const [aliasOverrides, setAliasOverrides] = useState<Record<string, string>>({});
-  const [saveAliasRules, setSaveAliasRules] = useState(true);
   const [overwritePyqSolved, setOverwritePyqSolved] = useState(false);
 
   const [pasteText, setPasteText] = useState('');
@@ -64,6 +58,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
         setPreview(initialPreview);
         setTab('preview');
       } else {
+        setPreview(null);
         setTab(initialTab);
       }
       setOverwritePyqSolved(false);
@@ -71,27 +66,11 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     }
   }, [open, initialPreview, initialTab]);
 
-  const subjectOptions = useMemo(() => {
-    return [
-      { value: '__create__', label: '+ Create New Subject' },
-      ...subjects.map((s) => ({
-        value: s.id,
-        label: `${s.code} · ${s.name}`,
-      })),
-    ];
-  }, [subjects]);
-
-  const runPreview = async (
-    payload: GateGrindSyncPayload,
-    overrides: Record<string, string> = aliasOverrides
-  ) => {
+  const runPreview = async (payload: GateGrindSyncPayload) => {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.post<SyncPreviewResult>('/sync/preview/gategrind', {
-        ...payload,
-        aliasOverrides: overrides,
-      });
+      const result = await api.post<SyncPreviewResult>('/sync/preview/gategrind', payload);
       setPreview(result);
       setTab('preview');
     } catch (err) {
@@ -115,7 +94,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
       });
       setParsed(result);
       if (result.gateGrindPayload.subjects.length > 0) {
-        await runPreview(result.gateGrindPayload, {});
+        await runPreview(result.gateGrindPayload);
       } else {
         setError('Could not detect any PYQ counts in pasted text.');
       }
@@ -139,7 +118,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
         return;
       }
       setParsed(null);
-      await runPreview(raw as unknown as GateGrindSyncPayload, {});
+      await runPreview(raw as unknown as GateGrindSyncPayload);
     } catch {
       setError('Invalid JSON syntax. Verify you copied the complete payload.');
     }
@@ -152,8 +131,6 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     try {
       const result = await api.post<SyncApplyResult>('/sync/apply/gategrind', {
         previewId: preview.previewId,
-        aliasOverrides,
-        saveAliasRules,
         overwritePyqSolved,
       });
       onApplied(result);
@@ -163,7 +140,6 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
       );
       setPreview(null);
       setParsed(null);
-      setAliasOverrides({});
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to apply sync diff.');
@@ -458,56 +434,6 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
                       </div>
                     )}
                 </PanelFrame>
-
-                {preview.unmatchedAliases.length > 0 && (
-                  <PanelFrame padding="md" className="flex-col gap-2">
-                    <div className="flex-between flex-wrap gap-2">
-                      <div className="flex-row gap-2">
-                        <StatusDot color="amber" pulse />
-                        <span className="font-mono-tech text-amber" style={{ fontSize: '11px', fontWeight: 700 }}>
-                          UNMATCHED SUBJECT ALIASES ({preview.unmatchedAliases.length})
-                        </span>
-                      </div>
-                      <label className="flex-row gap-2 font-mono-tech text-muted" style={{ fontSize: '11px', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={saveAliasRules}
-                          onChange={(e) => setSaveAliasRules(e.target.checked)}
-                        />
-                        Save mappings as alias rules
-                      </label>
-                    </div>
-
-                    <div className="flex-col gap-2">
-                      {preview.unmatchedAliases.map((entry) => (
-                        <div key={entry.rawName} className="ui-list-item flex-wrap">
-                          <div className="flex-1">
-                            <div className="ui-list-item-title">{entry.rawName}</div>
-                            <div className="ui-list-item-meta">
-                              Source: {entry.source.toUpperCase()} · {entry.itemCount} item(s)
-                            </div>
-                          </div>
-                          <div style={{ minWidth: '220px' }}>
-                            <FieldSelect
-                              value={
-                                aliasOverrides[entry.rawName] ??
-                                entry.suggestedSubjectId ??
-                                '__create__'
-                              }
-                              onChange={(e) =>
-                                setAliasOverrides((prev) => ({
-                                  ...prev,
-                                  [entry.rawName]: e.target.value,
-                                }))
-                              }
-                              options={subjectOptions}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </PanelFrame>
-                )}
 
                 <PanelFrame padding="sm">
                   <div className="ui-table-wrap">

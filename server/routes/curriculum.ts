@@ -12,7 +12,7 @@ import type {
   SubjectPlanSection,
 } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
-import { deriveSubjectCode } from '../services/aliasMapper.js';
+import { deriveSubjectCode } from '../services/subjectMatch.js';
 import { computeOverallMastery } from '../services/mastery.js';
 import {
   getSubjectTargetMinutes,
@@ -417,7 +417,6 @@ curriculumRouter.delete('/subjects/:subjectId', (req, res) => {
     db.subjects.splice(idx, 1);
     const removedId = req.params.subjectId;
     db.revisions = db.revisions.filter((r) => r.subjectId !== removedId);
-    db.aliases = db.aliases.filter((a) => a.subjectId !== removedId);
     for (const sess of db.ticktickCache.sessions) {
       if (sess.subjectId === removedId) {
         sess.subjectId = undefined;
@@ -744,7 +743,10 @@ curriculumRouter.post('/subjects/:subjectId/dpps', (req, res) => {
 
 curriculumRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) => {
   const body = req.body as Partial<DppItem>;
-  const parsedQ = body.questionCount !== undefined ? parseFiniteInt(body.questionCount, 0) : undefined;
+  const parsedQ =
+    body.questionCount !== undefined && body.questionCount !== null
+      ? parseFiniteInt(body.questionCount, 0)
+      : undefined;
   const parsedSolved = body.solvedCount !== undefined ? parseFiniteInt(body.solvedCount, 0) : undefined;
   const parsedMin =
     body.estimatedMinutes !== undefined ? parseFiniteInt(body.estimatedMinutes, 10) : undefined;
@@ -763,7 +765,9 @@ curriculumRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) => {
     const cleanTitle = cleanOptionalText(body.title);
     if (cleanTitle) item.title = cleanTitle;
     if (body.chapterTag !== undefined) item.chapterTag = body.chapterTag || undefined;
-    if (parsedQ !== undefined) item.questionCount = parsedQ;
+    if (body.questionCount !== undefined) {
+      item.questionCount = body.questionCount === null ? undefined : parsedQ;
+    }
     if (parsedSolved !== undefined) item.solvedCount = parsedSolved;
     if (parsedMin !== undefined) item.estimatedMinutes = parsedMin;
     if (body.actualMinutes !== undefined) {

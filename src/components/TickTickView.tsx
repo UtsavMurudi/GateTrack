@@ -5,7 +5,7 @@ import type {
   TickTickFocusResponse,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { formatMinutes as formatMin } from '@/utils/format';
+import { formatMinutes as formatMin, formatTimeInOffset } from '@/utils/format';
 import {
   SurfaceCard,
   RangeSlider,
@@ -86,26 +86,6 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
       onNotify(subjectId ? 'Session assigned to subject.' : 'Session unassigned.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to assign session.', 'red');
-    }
-  };
-
-  const handleQuickAlias = async (pattern: string, subjectId: string) => {
-    if (!pattern.trim() || !subjectId) return;
-    try {
-      const res = await api.post<{ rematchedTickTickSessions: number }>('/settings/aliases', {
-        pattern: pattern.trim(),
-        matchType: 'contains',
-        source: 'ticktick',
-        subjectId,
-      });
-      await loadFocus(date, false);
-      await onRefreshBootstrap();
-      onNotify(
-        `Saved alias "${pattern.trim()}" · auto-matched ${res.rematchedTickTickSessions} session(s).`,
-        'olive',
-      );
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save alias rule.', 'red');
     }
   };
 
@@ -370,7 +350,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
                           {session.taskTitle ?? session.title}
                         </div>
                         <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
-                          {session.startTime.slice(11, 16)} – {session.endTime.slice(11, 16)}
+                          {formatTimeInOffset(session.startTime, focus?.timezoneOffset ?? settings.timezoneOffset)} – {formatTimeInOffset(session.endTime, focus?.timezoneOffset ?? settings.timezoneOffset)}
                           {session.autoMatchedBy ? ` · matched: ${session.autoMatchedBy}` : ''}
                         </div>
                       </td>
@@ -394,21 +374,6 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
                               })),
                             ]}
                           />
-                          {session.subjectId && !session.autoMatchedBy && (
-                            <ActionButton
-                              size="sm"
-                              variant="ghost"
-                              title="Create alias rule from this session title/tag to auto-match future sessions"
-                              onClick={() =>
-                                void handleQuickAlias(
-                                  session.tags[0] ?? session.taskTitle ?? session.title,
-                                  session.subjectId!,
-                                )
-                              }
-                            >
-                              +Alias
-                            </ActionButton>
-                          )}
                         </div>
                       </td>
                     </tr>

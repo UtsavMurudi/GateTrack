@@ -332,9 +332,9 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
 
         {((tab === 'lecture' && lectureItems.length >= 60) ||
           (tab === 'dpp' && dppItems.length >= 60) ||
-          (tab === 'revision' && revisionItems.length >= 60)) && (
+          (tab === 'revision' && revisionItems.length >= 40)) && (
           <div className="font-mono-tech text-dim" style={{ fontSize: '11px', textAlign: 'right' }}>
-            Showing first 60 matches — filter by subject or refine search to narrow further.
+            Showing first {tab === 'revision' ? 40 : 60} matches — filter by subject or refine search to narrow further.
           </div>
         )}
       </div>

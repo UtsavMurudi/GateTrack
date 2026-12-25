@@ -14,7 +14,7 @@ import type {
   SubjectGoalStatus,
   TimetableGoal,
 } from '../types.js';
-import { normalizeText } from './aliasMapper.js';
+import { normalizeText } from './subjectMatch.js';
 import { addDays, diffDays, maybeAutoAddChapterToRevision, sortRevisionsByUrgency } from './spacedRepetition.js';
 
 export const MIN_PACE_FACTOR = 0.4;

@@ -172,7 +172,6 @@ export function createEmptyDatabase(tzOffset = '+0530'): AppDatabase {
     subjects: [],
     revisions: [],
     timetable: {},
-    aliases: [],
     ticktickCache: {
       sessions: [],
       taskTitles: {},
@@ -305,7 +304,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
             ),
           )
         : {},
-    aliases: Array.isArray(raw.aliases) ? raw.aliases : [],
     ticktickCache: {
       sessions: Array.isArray(raw.ticktickCache?.sessions) ? raw.ticktickCache!.sessions : [],
       taskTitles:
@@ -551,7 +549,6 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       if (!subjectIds.has(b.subjectId)) orphanedBlocks += 1;
     }
   }
-  const orphanedAliases = db.aliases.filter((a) => !subjectIds.has(a.subjectId)).length;
   const orphanedTickTickSessions = db.ticktickCache.sessions.filter(
     (s) => Boolean(s.subjectId && !subjectIds.has(s.subjectId)),
   ).length;
@@ -582,14 +579,12 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       revisions: db.revisions.length,
       plannedTests,
       dayPlans: Object.keys(db.timetable).length,
-      aliases: db.aliases.length,
       ticktickSessions: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
       gateGrindTests: db.gateGrindSnapshot?.tests?.length ?? 0,
     },
     orphans: {
       revisions: orphanedRevisions,
       timetableBlocks: orphanedBlocks,
-      aliases: orphanedAliases,
       ticktickSessions: orphanedTickTickSessions,
     },
     syncFreshness: {
@@ -809,13 +804,6 @@ export function loadDemoWorkspace(): AppDatabase {
 
   db.subjects = subjects;
 
-  db.aliases = [
-    { id: 'alias-os-1', pattern: 'OS Morning', matchType: 'contains', source: 'ticktick', subjectId: 'subj-os', createdAt: nowIso },
-    { id: 'alias-os-2', pattern: '[OS]', matchType: 'contains', source: 'any', subjectId: 'subj-os', createdAt: nowIso },
-    { id: 'alias-dbms-1', pattern: '#DBMS', matchType: 'contains', source: 'ticktick', subjectId: 'subj-dbms', createdAt: nowIso },
-    { id: 'alias-algo-1', pattern: 'DAA', matchType: 'exact', source: 'gategrind', subjectId: 'subj-algo', createdAt: nowIso },
-  ];
-
   db.revisions = [
     createRevisionRow({
       id: 'rev-demo-1',
@@ -874,7 +862,7 @@ export function loadDemoWorkspace(): AppDatabase {
         durationMinutes: 95,
         date: today,
         subjectId: 'subj-os',
-        autoMatchedBy: 'alias_contains',
+        autoMatchedBy: 'subject_code',
         manualAssignment: false,
         cachedAt: nowIso,
       },
@@ -890,7 +878,7 @@ export function loadDemoWorkspace(): AppDatabase {
         durationMinutes: 50,
         date: today,
         subjectId: 'subj-dbms',
-        autoMatchedBy: 'alias_contains',
+        autoMatchedBy: 'subject_code',
         manualAssignment: false,
         cachedAt: nowIso,
       },

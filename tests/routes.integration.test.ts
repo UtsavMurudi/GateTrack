@@ -520,8 +520,8 @@ describe('HTTP routes & store security/integrity integration', () => {
     );
   });
 
-  it('audit fixes: rejects invalid alias regex without saving, validates dates/tokens/PW payloads, exports DPP actualMinutes, and prunes deleted Today blocks', async () => {
-    // 1. Setup subject + chapter + lecture + DPP + alias
+  it('audit fixes: validates dates/tokens/PW payloads, exports DPP actualMinutes, returns 404 for removed aliases routes, and prunes deleted Today blocks', async () => {
+    // 1. Setup subject + chapter + lecture + DPP
     const subjRes = await req('/api/curriculum/subjects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -552,26 +552,9 @@ describe('HTTP routes & store security/integrity integration', () => {
       body: JSON.stringify({ actualMinutes: 33 }),
     });
 
-    // Alias PATCH rejects unsafe regex WITHOUT persisting it to db.json
-    const aliasRes = await req('/api/settings/aliases', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pattern: 'AUD', matchType: 'exact', source: 'any', subjectId: subjId }),
-    });
-    assert.equal(aliasRes.status, 201);
-    const aliasId = (aliasRes.json() as { alias: { id: string } }).alias.id;
-    const badPatch = await req(`/api/settings/aliases/${aliasId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pattern: '(a+)+$', matchType: 'regex' }),
-    });
-    assert.equal(badPatch.status, 400);
-    const persisted = JSON.parse(fs.readFileSync(dbPath, 'utf-8')) as {
-      aliases: Array<{ id: string; pattern: string; matchType: string }>;
-    };
-    const storedAlias = persisted.aliases.find((a) => a.id === aliasId)!;
-    assert.equal(storedAlias.pattern, 'AUD');
-    assert.equal(storedAlias.matchType, 'exact');
+    // Alias routes have been removed
+    const aliasRes = await req('/api/settings/aliases');
+    assert.equal(aliasRes.status, 404);
 
     // Invalid dates return 400
     const badClose = await req('/api/timetable/close-day', {
@@ -1158,12 +1141,15 @@ describe('HTTP routes & store security/integrity integration', () => {
       body: JSON.stringify({ chapterTitle: 42 }),
     });
     assert.equal(badRev.status, 400);
-    const badAlias = await req('/api/settings/aliases', {
+
+    // Nonexistent subjectId on mistake creation is dropped instead of stored as an orphan
+    const orphanMistake = await req('/api/analysis/mistakes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pattern: 99, subjectId: 's1' }),
+      body: JSON.stringify({ bucket: 'S', subjectId: 'subj-does-not-exist', prompt: 'Drop orphan id' }),
     });
-    assert.equal(badAlias.status, 400);
+    assert.equal(orphanMistake.status, 201);
+    assert.equal((orphanMistake.json() as { mistake: { subjectId?: string } }).mistake.subjectId, undefined);
 
     // Deleting a subject clears dangling subjectId references across linked records
     const subjRes = await req('/api/curriculum/subjects', {
@@ -1215,5 +1201,24 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(list?.subjectId, undefined);
     const testItem = boot.gateGrindSnapshot?.tests.find((t) => t.attemptId === 'att-orc');
     assert.equal(testItem?.subjectId, undefined);
+
+    // Clearing DPP questionCount with null removes it cleanly
+    const s2 = (await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'DPP Clear Check', code: 'DCC' }),
+    })).json() as { subject: { id: string } };
+    const dpp = (await req(`/api/curriculum/subjects/${s2.subject.id}/dpps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'DPP Qs', questionCount: 15, estimatedMinutes: 40 }),
+    })).json() as { dpp: { id: string; questionCount?: number } };
+    assert.equal(dpp.dpp.questionCount, 15);
+    const cleared = (await req(`/api/curriculum/subjects/${s2.subject.id}/dpps/${dpp.dpp.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionCount: null }),
+    })).json() as { dpp: { questionCount?: number } };
+    assert.equal(cleared.dpp.questionCount, undefined);
   });
 });

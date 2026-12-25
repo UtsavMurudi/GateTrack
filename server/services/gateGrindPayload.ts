@@ -57,8 +57,7 @@ function findForbidden(value: unknown, path = 'payload', depth = 0): string | nu
   }
   if (isPlainObject(value)) {
     for (const [key, child] of Object.entries(value)) {
-      const isAllowedAliasMap = path === 'payload' && key === 'aliasOverrides';
-      if (!isAllowedAliasMap && FORBIDDEN_KEY_RE.test(key)) {
+      if (FORBIDDEN_KEY_RE.test(key)) {
         return `${path}.${key} is a forbidden credential field.`;
       }
       const hit = findForbidden(child, `${path}.${key}`, depth + 1);

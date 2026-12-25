@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AliasRule,
   AppDatabase,
+  GateGrindAptitudeTopic,
   GateGrindProgressSnapshot,
   GateGrindSavedList,
   GateGrindSyncPayload,
@@ -13,29 +13,15 @@ import type {
   SyncApplyResult,
   SyncDiffItem,
   SyncPreviewResult,
-  UnmatchedAliasEntry,
 } from '../types.js';
-import { deriveSubjectCode, normalizeText, resolveSubjectAlias } from './aliasMapper.js';
+import { deriveSubjectCode, normalizeText, resolveSubject } from './subjectMatch.js';
 import { isGateGrindApiPayload } from './gateGrindPayload.js';
 import { syncPostMortemsFromSnapshot } from './analysis.js';
 
 const ACCENT_CYCLE: LedAccent[] = ['amber', 'olive', 'cobalt', 'red'];
 
-function resolveIncomingSubject(
-  rawName: string,
-  subjects: Subject[],
-  aliases: AliasRule[],
-  source: 'gategrind',
-  overrides?: Record<string, string>,
-): Subject | undefined {
-  const override = overrides?.[rawName];
-  if (override === '__create__') return undefined;
-  if (override) {
-    const found = subjects.find((s) => s.id === override);
-    if (found) return found;
-  }
-  const hit = resolveSubjectAlias(rawName, subjects, aliases, source);
-  return hit?.subject;
+function resolveIncomingSubject(rawName: string, subjects: Subject[]): Subject | undefined {
+  return resolveSubject(rawName, subjects)?.subject;
 }
 
 function createId(prefix: string): string {
@@ -60,30 +46,17 @@ function normalizeListPassRule(value: unknown, fallback: ListPassRule = '2plus')
 export function previewGateGrindSync(
   db: AppDatabase,
   payload: GateGrindSyncPayload,
-  aliasOverrides?: Record<string, string>,
 ): SyncPreviewResult {
   const items: SyncDiffItem[] = [];
-  const unmatchedMap = new Map<string, UnmatchedAliasEntry>();
   const counts = { added: 0, updated: 0, kept: 0 };
   const apiMode = isGateGrindApiPayload(payload);
 
   for (const inSubj of payload.subjects ?? []) {
-    const matched = resolveIncomingSubject(
-      inSubj.name,
-      db.subjects,
-      db.aliases,
-      'gategrind',
-      aliasOverrides,
-    );
+    const matched = resolveIncomingSubject(inSubj.name, db.subjects);
     const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
     const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
 
     if (!matched) {
-      unmatchedMap.set(inSubj.name, {
-        rawName: inSubj.name,
-        source: 'gategrind',
-        itemCount: 1,
-      });
       counts.added += 1;
       const extras: string[] = [];
       if (inAcc !== undefined) extras.push(`acc ${inAcc}%`);
@@ -308,8 +281,19 @@ export function previewGateGrindSync(
     warnings: payload.warnings,
     counts,
     items,
-    unmatchedAliases: [...unmatchedMap.values()],
   };
+}
+
+function normalizeAptitudeTopicsForCompare(topics: GateGrindAptitudeTopic[]) {
+  return [...topics]
+    .map((t) => ({
+      title: t.title.trim(),
+      weightage: t.weightage ?? null,
+      completed: Boolean(t.completed),
+      attempts: t.attempts ?? null,
+      accuracyPercent: t.accuracyPercent ?? null,
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /**
@@ -319,17 +303,10 @@ export function previewGateGrindSync(
 export function isGateGrindSyncNoOp(
   db: AppDatabase,
   payload: GateGrindSyncPayload,
-  aliasOverrides?: Record<string, string>,
 ): boolean {
   const apiMode = isGateGrindApiPayload(payload);
   for (const inSubj of payload.subjects ?? []) {
-    const matched = resolveIncomingSubject(
-      inSubj.name,
-      db.subjects,
-      db.aliases,
-      'gategrind',
-      aliasOverrides,
-    );
+    const matched = resolveIncomingSubject(inSubj.name, db.subjects);
     if (!matched) return false;
     const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
     const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
@@ -394,6 +371,11 @@ export function isGateGrindSyncNoOp(
     if (nextVal !== prev[key]) return false;
   }
   if (apiMode && prev.apiVersion !== 1) return false;
+  const normApt = (apt: GateGrindProgressSnapshot['aptitude']) => ({
+    dailyCompleted: Boolean(apt.dailyCompleted),
+    timedTestsTaken: apt.timedTestsTaken ?? 0,
+    topics: normalizeAptitudeTopicsForCompare(apt.topics ?? []),
+  });
   const nextApt = payload.aptitude
     ? {
         dailyCompleted: payload.aptitude.dailyCompleted ?? (apiMode ? false : prev.aptitude.dailyCompleted),
@@ -401,7 +383,7 @@ export function isGateGrindSyncNoOp(
         topics: payload.aptitude.topics ?? [],
       }
     : prev.aptitude;
-  if (!same(nextApt, prev.aptitude)) return false;
+  if (!same(normApt(nextApt), normApt(prev.aptitude))) return false;
 
   if (Array.isArray(payload.lists)) {
     const prevLists = prev.lists.map((l) => ({ id: l.id, name: l.name.trim(), itemCount: l.itemCount, url: l.url }));
@@ -451,7 +433,7 @@ export function applyGateGrindSync(
   db: AppDatabase,
   payload: GateGrindSyncPayload,
   today: string,
-  opts?: Pick<SyncApplyRequest, 'aliasOverrides' | 'saveAliasRules' | 'overwritePyqSolved'>,
+  opts?: Pick<SyncApplyRequest, 'overwritePyqSolved'>,
 ): SyncApplyResult {
   const counts = { added: 0, updated: 0, kept: 0 };
   const nowIso = new Date().toISOString();
@@ -464,13 +446,7 @@ export function applyGateGrindSync(
     const hasCheckpoints =
       inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined;
 
-    let subject = resolveIncomingSubject(
-      inSubj.name,
-      db.subjects,
-      db.aliases,
-      'gategrind',
-      opts?.aliasOverrides,
-    );
+    let subject = resolveIncomingSubject(inSubj.name, db.subjects);
 
     if (!subject) {
       subject = {
@@ -516,29 +492,6 @@ export function applyGateGrindSync(
       db.subjects.push(subject);
       counts.added += 1;
       continue;
-    }
-
-    if (
-      opts?.saveAliasRules &&
-      opts.aliasOverrides?.[inSubj.name] &&
-      opts.aliasOverrides[inSubj.name] !== '__create__' &&
-      normalizeText(inSubj.name) !== normalizeText(subject.name)
-    ) {
-      const dup = db.aliases.some(
-        (a) =>
-          normalizeText(a.pattern) === normalizeText(inSubj.name) &&
-          a.subjectId === subject!.id,
-      );
-      if (!dup) {
-        db.aliases.push({
-          id: createId('alias'),
-          pattern: inSubj.name.trim(),
-          matchType: 'exact',
-          source: 'gategrind',
-          subjectId: subject.id,
-          createdAt: nowIso,
-        });
-      }
     }
 
     let updated = false;
@@ -657,12 +610,7 @@ export function applyGateGrindSync(
           let subjectId = existing.subjectId;
           let subjectName = existing.subjectName;
           if (!subjectId) {
-            const hit = resolveSubjectAlias(
-              inList.subjectName ?? cleanName,
-              db.subjects,
-              db.aliases,
-              'gategrind',
-            );
+            const hit = resolveSubject(inList.subjectName ?? cleanName, db.subjects);
             if (hit) {
               subjectId = hit.subject.id;
               subjectName = hit.subject.name;
@@ -684,12 +632,7 @@ export function applyGateGrindSync(
             ? db.subjects.find((s) => s.id === inList.subjectId)
             : undefined;
           const autoHit = !explicitSubj
-            ? resolveSubjectAlias(
-                inList.subjectName ?? cleanName,
-                db.subjects,
-                db.aliases,
-                'gategrind',
-              )
+            ? resolveSubject(inList.subjectName ?? cleanName, db.subjects)
             : undefined;
           const resolved = explicitSubj ?? autoHit?.subject;
           const preservedSubject = prevMatch?.subjectId
@@ -733,12 +676,7 @@ export function applyGateGrindSync(
           ? db.subjects.find((s) => s.id === inTest.subjectId)
           : undefined;
         const autoHit = !explicitSubj
-          ? resolveSubjectAlias(
-              inTest.subjectName ?? inTest.title,
-              db.subjects,
-              db.aliases,
-              'gategrind',
-            )
+          ? resolveSubject(inTest.subjectName ?? inTest.title, db.subjects)
           : undefined;
         const resolved = explicitSubj ?? autoHit?.subject;
         mergedTestsMap.set(key, {
@@ -806,6 +744,5 @@ export function applyGateGrindSync(
     counts,
     autoAddedRevisions: 0,
     subjects: db.subjects,
-    aliases: db.aliases,
   };
 }

@@ -214,7 +214,6 @@ export function createApp(): express.Express {
       todayPlan,
       futurePlans,
       goalSummary,
-      aliases: db.aliases,
       gateGrindSnapshot: db.gateGrindSnapshot,
       activityHeatmap,
       doneListToday,

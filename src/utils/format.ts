@@ -91,6 +91,22 @@ export function formatClosedTime(iso?: string): string | null {
   return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+export function formatTimeInOffset(iso: string, tzOffset = '+0530'): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso.slice(11, 16);
+  const clean = tzOffset.replace(':', '').trim();
+  let offsetMin = 330;
+  if (/^[+-]\d{4}$/.test(clean)) {
+    const sign = clean[0] === '-' ? -1 : 1;
+    const h = Number(clean.slice(1, 3));
+    const m = Number(clean.slice(3, 5));
+    const total = sign * (h * 60 + m);
+    if (m < 60 && total >= -12 * 60 && total <= 14 * 60) offsetMin = total;
+  }
+  const shifted = new Date(ms + offsetMin * 60_000);
+  return `${String(shifted.getUTCHours()).padStart(2, '0')}:${String(shifted.getUTCMinutes()).padStart(2, '0')}`;
+}
+
 export function getBrowserTimezoneOffset(): string {
   const offsetMinutes = -new Date().getTimezoneOffset();
   const sign = offsetMinutes >= 0 ? '+' : '-';

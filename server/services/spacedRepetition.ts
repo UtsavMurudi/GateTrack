@@ -8,7 +8,7 @@ import type {
   RevisionRow,
   Subject,
 } from '../types.js';
-import { normalizeText } from './aliasMapper.js';
+import { normalizeText } from './subjectMatch.js';
 import {
   DEFAULT_DESIRED_RETENTION,
   clampDesiredRetention,

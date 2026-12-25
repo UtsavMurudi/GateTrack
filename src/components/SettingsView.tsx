@@ -789,7 +789,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   color={
                     diagnostics.orphans.revisions +
                       diagnostics.orphans.timetableBlocks +
-                      diagnostics.orphans.aliases +
                       diagnostics.orphans.ticktickSessions >
                     0
                       ? 'amber'
@@ -831,7 +830,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className={
                     diagnostics.orphans.revisions +
                       diagnostics.orphans.timetableBlocks +
-                      diagnostics.orphans.aliases +
                       diagnostics.orphans.ticktickSessions >
                     0
                       ? 'text-amber'
@@ -839,7 +837,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 >
                   {diagnostics.orphans.revisions} rev · {diagnostics.orphans.timetableBlocks} blk ·{' '}
-                  {diagnostics.orphans.aliases} alias · {diagnostics.orphans.ticktickSessions} tt
+                  {diagnostics.orphans.ticktickSessions} tt
                 </span>
               </div>
               <div className="ui-list-item" style={{ padding: '8px 10px' }}>

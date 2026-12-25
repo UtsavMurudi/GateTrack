@@ -1028,7 +1028,6 @@ export const App: React.FC = () => {
           setSyncModalOpen(false);
           setSyncPreview(null);
         }}
-        subjects={data?.subjects ?? []}
         initialPreview={syncPreview}
         initialTab={syncModalTab}
         onApplied={() => {

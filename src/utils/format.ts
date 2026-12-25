@@ -39,3 +39,10 @@ export function confidenceLabel(conf: 'low' | 'medium' | 'high' | undefined): st
   if (conf === 'low') return 'Low';
   return 'New';
 }
+
+export function formatClosedTime(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}

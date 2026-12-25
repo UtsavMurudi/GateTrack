@@ -57,7 +57,7 @@ export function writeEnvValue(key: string, value: string, rootDir?: string): str
   const re = new RegExp(`^\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=`);
   let updated = false;
   const out = existingLines
-    .filter((line) => line.length > 0 || existingLines.length > 1)
+    .filter((line) => line.length > 0)
     .map((line) => {
       if (re.test(line)) {
         updated = true;
@@ -159,6 +159,7 @@ interface RawTickTickFocusItem {
 
 export interface TickTickFetchDeps {
   fetchFn?: typeof fetch;
+  timeoutMs?: number;
 }
 
 function durationToMinutes(raw: RawTickTickFocusItem): number {
@@ -253,7 +254,16 @@ export async function fetchTickTickFocusRecords(
   existingTaskTitles: Record<string, string> = {},
   deps: TickTickFetchDeps = {},
 ): Promise<{ sessions: Array<Omit<TickTickSession, 'subjectId' | 'autoMatchedBy' | 'manualAssignment' | 'cachedAt'>>; taskTitles: Record<string, string> }> {
-  const fetchFn = deps.fetchFn ?? fetch;
+  const baseFetch = deps.fetchFn ?? fetch;
+  const timeoutMs = deps.timeoutMs ?? 15_000;
+  const fetchFn: typeof fetch = (input, init) => {
+    const signal =
+      init?.signal ??
+      (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined);
+    return baseFetch(input, { ...init, signal });
+  };
   const from = formatTickTickTimestamp(fromDate, '00:00:00', tzOffset);
   const to = formatTickTickTimestamp(toDate, '23:59:59', tzOffset);
 

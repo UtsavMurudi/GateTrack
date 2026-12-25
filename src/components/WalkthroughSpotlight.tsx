@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { WalkthroughItem, WalkthroughStep } from '@/data/walkthroughs';
+import { clamp } from '@/utils/format';
 import { ActionButton } from './ui';
 import { ArrowLeft, ArrowRight, Check, LayoutGrid, X } from 'lucide-react';
 
@@ -24,10 +25,6 @@ interface SpotlightRect {
   left: number;
   width: number;
   height: number;
-}
-
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val));
 }
 
 export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({

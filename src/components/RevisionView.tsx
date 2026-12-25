@@ -8,11 +8,12 @@ import type {
 } from '@shared/types';
 import { api } from '@/utils/api';
 import {
-  confidenceBadgeClass,
+  confidenceBadgeMeta as confidenceBadge,
   confidenceLabel,
   getLocalTodayIso,
   isIsoDateInput,
   normalizeMatchText as normMatch,
+  triggerTextDownload as triggerDownload,
 } from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
@@ -32,25 +33,6 @@ export interface RevisionViewProps {
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
-}
-
-function confidenceBadge(conf: ConfidenceLevel) {
-  const cls = `badge ${confidenceBadgeClass(conf)}`;
-  if (conf === 'low') return { cls, led: 'red' as const, label: 'Low' };
-  if (conf === 'medium') return { cls, led: 'amber' as const, label: 'Medium' };
-  return { cls, led: 'olive' as const, label: 'High' };
-}
-
-function triggerDownload(text: string, filename: string, mime: string) {
-  const blob = new Blob([text], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 const CONF_OPTIONS: ReadonlyArray<{

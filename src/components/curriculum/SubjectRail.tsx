@@ -4,7 +4,6 @@ import type {
   PlannedTest,
   Subject,
 } from '@shared/types';
-export { listsForSubject } from '@/utils/gategrind';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
 import { BookOpen, Plus, Upload } from 'lucide-react';
 

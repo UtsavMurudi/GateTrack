@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
 import type {
   AppBootstrapResponse,
-  BlockType,
   ConfidenceLevel,
   ScheduledBlock,
 } from '@shared/types';
-import { confidenceBadgeClass, formatClosedTime, formatDateShort, formatMinutes } from '@/utils/format';
+import {
+  blockStatusTone,
+  confidenceBadgeMeta as confidenceBadge,
+  formatClosedTime,
+  formatDateShort,
+  formatMinutes,
+} from '@/utils/format';
 import {
   SurfaceCard,
   RangeSlider,
@@ -36,21 +41,6 @@ export interface DashboardViewProps {
   onOpenWalkthroughs: () => void;
   onDismissChecklist: () => Promise<void>;
   busyAction?: string | null;
-}
-
-function blockStatusTone(type: BlockType, done: boolean): 'olive' | 'amber' | 'cobalt' | 'red' {
-  if (done) return 'olive';
-  if (type === 'dpp') return 'amber';
-  if (type === 'pyq') return 'cobalt';
-  if (type === 'revision') return 'red';
-  return 'cobalt';
-}
-
-function confidenceBadge(conf: 'low' | 'medium' | 'high') {
-  const cls = `badge ${confidenceBadgeClass(conf)}`;
-  if (conf === 'low') return { cls, led: 'red' as const, text: 'Low' };
-  if (conf === 'medium') return { cls, led: 'amber' as const, text: 'Medium' };
-  return { cls, led: 'olive' as const, text: 'High' };
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({

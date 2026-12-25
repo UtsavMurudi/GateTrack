@@ -314,7 +314,17 @@ revisionRouter.post('/restore', (req, res) => {
       actionMethod: typeof raw.actionMethod === 'string' ? raw.actionMethod : '',
       notes: typeof raw.notes === 'string' ? raw.notes : undefined,
       history: Array.isArray(raw.history) ? raw.history : [],
-      fsrs: raw.fsrs && typeof raw.fsrs === 'object' ? raw.fsrs : undefined,
+      fsrs:
+        raw.fsrs &&
+        typeof raw.fsrs === 'object' &&
+        typeof raw.fsrs.stability === 'number' &&
+        Number.isFinite(raw.fsrs.stability) &&
+        raw.fsrs.stability > 0 &&
+        typeof raw.fsrs.difficulty === 'number' &&
+        Number.isFinite(raw.fsrs.difficulty) &&
+        raw.fsrs.difficulty > 0
+          ? raw.fsrs
+          : undefined,
     };
     db.revisions.push(row);
     if (row.chapterId) {

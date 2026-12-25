@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { MistakeBucket, MistakeEntry, PostMortemBucket } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
-import { cleanTrimmedString } from '../services/validation.js';
+import { cleanTrimmedString, parseFiniteInt } from '../services/validation.js';
 import {
   buildFinalWarSheetHtml,
   computeCalibrationInsights,
@@ -222,12 +222,28 @@ analysisRouter.delete('/post-mortems/:id/items/:itemId', (req, res) => {
 
 analysisRouter.patch('/subjects/:subjectId/pyq-passes', (req, res) => {
   const body = (req.body ?? {}) as {
+    pass1Done?: unknown;
+    pass2Done?: unknown;
+    pass3Done?: unknown;
+    pass2Target?: unknown;
+    pass3Target?: unknown;
+  };
+  const parsed: {
     pass1Done?: number;
     pass2Done?: number;
     pass3Done?: number;
     pass2Target?: number;
     pass3Target?: number;
-  };
+  } = {};
+  for (const key of ['pass1Done', 'pass2Done', 'pass3Done', 'pass2Target', 'pass3Target'] as const) {
+    if (body[key] === undefined) continue;
+    const val = parseFiniteInt(body[key], 0);
+    if (val === null) {
+      res.status(400).json({ error: `${key} must be a non-negative finite number.` });
+      return;
+    }
+    parsed[key] = val;
+  }
   const updated = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     if (!subj) return null;
@@ -236,16 +252,12 @@ analysisRouter.patch('/subjects/:subjectId/pyq-passes', (req, res) => {
       pass2Done: 0,
       pass3Done: 0,
     };
-    const clampInt = (val: unknown, fallback: number) =>
-      typeof val === 'number' && Number.isFinite(val) ? Math.max(0, Math.round(val)) : fallback;
     subj.pyqPasses = {
-      pass1Done: clampInt(body.pass1Done, prev.pass1Done),
-      pass2Done: clampInt(body.pass2Done, prev.pass2Done),
-      pass3Done: clampInt(body.pass3Done, prev.pass3Done),
-      pass2Target:
-        body.pass2Target !== undefined ? clampInt(body.pass2Target, 0) : prev.pass2Target,
-      pass3Target:
-        body.pass3Target !== undefined ? clampInt(body.pass3Target, 0) : prev.pass3Target,
+      pass1Done: parsed.pass1Done ?? prev.pass1Done,
+      pass2Done: parsed.pass2Done ?? prev.pass2Done,
+      pass3Done: parsed.pass3Done ?? prev.pass3Done,
+      pass2Target: parsed.pass2Target !== undefined ? parsed.pass2Target : prev.pass2Target,
+      pass3Target: parsed.pass3Target !== undefined ? parsed.pass3Target : prev.pass3Target,
     };
     return subj.pyqPasses;
   });

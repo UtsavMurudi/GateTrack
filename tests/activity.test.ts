@@ -351,3 +351,53 @@ test('activity heatmap and done list convert UTC timestamps into local timezone 
   assert.equal(doneToday.filter((i) => i.kind === 'lecture').length, 1);
   assert.equal(buildDoneList(db, '2026-12-25', '+0530').filter((i) => i.kind === 'lecture').length, 0);
 });
+
+test('completing a past day block today keeps the past day at baseline tier', () => {
+  const yesterday = '2026-12-24';
+  const today = '2026-12-25';
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      chapters: [
+        {
+          id: 'ch-os',
+          subjectId: 'subj-os',
+          title: 'Scheduling',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'L1', order: 1, durationMinutes: 60, completed: true, completedAt: yesterday },
+            { id: 'l2', title: 'L2', order: 2, durationMinutes: 60, completed: true, completedAt: today },
+          ],
+        },
+      ],
+      dpps: [],
+    },
+  ];
+  db.timetable = {
+    [yesterday]: {
+      date: yesterday,
+      frozen: true,
+      closed: true,
+      capacityMinutes: 240,
+      plannedMinutes: 120,
+      adjustedMinutes: 120,
+      blocks: [
+        { id: 'b1', type: 'lecture', subjectId: 'subj-os', subjectCode: 'OS', subjectName: 'OS', lectureId: 'l1', title: 'L1', plannedMinutes: 60, adjustedMinutes: 60, status: 'completed', completedAt: yesterday, locked: false, order: 1 },
+        { id: 'b2', type: 'lecture', subjectId: 'subj-os', subjectCode: 'OS', subjectName: 'OS', lectureId: 'l2', title: 'L2', plannedMinutes: 60, adjustedMinutes: 60, status: 'completed', completedAt: today, locked: false, order: 2 },
+      ],
+    },
+  };
+
+  const heatmap = buildActivityHeatmap(db, today, 7, '+0530');
+  const yCell = heatmap.find((d) => d.date === yesterday)!;
+  assert.equal(yCell.isPenalty, false);
+  assert.equal(yCell.tier, 'baseline');
+  assert.equal(yCell.level, 2);
+});

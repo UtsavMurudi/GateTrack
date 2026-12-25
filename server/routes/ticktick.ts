@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { TickTickStatus } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import { addDays } from '../services/spacedRepetition.js';
+import { isValidIsoDate } from '../services/validation.js';
 import {
   buildTickTickFocusResponse,
   fetchTickTickFocusRecords,
@@ -45,7 +46,7 @@ ticktickRouter.post('/token', (req, res) => {
 ticktickRouter.get('/focus', async (req, res) => {
   const db = getDatabase();
   const date =
-    typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+    typeof req.query.date === 'string' && isValidIsoDate(req.query.date)
       ? req.query.date
       : getTodayLocal(db.settings.timezoneOffset);
   const refresh = req.query.refresh === '1' || req.query.refresh === 'true';

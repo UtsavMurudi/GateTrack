@@ -20,7 +20,8 @@ import {
   ActionButton,
   ProgressRing,
 } from './ui';
-import { SubjectRail, formatHoursInput, listsForSubject } from './curriculum/SubjectRail';
+import { listsForSubject } from '@/utils/gategrind';
+import { SubjectRail, formatHoursInput } from './curriculum/SubjectRail';
 import { DppsPanel, type DppEditDraft } from './curriculum/DppsPanel';
 import { PlannedTestsPanel, type TestEditDraft } from './curriculum/PlannedTestsPanel';
 import { TargetHoursPanel } from './curriculum/TargetHoursPanel';

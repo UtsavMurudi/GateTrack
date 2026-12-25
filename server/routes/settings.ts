@@ -11,7 +11,7 @@ import {
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
 import { normalizeOffset } from '../services/ticktick.js';
-import { parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
+import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
 
 export const settingsRouter = Router();
 
@@ -65,10 +65,31 @@ settingsRouter.patch('/', (req, res) => {
     numericPatch.srDesiredRetention = Math.round(parsed * 100) / 100;
   }
 
+  let validatedWeights: AppSettings['masteryWeights'] | undefined;
+  if (body.masteryWeights !== undefined) {
+    if (!body.masteryWeights || typeof body.masteryWeights !== 'object' || Array.isArray(body.masteryWeights)) {
+      res.status(400).json({ error: 'masteryWeights must be an object.' });
+      return;
+    }
+    const wLectures = parseFiniteFloat(body.masteryWeights.lectures, 0, 1000);
+    const wDpps = parseFiniteFloat(body.masteryWeights.dpps, 0, 1000);
+    const wPyqs = parseFiniteFloat(body.masteryWeights.pyqs, 0, 1000);
+    if (wLectures === null || wDpps === null || wPyqs === null) {
+      res.status(400).json({ error: 'masteryWeights values must be finite non-negative numbers.' });
+      return;
+    }
+    validatedWeights = normalizeWeights({ lectures: wLectures, dpps: wDpps, pyqs: wPyqs });
+  }
+
+  if (body.examDate !== undefined && !isValidIsoDate(body.examDate)) {
+    res.status(400).json({ error: 'examDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
+
   const updated = mutateDatabase((db) => {
     let shouldRecalcFuture = false;
 
-    if (typeof body.examDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.examDate)) {
+    if (body.examDate !== undefined) {
       db.settings.examDate = body.examDate;
     }
     if (typeof body.timezoneOffset === 'string') {
@@ -77,7 +98,6 @@ settingsRouter.patch('/', (req, res) => {
     const recalcKeys = new Set<keyof AppSettings>([
       'weekdayCapacityMinutes',
       'weekendCapacityMinutes',
-      'parallelSubjectsCap',
       'dppDefaultMinutes',
       'pyqBlockMinutes',
       'revisionBlockMinutes',
@@ -86,8 +106,8 @@ settingsRouter.patch('/', (req, res) => {
       (db.settings as unknown as Record<string, unknown>)[key] = val;
       if (recalcKeys.has(key)) shouldRecalcFuture = true;
     }
-    if (body.masteryWeights) {
-      db.settings.masteryWeights = normalizeWeights(body.masteryWeights);
+    if (validatedWeights) {
+      db.settings.masteryWeights = validatedWeights;
     }
     if (body.themeMode && ['auto', 'light', 'dark'].includes(body.themeMode)) {
       db.settings.themeMode = body.themeMode;

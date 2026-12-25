@@ -10,7 +10,7 @@ import type {
 } from '@shared/types';
 import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import { api } from '@/utils/api';
-import { normalizeMatchText as normMatch } from '@/utils/format';
+import { formatLocalDateTime, normalizeMatchText as normMatch } from '@/utils/format';
 import { listsForSubject } from '@/utils/gategrind';
 import {
   SurfaceCard,
@@ -23,15 +23,7 @@ import { Check, ExternalLink, Plus, RefreshCw, Target, Upload } from 'lucide-rea
 import { AnalysisWorkbench } from './pyq/AnalysisWorkbench';
 
 function formatLocalSyncTime(iso?: string): string {
-  if (!iso) return 'Never';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return formatLocalDateTime(iso, 'Never');
 }
 
 function testsForSubject(

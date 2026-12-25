@@ -20,12 +20,18 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function safeWeight(value: unknown, fallback: number): number {
+  if (value === undefined || value === null) return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
 export function normalizeWeights(raw: Partial<MasteryWeights> | undefined): MasteryWeights {
-  const lectures = Math.max(0, Number(raw?.lectures ?? DEFAULT_MASTERY_WEIGHTS.lectures));
-  const dpps = Math.max(0, Number(raw?.dpps ?? DEFAULT_MASTERY_WEIGHTS.dpps));
-  const pyqs = Math.max(0, Number(raw?.pyqs ?? DEFAULT_MASTERY_WEIGHTS.pyqs));
+  const lectures = safeWeight(raw?.lectures, DEFAULT_MASTERY_WEIGHTS.lectures);
+  const dpps = safeWeight(raw?.dpps, DEFAULT_MASTERY_WEIGHTS.dpps);
+  const pyqs = safeWeight(raw?.pyqs, DEFAULT_MASTERY_WEIGHTS.pyqs);
   const sum = lectures + dpps + pyqs;
-  if (sum <= 0) {
+  if (!Number.isFinite(sum) || sum <= 0) {
     return { ...DEFAULT_MASTERY_WEIGHTS };
   }
   return {

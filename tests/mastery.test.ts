@@ -71,3 +71,12 @@ test('supports custom normalized weights and overall summary', () => {
   assert.equal(overall.dppsDone, 1);
   assert.equal(overall.pyqSolved, 100);
 });
+
+test('normalizeWeights falls back cleanly on NaN or invalid values', () => {
+  const res = normalizeWeights({
+    lectures: Number.NaN,
+    dpps: 'abc' as unknown as number,
+    pyqs: -10,
+  });
+  assert.deepEqual(res, { lectures: 40, dpps: 20, pyqs: 40 });
+});

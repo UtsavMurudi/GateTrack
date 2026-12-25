@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppBootstrapResponse,
   AppSettings,
+  ConfidenceLevel,
   PendingPreviewSummary,
   ScheduledBlock,
   SyncPreviewResult,
@@ -286,12 +287,20 @@ export const App: React.FC = () => {
     date: string,
     block: ScheduledBlock,
     actualMinutes?: number,
+    confidence?: ConfidenceLevel,
   ) => {
     const nextStatus = block.status === 'completed' ? 'pending' : 'completed';
-    const body: { status: 'pending' | 'completed'; actualMinutes?: number } = {
+    const body: {
+      status: 'pending' | 'completed';
+      actualMinutes?: number;
+      confidence?: ConfidenceLevel;
+    } = {
       status: nextStatus,
     };
     if (nextStatus === 'completed') {
+      if (confidence !== undefined) {
+        body.confidence = confidence;
+      }
       const effectiveMinutes =
         actualMinutes ??
         (() => {

@@ -174,6 +174,12 @@ export function applyFsrsRevisionReview(
     nextIntervalDays,
     actionMethod,
     note,
+    prevConfidence: row.confidence,
+    prevLastRevisedDate: row.lastRevisedDate,
+    prevNextDueDate: row.nextDueDate,
+    prevLastStepBack: Boolean(row.lastStepBack),
+    prevActionMethod: row.actionMethod,
+    prevFsrs: { ...prevFsrs },
   };
 
   return {
@@ -190,6 +196,57 @@ export function applyFsrsRevisionReview(
     notes: note !== undefined ? note : row.notes,
     history: [...(row.history || []), entry],
     fsrs: nextFsrs,
+  };
+}
+
+/**
+ * Reverts the most recent history entry recorded on `reviewDate` (e.g., when unchecking
+ * a completed revision block on Timetable). Returns null if no matching entry exists.
+ */
+export function revertRevisionReviewByDate(
+  row: RevisionRow,
+  reviewDate: string,
+): RevisionRow | null {
+  const history = row.history || [];
+  let matchIdx = -1;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].date === reviewDate) {
+      matchIdx = i;
+      break;
+    }
+  }
+  if (matchIdx === -1) return null;
+
+  const entry = history[matchIdx];
+  const nextHistory = [...history.slice(0, matchIdx), ...history.slice(matchIdx + 1)];
+  const prevStage = clampStageIndex(entry.prevStage);
+  const prevIntervalDays = Math.max(1, entry.prevIntervalDays || intervalForStage(prevStage));
+  const prevConfidence = entry.prevConfidence ?? row.confidence;
+  const fallbackLastDate =
+    nextHistory.length > 0
+      ? nextHistory[nextHistory.length - 1].date
+      : (row.completedDate ?? row.lastRevisedDate);
+  const prevLastRevisedDate = entry.prevLastRevisedDate ?? fallbackLastDate;
+  const prevNextDueDate = entry.prevNextDueDate ?? addDays(prevLastRevisedDate, prevIntervalDays);
+  const prevLastStepBack = entry.prevLastStepBack ?? false;
+  const prevActionMethod =
+    entry.prevActionMethod ?? getActionMethod(prevStage, prevConfidence, prevLastStepBack);
+  const totalRevisions = Math.max(0, (row.totalRevisions || 0) - 1);
+  const prevFsrs =
+    entry.prevFsrs ?? initFsrsStateFromLegacy(prevIntervalDays, prevConfidence, totalRevisions);
+
+  return {
+    ...row,
+    stageIndex: prevStage,
+    intervalDays: prevIntervalDays,
+    confidence: prevConfidence,
+    lastRevisedDate: prevLastRevisedDate,
+    nextDueDate: prevNextDueDate,
+    totalRevisions,
+    lastStepBack: prevLastStepBack,
+    actionMethod: prevActionMethod,
+    history: nextHistory,
+    fsrs: { ...prevFsrs },
   };
 }
 

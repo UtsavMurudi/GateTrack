@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { BlockStatus, CloseDayRequest, TimetableGoalMode } from '../types.js';
+import type { BlockStatus, CloseDayRequest, ConfidenceLevel, TimetableGoalMode } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase, saveDatabase } from '../store.js';
 import {
   addManualBlockToDate,
@@ -16,7 +16,13 @@ import {
   reopenDay,
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
-import { addDays, maybeAutoAddChapterToRevision } from '../services/spacedRepetition.js';
+import {
+  addDays,
+  applyFsrsRevisionReview,
+  maybeAutoAddChapterToRevision,
+  revertRevisionReviewByDate,
+} from '../services/spacedRepetition.js';
+import { clampDesiredRetention } from '../services/fsrs.js';
 import {
   computeActivePrereqWarnings,
   computeRecommendedSubjectOrder,
@@ -226,11 +232,17 @@ timetableRouter.post('/recalculate', (_req, res) => {
 });
 
 timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
-  const { status, locked, actualMinutes } = req.body as {
+  const { status, locked, actualMinutes, confidence } = req.body as {
     status?: BlockStatus;
     locked?: boolean;
     actualMinutes?: number | null;
+    confidence?: ConfidenceLevel;
   };
+
+  if (confidence !== undefined && !['low', 'medium', 'high'].includes(confidence)) {
+    res.status(400).json({ error: "confidence must be 'low', 'medium', or 'high'." });
+    return;
+  }
 
   if (actualMinutes !== undefined && actualMinutes !== null) {
     const n = Number(actualMinutes);
@@ -304,6 +316,39 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
           dpp.actualMinutes = block.actualMinutes;
         } else if (status === 'completed' && block.actualMinutes !== undefined) {
           dpp.actualMinutes = block.actualMinutes;
+        }
+      }
+    }
+
+    // Two-way sync: mirror revision block completion/uncheck onto Spaced Repetition queue
+    if (block.revisionId && status && ['pending', 'completed'].includes(status)) {
+      const revIdx = db.revisions.findIndex((r) => r.id === block.revisionId);
+      if (revIdx !== -1) {
+        const rev = db.revisions[revIdx];
+        if (status === 'completed') {
+          const alreadyLoggedToday = (rev.history || []).some((h) => h.date === req.params.date);
+          if (!alreadyLoggedToday || confidence !== undefined) {
+            const baseRev =
+              alreadyLoggedToday && confidence !== undefined
+                ? (revertRevisionReviewByDate(rev, req.params.date) ?? rev)
+                : rev;
+            const dr = clampDesiredRetention(db.settings.srDesiredRetention);
+            const updatedRev = applyFsrsRevisionReview(
+              baseRev,
+              confidence ?? 'medium',
+              req.params.date,
+              undefined,
+              dr,
+            );
+            db.revisions[revIdx] = updatedRev;
+            block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
+          }
+        } else if (status === 'pending') {
+          const reverted = revertRevisionReviewByDate(rev, req.params.date);
+          if (reverted) {
+            db.revisions[revIdx] = reverted;
+            block.meta = `S${reverted.stageIndex + 1} · ${reverted.intervalDays}d`;
+          }
         }
       }
     }

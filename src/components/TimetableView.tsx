@@ -3,6 +3,7 @@ import type {
   AppMeta,
   AppSettings,
   BlockType,
+  ConfidenceLevel,
   CountdownInfo,
   DayPlan,
   EnrichedRevisionRow,
@@ -37,7 +38,12 @@ export interface TimetableViewProps {
   settings: AppSettings;
   countdown: CountdownInfo;
   goalSummary?: GoalSummary;
-  onToggleBlock: (date: string, block: ScheduledBlock, actualMinutes?: number) => Promise<void>;
+  onToggleBlock: (
+    date: string,
+    block: ScheduledBlock,
+    actualMinutes?: number,
+    confidence?: ConfidenceLevel,
+  ) => Promise<void>;
   onToggleLock: (date: string, block: ScheduledBlock) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onOpenCloseDay: () => void;
@@ -123,6 +129,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   }, [settings.activeSubjectIds]);
   const [goalBusy, setGoalBusy] = useState(false);
   const [reopenBusy, setReopenBusy] = useState(false);
+  const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [expandedBlockIds, setExpandedBlockIds] = useState<Set<string>>(() => new Set());
   const [focusTarget, setFocusTarget] = useState<{ date: string; blockId: string } | null>(null);
   const [addModalDate, setAddModalDate] = useState<string | null>(null);
@@ -611,14 +618,47 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                   <Play size={11} />
                   Focus
                 </button>
-                <ActionButton
-                  size="sm"
-                  variant="primary"
-                  status="olive"
-                  onClick={() => void onToggleBlock(todayPlan.date, activeFocusBlock)}
-                >
-                  Mark Complete
-                </ActionButton>
+                {activeFocusBlock.type === 'revision' && gradingBlockId === activeFocusBlock.id ? (
+                  <div className="flex-row gap-1" style={{ alignItems: 'center' }} role="group" aria-label="Select revision confidence">
+                    {(['low', 'medium', 'high'] as const).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        className={`conf-btn conf-btn-${lvl}`}
+                        onClick={() => {
+                          setGradingBlockId(null);
+                          void onToggleBlock(todayPlan.date, activeFocusBlock, undefined, lvl);
+                        }}
+                      >
+                        {lvl === 'low' ? 'Low' : lvl === 'medium' ? 'Med' : 'High'}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn-rect"
+                      aria-label="Cancel grading"
+                      onClick={() => setGradingBlockId(null)}
+                      style={{ padding: '4px 6px' }}
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ) : (
+                  <ActionButton
+                    size="sm"
+                    variant="primary"
+                    status="olive"
+                    onClick={() => {
+                      if (activeFocusBlock.type === 'revision') {
+                        setGradingBlockId(activeFocusBlock.id);
+                      } else {
+                        void onToggleBlock(todayPlan.date, activeFocusBlock);
+                      }
+                    }}
+                  >
+                    Mark Complete
+                  </ActionButton>
+                )}
               </div>
             </div>
           </div>
@@ -671,7 +711,14 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                       <button
                         type="button"
                         className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}
-                        onClick={() => void onToggleBlock(todayPlan.date, block)}
+                        onClick={() => {
+                          if (!done && block.type === 'revision') {
+                            setGradingBlockId((prev) => (prev === block.id ? null : block.id));
+                          } else {
+                            setGradingBlockId(null);
+                            void onToggleBlock(todayPlan.date, block);
+                          }
+                        }}
                         aria-label={`Toggle ${block.title}`}
                       >
                         {done ? <Check size={12} className="check-morph" /> : null}
@@ -737,6 +784,46 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                       <StatusDot color={blockLed(block.type, done)} />
                     </div>
                   </div>
+                  {!done && block.type === 'revision' && gradingBlockId === block.id && (
+                    <div
+                      className="flex-between flex-wrap gap-2"
+                      role="group"
+                      aria-label={`Grade confidence for ${block.title}`}
+                      style={{
+                        paddingTop: '8px',
+                        paddingLeft: '30px',
+                        borderTop: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <span className="font-mono-tech text-muted" style={{ fontSize: '11px' }}>
+                        How confident was your recall?
+                      </span>
+                      <div className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                        {(['low', 'medium', 'high'] as const).map((lvl) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            className={`conf-btn conf-btn-${lvl}`}
+                            onClick={() => {
+                              setGradingBlockId(null);
+                              void onToggleBlock(todayPlan.date, block, undefined, lvl);
+                            }}
+                          >
+                            {lvl === 'low' ? 'Low' : lvl === 'medium' ? 'Med' : 'High'}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn-rect"
+                          aria-label="Cancel grading"
+                          onClick={() => setGradingBlockId(null)}
+                          style={{ padding: '4px 6px' }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {isExpanded && (
                     <div
                       className="font-mono-tech tabular-nums text-muted"

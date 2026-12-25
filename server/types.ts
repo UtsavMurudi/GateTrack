@@ -217,6 +217,12 @@ export interface RevisionHistoryEntry {
   nextIntervalDays: number;
   actionMethod: string;
   note?: string;
+  prevConfidence?: ConfidenceLevel;
+  prevLastRevisedDate?: string;
+  prevNextDueDate?: string;
+  prevLastStepBack?: boolean;
+  prevActionMethod?: string;
+  prevFsrs?: FsrsState;
 }
 
 export interface FsrsState {

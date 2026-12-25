@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { BlockType, ScheduledBlock } from '@shared/types';
+import type { BlockType, ConfidenceLevel, ScheduledBlock } from '@shared/types';
 import { formatTimerShort } from '@/utils/format';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
@@ -22,6 +22,7 @@ export interface FocusDrawerProps {
     date: string,
     block: ScheduledBlock,
     actualMinutes?: number,
+    confidence?: ConfidenceLevel,
   ) => Promise<void>;
 }
 
@@ -43,6 +44,7 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confidence, setConfidence] = useState<ConfidenceLevel>('medium');
   const [justCompleted, setJustCompleted] = useState<number | null>(null);
   const [renderedBlock, setRenderedBlock] = useState<ScheduledBlock | null>(block);
   const [closing, setClosing] = useState(false);
@@ -76,6 +78,7 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
     const state = readStopwatch(block.id, syncedActual);
     setElapsedSeconds(state.elapsedSeconds);
     setRunning(state.running);
+    setConfidence('medium');
     setJustCompleted(null);
   }, [block?.id, syncedActual]);
 
@@ -129,7 +132,12 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
         );
         setRunning(false);
         setElapsedSeconds(loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds);
-        await onToggleComplete(date, activeBlock, loggedMinutes);
+        await onToggleComplete(
+          date,
+          activeBlock,
+          loggedMinutes,
+          activeBlock.type === 'revision' ? confidence : undefined,
+        );
         setJustCompleted(loggedMinutes ?? activeBlock.plannedMinutes);
       } else {
         setJustCompleted(null);
@@ -347,35 +355,61 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
 
         {/* Bottom Actions */}
         <div
-          className="flex-between gap-2 flex-wrap"
+          className="flex-col gap-3"
           style={{
             marginTop: 'auto',
             paddingTop: '16px',
             borderTop: '1px solid var(--border-subtle)',
           }}
         >
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            onClick={onClose}
-          >
-            Close
-          </button>
-          <button
-            type="button"
-            className="btn-pop"
-            disabled={busy}
-            onClick={() => void handleToggle()}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-              cursor: busy ? 'wait' : 'pointer',
-            }}
-          >
-            <Check size={15} className={done ? 'check-morph' : undefined} />
-            {busy ? 'Saving...' : done ? 'Mark Pending' : 'Mark Complete'}
-          </button>
+          {activeBlock.type === 'revision' && !done && (
+            <div className="flex-between gap-2 flex-wrap">
+              <span className="font-mono-tech text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
+                RECALL CONFIDENCE
+              </span>
+              <div className="flex-row gap-1" role="group" aria-label="Recall confidence">
+                {(['low', 'medium', 'high'] as const).map((lvl) => {
+                  const selected = confidence === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      className={`conf-btn conf-btn-${lvl}${selected ? ' is-selected' : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => setConfidence(lvl)}
+                    >
+                      {selected && <Check size={11} />}
+                      {lvl === 'low' ? 'Low' : lvl === 'medium' ? 'Med' : 'High'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="flex-between gap-2 flex-wrap">
+            <button
+              type="button"
+              className="btn-rect hit-expand"
+              onClick={onClose}
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn-pop"
+              disabled={busy}
+              onClick={() => void handleToggle()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                cursor: busy ? 'wait' : 'pointer',
+              }}
+            >
+              <Check size={15} className={done ? 'check-morph' : undefined} />
+              {busy ? 'Saving...' : done ? 'Mark Pending' : 'Mark Complete'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

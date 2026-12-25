@@ -11,6 +11,7 @@ import {
   sortRevisionsByUrgency,
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
+import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
 import { buildInterleavedDrill, resolvePrerequisiteIds } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
@@ -145,6 +146,30 @@ revisionRouter.post('/:id/review', (req, res) => {
     const dr = clampDesiredRetention(db.settings.srDesiredRetention);
     const updated = applyFsrsRevisionReview(prev, confidence, reviewDate, note, dr, overrideStageIndex);
     db.revisions[idx] = updated;
+
+    // Two-way sync: mark matching revision block(s) complete on reviewDate (and today if same block)
+    const datesToSync = new Set<string>([reviewDate, localToday]);
+    const nowIso = new Date().toISOString();
+    for (const d of datesToSync) {
+      const plan = db.timetable[d];
+      if (!plan) continue;
+      let planChanged = false;
+      for (const blk of plan.blocks) {
+        if (blk.revisionId === updated.id) {
+          blk.meta = `S${updated.stageIndex + 1} · ${updated.intervalDays}d`;
+          if (blk.status !== 'completed') {
+            blk.status = 'completed';
+            blk.completedAt = nowIso;
+            blk.adjustedMinutes = computeBlockEffectiveAdjustedMinutes(
+              blk,
+              db.meta.currentPaceFactor || 1.0,
+            );
+          }
+          planChanged = true;
+        }
+      }
+      if (planChanged) recomputeDayTotals(plan);
+    }
 
     const transitionSummary =
       typeof overrideStageIndex === 'number'

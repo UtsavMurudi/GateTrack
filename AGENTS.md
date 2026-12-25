@@ -15,4 +15,4 @@
 1. **Branch from fresh `origin/main`:** Run `git status` and `git fetch origin`, then create a descriptive branch (`feat/<name>`, `fix/<name>`, or `chore/<name>`) from `origin/main`.
 2. **Atomic commits & backups:** Commit each working milestone with a Conventional Commit message (`feat:`, `fix:`, `refactor:`, `chore:`) and push your branch to `origin`.
 3. **Sanity checks:** Review `git status` and `git diff` before staging so secrets, `.env`, build artifacts, and unrelated files stay out.
-4. **Hard safety rails:** Keep `main` protected—never run destructive Git commands (`git push --force`, `git reset --hard`, `git clean -fd`, branch deletion) or merge into `main` yourself. Push the branch or open a PR for user review.
+4. **Hard safety rails:** Keep `main` protected—never run destructive Git commands (`git push --force`, `git reset --hard`, `git clean -fd`, branch deletion) or merge into `main` yourself. Open PRs with `gh pr create` using a real summary, evidence, and merge danger (not the blank template) for user review.

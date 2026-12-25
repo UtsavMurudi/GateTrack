@@ -52,10 +52,11 @@ export const PwAutoSyncModal: React.FC<PwAutoSyncModalProps> = ({
           className="feedback-callout"
           style={{ padding: '12px 14px', fontSize: '12.5px', lineHeight: 1.5 }}
         >
-          <strong>Authenticated API sync from your logged-in GATE Grind tab.</strong> The userscript,
-          bookmarklet, or companion extension calls the site&apos;s own API using the session
-          already in that tab and sends only normalized progress to localhost — your token never
-          leaves the site&apos;s localStorage.
+          <strong>Sync directly from Settings or via your logged-in GATE Grind tab.</strong> For
+          one-click syncing without keeping a tab open, save your <code>pyq_…</code> access key in{' '}
+          <strong>Settings → Direct Sync</strong> (stored locally in <code>server/.env</code> only).
+          Or use the bookmarklet, userscript, or companion extension below — tokens never leave the
+          site&apos;s localStorage.
         </div>
 
         <div className="flex-col gap-2">

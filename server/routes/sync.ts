@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type {
   AppDatabase,
+  GateGrindDirectStatus,
   GateGrindSyncPayload,
   ListPassRule,
   SyncApplyRequest,
@@ -24,6 +25,14 @@ import {
   previewGateGrindSync,
 } from '../services/syncDiff.js';
 import { validateGateGrindPayload } from '../services/gateGrindPayload.js';
+import {
+  deleteGateGrindKey,
+  fetchGateGrindPayloadWithKey,
+  GateGrindDirectError,
+  readGateGrindKey,
+  writeGateGrindKey,
+} from '../services/gateGrindDirect.js';
+import { getEnvFilePath } from '../services/ticktick.js';
 import {
   deletePendingPreview,
   getPendingPreview,
@@ -202,6 +211,87 @@ syncRouter.post('/apply/gategrind', (req, res) => {
 
   if (body?.previewId) deletePendingPreview(body.previewId);
   res.json(result);
+});
+
+function buildGateGrindStatus(): GateGrindDirectStatus {
+  const db = getDatabase();
+  return {
+    configured: Boolean(readGateGrindKey()),
+    envPath: getEnvFilePath(),
+    lastSyncedAt: db.meta.lastGateGrindSyncAt,
+  };
+}
+
+syncRouter.get('/gategrind/status', (_req, res) => {
+  res.json(buildGateGrindStatus());
+});
+
+syncRouter.post('/gategrind/key', (req, res) => {
+  const { key } = req.body as { key?: string };
+  if (typeof key !== 'string' || key.trim().length < 8 || /[\r\n]/.test(key.trim())) {
+    res.status(400).json({ error: 'Provide a valid single-line GATE Grind access key (pyq_...).' });
+    return;
+  }
+  writeGateGrindKey(key);
+  // Intentionally NEVER echo back the access key value
+  res.json({ ok: true, status: buildGateGrindStatus() });
+});
+
+syncRouter.delete('/gategrind/key', (_req, res) => {
+  deleteGateGrindKey();
+  res.json({ ok: true, status: buildGateGrindStatus() });
+});
+
+syncRouter.post('/gategrind/pull', async (req, res) => {
+  const key = readGateGrindKey();
+  if (!key) {
+    res.status(400).json({
+      error: 'GATE Grind access key is not configured. Save your pyq_... key in Settings first.',
+    });
+    return;
+  }
+  const mode = (req.body as { mode?: string } | undefined)?.mode === 'preview' ? 'preview' : 'apply';
+  try {
+    const payload = await fetchGateGrindPayloadWithKey(key);
+    if (mode === 'preview') {
+      const preview = previewGateGrindSync(getDatabase(), payload);
+      storePendingPreview('gategrind', payload, preview);
+      res.json({ synced: true, autoApplied: false, preview, status: buildGateGrindStatus() });
+      return;
+    }
+
+    const preview = previewGateGrindSync(getDatabase(), payload);
+    const backup = createBackup('pre-gg-sync');
+    const applied = mutateDatabase((mutDb) => {
+      const today = getTodayLocal(mutDb.settings.timezoneOffset);
+      const result = applyGateGrindSync(mutDb, payload, today, {
+        saveAliasRules: true,
+        overwritePyqSolved: false,
+      });
+      if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
+        mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
+      }
+      ensureTimetableInitialized(mutDb, today, 14);
+      recalculateFutureOnly(mutDb, today, 13);
+      return result;
+    });
+    res.json({
+      synced: true,
+      autoApplied: true,
+      counts: applied.counts,
+      warnings: payload.warnings ?? [],
+      preview,
+      status: buildGateGrindStatus(),
+    });
+  } catch (err) {
+    if (err instanceof GateGrindDirectError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Failed to sync with GATE Grind.',
+    });
+  }
 });
 
 syncRouter.get('/audit', (_req, res) => {

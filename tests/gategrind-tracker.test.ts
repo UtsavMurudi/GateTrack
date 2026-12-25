@@ -316,3 +316,38 @@ test('generated userscript has Violentmonkey metadata, uses GM_xmlhttpRequest, t
   await new Promise<void>((resolve) => setTimeout(resolve, 40));
   assert.equal(gmCalls.length, 3);
 });
+
+test('gategrind-tracker backs off only 60s on failed POST instead of burning full 5-min cooldown', async () => {
+  const start = Date.parse('2026-12-24T08:00:00.000Z');
+  let failOnce = true;
+  const env = loadTracker({
+    nowMs: start,
+    fetchImpl: async () => {
+      if (failOnce) {
+        failOnce = false;
+        return { ok: false, status: 503 };
+      }
+      return { ok: true, status: 200 };
+    },
+  });
+  await env.flush();
+  assert.equal(env.fetchCalls.length, 1);
+
+  // Within 60s backoff, does not retry yet.
+  env.setNow(start + 30 * 1000);
+  env.triggerIntervals();
+  await env.flush();
+  assert.equal(env.fetchCalls.length, 1);
+
+  // After 60s (still well inside 5 min!), retries and succeeds.
+  env.setNow(start + 61 * 1000);
+  env.triggerIntervals();
+  await env.flush();
+  assert.equal(env.fetchCalls.length, 2);
+
+  // Now that it succeeded, full 5-min cooldown applies.
+  env.setNow(start + 2 * 60 * 1000);
+  env.triggerIntervals();
+  await env.flush();
+  assert.equal(env.fetchCalls.length, 2);
+});

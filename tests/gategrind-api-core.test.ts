@@ -353,3 +353,91 @@ test('gateGrindApiCore detects dailyCompleted from test history when /api/aptitu
   const payload = await gateGrindApiCore(env as never);
   assert.equal(payload.aptitude.dailyCompleted, true);
 });
+
+test('gateGrindApiCore includes General Aptitude syllabus, parses statistics questionDetails, and uses daily test_id dateHint', async () => {
+  const { env, capture } = createMockEnv();
+  const baseFetch = env.fetch;
+
+  env.fetch = async (url: string, opts?: { headers?: Record<string, string>; method?: string; body?: string }) => {
+    capture.urls.push(url);
+    const decoded = decodeURIComponent(url);
+    if (decoded.endsWith('/api/syllabus?branch=Aptitude')) {
+      return jsonResponse(200, {
+        branch: 'Aptitude',
+        subjects: [
+          {
+            id: 1100,
+            name: 'General Aptitude',
+            weight: 15,
+            topics: [{ id: 424, name: 'Grammar', questionCount: 100 }],
+            checkpoints: [{ topicId: 424, maxScore: 16 }],
+          },
+        ],
+      });
+    }
+    if (url.endsWith('/api/subjects')) {
+      return jsonResponse(200, [
+        { id: 10, name: 'Algorithms', retired: false },
+        { id: 11, name: 'Retired Subject', retired: true },
+        { id: 20, name: 'Linear Algebra', retired: false },
+        { id: 1100, name: 'General Aptitude', retired: false },
+      ]);
+    }
+    if (url.includes('/api/users/me/attempts')) {
+      return jsonResponse(200, {
+        content: [
+          { questionId: 1, subjectId: 10, isCorrect: true, attemptedAt: '2026-12-11T10:00:00Z' },
+          { questionId: 500, subjectId: 1100, isCorrect: false, attemptedAt: '2026-12-10T10:00:00Z' },
+          { questionId: 500, subjectId: 1100, isCorrect: true, attemptedAt: '2026-12-11T10:00:00Z' },
+          { questionId: 501, subjectId: 1100, isCorrect: false, attemptedAt: '2026-12-12T10:00:00Z' },
+        ],
+        last: true,
+      });
+    }
+    if (url.includes('/api/users/me/statistics/tests')) {
+      return jsonResponse(200, [
+        {
+          attempt_id: 'daily-ist-edge',
+          test_id: '2026-11-06',
+          kind: 'APTITUDE_DAILY',
+          score: 7.67,
+          max_score: 12,
+          created_at: '2026-11-05T18:53:24.788+00:00',
+          statistics: JSON.stringify({
+            questions: [
+              { id: 5994, ref: '5994', score: 1, correct: true, seconds: 16, answered: true },
+              { id: 1234, ref: '1234', score: -0.33, correct: false, seconds: 9, answered: true },
+              { id: 7777, ref: '7777', score: 0, correct: false, seconds: 4, answered: false },
+            ],
+          }),
+        },
+      ]);
+    }
+    return baseFetch(url, opts);
+  };
+
+  const payload = await gateGrindApiCore(env as never);
+  assert.ok(capture.urls.some((u) => u.includes('includeStatistics=true')));
+
+  const ga = payload.subjects.find((s) => s.name === 'General Aptitude');
+  assert.ok(ga, 'Expected General Aptitude subject to be included');
+  assert.equal(ga.pyqSolved, 2);
+  assert.equal(ga.pyqTotal, 100);
+  assert.equal(ga.accuracyPercent, 50);
+  assert.equal(ga.checkpointsTotal, 1);
+  assert.equal(payload.progress.overallPyqSolved, 3);
+  assert.equal(payload.progress.overallPyqTotal, 149);
+
+  const daily = payload.tests.find((t) => t.attemptId === 'daily-ist-edge');
+  assert.ok(daily);
+  assert.equal(daily.dateHint, '2026-11-06');
+  assert.equal(daily.title, 'Daily Aptitude · 2026-11-06');
+  assert.deepEqual(daily.questionDetails, [
+    { questionRef: '5994', status: 'correct', marks: 1, timeSeconds: 16 },
+    { questionRef: '1234', status: 'wrong', marks: -0.33, timeSeconds: 9 },
+    { questionRef: '7777', status: 'unattempted', marks: 0, timeSeconds: 4 },
+  ]);
+
+  const validated = validateGateGrindPayload(payload);
+  assert.equal(validated.ok, true);
+});

@@ -39,12 +39,14 @@ const BUCKET_META: Record<MistakeBucket, { label: string; cls: string; dot: 'amb
 
 export interface AnalysisWorkbenchProps {
   subjects: Subject[];
+  syncStamp?: string;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
 export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
   subjects,
+  syncStamp,
   onRefresh,
   onNotify,
 }) => {
@@ -75,7 +77,7 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, syncStamp]);
 
   const handleAddMistake = async (e: React.FormEvent) => {
     e.preventDefault();

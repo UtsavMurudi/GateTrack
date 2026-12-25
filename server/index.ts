@@ -73,7 +73,16 @@ const EXTENSION_ALLOWED_ROUTES = new Map<string, Set<string>>([
   ['/api/sync/preview/gategrind', new Set(['POST'])],
 ]);
 
-const GATEGRIND_ORIGIN = 'https://thegategrind.online';
+function isGateGrindOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'thegategrind.online' || host.endsWith('.thegategrind.online');
+  } catch {
+    return false;
+  }
+}
 
 function normalizePath(rawPath: string): string {
   const clean = rawPath.split('?')[0];
@@ -91,8 +100,8 @@ export function isAllowedOrigin(
   const pathKey = normalizePath(reqPath);
   const effectiveMethod = method.toUpperCase();
 
-  // Only permit the signed-in GATE Grind tab to POST normalized previews.
-  if (origin === GATEGRIND_ORIGIN) {
+  // Only permit signed-in GATE Grind tabs (root or subdomain) to POST normalized previews.
+  if (isGateGrindOrigin(origin)) {
     return pathKey === '/api/sync/preview/gategrind' && effectiveMethod === 'POST';
   }
 

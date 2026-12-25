@@ -218,3 +218,113 @@ test('autoApplyGateGrindApi defaults to false, persists, and controls API-v1 aut
     await ctx.close();
   }
 });
+
+test('direct Gate Grind key routes never echo secrets and CORS permits *.thegategrind.online', async () => {
+  const { isAllowedOrigin } = await import('../server/index.js');
+  assert.equal(
+    isAllowedOrigin('https://thegategrind.online', '/api/sync/preview/gategrind', 'POST'),
+    true,
+  );
+  assert.equal(
+    isAllowedOrigin('https://www.thegategrind.online', '/api/sync/preview/gategrind', 'POST'),
+    true,
+  );
+  assert.equal(
+    isAllowedOrigin('https://www.thegategrind.online', '/api/settings', 'PATCH'),
+    false,
+  );
+  assert.equal(
+    isAllowedOrigin('https://evil-thegategrind.online', '/api/sync/preview/gategrind', 'POST'),
+    false,
+  );
+
+  const ctx = await startTempServer();
+  const prevEnvKey = process.env.GATEGRIND_KEY;
+  delete process.env.GATEGRIND_KEY;
+  try {
+    const initialRes = await fetch(`${ctx.baseUrl}/api/sync/gategrind/status`);
+    assert.equal(initialRes.status, 200);
+    const initial = (await initialRes.json()) as { configured: boolean };
+    assert.equal(initial.configured, false);
+
+    const fakeKey = 'pyq_test_secret_key_value_12345';
+    const saveRes = await fetch(`${ctx.baseUrl}/api/sync/gategrind/key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: fakeKey }),
+    });
+    assert.equal(saveRes.status, 200);
+    const saveText = await saveRes.text();
+    assert.ok(!saveText.includes(fakeKey), 'Key must never be echoed back');
+    const saved = JSON.parse(saveText) as { status: { configured: boolean } };
+    assert.equal(saved.status.configured, true);
+
+    const delRes = await fetch(`${ctx.baseUrl}/api/sync/gategrind/key`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+    const deleted = (await delRes.json()) as { status: { configured: boolean } };
+    assert.equal(deleted.status.configured, false);
+  } finally {
+    if (prevEnvKey !== undefined) process.env.GATEGRIND_KEY = prevEnvKey;
+    else delete process.env.GATEGRIND_KEY;
+    await ctx.close();
+  }
+});
+
+test('fetchGateGrindPayloadWithKey exchanges key in memory and never leaks token or key', async () => {
+  const { fetchGateGrindPayloadWithKey, GateGrindDirectError } = await import(
+    '../server/services/gateGrindDirect.js'
+  );
+  const fakeKey = 'pyq_secret_access_key_999';
+  const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature';
+
+  const okJson = (data: unknown) =>
+    new Response(JSON.stringify(data), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  const mockFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/auth/login')) {
+      const body = JSON.parse(String(init?.body || '{}')) as { key?: string };
+      if (body.key !== fakeKey) return new Response('{}', { status: 401 });
+      return okJson({ token: fakeJwt, user: { id: 1 } });
+    }
+    if (url.endsWith('/api/auth/me')) return okJson({ id: 1, targetPapers: ['CS'] });
+    if (url.endsWith('/api/users/me/stats')) return okJson({ accuracyPercent: 80, totalAttempts: 1, correctAttempts: 1 });
+    if (url.endsWith('/api/users/me/activity')) return okJson({ currentStreak: 1, longestStreak: 2 });
+    if (url.endsWith('/api/subjects')) return okJson([{ id: 10, name: 'Algorithms', retired: false }]);
+    if (url.endsWith('/api/aptitude/attempts')) return okJson({ total: 0, attempts: [], topics: [] });
+    if (url.endsWith('/api/aptitude/daily')) return okJson({ date: '2026-12-25', today: null, week: [] });
+    if (url.endsWith('/api/lists')) return okJson([]);
+    if (url.endsWith('/api/checkpoints/me')) return okJson([]);
+    if (url.endsWith('/api/exams')) return okJson([{ branchCode: 'CS', branch: 'Computer Science' }]);
+    if (url.includes('/api/users/me/attempts')) return okJson({ content: [], last: true });
+    if (url.includes('/api/users/me/statistics/tests')) return okJson([]);
+    if (url.endsWith('/subject-tests/catalog.json')) return okJson({ subjects: [] });
+    if (url.endsWith('/api/subject-tests/results')) return okJson({ results: {} });
+    if (url.includes('/api/syllabus?branch=Aptitude')) return new Response('{}', { status: 404 });
+    if (url.includes('/api/syllabus?branch=')) {
+      return okJson({
+        branch: 'Computer Science',
+        subjects: [
+          { id: 10, name: 'Algorithms', weight: 10, topics: [{ id: 1, name: 'Basics', questionCount: 10 }], checkpoints: [] },
+        ],
+      });
+    }
+    if (url.includes('/api/mocks?branch=')) return okJson([]);
+    return new Response('{}', { status: 404 });
+  };
+
+  const payload = await fetchGateGrindPayloadWithKey(fakeKey, { fetchImpl: mockFetch });
+  const serialized = JSON.stringify(payload);
+  assert.ok(!serialized.includes(fakeKey));
+  assert.ok(!serialized.includes(fakeJwt));
+  assert.equal(payload.strategy, 'api-v1');
+  assert.equal(payload.subjects.length, 1);
+
+  await assert.rejects(
+    () => fetchGateGrindPayloadWithKey('pyq_wrong_key_12345', { fetchImpl: mockFetch }),
+    (err: unknown) => err instanceof GateGrindDirectError && err.status === 401,
+  );
+});

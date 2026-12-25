@@ -38,13 +38,13 @@ export function readTickTickToken(rootDir = process.cwd()): string | null {
 }
 
 /**
- * Safely writes/updates TICKTICK_TOKEN in server/.env without touching other entries.
- * Never returns the token value.
+ * Safely writes/updates a single-line key in server/.env without touching other entries.
+ * Never returns the value.
  */
-export function writeTickTickToken(token: string, rootDir = process.cwd()): string {
-  const clean = token.trim();
+export function writeEnvValue(key: string, value: string, rootDir = process.cwd()): string {
+  const clean = value.trim();
   if (/[\r\n]/.test(clean)) {
-    throw new Error('TickTick token must be a single line with no newline characters.');
+    throw new Error(`${key} must be a single line with no newline characters.`);
   }
   const envPath = getEnvFilePath(rootDir);
   fs.mkdirSync(path.dirname(envPath), { recursive: true });
@@ -52,23 +52,50 @@ export function writeTickTickToken(token: string, rootDir = process.cwd()): stri
     ? fs.readFileSync(envPath, 'utf-8').split(/\r?\n/)
     : [];
 
+  const re = new RegExp(`^\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=`);
   let updated = false;
   const out = existingLines
     .filter((line) => line.length > 0 || existingLines.length > 1)
     .map((line) => {
-      if (/^\s*TICKTICK_TOKEN\s*=/.test(line)) {
+      if (re.test(line)) {
         updated = true;
-        return `TICKTICK_TOKEN=${clean}`;
+        return `${key}=${clean}`;
       }
       return line;
     });
 
   if (!updated) {
-    out.push(`TICKTICK_TOKEN=${clean}`);
+    out.push(`${key}=${clean}`);
   }
   fs.writeFileSync(envPath, `${out.join('\n')}\n`, { encoding: 'utf-8', mode: 0o600 });
-  process.env.TICKTICK_TOKEN = clean;
+  process.env[key] = clean;
   return envPath;
+}
+
+/**
+ * Safely removes a key from server/.env and process.env without touching other entries.
+ */
+export function deleteEnvValue(key: string, rootDir = process.cwd()): void {
+  delete process.env[key];
+  const envPath = getEnvFilePath(rootDir);
+  if (!fs.existsSync(envPath)) return;
+  const re = new RegExp(`^\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=`);
+  const lines = fs
+    .readFileSync(envPath, 'utf-8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0 && !re.test(line));
+  fs.writeFileSync(envPath, lines.length > 0 ? `${lines.join('\n')}\n` : '', {
+    encoding: 'utf-8',
+    mode: 0o600,
+  });
+}
+
+/**
+ * Safely writes/updates TICKTICK_TOKEN in server/.env without touching other entries.
+ * Never returns the token value.
+ */
+export function writeTickTickToken(token: string, rootDir = process.cwd()): string {
+  return writeEnvValue('TICKTICK_TOKEN', token, rootDir);
 }
 
 export function normalizeOffset(offset: string | undefined): string {

@@ -415,6 +415,21 @@
 [data-theme="light"] .global-timer-pause:hover {
   background: rgba(15, 92, 72, 0.22);
 }
+.global-timer-pill.is-paused {
+  background: var(--control-fill, #243347);
+  border-color: var(--control-line, #8a9db4);
+  color: var(--text-primary);
+}
+.global-timer-pill.is-paused:hover {
+  border-color: var(--control-selected-line, #9ac5ff);
+}
+.global-timer-pill.is-paused .global-timer-pause {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+}
+.global-timer-pill.is-paused .global-timer-pause:hover {
+  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
 
 /* Expanded invisible touch hit area for compact icon/checkbox targets */
 .hit-expand {

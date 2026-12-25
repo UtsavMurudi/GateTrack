@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GATE Command Center — GATE Grind Auto-Sync
 // @namespace    http://127.0.0.1:3001/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Auto-syncs normalized GATE Grind API progress to local GATE Command Center (token never leaves this tab).
 // @match        https://thegategrind.online/*
 // @match        https://*.thegategrind.online/*

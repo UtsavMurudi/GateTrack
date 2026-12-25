@@ -116,7 +116,6 @@ export function createDefaultSettings(): AppSettings {
     activeSubjectIds: [],
     subjectTargetDates: {},
     srDesiredRetention: 0.9,
-    recallRevealEnabled: true,
     timetableGoal: {
       mode: 'hours_per_day',
       includeDpps: true,
@@ -238,7 +237,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       subjectTargetDates,
       timetableGoal,
       srDesiredRetention: clampDesiredRetention(raw.settings?.srDesiredRetention),
-      recallRevealEnabled: raw.settings?.recallRevealEnabled !== false,
     },
     subjects: rawSubjects,
     revisions: Array.isArray(raw.revisions)

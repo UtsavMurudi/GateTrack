@@ -399,7 +399,6 @@ export interface AppSettings {
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
   srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-5/6
-  recallRevealEnabled?: boolean; // LS-02 blank-sheet reveal gate default on
 }
 
 export interface PaceHistoryEntry {

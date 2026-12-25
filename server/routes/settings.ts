@@ -98,9 +98,6 @@ settingsRouter.patch('/', (req, res) => {
     if (typeof body.autoApplyGateGrindApi === 'boolean') {
       db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
     }
-    if (typeof body.recallRevealEnabled === 'boolean') {
-      db.settings.recallRevealEnabled = body.recallRevealEnabled;
-    }
 
     if (shouldRecalcFuture) {
       const today = getTodayLocal(db.settings.timezoneOffset);

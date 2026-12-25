@@ -756,11 +756,7 @@ export const App: React.FC = () => {
                 rows={data.revisions}
                 subjects={data.subjects}
                 today={data.today}
-                recallRevealEnabled={data.settings.recallRevealEnabled ?? true}
                 gateGrindSnapshot={data.gateGrindSnapshot}
-                onToggleRecallReveal={(enabled) =>
-                  handleUpdateSettings({ recallRevealEnabled: enabled })
-                }
                 onRefresh={loadBootstrap}
                 onNotify={notify}
               />

@@ -60,7 +60,7 @@ test('selectGfsBackupsToKeep retains recent, daily, weekly, and monthly tiers', 
   assert.equal(istKeep.keep.has('ist-early.json'), false);
 });
 
-test('computeIntegrityDiagnostics detects orphaned revisions, blocks, aliases, and ticktick sessions', () => {
+test('computeIntegrityDiagnostics detects orphaned revisions, blocks, and ticktick sessions', () => {
   const db = createEmptyDatabase('+0530');
   db.subjects = [
     {
@@ -135,16 +135,6 @@ test('computeIntegrityDiagnostics detects orphaned revisions, blocks, aliases, a
       ],
     },
   };
-  db.aliases = [
-    {
-      id: 'a-orphan',
-      pattern: 'ghost',
-      matchType: 'contains',
-      source: 'any',
-      subjectId: 'subj-missing',
-      createdAt: '2026-12-24T00:00:00Z',
-    },
-  ];
   db.ticktickCache.sessions = [
     {
       id: 't-orphan',
@@ -165,7 +155,6 @@ test('computeIntegrityDiagnostics detects orphaned revisions, blocks, aliases, a
   assert.equal(report.counts.chapters, 1);
   assert.equal(report.orphans.revisions, 1);
   assert.equal(report.orphans.timetableBlocks, 1);
-  assert.equal(report.orphans.aliases, 1);
   assert.equal(report.orphans.ticktickSessions, 1);
   assert.ok(Array.isArray(report.logTails.autostart));
   assert.ok(Array.isArray(report.logTails.server));

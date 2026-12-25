@@ -9,6 +9,7 @@ import {
   normalizeOffset,
   toLocalDateString,
 } from '../server/services/ticktick.js';
+import { formatTimeInOffset } from '../src/utils/format.js';
 
 test('formats explicit local timezone offset (+0530 IST) and maps UTC timestamps to local date', () => {
   assert.equal(formatTickTickTimestamp('2026-12-23', '00:00:00', '+0530'), '2026-12-23T00:00:00+0530');
@@ -151,7 +152,7 @@ test('fetches only Stopwatch (type=1), skips type=0 records, resolves taskId tit
     },
   ];
 
-  const merged = mergeTickTickSessions(existing, live.sessions, db.subjects, db.aliases);
+  const merged = mergeTickTickSessions(existing, live.sessions, db.subjects);
   const f1 = merged.find((s) => s.id === 'f1')!;
   const f2 = merged.find((s) => s.id === 'f2')!;
   assert.equal(f1.subjectId, 'subj-os'); // auto-matched from tag OS
@@ -205,4 +206,10 @@ test('normalizeOffset rejects out-of-range offsets and preserves valid UTC offse
   assert.equal(normalizeOffset('+1500'), '+0530');
   assert.equal(normalizeOffset('-1300'), '+0530');
   assert.equal(normalizeOffset('+0599'), '+0530');
+});
+
+test('formatTimeInOffset converts UTC timestamps into local timezone HH:MM', () => {
+  assert.equal(formatTimeInOffset('2026-12-23T01:30:00Z', '+0530'), '07:00');
+  assert.equal(formatTimeInOffset('2026-12-23T07:00:00+0530', '+0530'), '07:00');
+  assert.equal(formatTimeInOffset('2026-12-23T12:00:00Z', '-0500'), '07:00');
 });

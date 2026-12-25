@@ -7,7 +7,7 @@ import type {
   Subject,
   SubjectPlanSection,
 } from '../types.js';
-import { deriveSubjectCode, normalizeText } from './aliasMapper.js';
+import { deriveSubjectCode, normalizeText } from './subjectMatch.js';
 
 export interface PlannerFixtureLecture {
   title: string;

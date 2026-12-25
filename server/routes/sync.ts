@@ -146,14 +146,9 @@ syncRouter.post('/preview/gategrind', (req, res) => {
     return;
   }
   const db = getDatabase();
-  const rawOverrides = body?.aliasOverrides;
-  const aliasOverrides =
-    rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)
-      ? (rawOverrides as Record<string, string>)
-      : undefined;
-  const preview = previewGateGrindSync(db, validated.payload, aliasOverrides);
+  const preview = previewGateGrindSync(db, validated.payload);
   if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
-    if (isGateGrindSyncNoOp(db, validated.payload, aliasOverrides)) {
+    if (isGateGrindSyncNoOp(db, validated.payload)) {
       res.json({ ...preview, autoApplied: true, unchanged: true });
       return;
     }
@@ -161,8 +156,6 @@ syncRouter.post('/preview/gategrind', (req, res) => {
     mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
       applyGateGrindSync(mutDb, validated.payload, today, {
-        aliasOverrides,
-        saveAliasRules: true,
         overwritePyqSolved: false,
       });
       if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
@@ -202,8 +195,6 @@ syncRouter.post('/apply/gategrind', (req, res) => {
   const result = mutateDatabase((db) => {
     const today = getTodayLocal(db.settings.timezoneOffset);
     const applied = applyGateGrindSync(db, payload!, today, {
-      aliasOverrides: body.aliasOverrides,
-      saveAliasRules: body.saveAliasRules !== false,
       overwritePyqSolved: Boolean(body.overwritePyqSolved),
     });
     if (db.syncAuditLog && db.syncAuditLog[0]) {
@@ -282,7 +273,6 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
     const applied = mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
       const result = applyGateGrindSync(mutDb, payload, today, {
-        saveAliasRules: true,
         overwritePyqSolved: false,
       });
       if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {

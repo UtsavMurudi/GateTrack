@@ -16,8 +16,6 @@ export interface SubjectSourceBinding {
 export type ConfidenceLevel = 'low' | 'medium' | 'high';
 export type BlockType = 'lecture' | 'dpp' | 'pyq' | 'revision';
 export type BlockStatus = 'pending' | 'completed' | 'skipped';
-export type AliasSource = 'any' | 'pw' | 'gategrind' | 'ticktick';
-export type AliasMatchType = 'exact' | 'contains' | 'regex';
 export type LedAccent = 'amber' | 'olive' | 'cobalt' | 'red';
 export type PrepPhase =
   | 'Foundation'
@@ -322,15 +320,6 @@ export interface TickTickCache {
   lastSyncedAt?: string;
 }
 
-export interface AliasRule {
-  id: string;
-  pattern: string;
-  matchType: AliasMatchType;
-  source: AliasSource;
-  subjectId: string;
-  createdAt: string;
-}
-
 export interface MasteryWeights {
   lectures: number;
   dpps: number;
@@ -522,7 +511,6 @@ export interface AppDatabase {
   subjects: Subject[];
   revisions: RevisionRow[];
   timetable: Record<string, DayPlan>;
-  aliases: AliasRule[];
   ticktickCache: TickTickCache;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   mistakes?: MistakeEntry[];
@@ -647,13 +635,6 @@ export interface SyncDiffItem {
   preservedFields?: string[];
 }
 
-export interface UnmatchedAliasEntry {
-  rawName: string;
-  source: 'pw' | 'gategrind' | 'ticktick';
-  itemCount: number;
-  suggestedSubjectId?: string;
-}
-
 export interface SyncPreviewResult {
   previewId: string;
   kind: 'gategrind';
@@ -667,14 +648,11 @@ export interface SyncPreviewResult {
     kept: number;
   };
   items: SyncDiffItem[];
-  unmatchedAliases: UnmatchedAliasEntry[];
 }
 
 export interface SyncApplyRequest {
   previewId?: string;
   payload?: GateGrindSyncPayload;
-  aliasOverrides?: Record<string, string>; // rawName -> existing subjectId or '__create__'
-  saveAliasRules?: boolean;
   overwritePyqSolved?: boolean;
 }
 
@@ -688,7 +666,6 @@ export interface PendingPreviewSummary {
     kept: number;
   };
   subjectNames: string[];
-  unmatchedCount: number;
 }
 
 export interface SyncApplyResult {
@@ -701,7 +678,6 @@ export interface SyncApplyResult {
   };
   autoAddedRevisions: number;
   subjects: Subject[];
-  aliases: AliasRule[];
 }
 
 export interface ParsedTextResult {
@@ -827,14 +803,12 @@ export interface DiagnosticsReport {
     revisions: number;
     plannedTests: number;
     dayPlans: number;
-    aliases: number;
     ticktickSessions: number;
     gateGrindTests: number;
   };
   orphans: {
     revisions: number;
     timetableBlocks: number;
-    aliases: number;
     ticktickSessions: number;
   };
   syncFreshness: {
@@ -900,7 +874,6 @@ export interface AppBootstrapResponse {
   todayPlan: DayPlan | null;
   futurePlans: DayPlan[];
   goalSummary?: GoalSummary;
-  aliases: AliasRule[];
   ticktickStatus: TickTickStatus;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   activityHeatmap?: ActivityHeatmapDay[];

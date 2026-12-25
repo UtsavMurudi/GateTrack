@@ -365,8 +365,12 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
                       value={pm.status}
                       style={{ width: '130px', height: '28px', fontSize: '11px' }}
                       onChange={async (e) => {
-                        await api.patch(`/analysis/post-mortems/${pm.id}`, { status: e.target.value });
-                        await load();
+                        try {
+                          await api.patch(`/analysis/post-mortems/${pm.id}`, { status: e.target.value });
+                          await load();
+                        } catch (err) {
+                          onNotify(err instanceof Error ? err.message : 'Failed to update status.', 'red');
+                        }
                       }}
                     >
                       <option value="pending">Pending</option>

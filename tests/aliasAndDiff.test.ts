@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveSubjectAlias, resolveSubjectFromTagsOrTitle } from '../server/services/aliasMapper.js';
+import { resolveSubject, resolveSubjectFromTagsOrTitle } from '../server/services/subjectMatch.js';
 import { parsePastedText } from '../server/services/textParser.js';
-import { applyGateGrindSync } from '../server/services/syncDiff.js';
+import { applyGateGrindSync, isGateGrindSyncNoOp } from '../server/services/syncDiff.js';
 import { createEmptyDatabase } from '../server/store.js';
 
-test('aliasMapper matches exact, contains, regex, tags, and canonical codes case-insensitively', () => {
+test('subjectMatch matches tags and canonical subject names/codes case-insensitively', () => {
   const subjects = [
     {
       id: 'subj-os',
@@ -30,29 +30,11 @@ test('aliasMapper matches exact, contains, regex, tags, and canonical codes case
       pyqLogs: [],
     },
   ];
-  const aliases = [
-    {
-      id: 'a1',
-      pattern: 'OS Morning',
-      matchType: 'contains' as const,
-      source: 'ticktick' as const,
-      subjectId: 'subj-os',
-      createdAt: '2026-12-23T00:00:00Z',
-    },
-    {
-      id: 'a2',
-      pattern: '^dbms\\s*lab',
-      matchType: 'regex' as const,
-      source: 'any' as const,
-      subjectId: 'subj-dbms',
-      createdAt: '2026-12-23T00:00:00Z',
-    },
-  ];
 
-  assert.equal(resolveSubjectAlias('os morning sprint', subjects, aliases, 'ticktick')?.subject.id, 'subj-os');
-  assert.equal(resolveSubjectAlias('DBMS Lab 02', subjects, aliases, 'gategrind')?.subject.id, 'subj-dbms');
-  assert.equal(resolveSubjectFromTagsOrTitle(['#DBMS'], 'random focus', subjects, aliases, 'ticktick')?.subject.id, 'subj-dbms');
-  assert.equal(resolveSubjectAlias('[OS] Deadlocks', subjects, aliases, 'gategrind')?.subject.id, 'subj-os');
+  assert.equal(resolveSubject('os morning sprint', subjects)?.subject.id, 'subj-os');
+  assert.equal(resolveSubject('DBMS Lab 02', subjects)?.subject.id, 'subj-dbms');
+  assert.equal(resolveSubjectFromTagsOrTitle(['#DBMS'], 'random focus', subjects)?.subject.id, 'subj-dbms');
+  assert.equal(resolveSubject('[OS] Deadlocks', subjects)?.subject.id, 'subj-os');
 });
 
 test('textParser extracts GATE Grind PYQ rows and warns on unrecognized lines', () => {
@@ -115,4 +97,42 @@ test('legacy GATE Grind sync deduplicates existing tests carrying attemptId', ()
 
   assert.equal(db.gateGrindSnapshot.tests.length, 1);
   assert.equal(db.gateGrindSnapshot.tests[0].score, 75);
+});
+
+test('isGateGrindSyncNoOp ignores aptitude topic key and array ordering', () => {
+  const db = createEmptyDatabase('+0530');
+  db.gateGrindSnapshot = {
+    apiVersion: 1,
+    capturedAt: '2026-12-20T00:00:00.000Z',
+    routesScanned: [],
+    aptitude: {
+      dailyCompleted: false,
+      timedTestsTaken: 2,
+      topics: [
+        { title: 'Verbal', attempts: 5, completed: true, accuracyPercent: 80 },
+        { title: 'Quant', attempts: 10, completed: false, accuracyPercent: 60 },
+      ],
+    },
+    lists: [],
+    tests: [],
+  };
+
+  assert.equal(
+    isGateGrindSyncNoOp(db, {
+      strategy: 'api-v1',
+      apiVersion: 1,
+      subjects: [],
+      aptitude: {
+        timedTestsTaken: 2,
+        dailyCompleted: false,
+        topics: [
+          { accuracyPercent: 60, completed: false, attempts: 10, title: 'Quant' },
+          { accuracyPercent: 80, completed: true, attempts: 5, title: 'Verbal' },
+        ],
+      },
+      lists: [],
+      tests: [],
+    }),
+    true,
+  );
 });

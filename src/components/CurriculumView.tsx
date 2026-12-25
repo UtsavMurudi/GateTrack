@@ -437,8 +437,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         estimatedMinutes: minutes,
         questionCount:
           dppEditDraft.questionCount.trim() === ''
-            ? undefined
-            : Math.max(1, Math.round(Number(dppEditDraft.questionCount))),
+            ? null
+            : Math.max(0, Math.round(Number(dppEditDraft.questionCount))),
         notes: dppEditDraft.notes,
       });
       setEditingDppId(null);

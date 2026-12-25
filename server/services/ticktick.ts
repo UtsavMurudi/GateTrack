@@ -1,13 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
-  AliasRule,
   AppDatabase,
   Subject,
   TickTickFocusResponse,
   TickTickSession,
 } from '../types.js';
-import { resolveSubjectFromTagsOrTitle } from './aliasMapper.js';
+import { resolveSubjectFromTagsOrTitle } from './subjectMatch.js';
 import { addDays } from './spacedRepetition.js';
 
 export const TICKTICK_API_BASE = 'https://api.ticktick.com/open/v1';
@@ -322,13 +321,12 @@ export async function fetchTickTickFocusRecords(
 
 /**
  * Merges incoming sessions into db.ticktickCache while preserving existing
- * manual subject assignments and auto-matching unassigned items via aliases.
+ * manual subject assignments and auto-matching unassigned items by subject name/code.
  */
 export function mergeTickTickSessions(
   existing: TickTickSession[],
   incoming: Array<Omit<TickTickSession, 'subjectId' | 'autoMatchedBy' | 'manualAssignment' | 'cachedAt'>>,
   subjects: Subject[],
-  aliases: AliasRule[],
 ): TickTickSession[] {
   const byId = new Map<string, TickTickSession>(
     existing.filter((s) => s.type === 1).map((s) => [s.id, s]),
@@ -355,8 +353,6 @@ export function mergeTickTickSessions(
       item.tags,
       `${item.title} ${item.taskTitle ?? ''}`,
       subjects,
-      aliases,
-      'ticktick',
     );
 
     byId.set(item.id, {

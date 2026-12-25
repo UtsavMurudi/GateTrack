@@ -13,12 +13,19 @@ export interface StoredPreviewEntry {
 
 const previewMap = new Map<string, StoredPreviewEntry>();
 const PREVIEW_TTL_MS = 60 * 60 * 1000; // 1 hour
+const MAX_PENDING_PREVIEWS = 50;
 
 export function prunePendingPreviews(nowMs = Date.now()): void {
   const cutoff = nowMs - PREVIEW_TTL_MS;
   for (const [id, entry] of previewMap.entries()) {
     if (entry.createdAtMs < cutoff) {
       previewMap.delete(id);
+    }
+  }
+  if (previewMap.size > MAX_PENDING_PREVIEWS) {
+    const ordered = [...previewMap.entries()].sort((a, b) => a[1].createdAtMs - b[1].createdAtMs);
+    for (let i = 0; i < ordered.length - MAX_PENDING_PREVIEWS; i += 1) {
+      previewMap.delete(ordered[i][0]);
     }
   }
 }
@@ -28,13 +35,13 @@ export function storePendingPreview(
   payload: GateGrindSyncPayload,
   preview: SyncPreviewResult,
 ): PendingPreviewSummary {
-  prunePendingPreviews();
   previewMap.set(preview.previewId, {
     kind,
     payload,
     preview,
     createdAtMs: Date.now(),
   });
+  prunePendingPreviews();
   return summarizePreview(preview);
 }
 
@@ -70,6 +77,5 @@ function summarizePreview(preview: SyncPreviewResult): PendingPreviewSummary {
     createdAt: preview.createdAt,
     counts: { ...preview.counts },
     subjectNames: [...names].slice(0, 12),
-    unmatchedCount: preview.unmatchedAliases.length,
   };
 }

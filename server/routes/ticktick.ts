@@ -1,8 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { TickTickStatus } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
-import { cleanTrimmedString } from '../services/validation.js';
 import { addDays } from '../services/spacedRepetition.js';
 import {
   buildTickTickFocusResponse,
@@ -89,7 +87,6 @@ ticktickRouter.get('/focus', async (req, res) => {
         mut.ticktickCache.sessions,
         live.sessions,
         mut.subjects,
-        mut.aliases,
       );
       const nowIso = new Date().toISOString();
       mut.ticktickCache.lastSyncedAt = nowIso;
@@ -111,10 +108,9 @@ ticktickRouter.get('/focus', async (req, res) => {
 });
 
 ticktickRouter.post('/assign', (req, res) => {
-  const { sessionId, subjectId, saveAliasPattern, date } = req.body as {
+  const { sessionId, subjectId, date } = req.body as {
     sessionId?: string;
     subjectId?: string | null;
-    saveAliasPattern?: string;
     date?: string;
   };
   if (!sessionId) {
@@ -136,24 +132,6 @@ ticktickRouter.post('/assign', (req, res) => {
       session.subjectId = subj.id;
       session.manualAssignment = true;
       session.autoMatchedBy = 'manual';
-
-      const cleanAlias = cleanTrimmedString(saveAliasPattern);
-      if (cleanAlias) {
-        const clean = cleanAlias;
-        const exists = db.aliases.some(
-          (a) => a.pattern.toLowerCase() === clean.toLowerCase() && a.subjectId === subj.id,
-        );
-        if (!exists) {
-          db.aliases.push({
-            id: `alias-${randomUUID().slice(0, 8)}`,
-            pattern: clean,
-            matchType: 'contains',
-            source: 'ticktick',
-            subjectId: subj.id,
-            createdAt: new Date().toISOString(),
-          });
-        }
-      }
     }
 
     const focusDate = date || session.date || getTodayLocal(db.settings.timezoneOffset);

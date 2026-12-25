@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import type {
   AppBootstrapResponse,
   BlockType,
+  ConfidenceLevel,
   ScheduledBlock,
 } from '@shared/types';
-import { confidenceBadgeClass, formatClosedTime, formatMinutes } from '@/utils/format';
+import { confidenceBadgeClass, formatClosedTime, formatDateShort, formatMinutes } from '@/utils/format';
 import {
   SurfaceCard,
   RangeSlider,
@@ -13,26 +14,24 @@ import {
   ActionButton,
   ProgressRing,
 } from './ui';
-import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, Sparkles, Upload } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, Sparkles, Upload, X } from 'lucide-react';
 import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
 import { DoneListAndWinsCard } from './dashboard/DoneListAndWinsCard';
 
 export interface DashboardViewProps {
   data: AppBootstrapResponse;
   onNavigate: (tab: string) => void;
-  onToggleBlock: (date: string, block: ScheduledBlock) => Promise<void>;
+  onToggleBlock: (
+    date: string,
+    block: ScheduledBlock,
+    actualMinutes?: number,
+    confidence?: ConfidenceLevel,
+  ) => Promise<void>;
   onCapacityChange: (minutes: number) => Promise<void>;
   onOpenCloseDay: () => void;
   onOpenSyncModal: () => void;
   onLoadDemo: () => Promise<void>;
   busyAction?: string | null;
-}
-
-function formatDisplayDate(iso: string): string {
-  const parts = iso.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function blockStatusTone(type: BlockType, done: boolean): 'olive' | 'amber' | 'cobalt' | 'red' {
@@ -64,6 +63,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     data;
 
   const [expandedRevIds, setExpandedRevIds] = useState<Set<string>>(() => new Set());
+  const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const toggleRevExpanded = (id: string) => {
     setExpandedRevIds((prev) => {
       const next = new Set(prev);
@@ -121,7 +121,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     {
       done: setupChecklist.examDateSet,
       title: 'Confirm Target Exam Date',
-      desc: `Currently locked to ${formatDisplayDate(settings.examDate)} (${countdown.daysRemaining}d remaining).`,
+      desc: `Currently locked to ${formatDateShort(settings.examDate)} (${countdown.daysRemaining}d remaining).`,
       actionLabel: 'Adjust in Settings',
       onClick: () => onNavigate('settings'),
     },
@@ -267,7 +267,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="feedback-callout" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', lineHeight: 1.55 }}>
               <StatusDot color="cobalt" />
               <span>
-                Clean workspace initialized targeting <strong>{formatDisplayDate(settings.examDate)}</strong>. Zero hidden fake data — connect your real sources below or explore with a clearly badged, one-click wipeable Demo Workspace.
+                Clean workspace initialized targeting <strong>{formatDateShort(settings.examDate)}</strong>. Zero hidden fake data — connect your real sources below or explore with a clearly badged, one-click wipeable Demo Workspace.
               </span>
             </div>
             <div className="grid-2">
@@ -731,28 +731,69 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   return (
                     <div
                       key={block.id}
-                      className={`ui-list-item ${done ? 'ui-list-item-done' : ''} ${isFocusActive ? 'focus-active' : ''}`}
+                      className={`ui-list-item flex-col ${done ? 'ui-list-item-done' : ''} ${isFocusActive ? 'focus-active' : ''}`}
+                      style={{ alignItems: 'stretch', gap: '6px' }}
                     >
-                      <div className="flex-row gap-2 flex-1" style={{ minWidth: 0 }}>
-                        <button
-                          type="button"
-                          className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}
-                          aria-label={`Toggle ${block.title}`}
-                          onClick={() => void onToggleBlock(todayPlan.date, block)}
-                        >
-                          {done ? <Check size={12} className="check-morph" /> : null}
-                        </button>
-                        <div className="flex-1" style={{ minWidth: 0 }}>
-                          <div className="ui-list-item-title">
-                            {block.subjectCode} · {block.title}
-                          </div>
-                          <div className="ui-list-item-meta">
-                            {block.plannedMinutes}m planned · {block.meta ? `${block.meta} · ` : ''}
-                            {block.type.toUpperCase()}
+                      <div className="flex-between gap-2" style={{ width: '100%' }}>
+                        <div className="flex-row gap-2 flex-1" style={{ minWidth: 0 }}>
+                          <button
+                            type="button"
+                            className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}
+                            aria-label={`Toggle ${block.title}`}
+                            onClick={() => {
+                              if (!done && block.type === 'revision') {
+                                setGradingBlockId((prev) => (prev === block.id ? null : block.id));
+                              } else {
+                                setGradingBlockId(null);
+                                void onToggleBlock(todayPlan.date, block);
+                              }
+                            }}
+                          >
+                            {done ? <Check size={12} className="check-morph" /> : null}
+                          </button>
+                          <div className="flex-1" style={{ minWidth: 0 }}>
+                            <div className="ui-list-item-title">
+                              {block.subjectCode} · {block.title}
+                            </div>
+                            <div className="ui-list-item-meta">
+                              {block.plannedMinutes}m planned · {block.meta ? `${block.meta} · ` : ''}
+                              {block.type.toUpperCase()}
+                            </div>
                           </div>
                         </div>
+                        <StatusDot color={blockStatusTone(block.type, done)} />
                       </div>
-                      <StatusDot color={blockStatusTone(block.type, done)} />
+                      {!done && block.type === 'revision' && gradingBlockId === block.id && (
+                        <div
+                          className="flex-row gap-1 flex-wrap"
+                          role="group"
+                          aria-label={`Grade confidence for ${block.title}`}
+                          style={{ paddingLeft: '30px', alignItems: 'center' }}
+                        >
+                          {(['low', 'medium', 'high'] as const).map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              className={`conf-btn conf-btn-${lvl}`}
+                              onClick={() => {
+                                setGradingBlockId(null);
+                                void onToggleBlock(todayPlan.date, block, undefined, lvl);
+                              }}
+                            >
+                              {lvl === 'low' ? 'Low' : lvl === 'medium' ? 'Med' : 'High'}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className="btn-rect"
+                            aria-label="Cancel grading"
+                            onClick={() => setGradingBlockId(null)}
+                            style={{ padding: '4px 6px' }}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 });

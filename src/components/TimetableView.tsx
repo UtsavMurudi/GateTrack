@@ -270,7 +270,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       return;
     }
     try {
-      await api.delete(`/timetable/days/${fromDate}/blocks/${block.id}`);
       await api.post(`/timetable/days/${nextDay.date}/blocks`, {
         type: block.type,
         subjectId: block.subjectId,
@@ -279,6 +278,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         dppId: block.dppId,
         revisionId: block.revisionId,
       });
+      await api.delete(`/timetable/days/${fromDate}/blocks/${block.id}`);
       await onRefresh();
       onNotify(`Deferred "${block.title}" → ${nextDay.date}.`, 'olive');
     } catch (err) {

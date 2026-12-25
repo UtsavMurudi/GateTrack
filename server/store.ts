@@ -166,6 +166,9 @@ function assertValidSubjectArray(subjects: unknown): Subject[] {
     if (!Array.isArray(s.chapters) || !Array.isArray(s.dpps)) {
       throw new Error(`Invalid backup schema: subjects[${i}] must contain chapters and dpps arrays.`);
     }
+    if (s.pyqLogs !== undefined && !Array.isArray(s.pyqLogs)) {
+      throw new Error(`Invalid backup schema: subjects[${i}].pyqLogs must be an array.`);
+    }
     for (let j = 0; j < s.chapters.length; j += 1) {
       const ch = s.chapters[j] as Record<string, unknown> | null;
       if (!ch || typeof ch !== 'object' || !Array.isArray(ch.lectures)) {
@@ -192,7 +195,17 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
   delete restSettings.showScrews;
   delete restSettings.ticktickPomodoroEnabled;
   delete restSettings.ticktickStopwatchEnabled;
-  const rawSubjects = Array.isArray(raw.subjects) ? raw.subjects : [];
+  const rawSubjects: Subject[] = Array.isArray(raw.subjects)
+    ? raw.subjects.map((s) => ({
+        ...s,
+        chapters: Array.isArray(s.chapters) ? s.chapters : [],
+        dpps: Array.isArray(s.dpps) ? s.dpps : [],
+        pyqLogs: Array.isArray(s.pyqLogs) ? s.pyqLogs : [],
+        pyqTarget: typeof s.pyqTarget === 'number' && Number.isFinite(s.pyqTarget) ? s.pyqTarget : 0,
+        pyqSolved: typeof s.pyqSolved === 'number' && Number.isFinite(s.pyqSolved) ? s.pyqSolved : 0,
+        order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : 0,
+      }))
+    : [];
   const validSubjectIds = new Set(rawSubjects.map((s) => s.id));
   const rawActiveIds = Array.isArray(raw.settings?.activeSubjectIds)
     ? raw.settings!.activeSubjectIds
@@ -253,7 +266,14 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
               },
         )
       : [],
-    timetable: raw.timetable && typeof raw.timetable === 'object' ? raw.timetable : {},
+    timetable:
+      raw.timetable && typeof raw.timetable === 'object' && !Array.isArray(raw.timetable)
+        ? Object.fromEntries(
+            Object.entries(raw.timetable).filter(
+              ([, plan]) => Boolean(plan && typeof plan === 'object' && Array.isArray(plan.blocks)),
+            ),
+          )
+        : {},
     aliases: Array.isArray(raw.aliases) ? raw.aliases : [],
     ticktickCache: {
       sessions: Array.isArray(raw.ticktickCache?.sessions) ? raw.ticktickCache!.sessions : [],

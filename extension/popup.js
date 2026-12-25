@@ -184,7 +184,8 @@
   }
 
   function downloadJson(mode, payload) {
-    const dateStamp = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const filename = `gcc-${mode || 'sync'}-${dateStamp}.json`;
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

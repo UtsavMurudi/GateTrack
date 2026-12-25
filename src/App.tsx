@@ -7,7 +7,7 @@ import type {
   ScheduledBlock,
   SyncPreviewResult,
 } from '@shared/types';
-import { formatTimerShort } from '@/utils/format';
+import { formatDateShort, formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
 import {
   dismissStopwatchFromBar,
@@ -122,13 +122,6 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel
   { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
-
-function formatDateShort(iso: string): string {
-  const parts = iso.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 export const App: React.FC = () => {
   const { mode, setMode } = useTheme();

@@ -778,6 +778,8 @@ curriculumRouter.delete('/subjects/:subjectId/dpps/:dppId', (req, res) => {
     if (idx === -1) return false;
     subj.dpps.splice(idx, 1);
     pruneBlocksFromUnclosedPlans(db, (b) => b.dppId === req.params.dppId);
+    const today = getTodayLocal(db.settings.timezoneOffset);
+    recalculateFutureOnly(db, today, 13);
     return true;
   });
   if (!deleted) {
@@ -800,12 +802,20 @@ curriculumRouter.post('/subjects/:subjectId/pyqs', (req, res) => {
     res.status(400).json({ error: 'Non-zero PYQ count is required.' });
     return;
   }
+  if (date !== undefined && date !== '' && !isValidIsoDate(date)) {
+    res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
+    return;
+  }
   const parsedCorrect =
     correctCount !== undefined ? parseFiniteInt(correctCount, 0) : undefined;
   const parsedMinutes =
     minutesSpent !== undefined ? parseFiniteInt(minutesSpent, 0) : undefined;
   if (parsedCorrect === null || parsedMinutes === null) {
     res.status(400).json({ error: 'PYQ numeric fields must be valid finite numbers.' });
+    return;
+  }
+  if (parsedCorrect !== undefined && delta > 0 && parsedCorrect > delta) {
+    res.status(400).json({ error: 'correctCount cannot exceed count.' });
     return;
   }
 

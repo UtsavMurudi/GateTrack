@@ -65,6 +65,7 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
   const [busy, setBusy] = useState(false);
 
   const [pmItemDraft, setPmItemDraft] = useState<Record<string, { ref: string; bucket: PostMortemBucket; mistakeBucket: MistakeBucket; note: string }>>({});
+  const [passDrafts, setPassDrafts] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -154,9 +155,30 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
     }
   };
 
-  const handleUpdatePass = async (subj: Subject, field: 'pass1Done' | 'pass2Done' | 'pass3Done', value: number) => {
+  const handleUpdatePass = async (subj: Subject, field: 'pass1Done' | 'pass2Done' | 'pass3Done', prevValue: number) => {
+    const key = `${subj.id}:${field}`;
+    const raw = passDrafts[key];
+    if (raw === undefined) return;
+    const clear = () =>
+      setPassDrafts((prev) => {
+        if (!(key in prev)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || raw.trim() === '') {
+      clear();
+      return;
+    }
+    const nextVal = Math.max(0, Math.round(parsed));
+    if (nextVal === prevValue) {
+      clear();
+      return;
+    }
     try {
-      await api.patch(`/analysis/subjects/${subj.id}/pyq-passes`, { [field]: Math.max(0, Math.round(value)) });
+      await api.patch(`/analysis/subjects/${subj.id}/pyq-passes`, { [field]: nextVal });
+      clear();
       await onRefresh();
       onNotify(`Updated ${subj.code} ${field}.`, 'cobalt');
     } catch (err) {
@@ -428,8 +450,9 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
                           type="number"
                           className="field-input tabular-nums"
                           style={{ width: '80px', height: '30px', fontSize: '12px' }}
-                          defaultValue={p.pass1Done}
-                          onBlur={(e) => void handleUpdatePass(s, 'pass1Done', Number(e.target.value))}
+                          value={passDrafts[`${s.id}:pass1Done`] ?? String(p.pass1Done)}
+                          onChange={(e) => setPassDrafts((prev) => ({ ...prev, [`${s.id}:pass1Done`]: e.target.value }))}
+                          onBlur={() => void handleUpdatePass(s, 'pass1Done', p.pass1Done)}
                         />
                       </td>
                       <td>
@@ -437,8 +460,9 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
                           type="number"
                           className="field-input tabular-nums"
                           style={{ width: '80px', height: '30px', fontSize: '12px' }}
-                          defaultValue={p.pass2Done}
-                          onBlur={(e) => void handleUpdatePass(s, 'pass2Done', Number(e.target.value))}
+                          value={passDrafts[`${s.id}:pass2Done`] ?? String(p.pass2Done)}
+                          onChange={(e) => setPassDrafts((prev) => ({ ...prev, [`${s.id}:pass2Done`]: e.target.value }))}
+                          onBlur={() => void handleUpdatePass(s, 'pass2Done', p.pass2Done)}
                         />
                       </td>
                       <td>
@@ -446,8 +470,9 @@ export const AnalysisWorkbench: React.FC<AnalysisWorkbenchProps> = ({
                           type="number"
                           className="field-input tabular-nums"
                           style={{ width: '80px', height: '30px', fontSize: '12px' }}
-                          defaultValue={p.pass3Done}
-                          onBlur={(e) => void handleUpdatePass(s, 'pass3Done', Number(e.target.value))}
+                          value={passDrafts[`${s.id}:pass3Done`] ?? String(p.pass3Done)}
+                          onChange={(e) => setPassDrafts((prev) => ({ ...prev, [`${s.id}:pass3Done`]: e.target.value }))}
+                          onBlur={() => void handleUpdatePass(s, 'pass3Done', p.pass3Done)}
                         />
                       </td>
                       <td className="tabular-nums text-muted">{s.pyqTarget}</td>

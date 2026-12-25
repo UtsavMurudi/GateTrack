@@ -315,3 +315,39 @@ test('buildActivityHeatmap classifies partial, baseline, and +1 through +5+ over
   assert.equal(heatmap.find((d) => d.date === today)?.tier, 'plus5');
   assert.equal(heatmap.find((d) => d.date === today)?.level, 7);
 });
+
+test('activity heatmap and done list convert UTC timestamps into local timezone day', () => {
+  const db = createEmptyDatabase('+0530');
+  // 2026-12-25T20:00:00.000Z is 2026-12-26T01:30:00+0530 (IST).
+  const lateNightUtc = '2026-12-25T20:00:00.000Z';
+  db.subjects = [
+    {
+      id: 'subj-ist',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      chapters: [
+        {
+          id: 'ch-ist',
+          subjectId: 'subj-ist',
+          title: 'Paging',
+          order: 1,
+          lectures: [
+            { id: 'lec-ist', title: 'TLB', order: 1, durationMinutes: 60, completed: true, completedAt: lateNightUtc },
+          ],
+        },
+      ],
+      dpps: [],
+    },
+  ];
+  const heatmap = buildActivityHeatmap(db, '2026-12-26', 7, '+0530');
+  assert.equal(heatmap.find((d) => d.date === '2026-12-25')?.lecturesDone, 0);
+  assert.equal(heatmap.find((d) => d.date === '2026-12-26')?.lecturesDone, 1);
+
+  const doneToday = buildDoneList(db, '2026-12-26', '+0530');
+  assert.equal(doneToday.filter((i) => i.kind === 'lecture').length, 1);
+  assert.equal(buildDoneList(db, '2026-12-25', '+0530').filter((i) => i.kind === 'lecture').length, 0);
+});

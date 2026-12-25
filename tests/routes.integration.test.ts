@@ -886,4 +886,125 @@ describe('HTTP routes & store security/integrity integration', () => {
     };
     assert.ok(Object.keys(restoredDisk.timetable).length > 0);
   });
+
+  it('round-2 audit fixes: no-op auto-apply skip, partial backup validation, pyq date, dpp delete, revision restore, analysis routes', async () => {
+      // No-op auto-apply GATE Grind sync does not churn backups or audit entries
+      await req('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoApplyGateGrindApi: true }),
+      });
+      const ggBody = {
+        source: 'thegategrind.online',
+        strategy: 'api-v1',
+        apiVersion: 1,
+        subjects: [{ name: 'NoOpSubj', pyqSolved: 5, pyqTotal: 20 }],
+        progress: { overallPyqSolved: 5, overallPyqTotal: 20 },
+        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+        lists: [],
+        tests: [],
+      };
+      const firstApply = await req('/api/sync/preview/gategrind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ggBody),
+      });
+      assert.equal(firstApply.status, 200);
+      const backupsBefore = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
+      const auditBefore = ((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length;
+
+      const secondApply = await req('/api/sync/preview/gategrind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...ggBody, capturedAt: '2026-12-26T00:00:00.000Z' }),
+      });
+      assert.equal(secondApply.status, 200);
+      assert.equal((secondApply.json() as { unchanged?: boolean }).unchanged, true);
+      assert.equal(((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length, backupsBefore);
+      assert.equal(((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length, auditBefore);
+
+      // Partial backup missing pyqLogs & with null timetable entry restores safely and boots
+      const partialRestore = await req('/api/sync/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data: {
+            subjects: [{ id: 's-min', name: 'Minimal', chapters: [], dpps: [] }],
+            timetable: { '2026-12-25': null },
+          },
+        }),
+      });
+      assert.equal(partialRestore.status, 200);
+      assert.equal((await req('/api/bootstrap')).status, 200);
+
+      // PYQ log validates date and correctCount <= count
+      const badPyqDate = await req('/api/curriculum/subjects/s-min/pyqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 5, date: 'not-a-date' }),
+      });
+      assert.equal(badPyqDate.status, 400);
+      const badCorrect = await req('/api/curriculum/subjects/s-min/pyqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 3, correctCount: 5 }),
+      });
+      assert.equal(badCorrect.status, 400);
+
+      // Deleting a DPP removes it cleanly and succeeds
+      const dppRes = (await req('/api/curriculum/subjects/s-min/dpps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'DPP 1', estimatedMinutes: 45 }),
+      })).json() as { dpp: { id: string } };
+      const delDpp = await req(`/api/curriculum/subjects/s-min/dpps/${dppRes.dpp.id}`, {
+        method: 'DELETE',
+      });
+      assert.equal(delDpp.status, 200);
+
+      // Revision delete + /restore preserves FSRS state, history, and notes
+      const revCreated = (await req('/api/revision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subjectId: 's-min', chapterTitle: 'Deadlocks', date: '2026-12-20' }),
+      })).json() as { row: { id: string } };
+      const revReviewed = (await req(`/api/revision/${revCreated.row.id}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confidence: 'high', date: '2026-12-25', note: 'Solid' }),
+      })).json() as { row: { id: string; history: unknown[]; fsrs: { stability: number; reps: number }; notes?: string } };
+      await req(`/api/revision/${revReviewed.row.id}`, { method: 'DELETE' });
+      const revRestored = await req('/api/revision/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(revReviewed.row),
+      });
+      assert.equal(revRestored.status, 201);
+      const restoredRow = (revRestored.json() as { row: typeof revReviewed.row }).row;
+      assert.equal(restoredRow.history.length, revReviewed.row.history.length);
+      assert.equal(restoredRow.fsrs.stability, revReviewed.row.fsrs.stability);
+      assert.equal(restoredRow.notes, 'Solid');
+
+      // Analysis HTTP routes: mistake CRUD, pyq-passes, and war-sheet
+      const mstRes = await req('/api/analysis/mistakes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bucket: 'S', subjectId: 's-min', prompt: 'Sign error', fixRule: 'Double check minus' }),
+      });
+      assert.equal(mstRes.status, 201);
+      const mstId = (mstRes.json() as { mistake: { id: string } }).mistake.id;
+      assert.equal((await req(`/api/analysis/mistakes/${mstId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resolved: true }),
+      })).status, 200);
+      assert.equal((await req('/api/analysis/subjects/s-min/pyq-passes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pass1Done: 10, pass2Done: 4, pass3Done: 1 }),
+      })).status, 200);
+      const warSheet = await req('/api/analysis/war-sheet');
+      assert.equal(warSheet.status, 200);
+      assert.equal((await req(`/api/analysis/mistakes/${mstId}`, { method: 'DELETE' })).status, 200);
+  });
 });

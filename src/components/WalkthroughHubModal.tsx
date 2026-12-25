@@ -13,6 +13,7 @@ export interface WalkthroughHubModalProps {
   completedIds: Set<string>;
   onClose: () => void;
   onStartWalkthrough: (item: WalkthroughItem) => void;
+  onStartFullTour?: () => void;
   onResetProgress: () => void;
   onOpenSetupWizard?: () => void;
 }
@@ -22,6 +23,7 @@ export const WalkthroughHubModal: React.FC<WalkthroughHubModalProps> = ({
   completedIds,
   onClose,
   onStartWalkthrough,
+  onStartFullTour,
   onResetProgress,
   onOpenSetupWizard,
 }) => {
@@ -191,6 +193,17 @@ export const WalkthroughHubModal: React.FC<WalkthroughHubModalProps> = ({
 
       <div className="wt-hub-footer">
         <div className="flex-row gap-2 flex-wrap">
+          {onStartFullTour && (
+            <button
+              type="button"
+              className="btn-pop"
+              onClick={onStartFullTour}
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+            >
+              <Play size={12} aria-hidden="true" />
+              Start Full Tour (all {WALKTHROUGHS.length})
+            </button>
+          )}
           {onOpenSetupWizard && (
             <ActionButton
               size="sm"

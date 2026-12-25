@@ -6,6 +6,11 @@ import { ArrowLeft, ArrowRight, Check, LayoutGrid, X } from 'lucide-react';
 export interface WalkthroughSpotlightProps {
   walkthrough: WalkthroughItem | null;
   stepIndex: number;
+  sequenceInfo?: {
+    current: number;
+    total: number;
+    nextTitle?: string;
+  };
   onStepChange: (nextIndex: number) => void;
   onNavigateTab: (tab: WalkthroughStep['tab']) => void;
   onExpandGoalPlanner: () => void;
@@ -28,6 +33,7 @@ function clamp(val: number, min: number, max: number): number {
 export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
   walkthrough,
   stepIndex,
+  sequenceInfo,
   onStepChange,
   onNavigateTab,
   onExpandGoalPlanner,
@@ -215,7 +221,11 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
         style={{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }}
       >
         <div className="wt-popover-top">
-          <span className="wt-popover-tour-name">{walkthrough.title}</span>
+          <span className="wt-popover-tour-name">
+            {sequenceInfo
+              ? `Tour ${sequenceInfo.current}/${sequenceInfo.total} · ${walkthrough.title}`
+              : walkthrough.title}
+          </span>
           <div className="flex-row gap-1" style={{ alignItems: 'center' }}>
             <span className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '10.5px' }}>
               {stepIndex + 1}/{total}
@@ -264,6 +274,12 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
           </div>
         )}
 
+        {isLast && sequenceInfo?.nextTitle && (
+          <div className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+            Up next: <strong className="text-bright">{sequenceInfo.nextTitle}</strong>
+          </div>
+        )}
+
         <div className="wt-popover-footer">
           <div className="flex-row gap-1">
             <ActionButton
@@ -294,8 +310,17 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
                 onClick={() => onComplete(walkthrough.id)}
                 style={{ padding: '6px 12px', fontSize: '12px' }}
               >
-                <Check size={13} aria-hidden="true" />
-                Done
+                {sequenceInfo?.nextTitle ? (
+                  <>
+                    Next Tour
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    <Check size={13} aria-hidden="true" />
+                    {sequenceInfo ? 'Finish All' : 'Done'}
+                  </>
+                )}
               </button>
             ) : (
               <ActionButton

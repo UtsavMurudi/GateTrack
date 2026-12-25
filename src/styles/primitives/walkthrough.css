@@ -193,6 +193,12 @@ dialog.wt-hub-dialog::backdrop {
   gap: 10px;
 }
 
+/* Keep toasts clear of the bottom-right walkthrough popover */
+body:has(.wt-popover) .toast-stack {
+  top: 66px;
+  bottom: auto;
+}
+
 .wt-popover-top {
   display: flex;
   align-items: center;

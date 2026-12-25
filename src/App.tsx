@@ -47,6 +47,7 @@ import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
 import { WalkthroughSpotlight } from '@/components/WalkthroughSpotlight';
 import {
   readCompletedWalkthroughs,
+  WALKTHROUGHS,
   writeCompletedWalkthroughs,
   type WalkthroughItem,
 } from '@/data/walkthroughs';
@@ -200,6 +201,7 @@ export const App: React.FC = () => {
   const [walkthroughHubOpen, setWalkthroughHubOpen] = useState(false);
   const [activeWalkthrough, setActiveWalkthrough] = useState<WalkthroughItem | null>(null);
   const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
+  const [tourSequence, setTourSequence] = useState<string[] | null>(null);
   const [completedWalkthroughs, setCompletedWalkthroughs] = useState<Set<string>>(() =>
     readCompletedWalkthroughs(),
   );
@@ -414,11 +416,36 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOnboardingComplete = async (navigateTab?: string) => {
+  const buildTourSequence = useCallback((startTab?: string): string[] => {
+    const allIds = WALKTHROUGHS.map((w) => w.id);
+    if (startTab === 'timetable') {
+      const idx = allIds.indexOf('timetable-setup');
+      if (idx > 0) return [...allIds.slice(idx), ...allIds.slice(0, idx)];
+    }
+    return allIds;
+  }, []);
+
+  const startFullGuidedTour = useCallback((startTab?: string) => {
+    const seq = buildTourSequence(startTab);
+    const first = WALKTHROUGHS.find((w) => w.id === seq[0]);
+    if (!first) return;
+    setWalkthroughHubOpen(false);
+    setTourSequence(seq);
+    setActiveWalkthrough(first);
+    setWalkthroughStepIndex(0);
+    setActiveTab(first.tab);
+  }, [buildTourSequence, setActiveTab]);
+
+  const handleOnboardingComplete = async (navigateTab?: string, startFullTour = false) => {
     setOnboardingOpen(false);
     await loadBootstrap();
     if (isNavKey(navigateTab)) {
       setActiveTab(navigateTab);
+    }
+    if (startFullTour) {
+      window.setTimeout(() => {
+        startFullGuidedTour(navigateTab);
+      }, 220);
     }
   };
 
@@ -448,15 +475,18 @@ export const App: React.FC = () => {
 
   const handleCloseWalkthrough = useCallback(() => {
     setActiveWalkthrough(null);
+    setTourSequence(null);
   }, []);
 
   const handleBackToWalkthroughHub = useCallback(() => {
     setActiveWalkthrough(null);
+    setTourSequence(null);
     setWalkthroughHubOpen(true);
   }, []);
 
   const handleStartWalkthrough = useCallback((item: WalkthroughItem) => {
     setWalkthroughHubOpen(false);
+    setTourSequence(null);
     setActiveWalkthrough(item);
     setWalkthroughStepIndex(0);
     setActiveTab(item.tab);
@@ -469,9 +499,26 @@ export const App: React.FC = () => {
       writeCompletedWalkthroughs(next);
       return next;
     });
+
+    if (tourSequence) {
+      const idx = tourSequence.indexOf(walkthroughId);
+      const nextId = idx >= 0 && idx < tourSequence.length - 1 ? tourSequence[idx + 1] : null;
+      const nextTour = nextId ? WALKTHROUGHS.find((w) => w.id === nextId) : null;
+      if (nextTour) {
+        setActiveWalkthrough(nextTour);
+        setWalkthroughStepIndex(0);
+        setActiveTab(nextTour.tab);
+        return;
+      }
+      setActiveWalkthrough(null);
+      setTourSequence(null);
+      notify(`All ${tourSequence.length} feature walkthroughs completed! Replay anytime from Guide.`, 'olive');
+      return;
+    }
+
     setActiveWalkthrough(null);
     notify('Walkthrough completed! Open Guide anytime to replay or explore more.', 'olive');
-  }, [notify]);
+  }, [notify, tourSequence, setActiveTab]);
 
   const handleResetWalkthroughs = useCallback(() => {
     const empty = new Set<string>();
@@ -1026,10 +1073,6 @@ export const App: React.FC = () => {
           onThemeChange={handleModeChange}
           onComplete={handleOnboardingComplete}
           onSkip={handleOnboardingSkip}
-          onOpenWalkthroughs={() => {
-            setOnboardingOpen(false);
-            setWalkthroughHubOpen(true);
-          }}
           onNotify={notify}
         />
       )}
@@ -1039,6 +1082,7 @@ export const App: React.FC = () => {
         completedIds={completedWalkthroughs}
         onClose={() => setWalkthroughHubOpen(false)}
         onStartWalkthrough={handleStartWalkthrough}
+        onStartFullTour={() => startFullGuidedTour(activeTab)}
         onResetProgress={handleResetWalkthroughs}
         onOpenSetupWizard={() => setOnboardingOpen(true)}
       />
@@ -1046,6 +1090,18 @@ export const App: React.FC = () => {
       <WalkthroughSpotlight
         walkthrough={activeWalkthrough}
         stepIndex={walkthroughStepIndex}
+        sequenceInfo={(() => {
+          if (!tourSequence || !activeWalkthrough) return undefined;
+          const idx = tourSequence.indexOf(activeWalkthrough.id);
+          if (idx < 0) return undefined;
+          const nextId = idx < tourSequence.length - 1 ? tourSequence[idx + 1] : null;
+          const nextItem = nextId ? WALKTHROUGHS.find((w) => w.id === nextId) : null;
+          return {
+            current: idx + 1,
+            total: tourSequence.length,
+            nextTitle: nextItem?.title,
+          };
+        })()}
         onStepChange={setWalkthroughStepIndex}
         onNavigateTab={setActiveTab}
         onExpandGoalPlanner={handleTourExpandGoal}

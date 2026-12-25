@@ -34,9 +34,8 @@ export interface OnboardingWizardProps {
   data: AppBootstrapResponse;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
-  onComplete: (navigateTab?: string) => Promise<void>;
+  onComplete: (navigateTab?: string, startFullTour?: boolean) => Promise<void>;
   onSkip: () => Promise<void>;
-  onOpenWalkthroughs?: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -76,7 +75,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onThemeChange,
   onComplete,
   onSkip,
-  onOpenWalkthroughs,
   onNotify,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -110,6 +108,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const [busy, setBusy] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [startGuidedTour, setStartGuidedTour] = useState(true);
 
   // Sync native <dialog> top-layer state cleanly with React `open`
   useEffect(() => {
@@ -119,6 +118,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     if (open) {
       setStep(0);
       setInlineError(null);
+      setStartGuidedTour(true);
       setStartPath(data.subjects.length > 0 ? 'keep' : 'template');
       setExamDate(data.settings.examDate);
       setTimezoneOffset(data.settings.timezoneOffset);
@@ -364,7 +364,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           : 'Setup saved. Your workbench is ready.',
         'olive',
       );
-      await onComplete(targetTab);
+      await onComplete(targetTab, startGuidedTour);
     } catch (err) {
       setInlineError(err instanceof Error ? err.message : 'Could not finish setup.');
     } finally {
@@ -946,23 +946,30 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
               <div style={{ fontSize: '12px', lineHeight: 1.55 }}>
                 {selectedCodes.length > 0
-                  ? `Open Today's Plan and check off your first ${selectedCodes[0]} block — your EWMA pace and earned-foil heatmap start calibrating immediately.`
+                  ? `Clicking Open Today's Plan takes you straight to your ${selectedCodes[0]} block and starts the interactive one-by-one feature walkthrough.`
                   : startPath === 'blank'
-                    ? 'Add your first subject in Curriculum & DPPs (or paste a syllabus list via Sync) to unlock adaptive daily scheduling.'
-                    : 'Head to Timetable to pick 2–3 active subjects and build today’s whole-block study queue.'}
+                    ? 'Launching opens your clean workbench and walks you through every tool step by step so nothing is hidden.'
+                    : 'Launching opens your Timetable and walks you through every day-to-day action one by one.'}
               </div>
-              {onOpenWalkthroughs && (
-                <div style={{ marginTop: '10px' }}>
-                  <ActionButton
-                    size="sm"
-                    variant="ghost"
-                    onClick={onOpenWalkthroughs}
-                  >
-                    Browse Feature Walkthroughs (all 13 tours)
-                    <ArrowRight size={12} aria-hidden="true" />
-                  </ActionButton>
-                </div>
-              )}
+              <label
+                className="flex-row gap-2"
+                style={{
+                  marginTop: '10px',
+                  paddingTop: '10px',
+                  borderTop: '1px solid var(--feedback-line)',
+                  cursor: 'pointer',
+                  alignItems: 'center',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={startGuidedTour}
+                  onChange={(e) => setStartGuidedTour(e.target.checked)}
+                />
+                <span>Start one-by-one guided walkthrough right after launching (all 13 tours)</span>
+              </label>
             </div>
           </div>
         )}

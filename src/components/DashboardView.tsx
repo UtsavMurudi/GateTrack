@@ -4,7 +4,7 @@ import type {
   BlockType,
   ScheduledBlock,
 } from '@shared/types';
-import { formatClosedTime, formatMinutes } from '@/utils/format';
+import { confidenceBadgeClass, formatClosedTime, formatMinutes } from '@/utils/format';
 import {
   SurfaceCard,
   RangeSlider,
@@ -45,9 +45,10 @@ function blockStatusTone(type: BlockType, done: boolean): 'olive' | 'amber' | 'c
 }
 
 function confidenceBadge(conf: 'low' | 'medium' | 'high') {
-  if (conf === 'low') return { cls: 'badge badge-red', led: 'red' as const, text: 'Low' };
-  if (conf === 'medium') return { cls: 'badge badge-amber', led: 'amber' as const, text: 'Medium' };
-  return { cls: 'badge badge-olive', led: 'olive' as const, text: 'High' };
+  const cls = `badge ${confidenceBadgeClass(conf)}`;
+  if (conf === 'low') return { cls, led: 'red' as const, text: 'Low' };
+  if (conf === 'medium') return { cls, led: 'amber' as const, text: 'Medium' };
+  return { cls, led: 'olive' as const, text: 'High' };
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({

@@ -9,6 +9,7 @@ import type {
   SourceKind,
   Subject,
 } from '@shared/types';
+import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import { api } from '@/utils/api';
 import {
   ConfirmModal,
@@ -51,24 +52,6 @@ interface LectureEditDraft {
   minutes: string;
   plannedDate: string;
   notes: string;
-}
-
-function readBoolPref(key: string, fallback: boolean): boolean {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) return fallback;
-    return raw === '1' || raw === 'true';
-  } catch {
-    return fallback;
-  }
-}
-
-function writeBoolPref(key: string, value: boolean): void {
-  try {
-    window.localStorage.setItem(key, value ? '1' : '0');
-  } catch {
-    // Ignore storage errors
-  }
 }
 
 export interface CurriculumViewProps {

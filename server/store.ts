@@ -54,6 +54,7 @@ function isoWeekKey(date: Date): string {
  */
 export function selectGfsBackupsToKeep(
   files: Array<{ name: string; mtime: number }>,
+  tzOffset = '+0530',
 ): { keep: Set<string>; tiers: Map<string, 'recent' | 'daily' | 'weekly' | 'monthly'> } {
   const sorted = [...files].sort((a, b) => b.mtime - a.mtime);
   const keep = new Set<string>();
@@ -65,7 +66,7 @@ export function selectGfsBackupsToKeep(
   for (let i = 0; i < sorted.length; i += 1) {
     const f = sorted[i];
     const d = new Date(f.mtime);
-    const dayKey = d.toISOString().slice(0, 10);
+    const dayKey = toLocalDateString(d.toISOString(), tzOffset);
     const weekKey = isoWeekKey(d);
     const monthKey = dayKey.slice(0, 7);
 
@@ -379,7 +380,7 @@ export function createBackup(label = 'auto'): BackupInfo {
     }))
     .sort((a, b) => b.mtime - a.mtime);
 
-  const { keep } = selectGfsBackupsToKeep(files);
+  const { keep } = selectGfsBackupsToKeep(files, db.settings.timezoneOffset);
   for (const candidate of files) {
     if (keep.has(candidate.name)) continue;
     try {
@@ -413,7 +414,8 @@ export function listBackups(): BackupInfo[] {
     })
     .sort((a, b) => b.mtime - a.mtime);
 
-  const { tiers } = selectGfsBackupsToKeep(entries);
+  const tzOffset = cachedDb?.settings.timezoneOffset ?? '+0530';
+  const { tiers } = selectGfsBackupsToKeep(entries, tzOffset);
   return entries.map((e) => ({
     filename: e.name,
     createdAt: e.createdAt,

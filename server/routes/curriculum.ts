@@ -25,7 +25,7 @@ import {
   recalculateFutureOnly,
   syncBlocksForEntity,
 } from '../services/scheduler.js';
-import { parseFiniteInt } from '../services/validation.js';
+import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
 
 function validateHttpUrl(value: unknown): { ok: true; url?: string } | { ok: false } {
   const cleaned = cleanOptionalText(value);
@@ -41,7 +41,6 @@ function validateHttpUrl(value: unknown): { ok: true; url?: string } | { ok: fal
   }
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TEST_KINDS: PlannedTest['kind'][] = ['weekly', 'full_syllabus', 'other'];
 const SOURCE_KINDS: SourceKind[] = ['batch', 'khazana'];
 const SWITCH_MODES: SourceSwitchMode[] = [
@@ -50,12 +49,6 @@ const SWITCH_MODES: SourceSwitchMode[] = [
   'supplementary',
 ];
 
-function validDateString(value: unknown): value is string {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
 function cleanOptionalText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
@@ -63,7 +56,7 @@ function cleanOptionalText(value: unknown): string | undefined {
 }
 
 function cleanOptionalDate(value: unknown): string | undefined {
-  return validDateString(value) ? value : undefined;
+  return isValidIsoDate(value) ? value : undefined;
 }
 
 export const curriculumRouter = Router();
@@ -121,6 +114,31 @@ curriculumRouter.patch('/subjects/:subjectId', (req, res) => {
     res.status(400).json({ error: 'Numeric subject fields must be valid finite numbers.' });
     return;
   }
+  let sanitizedMockStats: Subject['mockStats'] | undefined;
+  if (body.mockStats !== undefined) {
+    if (!body.mockStats || typeof body.mockStats !== 'object' || Array.isArray(body.mockStats)) {
+      res.status(400).json({ error: 'mockStats must be an object.' });
+      return;
+    }
+    const completed = parseFiniteInt(body.mockStats.completed, 0);
+    const total = parseFiniteInt(body.mockStats.total, 0);
+    const averageScore =
+      body.mockStats.averageScore !== undefined
+        ? parseFiniteFloat(body.mockStats.averageScore, 0)
+        : undefined;
+    if (completed === null || total === null || averageScore === null) {
+      res.status(400).json({ error: 'mockStats numeric fields must be valid finite numbers.' });
+      return;
+    }
+    sanitizedMockStats = {
+      completed,
+      total,
+      ...(averageScore !== undefined ? { averageScore } : {}),
+      ...(typeof body.mockStats.lastUpdatedAt === 'string'
+        ? { lastUpdatedAt: body.mockStats.lastUpdatedAt }
+        : {}),
+    };
+  }
   const updated = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     if (!subj) return null;
@@ -129,7 +147,7 @@ curriculumRouter.patch('/subjects/:subjectId', (req, res) => {
     if (body.accent && ACCENTS.includes(body.accent)) subj.accent = body.accent;
     if (pyqTarget !== undefined) subj.pyqTarget = pyqTarget;
     if (pyqSolved !== undefined) subj.pyqSolved = pyqSolved;
-    if (body.mockStats !== undefined) subj.mockStats = body.mockStats;
+    if (sanitizedMockStats !== undefined) subj.mockStats = sanitizedMockStats;
     if (order !== undefined) subj.order = order;
     return subj;
   });
@@ -305,7 +323,7 @@ curriculumRouter.post('/subjects/:subjectId/planned-tests', (req, res) => {
     res.status(400).json({ error: 'Test title is required.' });
     return;
   }
-  if (!validDateString(body.plannedDate)) {
+  if (!isValidIsoDate(body.plannedDate)) {
     res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
     return;
   }
@@ -341,7 +359,7 @@ curriculumRouter.post('/subjects/:subjectId/planned-tests', (req, res) => {
 
 curriculumRouter.patch('/subjects/:subjectId/planned-tests/:testId', (req, res) => {
   const body = req.body as Partial<PlannedTest>;
-  if (body.plannedDate !== undefined && !validDateString(body.plannedDate)) {
+  if (body.plannedDate !== undefined && !isValidIsoDate(body.plannedDate)) {
     res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
     return;
   }
@@ -477,6 +495,7 @@ curriculumRouter.delete('/subjects/:subjectId/chapters/:chapterId', (req, res) =
     const idx = subj.chapters.findIndex((c) => c.id === req.params.chapterId);
     if (idx === -1) return false;
     subj.chapters.splice(idx, 1);
+    db.revisions = db.revisions.filter((r) => r.chapterId !== req.params.chapterId);
     for (const section of subj.planSections ?? []) {
       if (Array.isArray(section.chapterIds)) {
         section.chapterIds = section.chapterIds.filter((id) => id !== req.params.chapterId);

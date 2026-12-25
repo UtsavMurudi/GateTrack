@@ -13,7 +13,7 @@ import {
 import { clampDesiredRetention } from '../services/fsrs.js';
 import { buildInterleavedDrill, resolvePrerequisiteIds } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
-import { isValidIsoDate } from '../services/validation.js';
+import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 
 export const revisionRouter = Router();
 
@@ -73,6 +73,16 @@ revisionRouter.post('/', (req, res) => {
     res.status(400).json({ error: 'Chapter title is required.' });
     return;
   }
+  const parsedStage =
+    stageIndex !== undefined ? parseFiniteInt(stageIndex, 0, 7) : 0;
+  if (parsedStage === null) {
+    res.status(400).json({ error: 'stageIndex must be a valid finite number between 0 and 7.' });
+    return;
+  }
+  if (confidence !== undefined && !['low', 'medium', 'high'].includes(confidence)) {
+    res.status(400).json({ error: "Confidence must be 'low', 'medium', or 'high'." });
+    return;
+  }
   if (date !== undefined && date !== '' && !isValidIsoDate(date)) {
     res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
     return;
@@ -95,7 +105,7 @@ revisionRouter.post('/', (req, res) => {
       chapterTitle: chapterTitle.trim(),
       date: effectiveDate,
       completedDate: effectiveCompletedDate,
-      stageIndex: stageIndex ?? 0,
+      stageIndex: parsedStage,
       confidence: confidence ?? 'medium',
       autoAdded: false,
       notes,

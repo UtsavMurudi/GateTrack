@@ -1,12 +1,10 @@
 import React from 'react';
 import type {
-  GateGrindProgressSnapshot,
-  GateGrindSavedList,
   OverallMasterySummary,
   PlannedTest,
   Subject,
 } from '@shared/types';
-import { normalizeMatchText as normMatch } from '@/utils/format';
+export { listsForSubject } from '@/utils/gategrind';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
 import { BookOpen, Plus, Upload } from 'lucide-react';
 
@@ -18,19 +16,6 @@ export function testKindLabel(kind: PlannedTest['kind']): string {
 
 export function formatHours(hours: number): string {
   return Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100);
-}
-
-export function listsForSubject(
-  subject: Subject,
-  snapshot?: GateGrindProgressSnapshot,
-): GateGrindSavedList[] {
-  if (!snapshot?.lists?.length) return [];
-  const subjNorm = normMatch(subject.name);
-  return snapshot.lists.filter((list) => {
-    if (list.subjectId && list.subjectId === subject.id) return true;
-    if (subjNorm && list.subjectName && normMatch(list.subjectName) === subjNorm) return true;
-    return false;
-  });
 }
 
 export interface SubjectRailProps {

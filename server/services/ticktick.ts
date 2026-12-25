@@ -139,6 +139,9 @@ function durationToMinutes(raw: RawTickTickFocusItem): number {
   return 25;
 }
 
+const MISSING_TASK_TTL_MS = 24 * 60 * 60_000;
+const missingTaskLookupCache = new Map<string, number>();
+
 async function resolveTaskTitles(
   token: string,
   taskIds: string[],
@@ -146,10 +149,16 @@ async function resolveTaskTitles(
   fetchFn: typeof fetch,
 ): Promise<Record<string, string>> {
   const cache = { ...existingCache };
-  const missing = taskIds.filter((id) => id && !cache[id]);
+  const now = Date.now();
+  const missing = taskIds.filter((id) => {
+    if (!id || cache[id]) return false;
+    const failedAt = missingTaskLookupCache.get(id);
+    return failedAt === undefined || now - failedAt > MISSING_TASK_TTL_MS;
+  });
   if (missing.length === 0) return cache;
 
   // Fetch project list once and map tasks in small batches until all missing taskIds are found.
+  let fetchedAllProjects = true;
   try {
     const projRes = await fetchFn(`${TICKTICK_API_BASE}/project`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -158,7 +167,10 @@ async function resolveTaskTitles(
     const projects = (await projRes.json()) as Array<{ id: string }>;
     const batchSize = 4;
     for (let i = 0; i < projects.length; i += batchSize) {
-      if (missing.every((id) => Boolean(cache[id]))) break;
+      if (missing.every((id) => Boolean(cache[id]))) {
+        fetchedAllProjects = false;
+        break;
+      }
       const batch = projects.slice(i, i + batchSize);
       await Promise.all(
         batch.map(async (proj) => {
@@ -166,20 +178,29 @@ async function resolveTaskTitles(
             const dataRes = await fetchFn(`${TICKTICK_API_BASE}/project/${proj.id}/data`, {
               headers: { Authorization: `Bearer ${token}` },
             });
-            if (!dataRes.ok) return;
+            if (!dataRes.ok) {
+              fetchedAllProjects = false;
+              return;
+            }
             const data = (await dataRes.json()) as {
               tasks?: Array<{ id: string; title?: string }>;
             };
             for (const task of data.tasks ?? []) {
               if (task.id && task.title) {
                 cache[task.id] = task.title;
+                missingTaskLookupCache.delete(task.id);
               }
             }
           } catch {
-            // ignore per-project failures
+            fetchedAllProjects = false;
           }
         }),
       );
+    }
+    if (fetchedAllProjects) {
+      for (const id of missing) {
+        if (!cache[id]) missingTaskLookupCache.set(id, now);
+      }
     }
   } catch {
     // ignore task title lookup failures

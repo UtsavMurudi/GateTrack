@@ -14,7 +14,7 @@ import {
   recomputeDayTotals,
   removeBlockFromDate,
 } from '../services/scheduler.js';
-import { isValidIsoDate } from '../services/validation.js';
+import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { addDays, maybeAutoAddChapterToRevision } from '../services/spacedRepetition.js';
 import {
   computeActivePrereqWarnings,
@@ -324,9 +324,60 @@ timetableRouter.post('/close-day', (req, res) => {
     res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
     return;
   }
+  let sanitizedTotal: number | undefined;
+  if (body.totalActualMinutes !== undefined && body.totalActualMinutes !== null) {
+    const parsed = parseFiniteInt(body.totalActualMinutes, 1);
+    if (parsed === null) {
+      res.status(400).json({ error: 'totalActualMinutes must be a positive finite number.' });
+      return;
+    }
+    sanitizedTotal = parsed;
+  }
+  let sanitizedOverrides: CloseDayRequest['blockOverrides'];
+  if (body.blockOverrides !== undefined) {
+    if (!Array.isArray(body.blockOverrides)) {
+      res.status(400).json({ error: 'blockOverrides must be an array.' });
+      return;
+    }
+    sanitizedOverrides = [];
+    for (const ov of body.blockOverrides) {
+      if (!ov || typeof ov !== 'object' || typeof ov.blockId !== 'string' || !ov.blockId.trim()) {
+        res.status(400).json({ error: 'Each blockOverride requires a string blockId.' });
+        return;
+      }
+      if (ov.completed !== undefined && typeof ov.completed !== 'boolean') {
+        res.status(400).json({ error: 'blockOverrides[].completed must be a boolean.' });
+        return;
+      }
+      let actualMinutes: number | undefined;
+      if (ov.actualMinutes !== undefined && ov.actualMinutes !== null) {
+        const parsed = parseFiniteInt(ov.actualMinutes, 1);
+        if (parsed === null) {
+          res.status(400).json({ error: 'blockOverrides[].actualMinutes must be a positive finite number.' });
+          return;
+        }
+        actualMinutes = parsed;
+      }
+      sanitizedOverrides.push({
+        blockId: ov.blockId,
+        actualMinutes,
+        completed: ov.completed,
+      });
+    }
+  }
   const result = mutateDatabase((db) => {
     const today = getTodayLocal(db.settings.timezoneOffset);
-    return closeDay(db, body, today, 14);
+    return closeDay(
+      db,
+      {
+        date: body.date,
+        totalActualMinutes: sanitizedTotal,
+        blockOverrides: sanitizedOverrides,
+        note: body.note,
+      },
+      today,
+      14,
+    );
   });
   res.json(result);
 });

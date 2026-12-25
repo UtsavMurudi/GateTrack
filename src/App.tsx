@@ -6,6 +6,7 @@ import type {
   ScheduledBlock,
   SyncPreviewResult,
 } from '@shared/types';
+import { formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
 import {
   elapsedToActualMinutes,
@@ -106,15 +107,6 @@ function readInitialTab(): NavKey {
     // Ignore storage errors
   }
   return 'dashboard';
-}
-
-function formatTimerShort(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(safe / 3600);
-  const m = Math.floor((safe % 3600) / 60);
-  const s = safe % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel: string; icon: React.ReactNode }> = [
@@ -764,7 +756,11 @@ export const App: React.FC = () => {
                 rows={data.revisions}
                 subjects={data.subjects}
                 today={data.today}
+                recallRevealEnabled={data.settings.recallRevealEnabled ?? true}
                 gateGrindSnapshot={data.gateGrindSnapshot}
+                onToggleRecallReveal={(enabled) =>
+                  handleUpdateSettings({ recallRevealEnabled: enabled })
+                }
                 onRefresh={loadBootstrap}
                 onNotify={notify}
               />

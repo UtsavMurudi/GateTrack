@@ -46,4 +46,4 @@ Exported as `GATEGRIND_BOOKMARKLET_URL` from `extension/bookmarklets.js` and sur
 | `content/gategrind-api-core.js` | **Auto-generated** classic content script copy (`npm run build:extension`). Do not edit by hand. |
 | `gcc-gategrind-autosync.user.js` | **Auto-generated** Violentmonkey/Tampermonkey userscript (`npm run build:extension`). Do not edit by hand. |
 | `content/gategrind-tracker.js` | Extension message bridge + 5-min throttled auto-sync on visible tab load/refocus. |
-| `bookmarklets.js` | ES module exporting `GATEGRIND_BOOKMARKLET_URL` and `BOOKMARKLETS`. |
+| `bookmarklets.js` | ES module exporting `GATEGRIND_BOOKMARKLET_URL`. |

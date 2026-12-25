@@ -6,7 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { after, before, describe, it } from 'node:test';
 
-const ORIGINAL_CWD = process.cwd();
+const ORIGINAL_DATA_DIR = process.env.GCC_DATA_DIR;
+const ORIGINAL_ENV_FILE = process.env.GCC_ENV_FILE;
 
 let tempDir = '';
 let server: http.Server;
@@ -30,8 +31,9 @@ async function req(
 describe('HTTP routes & store security/integrity integration', () => {
   before(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-routes-test-'));
-    // Switch cwd BEFORE importing store/index so DATA_DIR points to tempDir.
-    process.chdir(tempDir);
+    // Configure GCC_DATA_DIR / GCC_ENV_FILE BEFORE importing store/index so tests stay fully isolated.
+    process.env.GCC_DATA_DIR = tempDir;
+    process.env.GCC_ENV_FILE = path.join(tempDir, '.env');
     const { createApp } = await import('../server/index.js');
     const store = await import('../server/store.js');
     dbPath = store.DB_PATH;
@@ -48,7 +50,10 @@ describe('HTTP routes & store security/integrity integration', () => {
   after(async () => {
     server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    process.chdir(ORIGINAL_CWD);
+    if (ORIGINAL_DATA_DIR === undefined) delete process.env.GCC_DATA_DIR;
+    else process.env.GCC_DATA_DIR = ORIGINAL_DATA_DIR;
+    if (ORIGINAL_ENV_FILE === undefined) delete process.env.GCC_ENV_FILE;
+    else process.env.GCC_ENV_FILE = ORIGINAL_ENV_FILE;
     if (tempDir && fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
@@ -286,9 +291,9 @@ describe('HTTP routes & store security/integrity integration', () => {
             '--import',
             'tsx',
             '-e',
-            `process.chdir(${JSON.stringify(corruptDir)}); import(${JSON.stringify(storeModuleUrl)}).then(m => m.loadDatabase());`,
+            `process.env.GCC_DATA_DIR = ${JSON.stringify(dataDir)}; import(${JSON.stringify(storeModuleUrl)}).then(m => m.loadDatabase());`,
           ],
-          { cwd: ORIGINAL_CWD, stdio: 'pipe', encoding: 'utf-8' },
+          { cwd: process.cwd(), stdio: 'pipe', encoding: 'utf-8' },
         );
       } catch (err) {
         const execErr = err as { stderr?: string; message?: string };

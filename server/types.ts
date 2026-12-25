@@ -843,6 +843,11 @@ export interface DiagnosticsReport {
     lastTickTickSyncAt?: string;
     lastBackupAt?: string;
   };
+  logTails: {
+    autostart: string[];
+    server: string[];
+    serverErr: string[];
+  };
 }
 
 export interface ActivityHeatmapDay {

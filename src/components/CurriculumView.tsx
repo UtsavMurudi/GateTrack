@@ -9,7 +9,7 @@ import type {
   SourceKind,
   Subject,
 } from '@shared/types';
-import { readBoolPref, writeBoolPref } from '@/utils/theme';
+import { readBoolPref, readStringPref, writeBoolPref, writeStringPref } from '@/utils/theme';
 import { api } from '@/utils/api';
 import {
   ConfirmModal,
@@ -87,12 +87,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   }, [subjects, activeOrder]);
 
   const [selectedId, setSelectedId] = useState<string>(() => {
-    try {
-      const saved = window.localStorage.getItem('gcc-selected-subject');
-      if (saved && sortedSubjects.some((s) => s.id === saved)) return saved;
-    } catch {
-      // Ignore storage errors
-    }
+    const saved = readStringPref('gcc-selected-subject');
+    if (saved && sortedSubjects.some((s) => s.id === saved)) return saved;
     return sortedSubjects[0]?.id ?? '';
   });
   const userPickedSubjectRef = React.useRef(false);
@@ -319,11 +315,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     setSelectedId(id);
     setHourDrafts({});
     setChapterQuery('');
-    try {
-      window.localStorage.setItem('gcc-selected-subject', id);
-    } catch {
-      // Ignore storage errors
-    }
+    writeStringPref('gcc-selected-subject', id);
   };
 
   const handleRebalance = async () => {

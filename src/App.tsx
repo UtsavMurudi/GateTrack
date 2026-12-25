@@ -7,7 +7,7 @@ import type {
   ScheduledBlock,
   SyncPreviewResult,
 } from '@shared/types';
-import { formatTimerShort } from '@/utils/format';
+import { formatDateShort, formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
 import {
   dismissStopwatchFromBar,
@@ -21,8 +21,10 @@ import {
 } from '@/utils/stopwatch';
 import {
   readSidebarCollapsed,
+  readStringPref,
   useTheme,
   writeSidebarCollapsed,
+  writeStringPref,
   type ThemeMode,
 } from '@/utils/theme';
 import {
@@ -115,11 +117,11 @@ function readInitialTab(): NavKey {
   try {
     const hash = window.location.hash.replace(/^#/, '').split('?')[0];
     if (isNavKey(hash)) return hash;
-    const saved = window.localStorage.getItem(ACTIVE_TAB_KEY);
-    if (isNavKey(saved)) return saved;
   } catch {
-    // Ignore storage errors
+    // Ignore history errors
   }
+  const saved = readStringPref(ACTIVE_TAB_KEY);
+  if (isNavKey(saved)) return saved;
   return 'dashboard';
 }
 
@@ -133,13 +135,6 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
 
-function formatDateShort(iso: string): string {
-  const parts = iso.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 export const App: React.FC = () => {
   const { mode, setMode } = useTheme();
   const [activeTab, setActiveTabState] = useState<NavKey>(() => readInitialTab());
@@ -150,13 +145,13 @@ export const App: React.FC = () => {
 
   const setActiveTab = useCallback((next: NavKey) => {
     setActiveTabState(next);
+    writeStringPref(ACTIVE_TAB_KEY, next);
     try {
-      window.localStorage.setItem(ACTIVE_TAB_KEY, next);
       if (window.location.hash.replace(/^#/, '').split('?')[0] !== next) {
         window.history.replaceState(null, '', `#${next}`);
       }
     } catch {
-      // Ignore storage/history errors
+      // Ignore history errors
     }
   }, []);
 
@@ -717,6 +712,7 @@ export const App: React.FC = () => {
                 return (
                   <ActionButton
                     key={item.key}
+                    data-nav-key={item.key}
                     nav
                     active={isActive}
                     status={isActive ? 'cobalt' : undefined}

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { MistakeBucket, MistakeEntry, PostMortemBucket } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
+import { cleanTrimmedString } from '../services/validation.js';
 import {
   buildFinalWarSheetHtml,
   computeCalibrationInsights,
@@ -36,7 +37,8 @@ analysisRouter.post('/mistakes', (req, res) => {
     res.status(400).json({ error: "bucket must be 'F', 'C', 'S', or 'T'." });
     return;
   }
-  if (!body.prompt || !body.prompt.trim()) {
+  const cleanPrompt = cleanTrimmedString(body.prompt);
+  if (!cleanPrompt) {
     res.status(400).json({ error: 'prompt is required.' });
     return;
   }
@@ -49,12 +51,12 @@ analysisRouter.post('/mistakes', (req, res) => {
       subjectId: subj?.id ?? body.subjectId,
       subjectCode: subj?.code ?? body.subjectCode,
       chapterId: body.chapterId,
-      chapterTitle: body.chapterTitle?.trim(),
+      chapterTitle: cleanTrimmedString(body.chapterTitle),
       testId: body.testId,
-      testTitle: body.testTitle?.trim(),
-      questionRef: body.questionRef?.trim(),
-      prompt: body.prompt!.trim(),
-      fixRule: (body.fixRule ?? '').trim(),
+      testTitle: cleanTrimmedString(body.testTitle),
+      questionRef: cleanTrimmedString(body.questionRef),
+      prompt: cleanPrompt,
+      fixRule: cleanTrimmedString(body.fixRule) ?? '',
       resolved: Boolean(body.resolved),
       createdAt: new Date().toISOString(),
       reviewedCount: 0,
@@ -145,7 +147,8 @@ analysisRouter.post('/post-mortems/:id/items', (req, res) => {
     marksLost?: number;
     promoteToMistake?: boolean;
   };
-  if (!body.bucket || !VALID_PM_BUCKETS.has(body.bucket) || !body.questionRef?.trim()) {
+  const cleanQuestionRef = cleanTrimmedString(body.questionRef);
+  if (!body.bucket || !VALID_PM_BUCKETS.has(body.bucket) || !cleanQuestionRef) {
     res.status(400).json({ error: 'bucket (wrong|unattempted|lucky_slow) and questionRef are required.' });
     return;
   }
@@ -155,13 +158,13 @@ analysisRouter.post('/post-mortems/:id/items', (req, res) => {
     const item = {
       id: `pmi-${randomUUID().slice(0, 8)}`,
       bucket: body.bucket!,
-      questionRef: body.questionRef!.trim(),
-      topic: body.topic?.trim(),
+      questionRef: cleanQuestionRef,
+      topic: cleanTrimmedString(body.topic),
       mistakeBucket:
         body.mistakeBucket && VALID_MISTAKE_BUCKETS.has(body.mistakeBucket)
           ? body.mistakeBucket
           : undefined,
-      note: body.note?.trim(),
+      note: cleanTrimmedString(body.note),
       marksLost:
         typeof body.marksLost === 'number' && Number.isFinite(body.marksLost)
           ? body.marksLost

@@ -5,7 +5,7 @@ import type {
   TimetableGoalMode,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { diffDays, formatMinutes, getBrowserTimezoneOffset } from '@/utils/format';
+import { diffDays, formatDateShort, formatMinutes, getBrowserTimezoneOffset } from '@/utils/format';
 import type { ThemeMode } from '@/utils/theme';
 import {
   ActionButton,
@@ -46,13 +46,6 @@ const RHYTHM_PRESETS = [
 ] as const;
 
 const STARTER_CODES = ['EM', 'DL', 'PDS'];
-
-function formatExamShort(iso: string): string {
-  const parts = iso.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 function phaseLabelFromDays(daysLeft: number): string {
   if (daysLeft > 300) return 'Foundation';
@@ -914,7 +907,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="onboarding-summary-cell">
                 <span className="onboarding-summary-k">Exam Target</span>
                 <span className="onboarding-summary-v">
-                  {formatExamShort(examDate)} · {daysLeft}d left
+                  {formatDateShort(examDate)} · {daysLeft}d left
                 </span>
               </div>
 

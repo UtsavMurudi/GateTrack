@@ -12,7 +12,7 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { formatClosedTime } from '@/utils/format';
+import { formatClosedTime, formatWeekdayDateShort } from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
   SurfaceCard,
@@ -55,14 +55,7 @@ export interface TimetableViewProps {
 }
 
 function formatDayHeading(iso: string, today: string): string {
-  const parts = iso.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  const base = d.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
+  const base = formatWeekdayDateShort(iso);
   return iso === today ? `TODAY · ${base}` : base;
 }
 
@@ -276,7 +269,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       return;
     }
     try {
-      await api.delete(`/timetable/days/${fromDate}/blocks/${block.id}`);
       await api.post(`/timetable/days/${nextDay.date}/blocks`, {
         type: block.type,
         subjectId: block.subjectId,
@@ -285,6 +277,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         dppId: block.dppId,
         revisionId: block.revisionId,
       });
+      await api.delete(`/timetable/days/${fromDate}/blocks/${block.id}`);
       await onRefresh();
       onNotify(`Deferred "${block.title}" → ${nextDay.date}.`, 'olive');
     } catch (err) {

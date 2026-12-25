@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import type { ConfidenceLevel } from '../types.js';
+import type { ConfidenceLevel, RevisionRow } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import {
   addDays,
@@ -15,7 +15,7 @@ import { clampDesiredRetention } from '../services/fsrs.js';
 import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
 import { buildInterleavedDrill, resolvePrerequisiteIds } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
-import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
+import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 
 export const revisionRouter = Router();
 
@@ -71,7 +71,8 @@ revisionRouter.post('/', (req, res) => {
     completedDate?: string;
   };
 
-  if (!chapterTitle || !chapterTitle.trim()) {
+  const cleanChapterTitle = cleanTrimmedString(chapterTitle);
+  if (!cleanChapterTitle) {
     res.status(400).json({ error: 'Chapter title is required.' });
     return;
   }
@@ -102,9 +103,9 @@ revisionRouter.post('/', (req, res) => {
     const row = createRevisionRow({
       id: `rev-${randomUUID().slice(0, 8)}`,
       subjectId: subj?.id ?? subjectId ?? 'general',
-      subjectName: subj?.name ?? subjectName?.trim() ?? 'General',
+      subjectName: subj?.name ?? cleanTrimmedString(subjectName) ?? 'General',
       chapterId,
-      chapterTitle: chapterTitle.trim(),
+      chapterTitle: cleanChapterTitle,
       date: effectiveDate,
       completedDate: effectiveCompletedDate,
       stageIndex: parsedStage,
@@ -241,11 +242,13 @@ revisionRouter.patch('/:id', (req, res) => {
       row.history[body.historyDateUpdate.index].date = body.historyDateUpdate.date;
     }
 
-    if (body.chapterTitle !== undefined && body.chapterTitle.trim()) {
-      row.chapterTitle = body.chapterTitle.trim();
+    const cleanChapterTitle = cleanTrimmedString(body.chapterTitle);
+    if (cleanChapterTitle) {
+      row.chapterTitle = cleanChapterTitle;
     }
-    if (body.subjectName !== undefined && body.subjectName.trim()) {
-      row.subjectName = body.subjectName.trim();
+    const cleanSubjectName = cleanTrimmedString(body.subjectName);
+    if (cleanSubjectName) {
+      row.subjectName = cleanSubjectName;
     }
     if (body.notes !== undefined) row.notes = body.notes;
 
@@ -278,6 +281,49 @@ revisionRouter.patch('/:id', (req, res) => {
     return;
   }
   res.json(outcome);
+});
+
+revisionRouter.post('/restore', (req, res) => {
+  const raw = req.body as Partial<RevisionRow> | null;
+  const cleanRestoreTitle = raw ? cleanTrimmedString(raw.chapterTitle) : undefined;
+  if (!raw || typeof raw.id !== 'string' || !cleanRestoreTitle || !isValidIsoDate(raw.lastRevisedDate)) {
+    res.status(400).json({ error: 'Valid revision row with id, chapterTitle, and lastRevisedDate is required.' });
+    return;
+  }
+  const restored = mutateDatabase((db) => {
+    if (db.revisions.some((r) => r.id === raw.id)) {
+      const localToday = getTodayLocal(db.settings.timezoneOffset);
+      return { row: db.revisions.find((r) => r.id === raw.id)!, rows: sortRevisionsByUrgency(db.revisions, localToday) };
+    }
+    const localToday = getTodayLocal(db.settings.timezoneOffset);
+    const row: RevisionRow = {
+      id: raw.id!,
+      subjectId: typeof raw.subjectId === 'string' ? raw.subjectId : 'general',
+      subjectName: typeof raw.subjectName === 'string' ? raw.subjectName : 'General',
+      chapterId: typeof raw.chapterId === 'string' ? raw.chapterId : undefined,
+      chapterTitle: cleanRestoreTitle,
+      stageIndex: parseFiniteInt(raw.stageIndex, 0, 7) ?? 0,
+      intervalDays: parseFiniteInt(raw.intervalDays, 1, 365) ?? intervalForStage(parseFiniteInt(raw.stageIndex, 0, 7) ?? 0),
+      completedDate: isValidIsoDate(raw.completedDate) ? raw.completedDate : raw.lastRevisedDate,
+      lastRevisedDate: raw.lastRevisedDate!,
+      nextDueDate: isValidIsoDate(raw.nextDueDate) ? raw.nextDueDate : addDays(raw.lastRevisedDate!, 3),
+      confidence: raw.confidence && ['low', 'medium', 'high'].includes(raw.confidence) ? raw.confidence : 'medium',
+      totalRevisions: parseFiniteInt(raw.totalRevisions, 0) ?? 0,
+      autoAdded: Boolean(raw.autoAdded),
+      lastStepBack: Boolean(raw.lastStepBack),
+      actionMethod: typeof raw.actionMethod === 'string' ? raw.actionMethod : '',
+      notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+      history: Array.isArray(raw.history) ? raw.history : [],
+      fsrs: raw.fsrs && typeof raw.fsrs === 'object' ? raw.fsrs : undefined,
+    };
+    db.revisions.push(row);
+    if (row.chapterId) {
+      const ch = db.subjects.find((s) => s.id === row.subjectId)?.chapters.find((c) => c.id === row.chapterId);
+      if (ch) ch.autoAddedToRevision = true;
+    }
+    return { row, rows: sortRevisionsByUrgency(db.revisions, localToday) };
+  });
+  res.status(201).json(restored);
 });
 
 revisionRouter.delete('/:id', (req, res) => {

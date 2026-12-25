@@ -1,3 +1,5 @@
+import { readStringPref, writeStringPref } from '@/utils/theme';
+
 export type WalkthroughTab =
   | 'dashboard'
   | 'curriculum'
@@ -548,12 +550,12 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
   },
   {
     id: 'ticktick-effort',
-    title: 'TickTick Effort Telemetry & Aliases',
-    summary: 'Stopwatch-only session sync, daily quota slider, subject breakdown, and one-click +Alias rules.',
+    title: 'TickTick Effort Telemetry',
+    summary: 'Stopwatch-only session sync, daily quota slider, subject breakdown, and manual subject mapping.',
     category: 'Integrations & System',
     tab: 'ticktick',
     durationLabel: '~45 sec',
-    keywords: ['ticktick', 'stopwatch', 'effort ring', 'quota', 'alias', 'unassigned', 'assign subject', 'refresh'],
+    keywords: ['ticktick', 'stopwatch', 'effort ring', 'quota', 'unassigned', 'assign subject', 'refresh'],
     steps: [
       {
         id: 'tt-hero',
@@ -573,8 +575,8 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         id: 'tt-sessions',
         tab: 'ticktick',
         target: 'tt-effort-sessions',
-        title: 'Assign Sessions & +Alias Auto-Matching',
-        description: 'Use the dropdown to map any unassigned session to a subject, then click +Alias to save a reusable rule (like [OS] or #DBMS) that auto-matches future sessions automatically.',
+        title: 'Assign Sessions to Subjects',
+        description: 'Use the dropdown to map any unassigned session to a subject. Your manual assignments are preserved across future TickTick refreshes.',
       },
     ],
   },
@@ -630,7 +632,7 @@ export const WALKTHROUGH_STORAGE_KEY = 'gcc-walkthroughs-done-v1';
 
 export function readCompletedWalkthroughs(): Set<string> {
   try {
-    const raw = window.localStorage.getItem(WALKTHROUGH_STORAGE_KEY);
+    const raw = readStringPref(WALKTHROUGH_STORAGE_KEY);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return new Set();
@@ -641,9 +643,5 @@ export function readCompletedWalkthroughs(): Set<string> {
 }
 
 export function writeCompletedWalkthroughs(ids: Set<string>): void {
-  try {
-    window.localStorage.setItem(WALKTHROUGH_STORAGE_KEY, JSON.stringify([...ids]));
-  } catch {
-    // ignore storage errors
-  }
+  writeStringPref(WALKTHROUGH_STORAGE_KEY, JSON.stringify([...ids]));
 }

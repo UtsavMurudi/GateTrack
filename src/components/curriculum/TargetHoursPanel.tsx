@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Subject } from '@shared/types';
+import { formatDateShort } from '@/utils/format';
 import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
 import { formatHoursInput } from './SubjectRail';
 import { RefreshCw, Save } from 'lucide-react';
@@ -74,7 +75,7 @@ export const TargetHoursPanel: React.FC<TargetHoursPanelProps> = ({
                 <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
                   {section.originTag ?? 'Plan'} · {section.sourceFile ?? 'Manual sections'}
                   {section.lastRebalancedAt
-                    ? ` · last rebalanced ${new Date(section.lastRebalancedAt).toLocaleDateString()}`
+                    ? ` · last rebalanced ${formatDateShort(section.lastRebalancedAt.slice(0, 10))}`
                     : ''}
                 </span>
               </div>

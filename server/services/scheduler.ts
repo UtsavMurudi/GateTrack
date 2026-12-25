@@ -226,7 +226,8 @@ function buildSubjectTaskStream(
     remainingAdjustedMinutes += totalPyqMinutes;
     const pyqBlocksToQueue = Math.min(20, totalPyqBlocks);
     for (let i = 0; i < pyqBlocksToQueue; i += 1) {
-      const key = `pyq:${subject.id}:${i}`;
+      const title = `${subject.code} PYQ Set ${i + 1}`;
+      const key = `pyq:${subject.id}:${title}`;
       if (excludeKeys.has(key)) continue;
       items.push({
         key,
@@ -235,7 +236,7 @@ function buildSubjectTaskStream(
           subjectId: subject.id,
           subjectCode: subject.code,
           subjectName: subject.name,
-          title: `${subject.code} PYQ Set ${i + 1}`,
+          title,
           plannedMinutes: pyqBlockMin,
           meta: `${Math.min(15, pyqRemaining - i * 15)} Qs`,
         },
@@ -543,6 +544,44 @@ function blockIdentityKey(block: ScheduledBlock): string {
   return `pyq:${block.subjectId}:${block.title}`;
 }
 
+function allocateUniqueBlockId(
+  dateStr: string,
+  subjectCode: string,
+  preferredSeq: number,
+  usedIds: Set<string>,
+): string {
+  const code = subjectCode.toLowerCase();
+  let seq = preferredSeq;
+  let candidate = `blk-${dateStr}-${seq}-${code}`;
+  while (usedIds.has(candidate)) {
+    seq += 1;
+    candidate = `blk-${dateStr}-${seq}-${code}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
+/**
+ * Repairs duplicate block IDs on a plan in place while preserving the first
+ * occurrence (completed/locked blocks keep their IDs) and leaving unrelated IDs intact.
+ */
+function deduplicatePlanBlockIds(plan: DayPlan): boolean {
+  const reservedIds = new Set(plan.blocks.map((b) => b.id));
+  const seenIds = new Set<string>();
+  let changed = false;
+  for (let i = 0; i < plan.blocks.length; i += 1) {
+    const block = plan.blocks[i];
+    if (!seenIds.has(block.id)) {
+      seenIds.add(block.id);
+      continue;
+    }
+    block.id = allocateUniqueBlockId(plan.date, block.subjectCode, i + 1, reservedIds);
+    seenIds.add(block.id);
+    changed = true;
+  }
+  return changed;
+}
+
 function sumPlanMinutes(blocks: ScheduledBlock[]): { planned: number; adjusted: number } {
   let planned = 0;
   let adjusted = 0;
@@ -694,6 +733,12 @@ export function buildScheduleFromDate(
       const dateStr = addDays(fromDate, i);
       const existing = db.timetable[dateStr];
       if (!existing) continue;
+      if (existing.closed) {
+        for (const b of existing.blocks) {
+          if (b.status === 'completed') excludeKeys.add(blockIdentityKey(b));
+        }
+        continue;
+      }
       const lockedBlocks = existing.blocks.filter(
         (b) => (b.locked || b.status === 'completed') && isBlockStillValid(b),
       );
@@ -734,11 +779,17 @@ export function buildScheduleFromDate(
 
   for (let i = 0; i < horizonDays; i += 1) {
     const dateStr = addDays(fromDate, i);
+    const existingClosed = db.timetable[dateStr];
+    if (existingClosed?.closed) {
+      results.push(existingClosed);
+      continue;
+    }
     const capacityMinutes = getCapacityForDate(dateStr, db.settings);
     const dayBlocks: ScheduledBlock[] = (lockedByDate.get(dateStr) ?? []).map((b, idx) => ({
       ...b,
       order: idx + 1,
     }));
+    const usedBlockIds = new Set<string>(dayBlocks.map((b) => b.id));
 
     let usedMinutes = dayBlocks.reduce((sum, b) => sum + b.adjustedMinutes, 0);
 
@@ -798,7 +849,12 @@ export function buildScheduleFromDate(
         const [picked] = remaining.splice(chosenIdx, 1);
         dayBlocks.push({
           ...picked.block,
-          id: `blk-${dateStr}-${dayBlocks.length + 1}-${picked.block.subjectCode.toLowerCase()}`,
+          id: allocateUniqueBlockId(
+            dateStr,
+            picked.block.subjectCode,
+            dayBlocks.length + 1,
+            usedBlockIds,
+          ),
           adjustedMinutes: picked.adjustedMinutes,
           status: 'pending',
           locked: false,
@@ -819,6 +875,7 @@ export function buildScheduleFromDate(
       adjustedMinutes: totals.adjusted,
       blocks: dayBlocks,
     };
+    deduplicatePlanBlockIds(plan);
 
     db.timetable[dateStr] = plan;
     results.push(plan);
@@ -858,7 +915,10 @@ export function ensureTimetableInitialized(
 
   let changed = false;
 
-  // Enforce Frozen Today invariant
+  // Enforce Frozen Today invariant and heal any legacy duplicate block IDs.
+  if (deduplicatePlanBlockIds(existingToday)) {
+    changed = true;
+  }
   if (!existingToday.closed && !existingToday.frozen) {
     existingToday.frozen = true;
     changed = true;
@@ -881,6 +941,9 @@ export function ensureTimetableInitialized(
     changed = true;
   } else {
     futurePlans = Array.from({ length: horizonDays - 1 }, (_, i) => db.timetable[addDays(tomorrow, i)]);
+    for (const fp of futurePlans) {
+      if (deduplicatePlanBlockIds(fp)) changed = true;
+    }
   }
 
   if (db.meta.lastDateOpened !== today) {
@@ -1062,6 +1125,22 @@ export function recalculateFutureOnly(
   });
 }
 
+function replayPaceHistory(
+  entries: AppDatabase['meta']['paceHistory'],
+  startIdx: number,
+  initialEwma: number,
+  alpha: number,
+): { paceHistory: AppDatabase['meta']['paceHistory']; finalEwma: number } {
+  let running = clampPaceFactor(initialEwma);
+  const before = entries.slice(0, startIdx);
+  const after = entries.slice(startIdx).map((entry) => {
+    const prev = running;
+    running = computeEwma(prev, entry.dailyFactor, alpha);
+    return { ...entry, prevEwma: prev, ewmaAfter: running };
+  });
+  return { paceHistory: [...before, ...after], finalEwma: running };
+}
+
 /**
  * End-of-Day Close Day flow:
  * 1. Applies optional per-lecture actualMinutes / completion overrides on `targetDate`.
@@ -1167,15 +1246,14 @@ export function closeDay(
         : plannedForPace;
 
   const dailyPaceFactor = clampPaceFactor(actualForPace / plannedForPace);
-  const existingEntry = db.meta.paceHistory.find((h) => h.date === targetDate);
+  const alpha = db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA;
+  const sortedBefore = [...db.meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
+  const existingIdx = sortedBefore.findIndex((h) => h.date === targetDate);
+  const existingEntry = existingIdx !== -1 ? sortedBefore[existingIdx] : undefined;
   const previousEwma = existingEntry?.prevEwma !== undefined
     ? clampPaceFactor(existingEntry.prevEwma)
     : clampPaceFactor(db.meta.currentPaceFactor || 1.0);
-  const newEwma = computeEwma(
-    previousEwma,
-    dailyPaceFactor,
-    db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA,
-  );
+  const newEwma = computeEwma(previousEwma, dailyPaceFactor, alpha);
 
   plan.closed = true;
   plan.frozen = true;
@@ -1185,9 +1263,8 @@ export function closeDay(
   plan.closedAt = new Date().toISOString();
   if (req.note) plan.note = req.note;
 
-  db.meta.currentPaceFactor = newEwma;
-  db.meta.paceHistory = [
-    ...db.meta.paceHistory.filter((h) => h.date !== targetDate),
+  const updatedHistory = [
+    ...sortedBefore.filter((h) => h.date !== targetDate),
     {
       date: targetDate,
       plannedMinutes: plannedForPace,
@@ -1199,6 +1276,10 @@ export function closeDay(
       rolledOverBlocks,
     },
   ].sort((a, b) => a.date.localeCompare(b.date));
+  const targetIdx = updatedHistory.findIndex((h) => h.date === targetDate);
+  const replayed = replayPaceHistory(updatedHistory, targetIdx + 1, newEwma, alpha);
+  db.meta.paceHistory = replayed.paceHistory;
+  db.meta.currentPaceFactor = replayed.finalEwma;
 
   // Only completed blocks are excluded from future scheduling; unfinished pending blocks roll smoothly forward.
   const completedKeys = new Set(
@@ -1207,7 +1288,7 @@ export function closeDay(
 
   const nextToday = addDays(targetDate, 1);
   const futurePlans = buildScheduleFromDate(db, nextToday, horizonDays, {
-    paceFactor: newEwma,
+    paceFactor: db.meta.currentPaceFactor,
     preserveExistingLocked: true,
     alreadyAssignedKeys: completedKeys,
   });
@@ -1254,20 +1335,16 @@ export function reopenDay(
   if (idx !== -1) {
     const removed = sorted[idx];
     const prior = idx > 0 ? sorted[idx - 1] : undefined;
-    let running =
+    const initialEwma =
       removed.prevEwma !== undefined
         ? clampPaceFactor(removed.prevEwma)
         : prior
           ? clampPaceFactor(prior.ewmaAfter)
           : 1.0;
-    const before = sorted.slice(0, idx);
-    const after = sorted.slice(idx + 1).map((entry) => {
-      const prev = running;
-      running = computeEwma(prev, entry.dailyFactor, alpha);
-      return { ...entry, prevEwma: prev, ewmaAfter: running };
-    });
-    nextHistory = [...before, ...after];
-    restoredEwma = running;
+    const withoutTarget = [...sorted.slice(0, idx), ...sorted.slice(idx + 1)];
+    const replayed = replayPaceHistory(withoutTarget, idx, initialEwma, alpha);
+    nextHistory = replayed.paceHistory;
+    restoredEwma = replayed.finalEwma;
   } else if (sorted.length > 0) {
     restoredEwma = clampPaceFactor(sorted[sorted.length - 1].ewmaAfter);
   }

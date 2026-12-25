@@ -6,9 +6,11 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 
 async function startTempServer() {
-  const originalCwd = process.cwd();
+  const originalDataDir = process.env.GCC_DATA_DIR;
+  const originalEnvFile = process.env.GCC_ENV_FILE;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-auto-apply-'));
-  process.chdir(tmpDir);
+  process.env.GCC_DATA_DIR = tmpDir;
+  process.env.GCC_ENV_FILE = path.join(tmpDir, '.env');
 
   const { createApp } = await import('../server/index.js');
   const { clearPendingPreviews } = await import('../server/services/previewQueue.js');
@@ -27,7 +29,10 @@ async function startTempServer() {
       await new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve())),
       );
-      process.chdir(originalCwd);
+      if (originalDataDir === undefined) delete process.env.GCC_DATA_DIR;
+      else process.env.GCC_DATA_DIR = originalDataDir;
+      if (originalEnvFile === undefined) delete process.env.GCC_ENV_FILE;
+      else process.env.GCC_ENV_FILE = originalEnvFile;
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       } catch {

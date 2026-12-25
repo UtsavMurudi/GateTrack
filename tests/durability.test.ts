@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   computeIntegrityDiagnostics,
   createEmptyDatabase,
+  readLogTail,
   selectGfsBackupsToKeep,
 } from '../server/store.js';
 
@@ -163,4 +167,28 @@ test('computeIntegrityDiagnostics detects orphaned revisions, blocks, aliases, a
   assert.equal(report.orphans.timetableBlocks, 1);
   assert.equal(report.orphans.aliases, 1);
   assert.equal(report.orphans.ticktickSessions, 1);
+  assert.ok(Array.isArray(report.logTails.autostart));
+  assert.ok(Array.isArray(report.logTails.server));
+  assert.ok(Array.isArray(report.logTails.serverErr));
+});
+
+test('readLogTail returns trailing lines capped by line count and byte limit', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-log-tail-'));
+  try {
+    const missing = path.join(tmpDir, 'nope.log');
+    assert.deepEqual(readLogTail(missing), []);
+
+    const logFile = path.join(tmpDir, 'sample.log');
+    const lines = Array.from({ length: 80 }, (_, i) => `line-${i + 1}`);
+    fs.writeFileSync(logFile, `${lines.join('\n')}\n`, 'utf8');
+
+    const tail = readLogTail(logFile, 5);
+    assert.deepEqual(tail, ['line-76', 'line-77', 'line-78', 'line-79', 'line-80']);
+
+    const capped = readLogTail(logFile, 50, 40);
+    assert.ok(capped.length > 0 && capped.length < 10);
+    assert.equal(capped[capped.length - 1], 'line-80');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

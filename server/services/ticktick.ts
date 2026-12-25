@@ -12,11 +12,14 @@ import { addDays } from './spacedRepetition.js';
 
 export const TICKTICK_API_BASE = 'https://api.ticktick.com/open/v1';
 
-export function getEnvFilePath(rootDir = process.cwd()): string {
-  return path.join(rootDir, 'server', '.env');
+export function getEnvFilePath(rootDir?: string): string {
+  if (!rootDir && process.env.GCC_ENV_FILE) {
+    return path.resolve(process.env.GCC_ENV_FILE);
+  }
+  return path.join(rootDir ?? process.cwd(), 'server', '.env');
 }
 
-export function readEnvValue(key: string, rootDir = process.cwd()): string | null {
+export function readEnvValue(key: string, rootDir?: string): string | null {
   const fromEnv = process.env[key];
   if (fromEnv && fromEnv.trim()) return fromEnv.trim();
   const envPath = getEnvFilePath(rootDir);
@@ -33,7 +36,7 @@ export function readEnvValue(key: string, rootDir = process.cwd()): string | nul
   return null;
 }
 
-export function readTickTickToken(rootDir = process.cwd()): string | null {
+export function readTickTickToken(rootDir?: string): string | null {
   return readEnvValue('TICKTICK_TOKEN', rootDir);
 }
 
@@ -41,7 +44,7 @@ export function readTickTickToken(rootDir = process.cwd()): string | null {
  * Safely writes/updates a single-line key in server/.env without touching other entries.
  * Never returns the value.
  */
-export function writeEnvValue(key: string, value: string, rootDir = process.cwd()): string {
+export function writeEnvValue(key: string, value: string, rootDir?: string): string {
   const clean = value.trim();
   if (/[\r\n]/.test(clean)) {
     throw new Error(`${key} must be a single line with no newline characters.`);
@@ -75,7 +78,7 @@ export function writeEnvValue(key: string, value: string, rootDir = process.cwd(
 /**
  * Safely removes a key from server/.env and process.env without touching other entries.
  */
-export function deleteEnvValue(key: string, rootDir = process.cwd()): void {
+export function deleteEnvValue(key: string, rootDir?: string): void {
   delete process.env[key];
   const envPath = getEnvFilePath(rootDir);
   if (!fs.existsSync(envPath)) return;
@@ -94,14 +97,22 @@ export function deleteEnvValue(key: string, rootDir = process.cwd()): void {
  * Safely writes/updates TICKTICK_TOKEN in server/.env without touching other entries.
  * Never returns the token value.
  */
-export function writeTickTickToken(token: string, rootDir = process.cwd()): string {
+export function writeTickTickToken(token: string, rootDir?: string): string {
   return writeEnvValue('TICKTICK_TOKEN', token, rootDir);
 }
 
 export function normalizeOffset(offset: string | undefined): string {
   if (!offset) return '+0530';
   const clean = offset.replace(':', '').trim();
-  if (/^[+-]\d{4}$/.test(clean)) return clean;
+  if (/^[+-]\d{4}$/.test(clean)) {
+    const sign = clean[0] === '-' ? -1 : 1;
+    const hours = Number(clean.slice(1, 3));
+    const mins = Number(clean.slice(3, 5));
+    const total = sign * (hours * 60 + mins);
+    if (mins < 60 && total >= -12 * 60 && total <= 14 * 60) {
+      return clean;
+    }
+  }
   return '+0530';
 }
 

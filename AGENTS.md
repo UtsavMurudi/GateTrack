@@ -1,11 +1,11 @@
 ## Repo conventions
 
-- **Design system:** Read `DESIGN.md` for layout/patterns before changing UI; read `.impeccable/design.json` only when picking tokens or adding a new surface/component.
+- **Design system:** Read `DESIGN.md` when adding or restyling UI; read `.impeccable/design.json` only when picking tokens or adding a new surface/component.
 - **Shared helpers:** Reuse `src/utils/{format,gategrind,theme}.ts` and `server/services/validation.ts` before adding date, timer, confidence, list-matching, or `localStorage` helpers.
 - **Generated extension files:** Edit `extension/gategrind-api-core.js` only; run `npm run build:extension` to regenerate `extension/content/gategrind-api-core.js` and `extension/gcc-gategrind-autosync.user.js`. Verify with `npm run check:extension`.
-- **Live server & data safety:** Port `3001` runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1` (shell child processes die on exit). Leave `server/data/db.json` untouched in tests/verifiers; run `node scripts/verify-ui.mjs` against an isolated temp copy.
-- **Stale-build check:** After rebuilding `dist-server/`, restart the detached server and verify `/api/health` reports the updated `distServerMtime` / `gitSha`.
-- **Verification gate:** `npm run check` runs `typecheck` + `test` + `check:extension` (also run automatically by `.githooks/pre-commit`, so skip re-running manually right before committing). Run `npm run build` separately to verify `dist/` and `dist-server/`.
+- **Live server & data safety:** Port `3001` runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1` (shell child processes die on exit). Leave `server/data/db.json` untouched in tests/verifiers; isolate with `GCC_DATA_DIR` / `GCC_DIST_DIR` (see `npm run verify:ui`).
+- **Stale-build check:** After rebuilding `dist-server/`, restart the detached server and run `npm run check:server` (verifies `/api/health` matches `HEAD`).
+- **Verification gate:** `.githooks/pre-commit` runs `npm run check` automatically, so skip re-running it manually right before committing. Run `npm run build` separately to verify `dist/` and `dist-server/`.
 - **Review rules:** Read `CODING_STANDARDS.md` during review.
 - **PowerShell 5.1 shell:** Use `;` instead of `&&`/`||`, use `git ls-files` to list source files without hitting runtime backups, and pipe `Get-ChildItem -Recurse -File` into `Select-String` instead of `"src\**\*"`.
 

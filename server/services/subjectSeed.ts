@@ -40,6 +40,29 @@ export function summarizeSubjectsTemplate(template: SubjectsTemplateFile): Subje
   }));
 }
 
+export function countNewTemplateSubjects(
+  existing: Subject[],
+  template: Subject[],
+  onlyIds?: string[],
+): number {
+  const allowSet =
+    Array.isArray(onlyIds) && onlyIds.length > 0 ? new Set(onlyIds) : null;
+  const existingIds = new Set(existing.map((s) => s.id));
+  const existingCodes = new Set(existing.map((s) => (s.code ?? '').toUpperCase()));
+  let count = 0;
+
+  for (const subj of template) {
+    if (allowSet && !allowSet.has(subj.id)) continue;
+    const code = (subj.code ?? '').toUpperCase();
+    if (existingIds.has(subj.id) || existingCodes.has(code)) continue;
+    existingIds.add(subj.id);
+    existingCodes.add(code);
+    count += 1;
+  }
+
+  return count;
+}
+
 export function mergeSubjectTemplate(
   existing: Subject[],
   template: Subject[],
@@ -52,14 +75,15 @@ export function mergeSubjectTemplate(
   const allowSet =
     Array.isArray(onlyIds) && onlyIds.length > 0 ? new Set(onlyIds) : null;
   const existingIds = new Set(existing.map((s) => s.id));
-  const existingCodes = new Set(existing.map((s) => s.code.toUpperCase()));
+  const existingCodes = new Set(existing.map((s) => (s.code ?? '').toUpperCase()));
   let addedSubjects = 0;
   let skippedSubjects = 0;
   const addedIds: string[] = [];
 
   for (const subj of template) {
     if (allowSet && !allowSet.has(subj.id)) continue;
-    if (existingIds.has(subj.id) || existingCodes.has(subj.code.toUpperCase())) {
+    const code = (subj.code ?? '').toUpperCase();
+    if (existingIds.has(subj.id) || existingCodes.has(code)) {
       skippedSubjects += 1;
       continue;
     }
@@ -67,7 +91,7 @@ export function mergeSubjectTemplate(
     clone.order = existing.length + 1;
     existing.push(clone);
     existingIds.add(clone.id);
-    existingCodes.add(clone.code.toUpperCase());
+    existingCodes.add(code);
     addedIds.push(clone.id);
     addedSubjects += 1;
   }

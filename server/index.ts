@@ -199,8 +199,8 @@ export function createApp(): express.Express {
     const hasCompletedBlock = Object.values(db.timetable).some((plan) =>
       plan.blocks.some((b) => b.status === 'completed'),
     );
-    const activityHeatmap = buildActivityHeatmap(db, today, 365);
-    const doneListToday = buildDoneList(db, today);
+    const activityHeatmap = buildActivityHeatmap(db, today, 365, db.settings.timezoneOffset);
+    const doneListToday = buildDoneList(db, today, db.settings.timezoneOffset);
     const nextNearestWins = computeNextNearestWins(db, today, 3);
 
     const snapshot: AppBootstrapResponse = {
@@ -262,7 +262,7 @@ export function createApp(): express.Express {
   });
 
   // Error handler (including CORS rejection)
-  app.use((err: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (err.message?.includes('Origin not allowed')) {
       res.status(403).json({ error: err.message });
       return;
@@ -271,11 +271,14 @@ export function createApp(): express.Express {
       res.status(400).json({ error: 'Invalid JSON request body.' });
       return;
     }
-    next(err);
+    console.error('[GCC] Unhandled request error:', err);
+    res.status(500).json({ error: 'Internal server error.' });
   });
 
   // Serve built frontend statically in production single-origin mode
-  const distDir = path.join(process.cwd(), 'dist');
+  const distDir = process.env.GCC_DIST_DIR
+    ? path.resolve(process.env.GCC_DIST_DIR)
+    : path.join(process.cwd(), 'dist');
   const indexHtml = path.join(distDir, 'index.html');
   if (fs.existsSync(indexHtml)) {
     app.use(express.static(distDir));

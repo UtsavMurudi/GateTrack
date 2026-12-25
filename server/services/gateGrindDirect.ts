@@ -18,11 +18,11 @@ export class GateGrindDirectError extends Error {
   }
 }
 
-export function readGateGrindKey(rootDir = process.cwd()): string | null {
+export function readGateGrindKey(rootDir?: string): string | null {
   return readEnvValue(GATEGRIND_KEY_ENV, rootDir);
 }
 
-export function writeGateGrindKey(key: string, rootDir = process.cwd()): string {
+export function writeGateGrindKey(key: string, rootDir?: string): string {
   const clean = key.trim();
   if (clean.length < 8 || /[\r\n]/.test(clean)) {
     throw new Error('Provide a valid single-line GATE Grind access key (pyq_...).');
@@ -30,7 +30,7 @@ export function writeGateGrindKey(key: string, rootDir = process.cwd()): string 
   return writeEnvValue(GATEGRIND_KEY_ENV, clean, rootDir);
 }
 
-export function deleteGateGrindKey(rootDir = process.cwd()): void {
+export function deleteGateGrindKey(rootDir?: string): void {
   deleteEnvValue(GATEGRIND_KEY_ENV, rootDir);
 }
 

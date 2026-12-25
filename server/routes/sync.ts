@@ -22,6 +22,7 @@ import {
 } from '../store.js';
 import {
   applyGateGrindSync,
+  isGateGrindSyncNoOp,
   previewGateGrindSync,
 } from '../services/syncDiff.js';
 import { validateGateGrindPayload } from '../services/gateGrindPayload.js';
@@ -34,6 +35,7 @@ import {
 } from '../services/gateGrindDirect.js';
 import { getEnvFilePath } from '../services/ticktick.js';
 import {
+  countNewTemplateSubjects,
   loadSubjectsTemplate,
   mergeSubjectTemplate,
   summarizeSubjectsTemplate,
@@ -157,6 +159,10 @@ syncRouter.post('/preview/gategrind', (req, res) => {
       : undefined;
   const preview = previewGateGrindSync(db, validated.payload, aliasOverrides);
   if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
+    if (isGateGrindSyncNoOp(db, validated.payload, aliasOverrides)) {
+      res.json({ ...preview, autoApplied: true, unchanged: true });
+      return;
+    }
     const backup = createBackup('pre-gg-sync');
     mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
@@ -266,6 +272,18 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
     }
 
     const preview = previewGateGrindSync(getDatabase(), payload);
+    if (isGateGrindSyncNoOp(getDatabase(), payload)) {
+      res.json({
+        synced: true,
+        autoApplied: true,
+        unchanged: true,
+        counts: { added: 0, updated: 0, kept: preview.counts.kept },
+        warnings: payload.warnings ?? [],
+        preview,
+        status: buildGateGrindStatus(),
+      });
+      return;
+    }
     const backup = createBackup('pre-gg-sync');
     const applied = mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
@@ -407,7 +425,14 @@ syncRouter.post('/seed-subjects', (req, res) => {
       ? body.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
       : undefined;
     const template = loadSubjectsTemplate();
-    createBackup('pre-subject-seed');
+    const pendingAdditions = countNewTemplateSubjects(
+      getDatabase().subjects,
+      template.subjects,
+      subjectIds,
+    );
+    if (pendingAdditions > 0) {
+      createBackup('pre-subject-seed');
+    }
     const outcome = mutateDatabase((db) => {
       const merged = mergeSubjectTemplate(db.subjects, template.subjects, subjectIds);
       const today = getTodayLocal(db.settings.timezoneOffset);

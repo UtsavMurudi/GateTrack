@@ -15,9 +15,40 @@ import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.
 import { ensureTimetableInitialized } from './services/scheduler.js';
 import { toLocalDateString } from './services/ticktick.js';
 
-export const DATA_DIR = path.join(process.cwd(), 'server', 'data');
+export const DATA_DIR = process.env.GCC_DATA_DIR
+  ? path.resolve(process.env.GCC_DATA_DIR)
+  : path.join(process.cwd(), 'server', 'data');
 export const DB_PATH = path.join(DATA_DIR, 'db.json');
 export const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+
+/** Read up to the last `maxLines` non-empty lines from the trailing `maxBytes` of a log file. */
+export function readLogTail(filePath: string, maxLines = 50, maxBytes = 16 * 1024): string[] {
+  let fd: number | null = null;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size === 0) return [];
+    const readSize = Math.min(stat.size, maxBytes);
+    const start = stat.size - readSize;
+    const buffer = Buffer.alloc(readSize);
+    fd = fs.openSync(filePath, 'r');
+    fs.readSync(fd, buffer, 0, readSize, start);
+    const raw = buffer.toString('utf8');
+    // Drop the potentially truncated leading line when we started mid-file.
+    const trimmed = start > 0 ? raw.slice(raw.indexOf('\n') + 1) : raw;
+    const lines = trimmed.split(/\r?\n/).filter((line) => line.length > 0);
+    return lines.slice(-maxLines);
+  } catch {
+    return [];
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
+}
 const GFS_RECENT_KEEP = 5;
 const GFS_DAILY_KEEP = 7;
 const GFS_WEEKLY_KEEP = 4;
@@ -166,6 +197,9 @@ function assertValidSubjectArray(subjects: unknown): Subject[] {
     if (!Array.isArray(s.chapters) || !Array.isArray(s.dpps)) {
       throw new Error(`Invalid backup schema: subjects[${i}] must contain chapters and dpps arrays.`);
     }
+    if (s.pyqLogs !== undefined && !Array.isArray(s.pyqLogs)) {
+      throw new Error(`Invalid backup schema: subjects[${i}].pyqLogs must be an array.`);
+    }
     for (let j = 0; j < s.chapters.length; j += 1) {
       const ch = s.chapters[j] as Record<string, unknown> | null;
       if (!ch || typeof ch !== 'object' || !Array.isArray(ch.lectures)) {
@@ -192,7 +226,17 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
   delete restSettings.showScrews;
   delete restSettings.ticktickPomodoroEnabled;
   delete restSettings.ticktickStopwatchEnabled;
-  const rawSubjects = Array.isArray(raw.subjects) ? raw.subjects : [];
+  const rawSubjects: Subject[] = Array.isArray(raw.subjects)
+    ? raw.subjects.map((s) => ({
+        ...s,
+        chapters: Array.isArray(s.chapters) ? s.chapters : [],
+        dpps: Array.isArray(s.dpps) ? s.dpps : [],
+        pyqLogs: Array.isArray(s.pyqLogs) ? s.pyqLogs : [],
+        pyqTarget: typeof s.pyqTarget === 'number' && Number.isFinite(s.pyqTarget) ? s.pyqTarget : 0,
+        pyqSolved: typeof s.pyqSolved === 'number' && Number.isFinite(s.pyqSolved) ? s.pyqSolved : 0,
+        order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : 0,
+      }))
+    : [];
   const validSubjectIds = new Set(rawSubjects.map((s) => s.id));
   const rawActiveIds = Array.isArray(raw.settings?.activeSubjectIds)
     ? raw.settings!.activeSubjectIds
@@ -253,7 +297,14 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
               },
         )
       : [],
-    timetable: raw.timetable && typeof raw.timetable === 'object' ? raw.timetable : {},
+    timetable:
+      raw.timetable && typeof raw.timetable === 'object' && !Array.isArray(raw.timetable)
+        ? Object.fromEntries(
+            Object.entries(raw.timetable).filter(
+              ([, plan]) => Boolean(plan && typeof plan === 'object' && Array.isArray(plan.blocks)),
+            ),
+          )
+        : {},
     aliases: Array.isArray(raw.aliases) ? raw.aliases : [],
     ticktickCache: {
       sessions: Array.isArray(raw.ticktickCache?.sessions) ? raw.ticktickCache!.sessions : [],
@@ -545,6 +596,11 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       lastGateGrindSyncAt: db.meta.lastGateGrindSyncAt,
       lastTickTickSyncAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
       lastBackupAt: db.meta.lastBackupAt,
+    },
+    logTails: {
+      autostart: readLogTail(path.join(DATA_DIR, 'autostart.log')),
+      server: readLogTail(path.join(DATA_DIR, 'server.log')),
+      serverErr: readLogTail(path.join(DATA_DIR, 'server.err.log')),
     },
   };
 }

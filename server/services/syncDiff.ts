@@ -313,6 +313,137 @@ export function previewGateGrindSync(
 }
 
 /**
+ * Returns true when applying `payload` would leave all subject progress and
+ * meaningful GATE Grind snapshot fields unchanged (ignoring capture timestamps).
+ */
+export function isGateGrindSyncNoOp(
+  db: AppDatabase,
+  payload: GateGrindSyncPayload,
+  aliasOverrides?: Record<string, string>,
+): boolean {
+  const apiMode = isGateGrindApiPayload(payload);
+  for (const inSubj of payload.subjects ?? []) {
+    const matched = resolveIncomingSubject(
+      inSubj.name,
+      db.subjects,
+      db.aliases,
+      'gategrind',
+      aliasOverrides,
+    );
+    if (!matched) return false;
+    const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+    const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
+    const nextSolved =
+      inSubj.pyqSolved !== undefined
+        ? apiMode
+          ? Math.max(0, Math.round(inSubj.pyqSolved))
+          : Math.max(matched.pyqSolved, inSubj.pyqSolved)
+        : matched.pyqSolved;
+    const nextTarget =
+      inTarget !== undefined && (apiMode ? inTarget >= 0 : inTarget > 0)
+        ? apiMode
+          ? Math.max(0, Math.round(inTarget))
+          : Math.max(matched.pyqTarget, inTarget)
+        : matched.pyqTarget;
+    if (nextSolved !== matched.pyqSolved || nextTarget !== matched.pyqTarget) return false;
+    if (inAcc !== undefined && inAcc !== matched.pyqAccuracyPct) return false;
+    if (inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined) {
+      const prevCp = matched.syllabusCheckpoints ?? { done: 0, total: 0 };
+      if (
+        Math.max(0, inSubj.checkpointsDone ?? prevCp.done) !== prevCp.done ||
+        Math.max(0, inSubj.checkpointsTotal ?? prevCp.total) !== prevCp.total
+      ) {
+        return false;
+      }
+    }
+    if (inSubj.mocksCompleted !== undefined || inSubj.mocksTotal !== undefined) {
+      const prevM = matched.mockStats ?? { completed: 0, total: 0 };
+      const nextC = apiMode ? Math.max(0, inSubj.mocksCompleted ?? 0) : Math.max(prevM.completed, inSubj.mocksCompleted ?? prevM.completed);
+      const nextT = apiMode ? Math.max(0, inSubj.mocksTotal ?? 0) : Math.max(prevM.total, inSubj.mocksTotal ?? prevM.total);
+      if (nextC !== prevM.completed || nextT !== prevM.total) return false;
+      if (apiMode && inSubj.averageScore !== undefined && inSubj.averageScore !== prevM.averageScore) return false;
+    }
+  }
+
+  const hasSnapshotData =
+    payload.branch !== undefined ||
+    (Array.isArray(payload.routesScanned) && payload.routesScanned.length > 0) ||
+    payload.aptitude !== undefined ||
+    Array.isArray(payload.lists) ||
+    Array.isArray(payload.tests) ||
+    payload.progress !== undefined;
+  if (!hasSnapshotData) return true;
+
+  const prev = db.gateGrindSnapshot;
+  if (!prev) return false;
+  const p = payload.progress;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  if ((p?.branch ?? payload.branch ?? prev.branch) !== prev.branch) return false;
+  for (const key of [
+    'overallPyqSolved',
+    'overallPyqTotal',
+    'syllabusDone',
+    'syllabusTotal',
+    'streakDays',
+    'bestStreakDays',
+    'accuracyPercent',
+    'totalAttempts',
+    'correctAttempts',
+  ] as const) {
+    const nextVal = apiMode ? p?.[key] : p?.[key] ?? prev[key];
+    if (nextVal !== prev[key]) return false;
+  }
+  if (apiMode && prev.apiVersion !== 1) return false;
+  const nextApt = payload.aptitude
+    ? {
+        dailyCompleted: payload.aptitude.dailyCompleted ?? (apiMode ? false : prev.aptitude.dailyCompleted),
+        timedTestsTaken: payload.aptitude.timedTestsTaken ?? (apiMode ? 0 : prev.aptitude.timedTestsTaken),
+        topics: payload.aptitude.topics ?? [],
+      }
+    : prev.aptitude;
+  if (!same(nextApt, prev.aptitude)) return false;
+
+  if (Array.isArray(payload.lists)) {
+    const prevLists = prev.lists.map((l) => ({ id: l.id, name: l.name.trim(), itemCount: l.itemCount, url: l.url }));
+    const nextLists = payload.lists
+      .filter((l) => l.name && l.name.trim())
+      .map((l) => ({
+        id: l.id || slugifyListId(l.name),
+        name: l.name.trim(),
+        itemCount: Math.max(0, l.itemCount ?? 0),
+        url: l.url,
+      }));
+    if (apiMode && !same(nextLists, prevLists)) return false;
+    if (!apiMode) {
+      const prevById = new Map(prevLists.map((l) => [l.id, l]));
+      for (const nl of nextLists) {
+        if (!same(nl, prevById.get(nl.id))) return false;
+      }
+    }
+  }
+
+  if (Array.isArray(payload.tests)) {
+    const normTest = (t: GateGrindTestAttempt) => ({
+      attemptId: t.attemptId,
+      kind: t.kind,
+      title: t.title.trim(),
+      score: t.score,
+      maxScore: t.maxScore,
+      accuracyPercent: t.accuracyPercent,
+      status: t.status,
+      dateHint: t.dateHint,
+      questionDetails: t.questionDetails,
+    });
+    if (apiMode && !same(payload.tests.map(normTest), prev.tests.map(normTest))) return false;
+    if (!apiMode) {
+      const prevKeys = new Set(prev.tests.map((t) => JSON.stringify(normTest(t))));
+      if (payload.tests.some((t) => !prevKeys.has(JSON.stringify(normTest(t))))) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Safely applies a GATE Grind payload without ever regressing solved counts
  * in legacy mode, or overwriting manual notes/logs.
  */
@@ -586,18 +717,18 @@ export function applyGateGrindSync(
       }
     }
 
+    const testMapKey = (t: GateGrindTestAttempt) =>
+      t.attemptId ? `id:${t.attemptId}` : `${t.kind}:${normalizeText(t.title)}`;
     const mergedTestsMap = new Map<string, GateGrindTestAttempt>();
     if (!apiMode) {
       for (const existing of prev?.tests ?? []) {
-        mergedTestsMap.set(`${existing.kind}:${normalizeText(existing.title)}`, existing);
+        mergedTestsMap.set(testMapKey(existing), existing);
       }
     }
     if (Array.isArray(payload.tests)) {
       for (const inTest of payload.tests) {
         if (!inTest.title || !inTest.title.trim()) continue;
-        const key = inTest.attemptId
-          ? `id:${inTest.attemptId}`
-          : `${inTest.kind}:${normalizeText(inTest.title)}`;
+        const key = testMapKey(inTest);
         const explicitSubj = inTest.subjectId
           ? db.subjects.find((s) => s.id === inTest.subjectId)
           : undefined;

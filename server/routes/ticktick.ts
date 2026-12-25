@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { TickTickStatus } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
+import { cleanTrimmedString } from '../services/validation.js';
 import { addDays } from '../services/spacedRepetition.js';
 import {
   buildTickTickFocusResponse,
@@ -136,8 +137,9 @@ ticktickRouter.post('/assign', (req, res) => {
       session.manualAssignment = true;
       session.autoMatchedBy = 'manual';
 
-      if (saveAliasPattern && saveAliasPattern.trim()) {
-        const clean = saveAliasPattern.trim();
+      const cleanAlias = cleanTrimmedString(saveAliasPattern);
+      if (cleanAlias) {
+        const clean = cleanAlias;
         const exists = db.aliases.some(
           (a) => a.pattern.toLowerCase() === clean.toLowerCase() && a.subjectId === subj.id,
         );

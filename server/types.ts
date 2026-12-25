@@ -33,7 +33,6 @@ export interface Lecture {
   actualMinutes?: number;
   completed: boolean;
   completedAt?: string;
-  notesUrl?: string;
   notes?: string;
   originTag?: string;
   source?: 'pw' | 'manual' | 'import';
@@ -844,6 +843,11 @@ export interface DiagnosticsReport {
     lastGateGrindSyncAt?: string;
     lastTickTickSyncAt?: string;
     lastBackupAt?: string;
+  };
+  logTails: {
+    autostart: string[];
+    server: string[];
+    serverErr: string[];
   };
 }
 

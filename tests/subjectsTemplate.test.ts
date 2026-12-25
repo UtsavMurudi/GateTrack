@@ -32,7 +32,6 @@ test('subjectsTemplate.json contains syllabus structure only with zero personal 
         assert.equal(lec.completedAt, undefined);
         assert.equal(lec.actualMinutes, undefined);
         assert.equal(lec.notes, undefined);
-        assert.equal(lec.notesUrl, undefined);
         assert.ok(lec.durationMinutes > 0, `${lec.title} must have positive durationMinutes`);
       }
     }

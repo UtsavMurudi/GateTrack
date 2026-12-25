@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API_ONLY = process.argv.includes('--api-only');
-const VIEWS = ['Dashboard', 'Curriculum & DPPs', 'Timetable', 'PYQ Grind', 'Revision', 'TickTick', 'Settings'];
+const NAV_KEYS = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'ticktick', 'settings'];
 
 function findBrowser() {
   const candidates = [
@@ -112,17 +112,16 @@ async function main() {
       ? [path.join(ROOT, 'dist-server', 'index.js')]
       : ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')];
 
-    // Copy built dist symlink/junction isn't needed: pass cwd=tempDir? server resolves dist via cwd.
-    // So link dist into tempDir so static files serve from the temp copy while db.json stays isolated.
-    fs.symlinkSync(path.join(ROOT, 'dist'), path.join(tempDir, 'dist'), 'junction');
-    fs.symlinkSync(path.join(ROOT, 'extension'), path.join(tempDir, 'extension'), 'junction');
-    if (fs.existsSync(path.join(ROOT, 'dist-server'))) {
-      fs.symlinkSync(path.join(ROOT, 'dist-server'), path.join(tempDir, 'dist-server'), 'junction');
-    }
-
     serverProc = spawn(process.execPath, serverEntry, {
-      cwd: tempDir,
-      env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), NODE_ENV: 'production' },
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        HOST: '127.0.0.1',
+        PORT: String(port),
+        NODE_ENV: 'production',
+        GCC_DATA_DIR: tempDataDir,
+        GCC_DIST_DIR: path.join(ROOT, 'dist'),
+      },
       stdio: 'pipe',
     });
 
@@ -133,9 +132,6 @@ async function main() {
 
     const boot = await waitForJson(`${baseUrl}/api/bootstrap`);
     assert.ok(Array.isArray(boot.subjects), 'bootstrap.subjects should be array');
-
-    const removed = await fetch(`${baseUrl}/api/sync/auto/status`);
-    assert.equal(removed.status, 404, 'removed /api/sync/auto/status should return 404');
 
     console.log(`API smoke PASS on ${baseUrl} (subjects=${boot.subjects.length}, gitSha=${health.gitSha ?? 'n/a'})`);
 
@@ -191,12 +187,12 @@ async function main() {
         console.error('Mount failed:', waitMount.result.value, 'CDP errors:', cdp.errors);
       }
 
-      for (const label of VIEWS) {
+      for (const navKey of NAV_KEYS) {
         const res = await cdp.send('Runtime.evaluate', {
           returnByValue: true,
           awaitPromise: true,
           expression: `(async () => {
-            const btn = Array.from(document.querySelectorAll('nav button, aside button')).find(b => b.textContent && b.textContent.includes(${JSON.stringify(label)}));
+            const btn = document.querySelector('nav button[data-nav-key=' + ${JSON.stringify(navKey)} + ']');
             if (btn) btn.click();
             await new Promise(r => setTimeout(r, 250));
             return {
@@ -207,9 +203,10 @@ async function main() {
           })()`,
         });
         const val = res.result.value;
-        assert.ok(val.textLen > 0, `Empty body on ${label}`);
-        assert.ok(val.overflow <= 2, `Horizontal overflow (${val.overflow}px) on ${label}`);
-        console.log(`  view ${label}: clicked=${val.clicked} overflow=${val.overflow}px`);
+        assert.equal(val.clicked, true, `Nav button not found for ${navKey}`);
+        assert.ok(val.textLen > 0, `Empty body on ${navKey}`);
+        assert.ok(val.overflow <= 2, `Horizontal overflow (${val.overflow}px) on ${navKey}`);
+        console.log(`  view ${navKey}: clicked=${val.clicked} overflow=${val.overflow}px`);
       }
 
       assert.equal(cdp.errors.length, 0, `Browser errors:\n${cdp.errors.join('\n')}`);

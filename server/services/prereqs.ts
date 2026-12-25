@@ -26,9 +26,9 @@ export function resolvePrerequisiteIds(subject: Subject, allSubjects: Subject[])
   if (Array.isArray(subject.prerequisiteSubjectIds)) {
     return subject.prerequisiteSubjectIds.filter((id) => allSubjects.some((s) => s.id === id));
   }
-  const codes = DEFAULT_CS_PREREQS[subject.code.toUpperCase()] ?? [];
+  const codes = DEFAULT_CS_PREREQS[(subject.code ?? '').toUpperCase()] ?? [];
   return allSubjects
-    .filter((s) => codes.includes(s.code.toUpperCase()) && s.id !== subject.id)
+    .filter((s) => codes.includes((s.code ?? '').toUpperCase()) && s.id !== subject.id)
     .map((s) => s.id);
 }
 

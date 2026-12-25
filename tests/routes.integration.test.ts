@@ -6,7 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { after, before, describe, it } from 'node:test';
 
-const ORIGINAL_CWD = process.cwd();
+const ORIGINAL_DATA_DIR = process.env.GCC_DATA_DIR;
+const ORIGINAL_ENV_FILE = process.env.GCC_ENV_FILE;
 
 let tempDir = '';
 let server: http.Server;
@@ -30,8 +31,9 @@ async function req(
 describe('HTTP routes & store security/integrity integration', () => {
   before(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-routes-test-'));
-    // Switch cwd BEFORE importing store/index so DATA_DIR points to tempDir.
-    process.chdir(tempDir);
+    // Configure GCC_DATA_DIR / GCC_ENV_FILE BEFORE importing store/index so tests stay fully isolated.
+    process.env.GCC_DATA_DIR = tempDir;
+    process.env.GCC_ENV_FILE = path.join(tempDir, '.env');
     const { createApp } = await import('../server/index.js');
     const store = await import('../server/store.js');
     dbPath = store.DB_PATH;
@@ -48,7 +50,10 @@ describe('HTTP routes & store security/integrity integration', () => {
   after(async () => {
     server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    process.chdir(ORIGINAL_CWD);
+    if (ORIGINAL_DATA_DIR === undefined) delete process.env.GCC_DATA_DIR;
+    else process.env.GCC_DATA_DIR = ORIGINAL_DATA_DIR;
+    if (ORIGINAL_ENV_FILE === undefined) delete process.env.GCC_ENV_FILE;
+    else process.env.GCC_ENV_FILE = ORIGINAL_ENV_FILE;
     if (tempDir && fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
@@ -286,9 +291,9 @@ describe('HTTP routes & store security/integrity integration', () => {
             '--import',
             'tsx',
             '-e',
-            `process.chdir(${JSON.stringify(corruptDir)}); import(${JSON.stringify(storeModuleUrl)}).then(m => m.loadDatabase());`,
+            `process.env.GCC_DATA_DIR = ${JSON.stringify(dataDir)}; import(${JSON.stringify(storeModuleUrl)}).then(m => m.loadDatabase());`,
           ],
-          { cwd: ORIGINAL_CWD, stdio: 'pipe', encoding: 'utf-8' },
+          { cwd: process.cwd(), stdio: 'pipe', encoding: 'utf-8' },
         );
       } catch (err) {
         const execErr = err as { stderr?: string; message?: string };
@@ -903,13 +908,25 @@ describe('HTTP routes & store security/integrity integration', () => {
     });
     assert.equal(blockedMeta.status, 403);
 
-    // Invalid onboarding payload rejected
+    // Invalid onboarding payloads rejected
     const badMeta = await req('/api/settings/onboarding', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ setupDismissed: 'yes' }),
     });
     assert.equal(badMeta.status, 400);
+    const badCompleted = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: 'true' }),
+    });
+    assert.equal(badCompleted.status, 400);
+    const badReset = await req('/api/settings/onboarding', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reset: 1 }),
+    });
+    assert.equal(badReset.status, 400);
 
     // Template summary lists sanitized catalog
     const tplRes = await req('/api/sync/subjects-template');
@@ -939,6 +956,18 @@ describe('HTTP routes & store security/integrity integration', () => {
     const seedAllBody = seedAll.json() as { addedSubjects: number; skippedSubjects: number };
     assert.equal(seedAllBody.addedSubjects, 10);
     assert.equal(seedAllBody.skippedSubjects, 1);
+
+    // No-op re-seed must skip creating another pre-subject-seed backup
+    const backupsBeforeNoOp = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
+    const seedNoOp = await req('/api/sync/seed-subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(seedNoOp.status, 200);
+    assert.equal((seedNoOp.json() as { addedSubjects: number }).addedSubjects, 0);
+    const backupsAfterNoOp = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
+    assert.equal(backupsAfterNoOp, backupsBeforeNoOp);
 
     // Complete onboarding and verify bootstrap checklist fields
     const completeRes = await req('/api/settings/onboarding', {
@@ -979,5 +1008,212 @@ describe('HTTP routes & store security/integrity integration', () => {
     }).meta;
     assert.equal(resetMeta.setupDismissed, false);
     assert.equal(resetMeta.onboardingCompletedAt, undefined);
+  });
+
+  it('round-2 audit fixes: no-op auto-apply skip, partial backup validation, pyq date, dpp delete, revision restore, analysis routes', async () => {
+      // No-op auto-apply GATE Grind sync does not churn backups or audit entries
+      await req('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoApplyGateGrindApi: true }),
+      });
+      const ggBody = {
+        source: 'thegategrind.online',
+        strategy: 'api-v1',
+        apiVersion: 1,
+        subjects: [{ name: 'NoOpSubj', pyqSolved: 5, pyqTotal: 20 }],
+        progress: { overallPyqSolved: 5, overallPyqTotal: 20 },
+        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+        lists: [],
+        tests: [],
+      };
+      const firstApply = await req('/api/sync/preview/gategrind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ggBody),
+      });
+      assert.equal(firstApply.status, 200);
+      const backupsBefore = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
+      const auditBefore = ((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length;
+
+      const secondApply = await req('/api/sync/preview/gategrind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...ggBody, capturedAt: '2026-12-26T00:00:00.000Z' }),
+      });
+      assert.equal(secondApply.status, 200);
+      assert.equal((secondApply.json() as { unchanged?: boolean }).unchanged, true);
+      assert.equal(((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length, backupsBefore);
+      assert.equal(((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length, auditBefore);
+
+      // Partial backup missing pyqLogs & with null timetable entry restores safely and boots
+      const partialRestore = await req('/api/sync/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data: {
+            subjects: [{ id: 's-min', name: 'Minimal', chapters: [], dpps: [] }],
+            timetable: { '2026-12-25': null },
+          },
+        }),
+      });
+      assert.equal(partialRestore.status, 200);
+      assert.equal((await req('/api/bootstrap')).status, 200);
+
+      // PYQ log validates date and correctCount <= count
+      const badPyqDate = await req('/api/curriculum/subjects/s-min/pyqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 5, date: 'not-a-date' }),
+      });
+      assert.equal(badPyqDate.status, 400);
+      const badCorrect = await req('/api/curriculum/subjects/s-min/pyqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 3, correctCount: 5 }),
+      });
+      assert.equal(badCorrect.status, 400);
+
+      // Deleting a DPP removes it cleanly and succeeds
+      const dppRes = (await req('/api/curriculum/subjects/s-min/dpps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'DPP 1', estimatedMinutes: 45 }),
+      })).json() as { dpp: { id: string } };
+      const delDpp = await req(`/api/curriculum/subjects/s-min/dpps/${dppRes.dpp.id}`, {
+        method: 'DELETE',
+      });
+      assert.equal(delDpp.status, 200);
+
+      // Revision delete + /restore preserves FSRS state, history, and notes
+      const revCreated = (await req('/api/revision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subjectId: 's-min', chapterTitle: 'Deadlocks', date: '2026-12-20' }),
+      })).json() as { row: { id: string } };
+      const revReviewed = (await req(`/api/revision/${revCreated.row.id}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confidence: 'high', date: '2026-12-25', note: 'Solid' }),
+      })).json() as { row: { id: string; history: unknown[]; fsrs: { stability: number; reps: number }; notes?: string } };
+      await req(`/api/revision/${revReviewed.row.id}`, { method: 'DELETE' });
+      const revRestored = await req('/api/revision/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(revReviewed.row),
+      });
+      assert.equal(revRestored.status, 201);
+      const restoredRow = (revRestored.json() as { row: typeof revReviewed.row }).row;
+      assert.equal(restoredRow.history.length, revReviewed.row.history.length);
+      assert.equal(restoredRow.fsrs.stability, revReviewed.row.fsrs.stability);
+      assert.equal(restoredRow.notes, 'Solid');
+
+      // Analysis HTTP routes: mistake CRUD, pyq-passes, and war-sheet
+      const mstRes = await req('/api/analysis/mistakes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bucket: 'S', subjectId: 's-min', prompt: 'Sign error', fixRule: 'Double check minus' }),
+      });
+      assert.equal(mstRes.status, 201);
+      const mstId = (mstRes.json() as { mistake: { id: string } }).mistake.id;
+      assert.equal((await req(`/api/analysis/mistakes/${mstId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resolved: true }),
+      })).status, 200);
+      assert.equal((await req('/api/analysis/subjects/s-min/pyq-passes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pass1Done: 10, pass2Done: 4, pass3Done: 1 }),
+      })).status, 200);
+      const warSheet = await req('/api/analysis/war-sheet');
+      assert.equal(warSheet.status, 200);
+      assert.equal((await req(`/api/analysis/mistakes/${mstId}`, { method: 'DELETE' })).status, 200);
+  });
+
+  it('bug-hunter fixes: rejects non-string filename and trim fields with 400, clears subjectId orphans on delete', async () => {
+    const badVerify = await req('/api/settings/backups/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 123 }),
+    });
+    assert.equal(badVerify.status, 400);
+
+    // Non-string string fields return 400 instead of 500 TypeError on .trim()
+    const badSubj = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 123 }),
+    });
+    assert.equal(badSubj.status, 400);
+    const badMistake = await req('/api/analysis/mistakes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket: 'S', prompt: { bad: true } }),
+    });
+    assert.equal(badMistake.status, 400);
+    const badRev = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapterTitle: 42 }),
+    });
+    assert.equal(badRev.status, 400);
+    const badAlias = await req('/api/settings/aliases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pattern: 99, subjectId: 's1' }),
+    });
+    assert.equal(badAlias.status, 400);
+
+    // Deleting a subject clears dangling subjectId references across linked records
+    const subjRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Orphan Check', code: 'ORC' }),
+    });
+    assert.equal(subjRes.status, 201);
+    const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
+
+    const mstRes = await req('/api/analysis/mistakes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket: 'C', subjectId: subjId, prompt: 'Linked mistake' }),
+    });
+    assert.equal(mstRes.status, 201);
+
+    await req('/api/sync/apply/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        payload: {
+          subjects: [{ name: 'Orphan Check', pyqSolved: 2, pyqTotal: 10 }],
+          lists: [{ id: 'list-orc', name: 'ORC List', itemCount: 2, subjectId: subjId }],
+          tests: [{ attemptId: 'att-orc', title: 'ORC Test', kind: 'subject_test', subjectId: subjId, status: 'completed' }],
+        },
+      }),
+    });
+
+    const delRes = await req(`/api/curriculum/subjects/${subjId}`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+
+    const analysis = (await req('/api/analysis')).json() as {
+      mistakes: Array<{ prompt: string; subjectId?: string; subjectCode?: string }>;
+      postMortems: Array<{ testTitle: string; subjectId?: string }>;
+    };
+    const m = analysis.mistakes.find((x) => x.prompt === 'Linked mistake')!;
+    assert.equal(m.subjectId, undefined);
+    assert.equal(m.subjectCode, undefined);
+    const pm = analysis.postMortems.find((x) => x.testTitle === 'ORC Test')!;
+    assert.equal(pm.subjectId, undefined);
+
+    const bootRes = await req('/api/bootstrap');
+    assert.equal(bootRes.status, 200);
+    const boot = bootRes.json() as {
+      gateGrindSnapshot?: { lists: Array<{ id: string; subjectId?: string }>; tests: Array<{ attemptId?: string; subjectId?: string }> };
+    };
+    const list = boot.gateGrindSnapshot?.lists.find((l) => l.id === 'list-orc');
+    assert.equal(list?.subjectId, undefined);
+    const testItem = boot.gateGrindSnapshot?.tests.find((t) => t.attemptId === 'att-orc');
+    assert.equal(testItem?.subjectId, undefined);
   });
 });

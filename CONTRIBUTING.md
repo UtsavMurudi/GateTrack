@@ -18,7 +18,8 @@ Thanks for helping improve **GATE Command Center**!
    ```bash
    npm run check
    npm run build
-   node scripts/verify-ui.mjs
+   npm run verify:ui
+   npm run check:server # optional: confirms detached :3001 matches HEAD
    ```
    Enabling the repo's pre-commit hook runs `npm run check` automatically:
    ```bash
@@ -28,7 +29,7 @@ Thanks for helping improve **GATE Command Center**!
 
 ## Key Conventions
 
-- Read `DESIGN.md` and `.impeccable/design.json` before changing UI styles or components.
+- Read `DESIGN.md` when adding or restyling UI; read `.impeccable/design.json` only when picking tokens or adding a new surface/component.
 - Read `CODING_STANDARDS.md` for judgement-call review rules.
 - Edit `extension/gategrind-api-core.js` only — regenerate the content script & userscript with `npm run build:extension`.
 - Never commit `server/.env`, `server/data/db.json`, or personal backups.

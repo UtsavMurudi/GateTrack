@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBackup, loadDatabase, mutateDatabase } from '../server/store.js';
+import { createBackup, getDatabase, loadDatabase, mutateDatabase } from '../server/store.js';
 import {
+  countNewTemplateSubjects,
   loadSubjectsTemplate,
   mergeSubjectTemplate,
 } from '../server/services/subjectSeed.js';
@@ -16,13 +17,14 @@ if (isMain) {
   const template = loadSubjectsTemplate();
 
   loadDatabase();
-  const backup = createBackup('pre-subject-seed');
+  const pendingAdditions = countNewTemplateSubjects(getDatabase().subjects, template.subjects);
+  const backup = pendingAdditions > 0 ? createBackup('pre-subject-seed') : null;
   const result = mutateDatabase((db) => mergeSubjectTemplate(db.subjects, template.subjects));
 
   console.log(
     JSON.stringify(
       {
-        backup: backup.filename,
+        backup: backup?.filename ?? null,
         addedSubjects: result.addedSubjects,
         skippedSubjects: result.skippedSubjects,
         totalTemplateSubjects: template.subjects.length,

@@ -334,14 +334,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             <RefreshCw size={12} />
             {recalcBusy ? 'Packing...' : 'Recalc Future Only'}
           </button>
-          <a
-            href="/api/timetable/export-ics"
-            download="gcc-timetable.ics"
-            className="btn-rect"
-            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            Export .ics
-          </a>
           <ActionButton
             size="sm"
             variant="primary"

@@ -25,7 +25,7 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
 
   return (
     <SurfaceCard
-      className="col-span-5"
+      className="col-span-12"
       code="MOMENTUM · NO GUILT"
       title="Done Today & Next Wins"
       status={doneList.length > 0 ? 'olive' : 'cobalt'}
@@ -35,7 +35,7 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
         </span>
       }
     >
-      <PanelFrame padding="sm" className="flex-col gap-3 flex-1">
+      <PanelFrame padding="sm" className="grid-2" style={{ gap: '16px', alignItems: 'start' }}>
         <div className="flex-col gap-1">
           <div className="section-label-muted" style={{ fontSize: '9.5px' }}>
             TODAY&apos;S DONE LIST
@@ -73,7 +73,7 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
           )}
         </div>
 
-        <div className="flex-col gap-1" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
+        <div className="flex-col gap-1">
           <div className="flex-between">
             <span className="section-label-muted" style={{ fontSize: '9.5px' }}>
               <Trophy size={10} style={{ marginRight: '4px', verticalAlign: '-1px' }} />

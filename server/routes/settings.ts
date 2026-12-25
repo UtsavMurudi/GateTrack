@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import type { AliasMatchType, AliasRule, AliasSource, AppSettings, DailyCheckIn } from '../types.js';
+import type { AliasMatchType, AliasRule, AliasSource, AppSettings } from '../types.js';
 import {
   computeIntegrityDiagnostics,
   getDatabase,
@@ -40,8 +40,6 @@ settingsRouter.patch('/', (req, res) => {
     ['revisionBlockMinutes', 15, 120],
     ['dailyEffortTargetMinutes', 30, 720],
     ['weeklyEffortTargetMinutes', 60, 5040],
-    ['flexStreakTargetDays', 1, 7],
-    ['flexStreakMinTickTickMinutes', 1, 240],
   ];
   for (const [key, min, max] of intFields) {
     if (body[key] !== undefined) {
@@ -103,15 +101,6 @@ settingsRouter.patch('/', (req, res) => {
     if (typeof body.recallRevealEnabled === 'boolean') {
       db.settings.recallRevealEnabled = body.recallRevealEnabled;
     }
-    if (Array.isArray(body.plannedRestDays)) {
-      db.settings.plannedRestDays = [
-        ...new Set(
-          body.plannedRestDays.filter(
-            (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d),
-          ),
-        ),
-      ].sort();
-    }
 
     if (shouldRecalcFuture) {
       const today = getTodayLocal(db.settings.timezoneOffset);
@@ -137,60 +126,6 @@ settingsRouter.post('/backups/verify', (req, res) => {
     return;
   }
   res.json({ result });
-});
-
-settingsRouter.get('/check-ins', (_req, res) => {
-  const db = getDatabase();
-  const checkIns = [...(db.dailyCheckIns ?? [])].sort((a, b) => b.date.localeCompare(a.date));
-  const paceByDate = new Map(db.meta.paceHistory.map((p) => [p.date, p.dailyFactor]));
-  const paired = checkIns
-    .map((c) => ({ ...c, paceFactor: paceByDate.get(c.date) }))
-    .filter((x): x is DailyCheckIn & { paceFactor: number } => typeof x.paceFactor === 'number');
-  const avg = (vals: number[]) =>
-    vals.length > 0 ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
-  const highEnergyPace = avg(paired.filter((x) => x.energy >= 4).map((x) => x.paceFactor));
-  const lowEnergyPace = avg(paired.filter((x) => x.energy <= 2).map((x) => x.paceFactor));
-  const highSleepPace = avg(paired.filter((x) => x.sleep >= 4).map((x) => x.paceFactor));
-  const lowSleepPace = avg(paired.filter((x) => x.sleep <= 2).map((x) => x.paceFactor));
-  res.json({
-    checkIns,
-    correlation: {
-      pairedDays: paired.length,
-      highEnergyPace,
-      lowEnergyPace,
-      highSleepPace,
-      lowSleepPace,
-    },
-  });
-});
-
-settingsRouter.post('/check-in', (req, res) => {
-  const body = (req.body ?? {}) as Partial<DailyCheckIn>;
-  const clamp15 = (v: unknown, fallback = 3) => {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.max(1, Math.min(5, Math.round(n)));
-  };
-  const saved = mutateDatabase((db) => {
-    const date =
-      typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
-        ? body.date
-        : getTodayLocal(db.settings.timezoneOffset);
-    if (!Array.isArray(db.dailyCheckIns)) db.dailyCheckIns = [];
-    const entry: DailyCheckIn = {
-      date,
-      sleep: clamp15(body.sleep),
-      energy: clamp15(body.energy),
-      mood: clamp15(body.mood),
-      note: typeof body.note === 'string' ? body.note.trim().slice(0, 200) : undefined,
-    };
-    const idx = db.dailyCheckIns.findIndex((c) => c.date === date);
-    if (idx >= 0) db.dailyCheckIns[idx] = entry;
-    else db.dailyCheckIns.push(entry);
-    db.dailyCheckIns.sort((a, b) => b.date.localeCompare(a.date));
-    return entry;
-  });
-  res.status(201).json({ checkIn: saved });
 });
 
 settingsRouter.get('/aliases', (_req, res) => {

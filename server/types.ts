@@ -397,9 +397,6 @@ export interface AppSettings {
   activeSubjectIds?: string[];
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
-  flexStreakTargetDays?: number; // 1..7 active/rest days per 7-day window
-  plannedRestDays?: string[]; // YYYY-MM-DD dates preserving flex streak
-  flexStreakMinTickTickMinutes?: number; // min TickTick stopwatch minutes to count as active day
   srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-5/6
   recallRevealEnabled?: boolean; // LS-02 blank-sheet reveal gate default on
 }
@@ -513,14 +510,6 @@ export interface SyncAuditEntry {
   snapshotBackupFilename?: string;
 }
 
-export interface DailyCheckIn {
-  date: string; // YYYY-MM-DD
-  sleep: number; // 1..5
-  energy: number; // 1..5
-  mood: number; // 1..5
-  note?: string;
-}
-
 export interface AppDatabase {
   meta: AppMeta;
   settings: AppSettings;
@@ -533,7 +522,6 @@ export interface AppDatabase {
   mistakes?: MistakeEntry[];
   mockPostMortems?: MockPostMortem[];
   syncAuditLog?: SyncAuditEntry[];
-  dailyCheckIns?: DailyCheckIn[];
 }
 
 export interface MasteryBreakdown {
@@ -841,7 +829,8 @@ export interface ActivityHeatmapDay {
   level: 0 | 1 | 2 | 3 | 4;
   score: number;
   isActive: boolean;
-  isRestDay: boolean;
+  isPenalty?: boolean;
+  missedBlocks?: number;
   isToday: boolean;
   lecturesDone: number;
   dppsDone: number;
@@ -849,18 +838,6 @@ export interface ActivityHeatmapDay {
   revisionsDone: number;
   blocksDone: number;
   ticktickMinutes: number;
-}
-
-export interface FlexStreakSummary {
-  targetDaysPerWeek: number;
-  activeDaysIn7: number;
-  plannedRestDaysIn7: number;
-  creditedDaysIn7: number;
-  goalMetThisWeek: boolean;
-  consecutiveWeeks: number;
-  totalActiveDays: number;
-  todayIsRestDay: boolean;
-  todayIsActive: boolean;
 }
 
 export interface DoneListItem {
@@ -899,7 +876,6 @@ export interface AppBootstrapResponse {
   ticktickStatus: TickTickStatus;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   activityHeatmap?: ActivityHeatmapDay[];
-  flexStreak?: FlexStreakSummary;
   doneListToday?: DoneListItem[];
   nextNearestWins?: NextWinMilestone[];
   effortSummary: {

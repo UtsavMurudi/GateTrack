@@ -28,7 +28,6 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
   const [showOverrides, setShowOverrides] = useState(false);
   const [blockMinutes, setBlockMinutes] = useState<Record<string, string>>({});
   const [blockDone, setBlockDone] = useState<Record<string, boolean>>({});
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,7 +46,6 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     setBlockMinutes(initMinutes);
     setBlockDone(initDone);
     setTotalActual(String(plannedSum > 0 ? plannedSum : todayPlan.plannedMinutes || 0));
-    setNote('');
     setError(null);
     setShowOverrides(false);
   }, [open, todayPlan]);
@@ -117,7 +115,6 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
             ? Math.round(Number(totalActual))
             : undefined,
         blockOverrides: overrides,
-        note: note.trim() || undefined,
       });
 
       onClosed(result);
@@ -215,24 +212,16 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
           </div>
         </PanelFrame>
 
-        <div className="grid-2">
-          <FieldInput
-            label="Total Actual Study Time (Minutes)"
-            type="number"
-            min={0}
-            max={960}
-            value={totalActual}
-            disabled={showOverrides}
-            onChange={(e) => setTotalActual(e.target.value)}
-            hint="Used for aggregate EOD pace unless per-block override is enabled."
-          />
-          <FieldInput
-            label="Day Note (optional)"
-            placeholder="e.g. Heavy college lab, paused after DPP"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
+        <FieldInput
+          label="Total Actual Study Time (Minutes)"
+          type="number"
+          min={0}
+          max={960}
+          value={totalActual}
+          disabled={showOverrides}
+          onChange={(e) => setTotalActual(e.target.value)}
+          hint="Used for aggregate EOD pace unless per-block override is enabled."
+        />
 
         <div className="flex-between flex-wrap gap-2">
           <span className="section-label-muted" style={{ fontSize: '10px' }}>

@@ -27,6 +27,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
     "verify:ui": "node scripts/verify-ui.mjs",
     "check:server": "node scripts/check-server.mjs",
+    "sync:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-local.ps1",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run check:extension",
     "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.spawnSync('git',['config','core.hookspath','.githooks'],{stdio:'ignore'})\""

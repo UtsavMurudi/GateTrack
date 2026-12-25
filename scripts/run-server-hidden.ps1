@@ -81,9 +81,22 @@ try {
         exit 1
     }
 
-    # Ensure production bundles exist.
-    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'dist\index.html'))) {
-        Write-LauncherLog 'dist\index.html missing; running npm run build:client...'
+    # Ensure production bundles exist and match current HEAD.
+    $DistServerEntry = Join-Path $RepoRoot 'dist-server\index.js'
+    $BuildShaPath = Join-Path $RepoRoot 'dist-server\.build-sha'
+    $HeadShort = $null
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $HeadShort = ((git rev-parse --short HEAD 2>$null) | Out-String).Trim()
+    }
+    $RecordedSha = if (Test-Path -LiteralPath $BuildShaPath) {
+        (Get-Content -LiteralPath $BuildShaPath -Raw -ErrorAction SilentlyContinue).Trim()
+    } else {
+        ''
+    }
+    $BundlesStale = [bool]($HeadShort -and $RecordedSha -and ($RecordedSha -ne $HeadShort))
+
+    if ((-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'dist\index.html'))) -or $BundlesStale) {
+        Write-LauncherLog "Rebuilding frontend bundle (stale=$BundlesStale, head=$HeadShort, recorded=$RecordedSha)..."
         $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run build:client' -WorkingDirectory $RepoRoot -WindowStyle Hidden -Wait -PassThru
         if ($p.ExitCode -ne 0) {
             Write-LauncherLog "ERROR: Frontend build failed with exit code $($p.ExitCode)."
@@ -91,12 +104,13 @@ try {
         }
     }
 
-    $DistServerEntry = Join-Path $RepoRoot 'dist-server\index.js'
-    if (-not (Test-Path -LiteralPath $DistServerEntry)) {
-        Write-LauncherLog 'dist-server\index.js missing; running npm run build:server...'
+    if ((-not (Test-Path -LiteralPath $DistServerEntry)) -or $BundlesStale) {
+        Write-LauncherLog "Rebuilding server bundle (stale=$BundlesStale, head=$HeadShort, recorded=$RecordedSha)..."
         $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run build:server' -WorkingDirectory $RepoRoot -WindowStyle Hidden -Wait -PassThru
         if ($p.ExitCode -ne 0) {
             Write-LauncherLog "WARN: Server build failed (code $($p.ExitCode)); falling back to tsx."
+        } elseif ($HeadShort) {
+            Set-Content -LiteralPath $BuildShaPath -Value $HeadShort -Encoding ASCII -NoNewline
         }
     }
 

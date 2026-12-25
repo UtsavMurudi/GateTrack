@@ -25,7 +25,13 @@ function formatReadableDate(iso: string): string {
 
 function formatDayDetail(cell: ActivityHeatmapDay): string {
   const parts: string[] = [];
-  if (cell.tier === 'plus2') {
+  if (cell.tier === 'plus5') {
+    parts.push(`+${cell.extraUnits ?? 5} over baseline`);
+  } else if (cell.tier === 'plus4') {
+    parts.push('+4 over baseline');
+  } else if (cell.tier === 'plus3') {
+    parts.push('+3 over baseline');
+  } else if (cell.tier === 'plus2') {
     parts.push(`+${cell.extraUnits ?? 2} over baseline`);
   } else if (cell.tier === 'plus1') {
     parts.push('+1 over baseline');
@@ -228,15 +234,27 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
             </div>
             <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Completed all scheduled baseline blocks for the day">
               <span className="gh-cell gh-legend foil-lvl-2" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Baseline</span>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Base</span>
             </div>
             <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="1 extra lecture, DPP, or revision beyond baseline">
               <span className="gh-cell gh-legend foil-lvl-3" aria-hidden="true" />
               <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+1</span>
             </div>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="2+ extra lectures, DPPs, or revisions beyond baseline">
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="2 extra lectures, DPPs, or revisions beyond baseline">
               <span className="gh-cell gh-legend foil-lvl-4" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+2+</span>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+2</span>
+            </div>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="3 extra lectures, DPPs, or revisions beyond baseline">
+              <span className="gh-cell gh-legend foil-lvl-5" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+3</span>
+            </div>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="4 extra lectures, DPPs, or revisions beyond baseline">
+              <span className="gh-cell gh-legend foil-lvl-6" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+4</span>
+            </div>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="5+ extra lectures, DPPs, or revisions beyond baseline">
+              <span className="gh-cell gh-legend foil-lvl-7" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+5+</span>
             </div>
           </div>
         </div>

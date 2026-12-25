@@ -153,7 +153,11 @@ function dayActivityScore(b: DayBucket): number {
 function classifyDayTier(
   b: DayBucket,
   isActive: boolean,
-): { level: 0 | 1 | 2 | 3 | 4; tier: 'empty' | 'partial' | 'baseline' | 'plus1' | 'plus2'; overCount: number } {
+): {
+  level: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  tier: 'empty' | 'partial' | 'baseline' | 'plus1' | 'plus2' | 'plus3' | 'plus4' | 'plus5';
+  overCount: number;
+} {
   if (!isActive) return { level: 0, tier: 'empty', overCount: 0 };
 
   // When a scheduled plan exists for this day, anchor baseline strictly to finishing the plan.
@@ -162,14 +166,20 @@ function classifyDayTier(
       return { level: 1, tier: 'partial', overCount: 0 };
     }
     const over = b.extraUnits;
-    if (over >= 2) return { level: 4, tier: 'plus2', overCount: over };
+    if (over >= 5) return { level: 7, tier: 'plus5', overCount: over };
+    if (over === 4) return { level: 6, tier: 'plus4', overCount: 4 };
+    if (over === 3) return { level: 5, tier: 'plus3', overCount: 3 };
+    if (over === 2) return { level: 4, tier: 'plus2', overCount: 2 };
     if (over === 1) return { level: 3, tier: 'plus1', overCount: 1 };
     return { level: 2, tier: 'baseline', overCount: 0 };
   }
 
-  // Fallback for days without a timetable plan: 1 unit = baseline, 2 = +1, 3+ = +2+.
+  // Fallback for days without a timetable plan: 1 unit = baseline, 2 = +1, ..., 6+ = +5+.
   const units = b.lecturesDone + b.dppsDone + b.revisionsDone;
-  if (units >= 3) return { level: 4, tier: 'plus2', overCount: units - 1 };
+  if (units >= 6) return { level: 7, tier: 'plus5', overCount: units - 1 };
+  if (units === 5) return { level: 6, tier: 'plus4', overCount: 4 };
+  if (units === 4) return { level: 5, tier: 'plus3', overCount: 3 };
+  if (units === 3) return { level: 4, tier: 'plus2', overCount: 2 };
   if (units === 2) return { level: 3, tier: 'plus1', overCount: 1 };
   if (units === 1) return { level: 2, tier: 'baseline', overCount: 0 };
   return { level: 1, tier: 'partial', overCount: 0 };

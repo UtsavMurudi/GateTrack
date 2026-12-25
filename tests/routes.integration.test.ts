@@ -392,11 +392,13 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(res.status, 200);
     const body = res.json() as {
       ok: boolean;
+      version?: string;
       startedAt?: string;
       distServerMtime?: string | null;
       gitSha?: string | null;
     };
     assert.equal(body.ok, true);
+    assert.ok(typeof body.version === 'string' && body.version.length > 0);
     assert.ok(typeof body.startedAt === 'string' && body.startedAt.length > 0);
     assert.ok('distServerMtime' in body);
     assert.ok('gitSha' in body);

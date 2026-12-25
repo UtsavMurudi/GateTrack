@@ -680,6 +680,14 @@ export function buildScheduleFromDate(
   };
 
   const lockedByDate = new Map<string, ScheduledBlock[]>();
+  const latestLockedLectureDateByChapter = new Map<string, string>();
+  const latestLockedLectureDateBySubject = new Map<string, string>();
+  const latestLockedStudyDateBySubject = new Map<string, string>();
+  const recordMaxDate = (map: Map<string, string>, key: string, date: string) => {
+    const prev = map.get(key);
+    if (!prev || date > prev) map.set(key, date);
+  };
+
   if (options?.preserveExistingLocked !== false) {
     for (let i = 0; i < horizonDays; i += 1) {
       const dateStr = addDays(fromDate, i);
@@ -692,10 +700,33 @@ export function buildScheduleFromDate(
         lockedByDate.set(dateStr, lockedBlocks);
         for (const b of lockedBlocks) {
           excludeKeys.add(blockIdentityKey(b));
+          if (b.type === 'lecture') {
+            if (b.chapterId) recordMaxDate(latestLockedLectureDateByChapter, b.chapterId, dateStr);
+            recordMaxDate(latestLockedLectureDateBySubject, b.subjectId, dateStr);
+            recordMaxDate(latestLockedStudyDateBySubject, b.subjectId, dateStr);
+          } else if (b.type === 'dpp') {
+            recordMaxDate(latestLockedStudyDateBySubject, b.subjectId, dateStr);
+          }
         }
       }
     }
   }
+
+  const isBlockedByFutureLocked = (cand: CandidateTask, dateStr: string): boolean => {
+    if (cand.block.type === 'dpp') {
+      if (cand.block.chapterId) {
+        const latest = latestLockedLectureDateByChapter.get(cand.block.chapterId);
+        if (latest && latest > dateStr) return true;
+      } else {
+        const latest = latestLockedLectureDateBySubject.get(cand.block.subjectId);
+        if (latest && latest > dateStr) return true;
+      }
+    } else if (cand.block.type === 'pyq') {
+      const latest = latestLockedStudyDateBySubject.get(cand.block.subjectId);
+      if (latest && latest > dateStr) return true;
+    }
+    return false;
+  };
 
   const remaining = buildPendingQueue(db, fromDate, paceFactor, excludeKeys);
   const results: DayPlan[] = [];
@@ -711,23 +742,55 @@ export function buildScheduleFromDate(
     let usedMinutes = dayBlocks.reduce((sum, b) => sum + b.adjustedMinutes, 0);
 
     // Pack WHOLE blocks without exceeding capacityMinutes (no hidden 2-3 subject cap on active list).
-    // If the day is completely empty and even the first item is > capacity, allow one whole block so the queue never deadlocks.
+    // Preserve strict intra-subject order so a shorter lecture, DPP, or PYQ never jumps ahead of
+    // unfinished earlier lectures in the same subject (e.g. a chapter's DPP waits until all lectures
+    // of that chapter are scheduled). Revisions are independent of lecture/DPP streams.
+    // If the day is completely empty and even the first eligible item is > capacity, allow one
+    // whole block so the queue never deadlocks.
     let progress = true;
     while (progress && remaining.length > 0) {
       progress = false;
       const remainingCap = capacityMinutes - usedMinutes;
+      const blockedSubjectIds = new Set<string>();
 
       let chosenIdx = -1;
       for (let idx = 0; idx < remaining.length; idx += 1) {
         const cand = remaining[idx];
+        const isSubjectOrdered = cand.block.type !== 'revision';
+        if (isSubjectOrdered && blockedSubjectIds.has(cand.block.subjectId)) {
+          continue;
+        }
+        if (isSubjectOrdered && isBlockedByFutureLocked(cand, dateStr)) {
+          blockedSubjectIds.add(cand.block.subjectId);
+          continue;
+        }
         if (cand.adjustedMinutes <= remainingCap) {
           chosenIdx = idx;
           break;
         }
+        if (isSubjectOrdered) {
+          blockedSubjectIds.add(cand.block.subjectId);
+        }
       }
 
       if (chosenIdx === -1 && dayBlocks.length === 0 && remaining.length > 0) {
-        chosenIdx = 0;
+        const fallbackBlockedSubjects = new Set<string>();
+        for (let idx = 0; idx < remaining.length; idx += 1) {
+          const cand = remaining[idx];
+          if (cand.block.type === 'revision') {
+            chosenIdx = idx;
+            break;
+          }
+          if (fallbackBlockedSubjects.has(cand.block.subjectId)) {
+            continue;
+          }
+          if (isBlockedByFutureLocked(cand, dateStr)) {
+            fallbackBlockedSubjects.add(cand.block.subjectId);
+            continue;
+          }
+          chosenIdx = idx;
+          break;
+        }
       }
 
       if (chosenIdx !== -1) {

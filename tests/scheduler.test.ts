@@ -398,3 +398,238 @@ test('syncBlocksForEntity enforces actual time when completed, planned time when
   syncBlocksForEntity(db, { lectureId: 'lec-s1-1' }, { status: 'completed', actualMinutes: 77 });
   assert.equal(lecBlock.adjustedMinutes, closedAdjusted);
 });
+
+test('never schedules a shorter chapter DPP or later lecture before earlier unfinished lectures in the same subject', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 360;
+  db.settings.weekendCapacityMinutes = 360;
+  db.meta.currentPaceFactor = 0.967;
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    includeDpps: true,
+    includePyqs: false,
+    includeRevisions: false,
+  };
+  const os: Subject = {
+    id: 'gg-cs-os',
+    code: 'OS',
+    name: 'Operating System',
+    order: 1,
+    pyqTarget: 0,
+    pyqSolved: 0,
+    pyqLogs: [],
+    chapters: [
+      {
+        id: 'ch-mt',
+        subjectId: 'gg-cs-os',
+        title: 'Multithreading',
+        order: 3,
+        lectures: [
+          { id: 'mt-1', title: 'Multithreading — Lecture 1', order: 1, durationMinutes: 106, completed: false },
+        ],
+      },
+      {
+        id: 'ch-ps',
+        subjectId: 'gg-cs-os',
+        title: 'Process Synchronization',
+        order: 4,
+        lectures: [
+          { id: 'ps-1', title: 'Process Synchronization — Lecture 1', order: 1, durationMinutes: 102, completed: false },
+          { id: 'ps-2', title: 'Process Synchronization — Lecture 2', order: 2, durationMinutes: 108, completed: false },
+          { id: 'ps-3', title: 'Process Synchronization — Lecture 3', order: 3, durationMinutes: 81, completed: false },
+          { id: 'ps-4', title: 'Process Synchronization — Lecture 4', order: 4, durationMinutes: 105, completed: false },
+        ],
+      },
+      {
+        id: 'ch-dl',
+        subjectId: 'gg-cs-os',
+        title: 'Deadlock',
+        order: 5,
+        lectures: [
+          { id: 'dl-1', title: 'Deadlock — Lecture 1', order: 1, durationMinutes: 93, completed: false },
+          { id: 'dl-2', title: 'Deadlock — Lecture 2', order: 2, durationMinutes: 95, completed: false },
+          { id: 'dl-3', title: 'Deadlock — Lecture 3', order: 3, durationMinutes: 90, completed: false },
+        ],
+      },
+    ],
+    dpps: [
+      {
+        id: 'dpp-dl-1',
+        subjectId: 'gg-cs-os',
+        chapterTag: 'Deadlock',
+        title: 'DPP 01 · Deadlock',
+        estimatedMinutes: 45,
+        completed: false,
+      },
+    ],
+  };
+  db.subjects = [os];
+  db.settings.activeSubjectIds = ['gg-cs-os'];
+
+  const plans = buildScheduleFromDate(db, '2026-12-25', 7);
+  const flatTitles = plans.flatMap((p) => p.blocks.map((b) => b.title));
+
+  assert.deepEqual(flatTitles, [
+    'Multithreading — Lecture 1',
+    'Process Synchronization — Lecture 1',
+    'Process Synchronization — Lecture 2',
+    'Process Synchronization — Lecture 3',
+    'Process Synchronization — Lecture 4',
+    'Deadlock — Lecture 1',
+    'Deadlock — Lecture 2',
+    'Deadlock — Lecture 3',
+    'DPP 01 · Deadlock',
+  ]);
+  // Today has 54m left after mt-1 (103) + ps-1 (99) + ps-2 (104), so Deadlock DPP must NOT be packed into today.
+  assert.equal(plans[0].blocks.length, 3);
+  assert.ok(!plans[0].blocks.some((b) => b.dppId === 'dpp-dl-1'));
+  // Day 2 must keep Deadlock Lecture 2 ahead of Lecture 3 (and never pack Lecture 3 ahead of Lecture 2).
+  assert.deepEqual(
+    plans[1].blocks.map((b) => b.title),
+    [
+      'Process Synchronization — Lecture 3',
+      'Process Synchronization — Lecture 4',
+      'Deadlock — Lecture 1',
+    ],
+  );
+});
+
+test('blocking one subject preserves cross-subject packing and revision eligibility', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 150;
+  db.settings.weekendCapacityMinutes = 150;
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    includeDpps: true,
+    includePyqs: false,
+    includeRevisions: false,
+  };
+  db.subjects = [
+    makeSubject('s1', 'OS', 'Operating Systems', 1, [90, 90]), // 90m + 90m + 45m DPP
+    makeSubject('s2', 'CN', 'Computer Networks', 2, [50]), // 50m + 45m DPP
+  ];
+  db.settings.activeSubjectIds = ['s1', 's2'];
+
+  const [day1] = buildScheduleFromDate(db, '2026-12-25', 5);
+  // OS Lec 1 (90) fits -> remaining 60m. OS Lec 2 (90) does not fit, so OS DPP (45) must stay blocked,
+  // while CN Lec 1 (50) fits cleanly in the remaining 60m.
+  assert.deepEqual(
+    day1.blocks.map((b) => b.title),
+    ['OS Lec 1', 'CN Lec 1'],
+  );
+});
+
+test('chapter-linked DPP waits for a manually locked lecture on a future date', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 300;
+  db.settings.weekendCapacityMinutes = 300;
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    includeDpps: true,
+    includePyqs: false,
+    includeRevisions: false,
+  };
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [90, 90, 90])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  // Manually pin OS Lec 3 onto Day 3 (2026-12-27)
+  addManualBlockToDate(db, '2026-12-27', {
+    type: 'lecture',
+    subjectId: 's1',
+    chapterId: 'ch-s1-1',
+    lectureId: 'lec-s1-3',
+  });
+
+  const plans = buildScheduleFromDate(db, '2026-12-25', 5);
+  const dppDay = plans.find((p) => p.blocks.some((b) => b.dppId === 'dpp-s1-1'));
+  assert.ok(dppDay);
+  assert.ok(dppDay.date >= '2026-12-27');
+
+  const flat = plans.flatMap((p) => p.blocks.map((b) => b.title));
+  assert.ok(flat.indexOf('OS Lec 1') < flat.indexOf('OS DPP 01'));
+  assert.ok(flat.indexOf('OS Lec 2') < flat.indexOf('OS DPP 01'));
+  assert.ok(flat.indexOf('OS Lec 3') < flat.indexOf('OS DPP 01'));
+});
+
+test('unlinked DPP waits for all chapters and future locked lectures, and stays independent of due revisions', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 160;
+  db.settings.weekendCapacityMinutes = 160;
+  db.settings.revisionBlockMinutes = 40;
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    includeDpps: true,
+    includePyqs: false,
+    includeRevisions: true,
+  };
+  db.subjects = [
+    {
+      id: 's1',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 0,
+      pyqSolved: 0,
+      pyqLogs: [],
+      chapters: [
+        {
+          id: 'ch1',
+          subjectId: 's1',
+          title: 'Deadlock',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'DL 1', order: 1, durationMinutes: 100, completed: false },
+          ],
+        },
+      ],
+      dpps: [
+        {
+          id: 'd-unlinked',
+          subjectId: 's1',
+          title: 'OS Mixed DPP',
+          estimatedMinutes: 30,
+          completed: false,
+        },
+      ],
+    },
+  ];
+  db.revisions = [
+    {
+      id: 'rev1',
+      subjectId: 's1',
+      subjectName: 'Operating Systems',
+      chapterId: 'ch0',
+      chapterTitle: 'Intro',
+      stageIndex: 0,
+      intervalDays: 3,
+      lastRevisedDate: '2026-12-20',
+      nextDueDate: '2026-12-23',
+      confidence: 'medium',
+      totalRevisions: 1,
+      autoAdded: false,
+      actionMethod: 'Active Recall',
+      history: [],
+    },
+  ];
+  db.settings.activeSubjectIds = ['s1'];
+
+  // Manually pin DL 1 onto Day 3 -> unlinked DPP must wait until >= Day 3,
+  // while the due revision for already-completed chapter Intro still schedules on Day 1.
+  addManualBlockToDate(db, '2026-12-27', {
+    type: 'lecture',
+    subjectId: 's1',
+    chapterId: 'ch1',
+    lectureId: 'l1',
+  });
+
+  const plans = buildScheduleFromDate(db, '2026-12-25', 5);
+  assert.deepEqual(
+    plans[0].blocks.map((b) => b.title),
+    ['Revise: Intro'],
+  );
+  assert.equal(plans[1].blocks.length, 0);
+  assert.deepEqual(
+    plans[2].blocks.map((b) => b.title),
+    ['DL 1', 'OS Mixed DPP'],
+  );
+});

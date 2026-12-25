@@ -40,6 +40,15 @@ export function confidenceLabel(conf: 'low' | 'medium' | 'high' | undefined): st
   return 'New';
 }
 
+export function formatTimerShort(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
 export function formatClosedTime(iso?: string): string | null {
   if (!iso) return null;
   const d = new Date(iso);

@@ -1093,12 +1093,19 @@ export function closeDay(
   for (const block of plan.blocks) {
     const ov = overrideMap.get(block.id);
     if (ov) {
-      block.actualMinutes = Math.max(1, Math.round(ov.actualMinutes));
       if (ov.completed !== undefined) {
         block.status = ov.completed ? 'completed' : 'pending';
         if (ov.completed && !block.completedAt) {
           block.completedAt = new Date().toISOString();
+        } else if (!ov.completed) {
+          block.completedAt = undefined;
         }
+      }
+      const isBlockCompleted = block.status === 'completed';
+      const hasValidActual =
+        ov.actualMinutes !== undefined && Number.isFinite(ov.actualMinutes) && ov.actualMinutes > 0;
+      if (isBlockCompleted && hasValidActual) {
+        block.actualMinutes = Math.max(1, Math.round(ov.actualMinutes!));
       }
       // Mirror onto underlying lecture or DPP if linked
       if (block.lectureId) {
@@ -1106,7 +1113,9 @@ export function closeDay(
           for (const ch of s.chapters) {
             const lec = ch.lectures.find((l) => l.id === block.lectureId);
             if (lec) {
-              lec.actualMinutes = block.actualMinutes;
+              if (isBlockCompleted && hasValidActual) {
+                lec.actualMinutes = block.actualMinutes;
+              }
               if (ov.completed !== undefined) {
                 lec.completed = ov.completed;
                 lec.completedAt = ov.completed ? block.completedAt : undefined;
@@ -1122,7 +1131,9 @@ export function closeDay(
         for (const s of db.subjects) {
           const dpp = s.dpps.find((d) => d.id === block.dppId);
           if (dpp) {
-            dpp.actualMinutes = block.actualMinutes;
+            if (isBlockCompleted && hasValidActual) {
+              dpp.actualMinutes = block.actualMinutes;
+            }
             if (ov.completed !== undefined) {
               dpp.completed = ov.completed;
               dpp.completedAt = ov.completed ? block.completedAt : undefined;

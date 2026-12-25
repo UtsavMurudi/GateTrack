@@ -102,16 +102,26 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     setError(null);
     try {
       const overrides = showOverrides
-        ? blocks.map((b) => ({
-            blockId: b.id,
-            actualMinutes: Math.max(1, Math.round(Number(blockMinutes[b.id]) || b.plannedMinutes)),
-            completed: Boolean(blockDone[b.id]),
-          }))
-        : blocks.map((b) => ({
-            blockId: b.id,
-            actualMinutes: Math.max(1, Math.round(b.actualMinutes ?? b.plannedMinutes)),
-            completed: Boolean(blockDone[b.id]),
-          }));
+        ? blocks.map((b) => {
+            const completed = Boolean(blockDone[b.id]);
+            return completed
+              ? {
+                  blockId: b.id,
+                  actualMinutes: Math.max(1, Math.round(Number(blockMinutes[b.id]) || b.plannedMinutes)),
+                  completed: true,
+                }
+              : { blockId: b.id, completed: false };
+          })
+        : blocks.map((b) => {
+            const completed = Boolean(blockDone[b.id]);
+            return completed && b.actualMinutes !== undefined
+              ? {
+                  blockId: b.id,
+                  actualMinutes: Math.max(1, Math.round(b.actualMinutes)),
+                  completed: true,
+                }
+              : { blockId: b.id, completed };
+          });
 
       const result = await api.post<CloseDayResult>('/timetable/close-day', {
         date: todayPlan.date,

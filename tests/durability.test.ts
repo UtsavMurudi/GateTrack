@@ -41,6 +41,19 @@ test('selectGfsBackupsToKeep retains recent, daily, weekly, and monthly tiers', 
   assert.equal(keep.has('month-1.json'), true);
   assert.equal(keep.has('month-6.json'), true);
   assert.equal(tiers.get('month-6.json'), 'monthly');
+
+  // Local timezone grouping: 2026-12-24 02:00 IST (Dec 23 20:30Z) and 23:00 IST (Dec 24 17:30Z) share the same local day
+  const sameIstDay = [
+    ...Array.from({ length: 6 }, (_, i) => ({
+      name: `r-${i}.json`,
+      mtime: Date.parse('2026-12-25T10:00:00Z') - i * 60_000,
+    })),
+    { name: 'ist-late.json', mtime: Date.parse('2026-12-24T17:30:00Z') },
+    { name: 'ist-early.json', mtime: Date.parse('2026-12-23T20:30:00Z') },
+  ];
+  const istKeep = selectGfsBackupsToKeep(sameIstDay, '+0530');
+  assert.equal(istKeep.keep.has('ist-late.json'), true);
+  assert.equal(istKeep.keep.has('ist-early.json'), false);
 });
 
 test('computeIntegrityDiagnostics detects orphaned revisions, blocks, aliases, and ticktick sessions', () => {

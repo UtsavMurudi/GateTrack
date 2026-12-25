@@ -16,6 +16,7 @@ import {
   loadDemoWorkspace,
   mutateDatabase,
   restoreBackup,
+  saveDatabase,
   wipeDemoWorkspace,
 } from '../store.js';
 import {
@@ -142,6 +143,7 @@ syncRouter.post('/preview/gategrind', (req, res) => {
       : undefined;
   const preview = previewGateGrindSync(db, validated.payload, aliasOverrides);
   if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
+    const backup = createBackup('pre-gg-sync');
     mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
       applyGateGrindSync(mutDb, validated.payload, today, {
@@ -149,6 +151,9 @@ syncRouter.post('/preview/gategrind', (req, res) => {
         saveAliasRules: true,
         overwritePyqSolved: false,
       });
+      if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
+        mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
+      }
       ensureTimetableInitialized(mutDb, today, 14);
       recalculateFutureOnly(mutDb, today, 13);
     });
@@ -301,7 +306,8 @@ syncRouter.post('/restore', (req, res) => {
     const body = req.body as { filename?: string; data?: Partial<AppDatabase> };
     const next = restoreBackup({ filename: body?.filename, data: body?.data });
     const today = getTodayLocal(next.settings.timezoneOffset);
-    ensureTimetableInitialized(next, today, 14);
+    const { changed } = ensureTimetableInitialized(next, today, 14);
+    if (changed) saveDatabase(next);
     res.json({
       restored: true,
       isDemo: next.meta.isDemo,

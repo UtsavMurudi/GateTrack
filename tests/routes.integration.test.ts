@@ -724,4 +724,166 @@ describe('HTTP routes & store security/integrity integration', () => {
     tt = (await req('/api/timetable')).json() as typeof tt;
     assert.ok(!tt.todayPlan.blocks.some((b) => b.subjectId === subjId));
   });
+
+  it('ponytail audit fixes: validates close-day/revision/mockStats, skips fake actualMinutes, backs up auto-apply, persists restore, cleans chapter revisions', async () => {
+    const subjRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Ponytail Test', code: 'PT', pyqTarget: 20 }),
+    });
+    const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
+
+    // Invalid mockStats rejected
+    const badMock = await req(`/api/curriculum/subjects/${subjId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mockStats: { completed: 'bad', total: 5 } }),
+    });
+    assert.equal(badMock.status, 400);
+
+    // Invalid revision stageIndex and confidence rejected
+    assert.equal(
+      (
+        await req('/api/revision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Bad Stage', stageIndex: 'abc' }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req('/api/revision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Bad Conf', confidence: 'extreme' }),
+        })
+      ).status,
+      400,
+    );
+
+    // Chapter delete removes linked revision rows
+    const chRes = await req(`/api/curriculum/subjects/${subjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Temp Chapter' }),
+    });
+    const chId = (chRes.json() as { chapter: { id: string } }).chapter.id;
+    const revCreate = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjectId: subjId, chapterId: chId, chapterTitle: 'Temp Chapter' }),
+    });
+    const revId = (revCreate.json() as { row: { id: string } }).row.id;
+    await req(`/api/curriculum/subjects/${subjId}/chapters/${chId}`, { method: 'DELETE' });
+    const revAfter = (await req('/api/revision')).json() as { rows: Array<{ id: string }> };
+    assert.ok(!revAfter.rows.some((r) => r.id === revId));
+
+    // Close Day rejects non-numeric totalActualMinutes / blockOverrides[].actualMinutes
+    assert.equal(
+      (
+        await req('/api/timetable/close-day', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalActualMinutes: 'abc' }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req('/api/timetable/close-day', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ blockOverrides: [{ blockId: 'blk-1', actualMinutes: 'abc' }] }),
+        })
+      ).status,
+      400,
+    );
+
+    // Close Day must NOT stamp actualMinutes onto unfinished lectures
+    const ch2Res = await req(`/api/curriculum/subjects/${subjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Unfinished Ch' }),
+    });
+    const ch2Id = (ch2Res.json() as { chapter: { id: string } }).chapter.id;
+    const lecRes = await req(`/api/curriculum/subjects/${subjId}/chapters/${ch2Id}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Unwatched Lecture', durationMinutes: 90 }),
+    });
+    const lecId = (lecRes.json() as { lecture: { id: string } }).lecture.id;
+    await req('/api/timetable/goal', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activeSubjectIds: [subjId] }),
+    });
+    const ttBefore = (await req('/api/timetable')).json() as {
+      today: string;
+      todayPlan: { blocks: Array<{ id: string; lectureId?: string }> };
+    };
+    const unwatchedBlock = ttBefore.todayPlan.blocks.find((b) => b.lectureId === lecId);
+    assert.ok(unwatchedBlock);
+    await req('/api/timetable/close-day', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date: ttBefore.today,
+        blockOverrides: [{ blockId: unwatchedBlock.id, actualMinutes: 90, completed: false }],
+      }),
+    });
+    const currAfter = (await req('/api/curriculum')).json() as {
+      subjects: Array<{
+        id: string;
+        chapters: Array<{ id: string; lectures: Array<{ id: string; actualMinutes?: number; completed: boolean }> }>;
+      }>;
+    };
+    const storedLec = currAfter.subjects
+      .find((s) => s.id === subjId)!
+      .chapters.find((c) => c.id === ch2Id)!
+      .lectures.find((l) => l.id === lecId)!;
+    assert.equal(storedLec.completed, false);
+    assert.equal(storedLec.actualMinutes, undefined);
+
+    // Auto-apply GATE Grind API sync creates a rollback backup and records its filename
+    await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoApplyGateGrindApi: true }),
+    });
+    const previewAuto = await req('/api/sync/preview/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'thegategrind.online',
+        strategy: 'api-v1',
+        apiVersion: 1,
+        subjects: [{ name: 'Ponytail Test', pyqSolved: 5, pyqTotal: 20 }],
+        progress: { overallPyqSolved: 5, overallPyqTotal: 20 },
+        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+        lists: [],
+        tests: [],
+      }),
+    });
+    assert.equal(previewAuto.status, 200);
+    assert.equal((previewAuto.json() as { autoApplied?: boolean }).autoApplied, true);
+    const audit = (await req('/api/sync/audit')).json() as {
+      entries: Array<{ snapshotBackupFilename?: string }>;
+    };
+    assert.ok(audit.entries[0]?.snapshotBackupFilename, 'Expected auto-apply audit entry to include rollback backup');
+
+    // Restoring a backup without a timetable persists the initialized today plan to disk
+    const restoreRes = await req('/api/sync/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: { subjects: [], revisions: [], timetable: {} } }),
+    });
+    assert.equal(restoreRes.status, 200);
+    const restoredDisk = JSON.parse(fs.readFileSync(dbPath, 'utf-8')) as {
+      timetable: Record<string, unknown>;
+    };
+    assert.ok(Object.keys(restoredDisk.timetable).length > 0);
+  });
 });

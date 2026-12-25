@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { BlockType, ScheduledBlock } from '@shared/types';
+import { formatTimerShort } from '@/utils/format';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
   elapsedToActualMinutes,
@@ -22,15 +23,6 @@ export interface FocusDrawerProps {
     block: ScheduledBlock,
     actualMinutes?: number,
   ) => Promise<void>;
-}
-
-function formatElapsed(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const h = Math.floor(safe / 3600);
-  const m = Math.floor((safe % 3600) / 60);
-  const s = safe % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
 function blockBadgeClass(type: BlockType): string {
@@ -311,7 +303,7 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
             }}
           >
             <StatusDot color={running ? 'olive' : 'cobalt'} pulse={running} />
-            {formatElapsed(elapsedSeconds)}
+            {formatTimerShort(elapsedSeconds)}
           </span>
 
           <div className="text-muted tabular-nums" style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>

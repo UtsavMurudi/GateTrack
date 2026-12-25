@@ -7,6 +7,7 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
+import { confidenceBadgeClass, normalizeMatchText as normMatch } from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
   SurfaceCard,
@@ -22,7 +23,9 @@ export interface RevisionViewProps {
   rows: EnrichedRevisionRow[];
   subjects: Subject[];
   today?: string;
+  recallRevealEnabled?: boolean;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
+  onToggleRecallReveal?: (enabled: boolean) => Promise<void>;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
 }
@@ -44,9 +47,10 @@ function isIsoDateInput(value: string): boolean {
 }
 
 function confidenceBadge(conf: ConfidenceLevel) {
-  if (conf === 'low') return { cls: 'badge badge-red', led: 'red' as const, label: 'Low' };
-  if (conf === 'medium') return { cls: 'badge badge-amber', led: 'amber' as const, label: 'Medium' };
-  return { cls: 'badge badge-olive', led: 'olive' as const, label: 'High' };
+  const cls = `badge ${confidenceBadgeClass(conf)}`;
+  if (conf === 'low') return { cls, led: 'red' as const, label: 'Low' };
+  if (conf === 'medium') return { cls, led: 'amber' as const, label: 'Medium' };
+  return { cls, led: 'olive' as const, label: 'High' };
 }
 
 function triggerDownload(text: string, filename: string, mime: string) {
@@ -84,10 +88,6 @@ function formatStageBadge(stageIndex: number, stageLabel: string): string {
   return `S${stageIndex + 1} · ${trimmed}`;
 }
 
-function normMatch(value: string | undefined): string {
-  return (value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-}
-
 function passRuleApplies(rule: GateGrindSavedList['showOnPass'], stageIndex: number): boolean {
   if (rule === 'all') return true;
   if (rule === '2plus') return stageIndex >= 1;
@@ -118,7 +118,9 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   rows,
   subjects,
   today,
+  recallRevealEnabled = true,
   gateGrindSnapshot,
+  onToggleRecallReveal,
   onRefresh,
   onNotify,
 }) => {
@@ -147,7 +149,10 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [filterMode, setFilterMode] = useState<'all' | 'due' | 'overdue'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [recallMode, setRecallMode] = useState(true);
+  const [recallMode, setRecallMode] = useState(recallRevealEnabled);
+  useEffect(() => {
+    setRecallMode(recallRevealEnabled);
+  }, [recallRevealEnabled]);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
   const revealRow = (id: string) =>
@@ -492,7 +497,11 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             <input
               type="checkbox"
               checked={recallMode}
-              onChange={(e) => setRecallMode(e.target.checked)}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setRecallMode(next);
+                if (onToggleRecallReveal) void onToggleRecallReveal(next);
+              }}
             />
             Recall reveal
           </label>

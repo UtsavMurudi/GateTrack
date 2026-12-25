@@ -24,28 +24,3 @@ export function toBookmarkletUrl(sourceCode) {
 
 export const GATEGRIND_BOOKMARKLET_SOURCE = buildGateGrindBookmarkletCode(DEFAULT_API_BASE);
 export const GATEGRIND_BOOKMARKLET_URL = toBookmarkletUrl(GATEGRIND_BOOKMARKLET_SOURCE);
-
-export const BOOKMARKLETS = [
-  {
-    id: 'gategrind',
-    name: 'GCC Sync · GATE Grind',
-    hostPattern: 'thegategrind.online',
-    endpoint: '/api/sync/preview/gategrind',
-    description:
-      'Fetches authenticated GATE Grind API progress from the logged-in tab (normalized data only; token never leaves site localStorage).',
-    code: GATEGRIND_BOOKMARKLET_SOURCE,
-    url: GATEGRIND_BOOKMARKLET_URL,
-  },
-];
-
-export function getBookmarkletSnippet(_kind = 'gategrind', apiBase = DEFAULT_API_BASE) {
-  const code = buildGateGrindBookmarkletCode(apiBase);
-  return {
-    id: 'gategrind',
-    name: 'GCC Sync · GATE Grind',
-    hostPattern: 'thegategrind.online',
-    endpoint: '/api/sync/preview/gategrind',
-    code,
-    url: toBookmarkletUrl(code),
-  };
-}

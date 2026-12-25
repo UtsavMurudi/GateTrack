@@ -711,7 +711,7 @@ export interface ParsedTextResult {
 
 export interface CloseDayLectureOverride {
   blockId: string;
-  actualMinutes: number;
+  actualMinutes?: number;
   completed?: boolean;
 }
 

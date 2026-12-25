@@ -59,6 +59,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
   React.useEffect(() => {
     if (open) {
+      setParsed(null);
       if (initialPreview) {
         setPreview(initialPreview);
         setTab('preview');
@@ -137,6 +138,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
         setError('JSON must contain a top-level "subjects" array.');
         return;
       }
+      setParsed(null);
       await runPreview(raw as unknown as GateGrindSyncPayload, {});
     } catch {
       setError('Invalid JSON syntax. Verify you copied the complete payload.');
@@ -150,7 +152,6 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     try {
       const result = await api.post<SyncApplyResult>('/sync/apply/gategrind', {
         previewId: preview.previewId,
-        payload: parsed ? parsed.gateGrindPayload : undefined,
         aliasOverrides,
         saveAliasRules,
         overwritePyqSolved,

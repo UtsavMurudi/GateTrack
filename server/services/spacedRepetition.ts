@@ -193,64 +193,6 @@ export function applyFsrsRevisionReview(
   };
 }
 
-/**
- * Transitions a chapter's spaced repetition stage:
- * - Low confidence: step back 1 stage (floor at stage 0 => 3 days) + Low Step-Back Repair
- * - Medium confidence: repeat current stage
- * - High confidence: advance 1 stage (cap at stage 7 => 240 days)
- */
-export function applyRevisionReview(
-  row: RevisionRow,
-  confidence: ConfidenceLevel,
-  reviewDate: string,
-  note?: string,
-): RevisionRow {
-  const prevStage = clampStageIndex(row.stageIndex);
-  const prevIntervalDays = intervalForStage(prevStage);
-
-  let nextStage = prevStage;
-  let lastStepBack = false;
-
-  if (confidence === 'low') {
-    nextStage = clampStageIndex(prevStage - 1);
-    lastStepBack = true;
-  } else if (confidence === 'medium') {
-    nextStage = prevStage;
-  } else {
-    nextStage = clampStageIndex(prevStage + 1);
-  }
-
-  const nextIntervalDays = intervalForStage(nextStage);
-  const nextDueDate = addDays(reviewDate, nextIntervalDays);
-  const actionMethod = getActionMethod(nextStage, confidence, lastStepBack);
-
-  const entry: RevisionHistoryEntry = {
-    date: reviewDate,
-    confidence,
-    prevStage,
-    nextStage,
-    prevIntervalDays,
-    nextIntervalDays,
-    actionMethod,
-    note,
-  };
-
-  return {
-    ...row,
-    stageIndex: nextStage,
-    intervalDays: nextIntervalDays,
-    completedDate: row.completedDate ?? row.lastRevisedDate,
-    lastRevisedDate: reviewDate,
-    nextDueDate,
-    confidence,
-    totalRevisions: (row.totalRevisions || 0) + 1,
-    lastStepBack,
-    actionMethod,
-    notes: note !== undefined ? note : row.notes,
-    history: [...(row.history || []), entry],
-  };
-}
-
 export function computeUrgencyScore(row: RevisionRow, today: string): number {
   const daysOverdue = diffDays(row.nextDueDate, today);
   const daysSince = Math.max(0, diffDays(row.lastRevisedDate, today));

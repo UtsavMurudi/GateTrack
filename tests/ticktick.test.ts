@@ -6,6 +6,7 @@ import {
   fetchTickTickFocusRecords,
   formatTickTickTimestamp,
   mergeTickTickSessions,
+  normalizeOffset,
   toLocalDateString,
 } from '../server/services/ticktick.js';
 
@@ -193,4 +194,15 @@ test('always counts unassigned Stopwatch (type=1) sessions in Total Effort and e
   assert.equal(focus.unassignedCount, 1);
   assert.equal(focus.sessions.length, 1);
   assert.equal(focus.allCachedSessions.length, 1);
+});
+
+test('normalizeOffset rejects out-of-range offsets and preserves valid UTC offsets', () => {
+  assert.equal(normalizeOffset('+0530'), '+0530');
+  assert.equal(normalizeOffset('+05:30'), '+0530');
+  assert.equal(normalizeOffset('-1200'), '-1200');
+  assert.equal(normalizeOffset('+1400'), '+1400');
+  assert.equal(normalizeOffset('+9999'), '+0530');
+  assert.equal(normalizeOffset('+1500'), '+0530');
+  assert.equal(normalizeOffset('-1300'), '+0530');
+  assert.equal(normalizeOffset('+0599'), '+0530');
 });

@@ -104,7 +104,15 @@ export function writeTickTickToken(token: string, rootDir?: string): string {
 export function normalizeOffset(offset: string | undefined): string {
   if (!offset) return '+0530';
   const clean = offset.replace(':', '').trim();
-  if (/^[+-]\d{4}$/.test(clean)) return clean;
+  if (/^[+-]\d{4}$/.test(clean)) {
+    const sign = clean[0] === '-' ? -1 : 1;
+    const hours = Number(clean.slice(1, 3));
+    const mins = Number(clean.slice(3, 5));
+    const total = sign * (hours * 60 + mins);
+    if (mins < 60 && total >= -12 * 60 && total <= 14 * 60) {
+      return clean;
+    }
+  }
   return '+0530';
 }
 

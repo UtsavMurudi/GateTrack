@@ -15,7 +15,7 @@ import { clampDesiredRetention } from '../services/fsrs.js';
 import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
 import { buildInterleavedDrill, resolvePrerequisiteIds } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
-import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
+import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 
 export const revisionRouter = Router();
 
@@ -71,7 +71,8 @@ revisionRouter.post('/', (req, res) => {
     completedDate?: string;
   };
 
-  if (!chapterTitle || !chapterTitle.trim()) {
+  const cleanChapterTitle = cleanTrimmedString(chapterTitle);
+  if (!cleanChapterTitle) {
     res.status(400).json({ error: 'Chapter title is required.' });
     return;
   }
@@ -102,9 +103,9 @@ revisionRouter.post('/', (req, res) => {
     const row = createRevisionRow({
       id: `rev-${randomUUID().slice(0, 8)}`,
       subjectId: subj?.id ?? subjectId ?? 'general',
-      subjectName: subj?.name ?? subjectName?.trim() ?? 'General',
+      subjectName: subj?.name ?? cleanTrimmedString(subjectName) ?? 'General',
       chapterId,
-      chapterTitle: chapterTitle.trim(),
+      chapterTitle: cleanChapterTitle,
       date: effectiveDate,
       completedDate: effectiveCompletedDate,
       stageIndex: parsedStage,
@@ -241,11 +242,13 @@ revisionRouter.patch('/:id', (req, res) => {
       row.history[body.historyDateUpdate.index].date = body.historyDateUpdate.date;
     }
 
-    if (body.chapterTitle !== undefined && body.chapterTitle.trim()) {
-      row.chapterTitle = body.chapterTitle.trim();
+    const cleanChapterTitle = cleanTrimmedString(body.chapterTitle);
+    if (cleanChapterTitle) {
+      row.chapterTitle = cleanChapterTitle;
     }
-    if (body.subjectName !== undefined && body.subjectName.trim()) {
-      row.subjectName = body.subjectName.trim();
+    const cleanSubjectName = cleanTrimmedString(body.subjectName);
+    if (cleanSubjectName) {
+      row.subjectName = cleanSubjectName;
     }
     if (body.notes !== undefined) row.notes = body.notes;
 
@@ -282,7 +285,8 @@ revisionRouter.patch('/:id', (req, res) => {
 
 revisionRouter.post('/restore', (req, res) => {
   const raw = req.body as Partial<RevisionRow> | null;
-  if (!raw || typeof raw.id !== 'string' || !raw.chapterTitle?.trim() || !isValidIsoDate(raw.lastRevisedDate)) {
+  const cleanRestoreTitle = raw ? cleanTrimmedString(raw.chapterTitle) : undefined;
+  if (!raw || typeof raw.id !== 'string' || !cleanRestoreTitle || !isValidIsoDate(raw.lastRevisedDate)) {
     res.status(400).json({ error: 'Valid revision row with id, chapterTitle, and lastRevisedDate is required.' });
     return;
   }
@@ -297,7 +301,7 @@ revisionRouter.post('/restore', (req, res) => {
       subjectId: typeof raw.subjectId === 'string' ? raw.subjectId : 'general',
       subjectName: typeof raw.subjectName === 'string' ? raw.subjectName : 'General',
       chapterId: typeof raw.chapterId === 'string' ? raw.chapterId : undefined,
-      chapterTitle: raw.chapterTitle!.trim(),
+      chapterTitle: cleanRestoreTitle,
       stageIndex: parseFiniteInt(raw.stageIndex, 0, 7) ?? 0,
       intervalDays: parseFiniteInt(raw.intervalDays, 1, 365) ?? intervalForStage(parseFiniteInt(raw.stageIndex, 0, 7) ?? 0),
       completedDate: isValidIsoDate(raw.completedDate) ? raw.completedDate : raw.lastRevisedDate,

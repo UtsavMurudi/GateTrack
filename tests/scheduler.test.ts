@@ -11,6 +11,7 @@ import {
   computeGoalSummary,
   ensureTimetableInitialized,
   rebuildTodayPlan,
+  recalculateFutureOnly,
   removeBlockFromDate,
   reopenDay,
   syncBlocksForEntity,
@@ -826,4 +827,57 @@ test('reopenDay on an earlier day never overwrites a later closed day', () => {
   assert.equal(db.timetable['2026-12-23'].closed, false);
   assert.equal(db.timetable['2026-12-24'].closed, true);
   assert.equal(db.timetable['2026-12-24'].note, 'keep-me');
+});
+
+test('PYQ blocks are not duplicated on tomorrow when includePyqs is enabled', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 60;
+  db.settings.weekendCapacityMinutes = 60;
+  db.settings.pyqBlockMinutes = 60;
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    includeDpps: false,
+    includePyqs: true,
+    includeRevisions: false,
+  };
+  db.subjects = [
+    {
+      ...makeSubject('s1', 'OS', 'Operating Systems', 1, []),
+      pyqTarget: 45,
+      pyqSolved: 0,
+    },
+  ];
+  db.settings.activeSubjectIds = ['s1'];
+
+  ensureTimetableInitialized(db, '2026-12-25', 5);
+  const todayTitles = db.timetable['2026-12-25'].blocks.map((b) => b.title);
+  assert.deepEqual(todayTitles, ['OS PYQ Set 1']);
+
+  const future = recalculateFutureOnly(db, '2026-12-25', 4);
+  const tomorrowTitles = future[0].blocks.map((b) => b.title);
+  assert.deepEqual(tomorrowTitles, ['OS PYQ Set 2']);
+});
+
+test('closeDay on an earlier date replays subsequent paceHistory entries', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 240;
+  db.settings.weekendCapacityMinutes = 240;
+  db.settings.paceEwmaAlpha = 0.5;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60, 60, 60])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  ensureTimetableInitialized(db, '2026-12-23', 14);
+  // Day 1: factor = 2.0 (120 / 60) -> ewma = 0.5*1.0 + 0.5*2.0 = 1.5
+  closeDay(db, { date: '2026-12-23', totalActualMinutes: 120 }, '2026-12-23', 14);
+  // Day 2: factor = 1.0 -> ewma = 0.5*1.5 + 0.5*1.0 = 1.25
+  const day2Planned = db.timetable['2026-12-24'].plannedMinutes || 60;
+  closeDay(db, { date: '2026-12-24', totalActualMinutes: day2Planned }, '2026-12-24', 14);
+
+  // Re-close Day 1 with actual = 60 (factor = 1.0) -> Day 1 ewma = 1.0, Day 2 MUST replay to 1.0!
+  closeDay(db, { date: '2026-12-23', totalActualMinutes: 60 }, '2026-12-23', 14);
+  const h1 = db.meta.paceHistory.find((h) => h.date === '2026-12-23')!;
+  const h2 = db.meta.paceHistory.find((h) => h.date === '2026-12-24')!;
+  assert.equal(h2.prevEwma, h1.ewmaAfter);
+  assert.equal(db.meta.currentPaceFactor, h2.ewmaAfter);
+  assert.equal(db.timetable['2026-12-24'].closed, true);
 });

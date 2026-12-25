@@ -39,3 +39,9 @@ export function isValidIsoDate(value: unknown): value is string {
   const dt = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
 }
+
+export function cleanTrimmedString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}

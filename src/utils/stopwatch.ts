@@ -153,6 +153,8 @@ export function readStopwatch(
     writeRaw(blockId, {
       accumulatedSeconds: seconds,
       startedAtMs: null,
+      updatedAtMs: Date.now(),
+      dismissedFromBar: true,
       seededFromActualMinutes: syncedActualMinutes,
     });
     return { elapsedSeconds: seconds, running: false };
@@ -165,14 +167,13 @@ export function readStopwatch(
 }
 
 export function startStopwatch(blockId: string, currentElapsedSeconds: number): void {
-  const existing = readRaw(blockId);
   const now = Date.now();
   writeRaw(blockId, {
     accumulatedSeconds: Math.max(0, Math.floor(currentElapsedSeconds)),
     startedAtMs: now,
     updatedAtMs: now,
     dismissedFromBar: false,
-    seededFromActualMinutes: existing?.seededFromActualMinutes,
+    seededFromActualMinutes: undefined,
   });
 }
 
@@ -181,14 +182,13 @@ export function pauseStopwatch(
   currentElapsedSeconds: number,
   seededFromActualMinutes?: number,
 ): void {
-  const existing = readRaw(blockId);
   const isCompletedSeed = seededFromActualMinutes !== undefined;
   writeRaw(blockId, {
     accumulatedSeconds: Math.max(0, Math.floor(currentElapsedSeconds)),
     startedAtMs: null,
     updatedAtMs: Date.now(),
-    dismissedFromBar: isCompletedSeed ? true : false,
-    seededFromActualMinutes: seededFromActualMinutes ?? existing?.seededFromActualMinutes,
+    dismissedFromBar: isCompletedSeed,
+    seededFromActualMinutes: isCompletedSeed ? seededFromActualMinutes : undefined,
   });
 }
 

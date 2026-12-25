@@ -589,6 +589,110 @@ describe('HTTP routes & store security/integrity integration', () => {
     });
     assert.equal(badRev.status, 400);
 
+    // Manual chapter completion / revision / history date validation & updates
+    const badCreateDate = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Bad Date', completedDate: '2026-13-40' }),
+    });
+    assert.equal(badCreateDate.status, 400);
+
+    const datedCreate = await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subjectId: subjId,
+        chapterTitle: 'Backdated Chapter',
+        completedDate: '2026-01-10',
+      }),
+    });
+    assert.equal(datedCreate.status, 201);
+    const datedRow = (datedCreate.json() as {
+      row: { id: string; completedDate: string; lastRevisedDate: string; nextDueDate: string };
+    }).row;
+    assert.equal(datedRow.completedDate, '2026-01-10');
+    assert.equal(datedRow.lastRevisedDate, '2026-01-10');
+    assert.equal(datedRow.nextDueDate, '2026-01-13');
+
+    // PATCH completedDate while totalRevisions === 0 syncs lastRevisedDate & nextDueDate
+    const patchUnrevised = await req(`/api/revision/${datedRow.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completedDate: '2026-01-20' }),
+    });
+    assert.equal(patchUnrevised.status, 200);
+    const patchedUnrev = (patchUnrevised.json() as {
+      row: { completedDate: string; lastRevisedDate: string; nextDueDate: string };
+    }).row;
+    assert.equal(patchedUnrev.completedDate, '2026-01-20');
+    assert.equal(patchedUnrev.lastRevisedDate, '2026-01-20');
+    assert.equal(patchedUnrev.nextDueDate, '2026-01-23');
+
+    // Bad PATCH dates and out-of-range history indices return 400
+    assert.equal(
+      (
+        await req(`/api/revision/${datedRow.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lastRevisedDate: 'invalid' }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req(`/api/revision/${datedRow.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ historyDateUpdate: { index: 0, date: '2026-01-22' } }),
+        })
+      ).status,
+      400,
+    );
+
+    // Review on backdated date preserves completedDate and sorts relative to local today
+    const backdatedReview = await req(`/api/revision/${datedRow.id}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confidence: 'high', date: '2026-01-25' }),
+    });
+    assert.equal(backdatedReview.status, 200);
+    const reviewBody = backdatedReview.json() as {
+      row: { completedDate: string; lastRevisedDate: string; nextDueDate: string; history: Array<{ date: string }> };
+      rows: Array<{ id: string; daysSinceRevision: number; isDue: boolean }>;
+    };
+    assert.equal(reviewBody.row.completedDate, '2026-01-20');
+    assert.equal(reviewBody.row.lastRevisedDate, '2026-01-25');
+    assert.equal(reviewBody.row.history[0].date, '2026-01-25');
+    const enrichedBackdated = reviewBody.rows.find((r) => r.id === datedRow.id)!;
+    assert.ok(enrichedBackdated.daysSinceRevision > 0);
+    assert.equal(enrichedBackdated.isDue, true);
+
+    // Once totalRevisions > 0, completedDate and lastRevisedDate update independently
+    const patchRevised = await req(`/api/revision/${datedRow.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completedDate: '2026-01-15' }),
+    });
+    assert.equal(patchRevised.status, 200);
+    const patchedRev = (patchRevised.json() as {
+      row: { completedDate: string; lastRevisedDate: string };
+    }).row;
+    assert.equal(patchedRev.completedDate, '2026-01-15');
+    assert.equal(patchedRev.lastRevisedDate, '2026-01-25');
+
+    // Editing a history entry date persists cleanly
+    const patchHist = await req(`/api/revision/${datedRow.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ historyDateUpdate: { index: 0, date: '2026-01-24' } }),
+    });
+    assert.equal(patchHist.status, 200);
+    assert.equal(
+      (patchHist.json() as { row: { history: Array<{ date: string }> } }).row.history[0].date,
+      '2026-01-24',
+    );
+
     // TickTick token rejects newlines
     const badToken = await req('/api/ticktick/token', {
       method: 'POST',

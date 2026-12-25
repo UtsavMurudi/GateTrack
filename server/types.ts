@@ -235,6 +235,7 @@ export interface RevisionRow {
   chapterTitle: string;
   stageIndex: number; // 0..7 => [3,7,14,30,60,120,180,240]
   intervalDays: number;
+  completedDate?: string; // YYYY-MM-DD manual/original chapter completion date
   lastRevisedDate: string; // YYYY-MM-DD
   nextDueDate: string; // YYYY-MM-DD
   confidence: ConfidenceLevel;

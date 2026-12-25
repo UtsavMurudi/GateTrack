@@ -770,6 +770,7 @@ export const App: React.FC = () => {
               <RevisionView
                 rows={data.revisions}
                 subjects={data.subjects}
+                today={data.today}
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
                 onNotify={notify}

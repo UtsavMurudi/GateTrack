@@ -88,6 +88,7 @@ export function createRevisionRow(input: {
   chapterId?: string;
   chapterTitle: string;
   date: string;
+  completedDate?: string;
   stageIndex?: number;
   confidence?: ConfidenceLevel;
   autoAdded?: boolean;
@@ -106,6 +107,7 @@ export function createRevisionRow(input: {
     chapterTitle: input.chapterTitle,
     stageIndex,
     intervalDays,
+    completedDate: input.completedDate ?? input.date,
     lastRevisedDate: input.date,
     nextDueDate,
     confidence,
@@ -178,6 +180,7 @@ export function applyFsrsRevisionReview(
     ...row,
     stageIndex: nextStage,
     intervalDays: nextIntervalDays,
+    completedDate: row.completedDate ?? row.lastRevisedDate,
     lastRevisedDate: reviewDate,
     nextDueDate,
     confidence,
@@ -236,6 +239,7 @@ export function applyRevisionReview(
     ...row,
     stageIndex: nextStage,
     intervalDays: nextIntervalDays,
+    completedDate: row.completedDate ?? row.lastRevisedDate,
     lastRevisedDate: reviewDate,
     nextDueDate,
     confidence,

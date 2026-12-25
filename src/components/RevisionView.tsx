@@ -21,9 +21,26 @@ import { Check, ChevronDown, Download, ExternalLink, Plus, Trash2, X } from 'luc
 export interface RevisionViewProps {
   rows: EnrichedRevisionRow[];
   subjects: Subject[];
+  today?: string;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function getFallbackLocalToday(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function isIsoDateInput(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const dt = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
 }
 
 function confidenceBadge(conf: ConfidenceLevel) {
@@ -100,13 +117,22 @@ function listsForRevisionRow(
 export const RevisionView: React.FC<RevisionViewProps> = ({
   rows,
   subjects,
+  today,
   gateGrindSnapshot,
   onRefresh,
   onNotify,
 }) => {
+  const effectiveToday = today && isIsoDateInput(today) ? today : getFallbackLocalToday();
   const [chapterTitle, setChapterTitle] = useState('');
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? '');
   const [confidence, setConfidence] = useState<ConfidenceLevel>('medium');
+  const [addCompletedDate, setAddCompletedDate] = useState(effectiveToday);
+  const [addDateTouched, setAddDateTouched] = useState(false);
+  const [dateDrafts, setDateDrafts] = useState<
+    Record<string, { completedDate: string; lastRevisedDate: string; reviewDate: string }>
+  >({});
+  const [historyDrafts, setHistoryDrafts] = useState<Record<string, string>>({});
+  const [focusDateRowId, setFocusDateRowId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingReview, setPendingReview] = useState<{
     id: string;
@@ -172,25 +198,150 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [lastLogged]);
 
+  useEffect(() => {
+    if (!addDateTouched) {
+      setAddCompletedDate(effectiveToday);
+    }
+  }, [effectiveToday, addDateTouched]);
+
+  useEffect(() => {
+    if (!focusDateRowId || !expandedIds.has(focusDateRowId)) return;
+    const el = document.getElementById(`rev-completed-${focusDateRowId}`);
+    if (el instanceof HTMLInputElement) {
+      el.focus();
+    }
+    setFocusDateRowId(null);
+  }, [focusDateRowId, expandedIds]);
+
+  const getRowDraft = (row: EnrichedRevisionRow) =>
+    dateDrafts[row.id] ?? {
+      completedDate: row.completedDate ?? row.lastRevisedDate,
+      lastRevisedDate: row.lastRevisedDate,
+      reviewDate: effectiveToday,
+    };
+
+  const updateRowDraft = (
+    row: EnrichedRevisionRow,
+    patch: Partial<{ completedDate: string; lastRevisedDate: string; reviewDate: string }>
+  ) => {
+    setDateDrafts((prev) => ({
+      ...prev,
+      [row.id]: {
+        ...(prev[row.id] ?? {
+          completedDate: row.completedDate ?? row.lastRevisedDate,
+          lastRevisedDate: row.lastRevisedDate,
+          reviewDate: effectiveToday,
+        }),
+        ...patch,
+      },
+    }));
+  };
+
+  const openDateEditor = (rowId: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      next.add(rowId);
+      return next;
+    });
+    setFocusDateRowId(rowId);
+  };
+
+  const handleSaveDates = async (row: EnrichedRevisionRow) => {
+    const draft = getRowDraft(row);
+    const currentCompleted = row.completedDate ?? row.lastRevisedDate;
+    const completedChanged = draft.completedDate !== currentCompleted;
+    const lastRevisedChanged = draft.lastRevisedDate !== row.lastRevisedDate;
+    if (!completedChanged && !lastRevisedChanged) return;
+
+    if (
+      (completedChanged && !isIsoDateInput(draft.completedDate)) ||
+      (lastRevisedChanged && !isIsoDateInput(draft.lastRevisedDate))
+    ) {
+      onNotify('Please enter a valid YYYY-MM-DD date.', 'red');
+      return;
+    }
+
+    const payload: { completedDate?: string; lastRevisedDate?: string } = {};
+    if (completedChanged) payload.completedDate = draft.completedDate;
+    if (lastRevisedChanged) payload.lastRevisedDate = draft.lastRevisedDate;
+
+    setBusyId(`dates:${row.id}`);
+    try {
+      await api.patch(`/revision/${row.id}`, payload);
+      setDateDrafts((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+      await onRefresh();
+      onNotify(`Updated dates for "${row.chapterTitle}".`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update dates.', 'red');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveHistoryDate = async (row: EnrichedRevisionRow, index: number) => {
+    const key = `${row.id}:${index}`;
+    const nextDate = historyDrafts[key] ?? row.history[index]?.date ?? '';
+    if (!isIsoDateInput(nextDate)) {
+      onNotify('Please enter a valid YYYY-MM-DD history date.', 'red');
+      return;
+    }
+    setBusyId(`hist:${key}`);
+    try {
+      await api.patch(`/revision/${row.id}`, {
+        historyDateUpdate: { index, date: nextDate },
+      });
+      setHistoryDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      await onRefresh();
+      onNotify(`Updated revision history date for "${row.chapterTitle}".`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update history date.', 'red');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const dueCount = rows.filter((r) => r.isDue).length;
   const overdueCount = rows.filter((r) => r.daysOverdue > 0).length;
   const highConfCount = rows.filter((r) => r.confidence === 'high').length;
   const nextDueRow = rows.find((r) => r.isDue) ?? null;
 
-  const handleReview = async (row: EnrichedRevisionRow, nextConf: ConfidenceLevel) => {
+  const handleReview = async (
+    row: EnrichedRevisionRow,
+    nextConf: ConfidenceLevel,
+    customDate?: string
+  ) => {
+    if (customDate && !isIsoDateInput(customDate)) {
+      onNotify('Please enter a valid YYYY-MM-DD review date.', 'red');
+      return;
+    }
     setBusyId(row.id);
     setPendingReview({ id: row.id, confidence: nextConf });
     try {
+      const payload: { confidence: ConfidenceLevel; date?: string } = { confidence: nextConf };
+      if (customDate) payload.date = customDate;
       const res = await api.post<{ transitionSummary: string }>(
         `/revision/${row.id}/review`,
-        { confidence: nextConf }
+        payload
       );
+      setDateDrafts((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
       await onRefresh();
       setLastLogged({
         id: row.id,
         chapterTitle: row.chapterTitle,
         confidence: nextConf,
-        summary: res.transitionSummary,
+        summary: customDate ? `${res.transitionSummary} (${customDate})` : res.transitionSummary,
       });
       const tone = nextConf === 'low' ? 'red' : nextConf === 'medium' ? 'amber' : 'olive';
       onNotify(`${row.chapterTitle}: ${res.transitionSummary}`, tone);
@@ -205,16 +356,25 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chapterTitle.trim()) return;
+    if (addCompletedDate && !isIsoDateInput(addCompletedDate)) {
+      onNotify('Please enter a valid YYYY-MM-DD completion date.', 'red');
+      return;
+    }
     setBusyId('add');
     try {
       const subj = subjects.find((s) => s.id === subjectId);
+      const chosenDate = addCompletedDate || effectiveToday;
       await api.post('/revision', {
         subjectId: subj?.id ?? 'general',
         subjectName: subj?.name ?? 'General',
         chapterTitle: chapterTitle.trim(),
         confidence,
+        date: chosenDate,
+        completedDate: chosenDate,
       });
       setChapterTitle('');
+      setAddCompletedDate(effectiveToday);
+      setAddDateTouched(false);
       await onRefresh();
       onNotify('Chapter added to Spaced Repetition queue.', 'olive');
     } catch (err) {
@@ -239,6 +399,9 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 subjectName: row.subjectName,
                 chapterTitle: row.chapterTitle,
                 confidence: row.confidence,
+                date: row.lastRevisedDate,
+                completedDate: row.completedDate ?? row.lastRevisedDate,
+                stageIndex: row.stageIndex,
               });
               await onRefresh();
               onNotify(`Restored "${row.chapterTitle}" to queue.`, 'olive');
@@ -519,53 +682,74 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           </div>
         }
       >
-        <form onSubmit={(e) => void handleAdd(e)} className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
-          <FieldInput
-            label="Add Chapter Manually"
-            placeholder="e.g. Deadlocks"
-            value={chapterTitle}
-            onChange={(e) => setChapterTitle(e.target.value)}
-          />
-          <FieldSelect
-            label="Subject"
-            value={subjectId}
-            onChange={(e) => setSubjectId(e.target.value)}
-            options={[
-              { value: 'general', label: 'General' },
-              ...subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
-            ]}
-          />
-          <FieldSelect
-            label="Initial Confidence"
-            value={confidence}
-            onChange={(e) => setConfidence(e.target.value as ConfidenceLevel)}
-            options={[
-              { value: 'low', label: 'Low (Repair)' },
-              { value: 'medium', label: 'Medium (Repeat)' },
-              { value: 'high', label: 'High (Advance)' },
-            ]}
-          />
-          {nextDueRow ? (
-            <ActionButton
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={busyId === 'add' || !chapterTitle.trim()}
-            >
-              <Plus size={13} />
-              Add to Queue
-            </ActionButton>
-          ) : (
-            <button
-              type="submit"
-              className="btn-pop"
-              disabled={busyId === 'add' || !chapterTitle.trim()}
-              style={{ opacity: busyId === 'add' || !chapterTitle.trim() ? 0.5 : 1 }}
-            >
-              <Plus size={13} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
-              Add to Queue
-            </button>
-          )}
+        <form onSubmit={(e) => void handleAdd(e)} className="flex-col gap-2">
+          <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
+            <FieldInput
+              label="Add Chapter Manually"
+              placeholder="e.g. Deadlocks"
+              value={chapterTitle}
+              onChange={(e) => setChapterTitle(e.target.value)}
+            />
+            <FieldSelect
+              label="Subject"
+              value={subjectId}
+              onChange={(e) => setSubjectId(e.target.value)}
+              options={[
+                { value: 'general', label: 'General' },
+                ...subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
+              ]}
+            />
+            <FieldSelect
+              label="Initial Confidence"
+              value={confidence}
+              onChange={(e) => setConfidence(e.target.value as ConfidenceLevel)}
+              options={[
+                { value: 'low', label: 'Low (Repair)' },
+                { value: 'medium', label: 'Medium (Repeat)' },
+                { value: 'high', label: 'High (Advance)' },
+              ]}
+            />
+            <FieldInput
+              label="Completed Date"
+              type="date"
+              value={addCompletedDate}
+              onChange={(e) => {
+                setAddDateTouched(true);
+                setAddCompletedDate(e.target.value);
+              }}
+            />
+          </div>
+          <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+            <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+              Type or pick when the chapter was completed (defaults to {effectiveToday}).
+            </span>
+            {nextDueRow ? (
+              <ActionButton
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
+              >
+                <Plus size={13} />
+                Add to Queue
+              </ActionButton>
+            ) : (
+              <button
+                type="submit"
+                className="btn-pop"
+                disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
+                style={{
+                  opacity:
+                    busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)
+                      ? 0.5
+                      : 1,
+                }}
+              >
+                <Plus size={13} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
+                Add to Queue
+              </button>
+            )}
+          </div>
         </form>
 
         {lastLogged && (
@@ -681,9 +865,35 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                             <div className="text-bright" style={{ fontWeight: 600 }}>
                               {row.chapterTitle}
                             </div>
-                            <div className="font-mono-tech text-dim flex-row gap-2 flex-wrap" style={{ fontSize: '10px', alignItems: 'center' }}>
+                            <div className="font-mono-tech text-dim flex-row gap-2 flex-wrap tabular-nums" style={{ fontSize: '10px', alignItems: 'center' }}>
+                              <span>{row.subjectName}</span>
+                              <span>·</span>
+                              <button
+                                type="button"
+                                onClick={() => openDateEditor(row.id)}
+                                aria-label={`Edit completion date for ${row.chapterTitle}`}
+                                title="Click to edit chapter completion and revision dates"
+                                style={{
+                                  appearance: 'none',
+                                  background: 'transparent',
+                                  border: 0,
+                                  padding: 0,
+                                  font: 'inherit',
+                                  color: 'var(--control-selected-line, #9ac5ff)',
+                                  textDecoration: 'underline',
+                                  textUnderlineOffset: '2px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Completed {row.completedDate ?? row.lastRevisedDate}
+                              </button>
+                              {(row.totalRevisions || 0) > 0 &&
+                                row.completedDate &&
+                                row.completedDate !== row.lastRevisedDate && (
+                                  <span>· Revised {row.lastRevisedDate}</span>
+                                )}
                               <span>
-                                {row.subjectName} · Due {row.nextDueDate}
+                                · Due {row.nextDueDate}
                                 {row.autoAdded ? ' · AUTO' : ''}
                               </span>
                               {rowLists.length > 0 && (
@@ -762,26 +972,187 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                             </ActionButton>
                           </td>
                         </tr>
-                        {isExpanded && (
+                        {isExpanded && (() => {
+                          const draft = getRowDraft(row);
+                          const currentCompleted = row.completedDate ?? row.lastRevisedDate;
+                          const completedChanged = draft.completedDate !== currentCompleted;
+                          const lastRevisedChanged = draft.lastRevisedDate !== row.lastRevisedDate;
+                          const datesValid =
+                            (!completedChanged || isIsoDateInput(draft.completedDate)) &&
+                            (!lastRevisedChanged || isIsoDateInput(draft.lastRevisedDate));
+                          const canSaveDates =
+                            (completedChanged || lastRevisedChanged) &&
+                            datesValid &&
+                            busyId !== `dates:${row.id}`;
+                          return (
                           <tr className={row.id === lastLogged?.id ? 'rev-row-saved' : undefined}>
                             <td colSpan={7} style={{ paddingTop: '6px', paddingBottom: '12px' }}>
                               <div
-                                className="font-mono-tech text-muted"
+                                className="font-mono-tech text-muted flex-col gap-3"
                                 style={{
                                   fontSize: '12px',
                                   lineHeight: 1.5,
-                                  padding: '8px 12px',
+                                  padding: '12px',
                                   background: 'var(--bg-subtle)',
                                   border: '1px solid var(--border-subtle)',
                                   borderRadius: 'var(--radius-panel)',
                                 }}
                               >
-                                <strong className="text-bright" style={{ fontSize: '10px', letterSpacing: '0.06em', textTransform: 'uppercase', marginRight: '8px' }}>
-                                  Recommended Method:
-                                </strong>
-                                {row.actionMethod}
+                                <div>
+                                  <strong className="text-bright" style={{ fontSize: '10px', letterSpacing: '0.06em', textTransform: 'uppercase', marginRight: '8px' }}>
+                                    Recommended Method:
+                                  </strong>
+                                  {row.actionMethod}
+                                </div>
+
+                                <div
+                                  className="flex-col gap-2"
+                                  style={{
+                                    paddingTop: '10px',
+                                    borderTop: '1px solid var(--border-subtle)',
+                                  }}
+                                >
+                                  <span className="section-label-muted" style={{ fontSize: '9px' }}>
+                                    CHAPTER DATES
+                                  </span>
+                                  <div className="grid-3" style={{ gap: '8px', alignItems: 'end' }}>
+                                    <FieldInput
+                                      id={`rev-completed-${row.id}`}
+                                      label="Completed Date"
+                                      type="date"
+                                      value={draft.completedDate}
+                                      onChange={(e) =>
+                                        updateRowDraft(row, { completedDate: e.target.value })
+                                      }
+                                      hint={
+                                        (row.totalRevisions || 0) === 0
+                                          ? 'Syncs due date while unrevised'
+                                          : 'Original chapter completion date'
+                                      }
+                                    />
+                                    <FieldInput
+                                      id={`rev-last-${row.id}`}
+                                      label="Last Revised Date"
+                                      type="date"
+                                      value={draft.lastRevisedDate}
+                                      onChange={(e) =>
+                                        updateRowDraft(row, { lastRevisedDate: e.target.value })
+                                      }
+                                      hint={`Interval ${row.intervalDays}d · Due ${row.nextDueDate}`}
+                                    />
+                                    <div className="flex-row gap-2" style={{ alignItems: 'center', paddingBottom: '2px' }}>
+                                      <ActionButton
+                                        size="sm"
+                                        variant="primary"
+                                        disabled={!canSaveDates}
+                                        onClick={() => void handleSaveDates(row)}
+                                      >
+                                        {busyId === `dates:${row.id}` ? 'Saving…' : 'Save dates'}
+                                      </ActionButton>
+                                    </div>
+                                  </div>
+
+                                  <div
+                                    className="flex-row gap-2 flex-wrap"
+                                    style={{ alignItems: 'end', marginTop: '4px' }}
+                                  >
+                                    <div style={{ minWidth: '170px' }}>
+                                      <FieldInput
+                                        id={`rev-logdate-${row.id}`}
+                                        label="Log revision on date"
+                                        type="date"
+                                        value={draft.reviewDate}
+                                        onChange={(e) =>
+                                          updateRowDraft(row, { reviewDate: e.target.value })
+                                        }
+                                      />
+                                    </div>
+                                    <div className="flex-row gap-1" style={{ paddingBottom: '2px' }}>
+                                      {CONF_OPTIONS.map((opt) => (
+                                        <button
+                                          key={opt.level}
+                                          type="button"
+                                          className={`conf-btn conf-btn-${opt.level}`}
+                                          disabled={
+                                            busyId === row.id || !isIsoDateInput(draft.reviewDate)
+                                          }
+                                          onClick={() =>
+                                            void handleReview(row, opt.level, draft.reviewDate)
+                                          }
+                                          title={`Log ${opt.fullLabel} on ${draft.reviewDate}`}
+                                        >
+                                          Log {opt.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {row.history && row.history.length > 0 && (
+                                  <div
+                                    className="flex-col gap-2"
+                                    style={{
+                                      paddingTop: '10px',
+                                      borderTop: '1px solid var(--border-subtle)',
+                                    }}
+                                  >
+                                    <span className="section-label-muted" style={{ fontSize: '9px' }}>
+                                      REVISION HISTORY ({row.history.length})
+                                    </span>
+                                    <div className="flex-col gap-1">
+                                      {row.history.map((h, hIdx) => {
+                                        const hKey = `${row.id}:${hIdx}`;
+                                        const hValue = historyDrafts[hKey] ?? h.date;
+                                        const hChanged = hValue !== h.date;
+                                        const hValid = isIsoDateInput(hValue);
+                                        const hBadge = confidenceBadge(h.confidence);
+                                        return (
+                                          <div
+                                            key={hKey}
+                                            className="flex-row gap-2 flex-wrap tabular-nums"
+                                            style={{ alignItems: 'center' }}
+                                          >
+                                            <input
+                                              type="date"
+                                              className="field-input"
+                                              aria-label={`History entry ${hIdx + 1} date for ${row.chapterTitle}`}
+                                              value={hValue}
+                                              onChange={(e) =>
+                                                setHistoryDrafts((prev) => ({
+                                                  ...prev,
+                                                  [hKey]: e.target.value,
+                                                }))
+                                              }
+                                              style={{ width: '165px', padding: '5px 10px', fontSize: '12px' }}
+                                            />
+                                            <span className={hBadge.cls}>
+                                              <StatusDot color={hBadge.led} />
+                                              {hBadge.label}
+                                            </span>
+                                            <span className="text-dim" style={{ fontSize: '11px' }}>
+                                              {h.prevIntervalDays}d → {h.nextIntervalDays}d
+                                            </span>
+                                            <ActionButton
+                                              size="sm"
+                                              variant="default"
+                                              disabled={
+                                                !hChanged ||
+                                                !hValid ||
+                                                busyId === `hist:${hKey}`
+                                              }
+                                              onClick={() => void handleSaveHistoryDate(row, hIdx)}
+                                            >
+                                              {busyId === `hist:${hKey}` ? 'Saving…' : 'Save'}
+                                            </ActionButton>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+
                                 {rowLists.length > 0 && (
-                                  <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '8px', alignItems: 'center' }}>
+                                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
                                     <span className="section-label-muted" style={{ fontSize: '9px' }}>
                                       SAVED LISTS:
                                     </span>
@@ -810,7 +1181,8 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                               </div>
                             </td>
                           </tr>
-                        )}
+                          );
+                        })()}
                       </React.Fragment>
                     );
                   })}

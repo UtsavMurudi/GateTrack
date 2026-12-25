@@ -25,6 +25,15 @@ function formatReadableDate(iso: string): string {
 
 function formatDayDetail(cell: ActivityHeatmapDay): string {
   const parts: string[] = [];
+  if (cell.tier === 'plus2') {
+    parts.push(`+${cell.extraUnits ?? 2} over baseline`);
+  } else if (cell.tier === 'plus1') {
+    parts.push('+1 over baseline');
+  } else if (cell.tier === 'baseline') {
+    parts.push('Baseline met');
+  } else if (cell.tier === 'partial' && !cell.isPenalty) {
+    parts.push('Partial');
+  }
   if (cell.lecturesDone > 0) parts.push(`${cell.lecturesDone} lecture${cell.lecturesDone === 1 ? '' : 's'}`);
   if (cell.dppsDone > 0) parts.push(`${cell.dppsDone} DPP${cell.dppsDone === 1 ? '' : 's'}`);
   if (cell.pyqsSolved > 0) parts.push(`${cell.pyqsSolved} PYQ${cell.pyqsSolved === 1 ? '' : 's'}`);
@@ -105,7 +114,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   return (
     <SurfaceCard
       className="col-span-12"
-      code="CONTRIBUTION GRAPH · FOIL EDITION"
+      code="CONTRIBUTION GRAPH · EARNED FOIL"
       title={`${totalActions} study activities in the last year`}
       status={totalActiveDays > 0 ? 'olive' : 'cobalt'}
       titleBadge={
@@ -213,14 +222,21 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
               <span className="gh-cell gh-legend foil-penalty" aria-hidden="true" />
               <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Missed</span>
             </div>
-            <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Less</span>
-              <div className="flex-row" style={{ gap: '3px', alignItems: 'center' }} aria-hidden="true">
-                {[0, 1, 2, 3, 4].map((lvl) => (
-                  <span key={lvl} className={`gh-cell gh-legend foil-lvl-${lvl}`} />
-                ))}
-              </div>
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>More</span>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Some activity logged, below full daily baseline">
+              <span className="gh-cell gh-legend foil-lvl-1" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Partial</span>
+            </div>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Completed all scheduled baseline blocks for the day">
+              <span className="gh-cell gh-legend foil-lvl-2" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Baseline</span>
+            </div>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="1 extra lecture, DPP, or revision beyond baseline">
+              <span className="gh-cell gh-legend foil-lvl-3" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+1</span>
+            </div>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="2+ extra lectures, DPPs, or revisions beyond baseline">
+              <span className="gh-cell gh-legend foil-lvl-4" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+2+</span>
             </div>
           </div>
         </div>

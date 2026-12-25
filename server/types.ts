@@ -827,6 +827,9 @@ export interface DiagnosticsReport {
 export interface ActivityHeatmapDay {
   date: string; // YYYY-MM-DD
   level: 0 | 1 | 2 | 3 | 4;
+  tier?: 'empty' | 'partial' | 'baseline' | 'plus1' | 'plus2';
+  extraUnits?: number;
+  plannedBlocks?: number;
   score: number;
   isActive: boolean;
   isPenalty?: boolean;

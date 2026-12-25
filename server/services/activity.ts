@@ -18,9 +18,14 @@ interface DayBucket {
   pyqsSolved: number;
   revisionsDone: number;
   blocksDone: number;
+  plannedBlocks: number;
   missedBlocks: number;
   dayClosed: boolean;
   ticktickMinutes: number;
+  scheduledLectureIds: Set<string>;
+  scheduledDppIds: Set<string>;
+  scheduledRevisionIds: Set<string>;
+  extraUnits: number;
 }
 
 function emptyBucket(): DayBucket {
@@ -30,9 +35,14 @@ function emptyBucket(): DayBucket {
     pyqsSolved: 0,
     revisionsDone: 0,
     blocksDone: 0,
+    plannedBlocks: 0,
     missedBlocks: 0,
     dayClosed: false,
     ticktickMinutes: 0,
+    scheduledLectureIds: new Set(),
+    scheduledDppIds: new Set(),
+    scheduledRevisionIds: new Set(),
+    extraUnits: 0,
   };
 }
 
@@ -47,19 +57,56 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
     return b;
   };
 
+  // Index timetable plans first so we know which items belonged to each day's baseline plan.
+  for (const plan of Object.values(db.timetable)) {
+    const planDay = isoDay(plan.date);
+    if (planDay && plan.closed) {
+      get(planDay).dayClosed = true;
+    }
+    if (planDay) {
+      const bucket = get(planDay);
+      for (const blk of plan.blocks) {
+        bucket.plannedBlocks += 1;
+        if (blk.lectureId) bucket.scheduledLectureIds.add(blk.lectureId);
+        if (blk.dppId) bucket.scheduledDppIds.add(blk.dppId);
+        if (blk.revisionId) bucket.scheduledRevisionIds.add(blk.revisionId);
+      }
+    }
+    for (const blk of plan.blocks) {
+      if (blk.status === 'completed') {
+        const d = isoDay(blk.completedAt) ?? planDay;
+        if (d) get(d).blocksDone += 1;
+      } else if (planDay) {
+        get(planDay).missedBlocks += 1;
+      }
+    }
+  }
+
   for (const subj of db.subjects) {
     for (const ch of subj.chapters) {
       for (const lec of ch.lectures) {
         if (lec.completed) {
           const d = isoDay(lec.completedAt);
-          if (d) get(d).lecturesDone += 1;
+          if (d) {
+            const bucket = get(d);
+            bucket.lecturesDone += 1;
+            if (!bucket.scheduledLectureIds.has(lec.id)) {
+              bucket.extraUnits += 1;
+            }
+          }
         }
       }
     }
     for (const dpp of subj.dpps) {
       if (dpp.completed) {
         const d = isoDay(dpp.completedAt);
-        if (d) get(d).dppsDone += 1;
+        if (d) {
+          const bucket = get(d);
+          bucket.dppsDone += 1;
+          if (!bucket.scheduledDppIds.has(dpp.id)) {
+            bucket.extraUnits += 1;
+          }
+        }
       }
     }
     for (const log of subj.pyqLogs) {
@@ -71,21 +118,12 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
   for (const rev of db.revisions) {
     for (const h of rev.history) {
       const d = isoDay(h.date);
-      if (d) get(d).revisionsDone += 1;
-    }
-  }
-
-  for (const plan of Object.values(db.timetable)) {
-    const planDay = isoDay(plan.date);
-    if (planDay && plan.closed) {
-      get(planDay).dayClosed = true;
-    }
-    for (const blk of plan.blocks) {
-      if (blk.status === 'completed') {
-        const d = isoDay(blk.completedAt) ?? planDay;
-        if (d) get(d).blocksDone += 1;
-      } else if (planDay) {
-        get(planDay).missedBlocks += 1;
+      if (d) {
+        const bucket = get(d);
+        bucket.revisionsDone += 1;
+        if (!bucket.scheduledRevisionIds.has(rev.id)) {
+          bucket.extraUnits += 1;
+        }
       }
     }
   }
@@ -112,12 +150,29 @@ function dayActivityScore(b: DayBucket): number {
   );
 }
 
-function levelFromScore(score: number, isActive: boolean): 0 | 1 | 2 | 3 | 4 {
-  if (!isActive || score <= 0) return 0;
-  if (score <= 2) return 1;
-  if (score <= 5) return 2;
-  if (score <= 9) return 3;
-  return 4;
+function classifyDayTier(
+  b: DayBucket,
+  isActive: boolean,
+): { level: 0 | 1 | 2 | 3 | 4; tier: 'empty' | 'partial' | 'baseline' | 'plus1' | 'plus2'; overCount: number } {
+  if (!isActive) return { level: 0, tier: 'empty', overCount: 0 };
+
+  // When a scheduled plan exists for this day, anchor baseline strictly to finishing the plan.
+  if (b.plannedBlocks > 0) {
+    if (b.missedBlocks > 0 || b.blocksDone < b.plannedBlocks) {
+      return { level: 1, tier: 'partial', overCount: 0 };
+    }
+    const over = b.extraUnits;
+    if (over >= 2) return { level: 4, tier: 'plus2', overCount: over };
+    if (over === 1) return { level: 3, tier: 'plus1', overCount: 1 };
+    return { level: 2, tier: 'baseline', overCount: 0 };
+  }
+
+  // Fallback for days without a timetable plan: 1 unit = baseline, 2 = +1, 3+ = +2+.
+  const units = b.lecturesDone + b.dppsDone + b.revisionsDone;
+  if (units >= 3) return { level: 4, tier: 'plus2', overCount: units - 1 };
+  if (units === 2) return { level: 3, tier: 'plus1', overCount: 1 };
+  if (units === 1) return { level: 2, tier: 'baseline', overCount: 0 };
+  return { level: 1, tier: 'partial', overCount: 0 };
 }
 
 export function buildActivityHeatmap(
@@ -145,9 +200,13 @@ export function buildActivityHeatmap(
     const isPastDay = date < today;
     // Mark penalty red when a past day OR a closed today still had incomplete scheduled blocks.
     const isPenalty = b.missedBlocks > 0 && (isPastDay || b.dayClosed);
+    const { level, tier, overCount } = classifyDayTier(b, isActive);
     out.push({
       date,
-      level: levelFromScore(score, isActive),
+      level,
+      tier,
+      extraUnits: overCount,
+      plannedBlocks: b.plannedBlocks,
       score,
       isActive,
       isPenalty,

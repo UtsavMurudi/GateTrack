@@ -17,12 +17,6 @@
   if (globalThis.__GCC_GATEGRIND_USERSCRIPT_LOADED__) return;
   globalThis.__GCC_GATEGRIND_USERSCRIPT_LOADED__ = true;
 
-  const AUTO_SYNC_ENDPOINT = "http://127.0.0.1:3001/api/sync/preview/gategrind";
-  const AUTO_SYNC_STORAGE_KEY = 'gcc-gategrind-last-auto-sync-at';
-  const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
-  const AUTO_SYNC_RETRY_MS = 60 * 1000;
-  let autoSyncInFlight = false;
-
   const core = (async function gateGrindApiCore(env) {
   const g = env || globalThis;
   const loc = g.location || {};
@@ -135,6 +129,9 @@
     const rows = arr(pageData && pageData.content ? pageData.content : pageData);
     attemptRows.push.apply(attemptRows, rows);
     if (rows.length < 500 || (pageData && pageData.last === true)) break;
+    if (page === 39) {
+      warnings.push('Reached the 20,000 attempt pagination cap; older attempts may be omitted.');
+    }
   }
 
   const targetCodes = arr(me && me.targetPapers)
@@ -194,6 +191,9 @@
     );
     testRows.push.apply(testRows, rows);
     if (rows.length < 50) break;
+    if (page === 19) {
+      warnings.push('Reached the 1,000 test history pagination cap; older tests may be omitted.');
+    }
   }
 
   const userId = me && typeof me.id === 'number' ? me.id : null;
@@ -812,6 +812,12 @@
   };
 });
 
+  const AUTO_SYNC_ENDPOINT = "http://127.0.0.1:3001/api/sync/preview/gategrind";
+  const AUTO_SYNC_STORAGE_KEY = 'gcc-gategrind-last-auto-sync-at';
+  const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+  const AUTO_SYNC_RETRY_MS = 60 * 1000;
+  let autoSyncInFlight = false;
+
   function postPayload(payload) {
     const body = JSON.stringify(payload);
     if (typeof globalThis.GM_xmlhttpRequest === 'function') {
@@ -880,6 +886,7 @@
         // Ignore storage write errors
       }
     } catch (err) {
+      // Back off briefly on failure instead of burning the full 5-min cooldown.
       try {
         store.setItem(
           AUTO_SYNC_STORAGE_KEY,

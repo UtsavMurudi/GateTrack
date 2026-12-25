@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import type {
   AppMeta,
   AppSettings,
-  BlockType,
   ConfidenceLevel,
   CountdownInfo,
   DayPlan,
@@ -12,7 +11,12 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { formatClosedTime, formatWeekdayDateShort } from '@/utils/format';
+import {
+  blockBadgeClass as blockBadge,
+  blockStatusTone as blockLed,
+  formatClosedTime,
+  formatWeekdayDateShort,
+} from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
   SurfaceCard,
@@ -57,20 +61,6 @@ export interface TimetableViewProps {
 function formatDayHeading(iso: string, today: string): string {
   const base = formatWeekdayDateShort(iso);
   return iso === today ? `TODAY · ${base}` : base;
-}
-
-function blockLed(type: BlockType, done: boolean): 'olive' | 'amber' | 'cobalt' | 'red' {
-  if (done) return 'olive';
-  if (type === 'dpp') return 'amber';
-  if (type === 'revision') return 'red';
-  return 'cobalt';
-}
-
-function blockBadge(type: BlockType): string {
-  if (type === 'dpp') return 'badge badge-amber';
-  if (type === 'revision') return 'badge badge-red';
-  if (type === 'pyq') return 'badge badge-cobalt';
-  return 'badge badge-neutral';
 }
 
 function formatBlockPrimaryTime(block: ScheduledBlock): string {

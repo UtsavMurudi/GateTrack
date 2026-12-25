@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { BlockType, ConfidenceLevel, ScheduledBlock } from '@shared/types';
-import { formatTimerShort } from '@/utils/format';
+import type { ConfidenceLevel, ScheduledBlock } from '@shared/types';
+import { blockBadgeClass, formatTimerShort } from '@/utils/format';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
   elapsedToActualMinutes,
@@ -24,13 +24,6 @@ export interface FocusDrawerProps {
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
   ) => Promise<void>;
-}
-
-function blockBadgeClass(type: BlockType): string {
-  if (type === 'dpp') return 'badge badge-amber';
-  if (type === 'revision') return 'badge badge-red';
-  if (type === 'pyq') return 'badge badge-cobalt';
-  return 'badge badge-neutral';
 }
 
 export const FocusDrawer: React.FC<FocusDrawerProps> = ({

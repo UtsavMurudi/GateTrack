@@ -158,7 +158,7 @@ syncRouter.post('/preview/gategrind', (req, res) => {
       res.json({ ...preview, autoApplied: true, unchanged: true });
       return;
     }
-    const backup = createBackup('pre-gg-sync');
+    const backup = createBackup('pre-gg-sync', false);
     mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
       applyGateGrindSync(mutDb, validated.payload, today, {
@@ -197,7 +197,7 @@ syncRouter.post('/apply/gategrind', (req, res) => {
   }
   payload = validated.payload;
 
-  const backup = createBackup('pre-gg-sync');
+  const backup = createBackup('pre-gg-sync', false);
   const result = mutateDatabase((db) => {
     const today = getTodayLocal(db.settings.timezoneOffset);
     const applied = applyGateGrindSync(db, payload!, today, {
@@ -275,7 +275,7 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
       });
       return;
     }
-    const backup = createBackup('pre-gg-sync');
+    const backup = createBackup('pre-gg-sync', false);
     const applied = mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
       const result = applyGateGrindSync(mutDb, payload, today, {
@@ -421,7 +421,7 @@ syncRouter.post('/seed-subjects', (req, res) => {
       subjectIds,
     );
     if (pendingAdditions > 0) {
-      createBackup('pre-subject-seed');
+      createBackup('pre-subject-seed', false);
     }
     const outcome = mutateDatabase((db) => {
       const merged = mergeSubjectTemplate(db.subjects, template.subjects, subjectIds);

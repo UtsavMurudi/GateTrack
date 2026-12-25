@@ -121,6 +121,9 @@ export async function gateGrindApiCore(env) {
     const rows = arr(pageData && pageData.content ? pageData.content : pageData);
     attemptRows.push.apply(attemptRows, rows);
     if (rows.length < 500 || (pageData && pageData.last === true)) break;
+    if (page === 39) {
+      warnings.push('Reached the 20,000 attempt pagination cap; older attempts may be omitted.');
+    }
   }
 
   const targetCodes = arr(me && me.targetPapers)
@@ -180,6 +183,9 @@ export async function gateGrindApiCore(env) {
     );
     testRows.push.apply(testRows, rows);
     if (rows.length < 50) break;
+    if (page === 19) {
+      warnings.push('Reached the 1,000 test history pagination cap; older tests may be omitted.');
+    }
   }
 
   const userId = me && typeof me.id === 'number' ? me.id : null;

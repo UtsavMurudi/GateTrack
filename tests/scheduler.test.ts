@@ -881,3 +881,40 @@ test('closeDay on an earlier date replays subsequent paceHistory entries', () =>
   assert.equal(db.meta.currentPaceFactor, h2.ewmaAfter);
   assert.equal(db.timetable['2026-12-24'].closed, true);
 });
+
+test('closeDay syncs duplicate pinned blocks on other unclosed days', () => {
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  ensureTimetableInitialized(db, '2026-12-23', 5);
+  const lecBlock = db.timetable['2026-12-23'].blocks[0];
+  assert.ok(lecBlock.lectureId);
+
+  // Pin the same lecture onto tomorrow as well.
+  db.timetable['2026-12-24'].blocks.unshift({
+    ...lecBlock,
+    id: 'blk-dup-tomorrow',
+    status: 'pending',
+    locked: true,
+    completedAt: undefined,
+    actualMinutes: undefined,
+    order: 0,
+  });
+
+  closeDay(
+    db,
+    {
+      date: '2026-12-23',
+      blockOverrides: [{ blockId: lecBlock.id, completed: true, actualMinutes: 75 }],
+    },
+    '2026-12-23',
+    5,
+  );
+
+  // Future recalculation keeps locked blocks; the pinned duplicate must now be completed with 75m actual.
+  const dupAfter = db.timetable['2026-12-24'].blocks.find((b) => b.id === 'blk-dup-tomorrow');
+  assert.ok(dupAfter);
+  assert.equal(dupAfter.status, 'completed');
+  assert.equal(dupAfter.actualMinutes, 75);
+});

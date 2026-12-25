@@ -9,7 +9,7 @@ import type {
   TickTickStatus,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { getLocalTodayIso } from '@/utils/format';
+import { formatLocalDateTime, getLocalTodayIso, triggerTextDownload } from '@/utils/format';
 import {
   ConfirmModal,
   SurfaceCard,
@@ -20,18 +20,6 @@ import {
   ActionButton,
 } from './ui';
 import { Database, Download, KeyRound, Play, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
-
-function formatLocalDateTime(iso?: string): string {
-  if (!iso) return 'never';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
 
 export interface SettingsViewProps {
   settings: AppSettings;
@@ -229,15 +217,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleDownloadJson = async () => {
     try {
       const json = await api.downloadText('/sync/export-json');
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `gcc-backup-${getLocalTodayIso()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerTextDownload(json, `gcc-backup-${getLocalTodayIso()}.json`, 'application/json');
       onNotify('Downloaded JSON workspace backup.', 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to download backup.', 'red');
@@ -859,6 +839,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ? ` (${verifyResult.subjectsCount ?? 0} subj, ${verifyResult.lecturesCount ?? 0} lec, ${verifyResult.revisionsCount ?? 0} rev)`
                   : ` (${verifyResult.error})`}
               </div>
+            )}
+            {(diagnostics.logTails.serverErr.length > 0 ||
+              diagnostics.logTails.autostart.length > 0 ||
+              diagnostics.logTails.server.length > 0) && (
+              <details>
+                <summary className="font-mono-tech text-muted" style={{ fontSize: '11px', cursor: 'pointer' }}>
+                  Recent Server &amp; Autostart Logs
+                </summary>
+                <div className="flex-col gap-2" style={{ marginTop: '8px' }}>
+                  {([
+                    ['server.err.log', diagnostics.logTails.serverErr],
+                    ['autostart.log', diagnostics.logTails.autostart],
+                    ['server.log', diagnostics.logTails.server],
+                  ] as const)
+                    .filter(([, lines]) => lines.length > 0)
+                    .map(([name, lines]) => (
+                      <div key={name}>
+                        <div className="font-mono-tech text-dim" style={{ fontSize: '10px', marginBottom: '2px' }}>
+                          {name}
+                        </div>
+                        <pre
+                          className="font-mono-tech text-muted"
+                          style={{
+                            margin: 0,
+                            padding: '8px',
+                            fontSize: '10px',
+                            maxHeight: '140px',
+                            overflow: 'auto',
+                            background: 'var(--bg-subtle)',
+                            border: '1px solid var(--border-subtle)',
+                            borderRadius: 'var(--radius-panel)',
+                          }}
+                        >
+                          {lines.join('\n')}
+                        </pre>
+                      </div>
+                    ))}
+                </div>
+              </details>
             )}
           </PanelFrame>
         )}

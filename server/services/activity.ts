@@ -22,6 +22,7 @@ interface DayBucket {
   pyqsSolved: number;
   revisionsDone: number;
   blocksDone: number;
+  planBlocksDone: number;
   plannedBlocks: number;
   missedBlocks: number;
   dayClosed: boolean;
@@ -39,6 +40,7 @@ function emptyBucket(): DayBucket {
     pyqsSolved: 0,
     revisionsDone: 0,
     blocksDone: 0,
+    planBlocksDone: 0,
     plannedBlocks: 0,
     missedBlocks: 0,
     dayClosed: false,
@@ -79,6 +81,7 @@ function collectDailyBuckets(db: AppDatabase, tzOffset: string): Map<string, Day
     }
     for (const blk of plan.blocks) {
       if (blk.status === 'completed') {
+        if (planDay) get(planDay).planBlocksDone += 1;
         const d = isoDay(blk.completedAt, tzOffset) ?? planDay;
         if (d) get(d).blocksDone += 1;
       } else if (planDay) {
@@ -167,7 +170,7 @@ function classifyDayTier(
 
   // When a scheduled plan exists for this day, anchor baseline strictly to finishing the plan.
   if (b.plannedBlocks > 0) {
-    if (b.missedBlocks > 0 || b.blocksDone < b.plannedBlocks) {
+    if (b.missedBlocks > 0 || b.planBlocksDone < b.plannedBlocks) {
       return { level: 1, tier: 'partial', overCount: 0 };
     }
     const over = b.extraUnits;

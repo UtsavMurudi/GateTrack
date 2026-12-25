@@ -14,6 +14,7 @@ import { addDays, createRevisionRow } from './services/spacedRepetition.js';
 import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.js';
 import { ensureTimetableInitialized } from './services/scheduler.js';
 import { toLocalDateString } from './services/ticktick.js';
+import { isValidIsoDate } from './services/validation.js';
 
 export const DATA_DIR = process.env.GCC_DATA_DIR
   ? path.resolve(process.env.GCC_DATA_DIR)
@@ -201,8 +202,14 @@ function assertValidSubjectArray(subjects: unknown): Subject[] {
     }
     for (let j = 0; j < s.chapters.length; j += 1) {
       const ch = s.chapters[j] as Record<string, unknown> | null;
-      if (!ch || typeof ch !== 'object' || !Array.isArray(ch.lectures)) {
-        throw new Error(`Invalid backup schema: subjects[${i}].chapters[${j}] must contain a lectures array.`);
+      if (!ch || typeof ch !== 'object' || typeof ch.id !== 'string' || !Array.isArray(ch.lectures)) {
+        throw new Error(`Invalid backup schema: subjects[${i}].chapters[${j}] must have string id and lectures array.`);
+      }
+      for (let k = 0; k < ch.lectures.length; k += 1) {
+        const lec = ch.lectures[k] as Record<string, unknown> | null;
+        if (!lec || typeof lec !== 'object' || typeof lec.id !== 'string') {
+          throw new Error(`Invalid backup schema: subjects[${i}].chapters[${j}].lectures[${k}] must be an object with string id.`);
+        }
       }
     }
   }
@@ -247,7 +254,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       : {};
   const subjectTargetDates: Record<string, string> = {};
   for (const [subjId, dateVal] of Object.entries(rawTargetDates)) {
-    if (validSubjectIds.has(subjId) && typeof dateVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+    if (validSubjectIds.has(subjId) && isValidIsoDate(dateVal)) {
       subjectTargetDates[subjId] = dateVal;
     }
   }
@@ -258,10 +265,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       : 'hours_per_day';
   const timetableGoal = {
     mode: goalMode,
-    targetDate:
-      typeof rawGoal?.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawGoal.targetDate)
-        ? rawGoal.targetDate
-        : undefined,
+    targetDate: isValidIsoDate(rawGoal?.targetDate) ? rawGoal.targetDate : undefined,
     includeDpps: rawGoal?.includeDpps !== false,
     includePyqs: Boolean(rawGoal?.includePyqs),
     includeRevisions: rawGoal?.includeRevisions !== false,
@@ -325,19 +329,22 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
 let cachedDb: AppDatabase | null = null;
 
 function cleanupStaleTempFiles(): void {
-  try {
-    for (const file of fs.readdirSync(DATA_DIR)) {
-      if (file.startsWith('db.json.') && file.endsWith('.tmp')) {
+  const cleanDir = (dir: string, predicate: (name: string) => boolean) => {
+    try {
+      for (const file of fs.readdirSync(dir)) {
+        if (!predicate(file)) continue;
         try {
-          fs.unlinkSync(path.join(DATA_DIR, file));
+          fs.unlinkSync(path.join(dir, file));
         } catch {
           // ignore locked or transient temp files
         }
       }
+    } catch {
+      // ignore cleanup failures
     }
-  } catch {
-    // ignore cleanup failures
-  }
+  };
+  cleanDir(DATA_DIR, (f) => f.startsWith('db.json.') && f.endsWith('.tmp'));
+  cleanDir(BACKUPS_DIR, (f) => f.endsWith('.tmp'));
 }
 
 export function loadDatabase(): AppDatabase {
@@ -405,7 +412,7 @@ export function mutateDatabase<T>(fn: (db: AppDatabase) => T): T {
   return result;
 }
 
-export function createBackup(label = 'auto'): BackupInfo {
+export function createBackup(label = 'auto', persistMeta = true): BackupInfo {
   ensureDirs();
   const db = getDatabase();
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -415,7 +422,9 @@ export function createBackup(label = 'auto'): BackupInfo {
   const content = JSON.stringify(db, null, 2);
   writeFileDurable(fullPath, content);
   db.meta.lastBackupAt = new Date().toISOString();
-  saveDatabase(db);
+  if (persistMeta) {
+    saveDatabase(db);
+  }
 
   // GFS rolling backup retention (5 recent + 7 daily + 4 weekly + 12 monthly)
   const files = fs
@@ -604,7 +613,7 @@ export function restoreBackup(input: { filename?: string; data?: Partial<AppData
   ensureDirs();
   // Take safety snapshot of current state before restoring
   if (fs.existsSync(DB_PATH)) {
-    createBackup('pre-restore');
+    createBackup('pre-restore', false);
   }
 
   let parsed: Partial<AppDatabase>;

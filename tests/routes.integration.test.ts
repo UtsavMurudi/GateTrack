@@ -1221,4 +1221,112 @@ describe('HTTP routes & store security/integrity integration', () => {
     })).json() as { dpp: { questionCount?: number } };
     assert.equal(cleared.dpp.questionCount, undefined);
   });
+
+  it('round-3 audit fixes: rejects bad masteryWeights/examDate/pyq-passes, malformed nested backup/fsrs, and reports averageScore in preview', async () => {
+    const badWeights = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ masteryWeights: { lectures: 'abc', dpps: 20, pyqs: 40 } }),
+    });
+    assert.equal(badWeights.status, 400);
+
+    const badExamDate = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ examDate: '2028-99-99' }),
+    });
+    assert.equal(badExamDate.status, 400);
+
+    const badBackupLecture = await req('/api/sync/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: {
+          subjects: [
+            {
+              id: 's-bad',
+              name: 'Bad',
+              chapters: [{ id: 'ch-bad', lectures: [null] }],
+              dpps: [],
+            },
+          ],
+        },
+      }),
+    });
+    assert.equal(badBackupLecture.status, 400);
+
+    const s3 = (await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Round3 Subj', code: 'R3S' }),
+    })).json() as { subject: { id: string } };
+
+    const badPassTarget = await req(`/api/analysis/subjects/${s3.subject.id}/pyq-passes`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pass2Target: 'abc' }),
+    });
+    assert.equal(badPassTarget.status, 400);
+
+    const badFsrsRestore = await req('/api/revision/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 'rev-bad-fsrs',
+        subjectId: s3.subject.id,
+        chapterTitle: 'FSRS Guard',
+        lastRevisedDate: '2026-12-20',
+        fsrs: {},
+      }),
+    });
+    assert.equal(badFsrsRestore.status, 201);
+    const revList = (await req('/api/revision')).json() as {
+      rows: Array<{ id: string; retrievabilityPct?: number }>;
+    };
+    const restoredRow = revList.rows.find((r) => r.id === 'rev-bad-fsrs')!;
+    assert.ok(Number.isFinite(restoredRow.retrievabilityPct));
+
+    // Preview reports averageScore updates in API mode so it matches isGateGrindSyncNoOp
+    await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoApplyGateGrindApi: false }),
+    });
+    await req('/api/sync/apply/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        payload: {
+          source: 'thegategrind.online',
+          strategy: 'api-v1',
+          apiVersion: 1,
+          subjects: [{ name: 'Round3 Subj', pyqSolved: 1, pyqTotal: 10, mocksCompleted: 1, mocksTotal: 3, averageScore: 50 }],
+          progress: { overallPyqSolved: 1, overallPyqTotal: 10 },
+          aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+          lists: [],
+          tests: [],
+        },
+      }),
+    });
+    const avgPreview = await req('/api/sync/preview/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'thegategrind.online',
+        strategy: 'api-v1',
+        apiVersion: 1,
+        subjects: [{ name: 'Round3 Subj', pyqSolved: 1, pyqTotal: 10, mocksCompleted: 1, mocksTotal: 3, averageScore: 72 }],
+        progress: { overallPyqSolved: 1, overallPyqTotal: 10 },
+        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+        lists: [],
+        tests: [],
+      }),
+    });
+    assert.equal(avgPreview.status, 200);
+    const previewBody = avgPreview.json() as {
+      counts: { updated: number };
+      items: Array<{ kind: string; summary: string }>;
+    };
+    assert.ok(previewBody.items.some((i) => i.kind === 'mock' && /72/.test(i.summary)));
+  });
 });

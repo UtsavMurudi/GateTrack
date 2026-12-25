@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { createEmptyDatabase } from '../server/store.js';
 import {
@@ -8,6 +11,7 @@ import {
   mergeTickTickSessions,
   normalizeOffset,
   toLocalDateString,
+  writeEnvValue,
 } from '../server/services/ticktick.js';
 import { formatTimeInOffset } from '../src/utils/format.js';
 
@@ -212,4 +216,41 @@ test('formatTimeInOffset converts UTC timestamps into local timezone HH:MM', () 
   assert.equal(formatTimeInOffset('2026-12-23T01:30:00Z', '+0530'), '07:00');
   assert.equal(formatTimeInOffset('2026-12-23T07:00:00+0530', '+0530'), '07:00');
   assert.equal(formatTimeInOffset('2026-12-23T12:00:00Z', '-0500'), '07:00');
+});
+
+test('fetchTickTickFocusRecords aborts stalled requests via timeout', async () => {
+  const hangingFetch = (async (_input: string | URL, init?: RequestInit) => {
+    await new Promise<void>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        const err = new Error('The operation was aborted.');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    });
+    return new Response('[]', { status: 200 });
+  }) as unknown as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      fetchTickTickFocusRecords('fake-token', '2026-12-23', '2026-12-23', '+0530', {}, {
+        fetchFn: hangingFetch,
+        timeoutMs: 30,
+      }),
+    /abort/i,
+  );
+});
+
+test('writeEnvValue does not append extra blank lines on repeated saves', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-env-test-'));
+  const prev = process.env.GCC_TEST_ENV_KEY;
+  try {
+    writeEnvValue('GCC_TEST_ENV_KEY', 'val1', tmpDir);
+    writeEnvValue('GCC_TEST_ENV_KEY', 'val2', tmpDir);
+    const content = fs.readFileSync(path.join(tmpDir, 'server', '.env'), 'utf8');
+    assert.equal(content, 'GCC_TEST_ENV_KEY=val2\n');
+  } finally {
+    if (prev === undefined) delete process.env.GCC_TEST_ENV_KEY;
+    else process.env.GCC_TEST_ENV_KEY = prev;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

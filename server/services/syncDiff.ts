@@ -164,7 +164,11 @@ export function previewGateGrindSync(
       const nextT = apiMode
         ? Math.max(0, inSubj.mocksTotal ?? 0)
         : Math.max(prevT, inSubj.mocksTotal ?? prevT);
-      if (nextC !== prevC || nextT !== prevT) {
+      const avgChanged =
+        apiMode &&
+        inSubj.averageScore !== undefined &&
+        inSubj.averageScore !== matched.mockStats?.averageScore;
+      if (nextC !== prevC || nextT !== prevT || avgChanged) {
         counts.updated += 1;
         items.push({
           id: createId('diff'),
@@ -174,9 +178,12 @@ export function previewGateGrindSync(
           resolvedSubjectId: matched.id,
           resolvedSubjectName: matched.name,
           path: `${matched.name} / Mocks`,
-          summary: `Mocks ${prevC}/${prevT} -> ${nextC}/${nextT}`,
-          before: { completed: prevC, total: prevT },
-          after: { completed: nextC, total: nextT },
+          summary:
+            nextC !== prevC || nextT !== prevT
+              ? `Mocks ${prevC}/${prevT} -> ${nextC}/${nextT}${avgChanged ? ` · avg ${matched.mockStats?.averageScore ?? '—'} -> ${inSubj.averageScore}` : ''}`
+              : `Mocks avg ${matched.mockStats?.averageScore ?? '—'} -> ${inSubj.averageScore}`,
+          before: { completed: prevC, total: prevT, averageScore: matched.mockStats?.averageScore },
+          after: { completed: nextC, total: nextT, averageScore: inSubj.averageScore ?? matched.mockStats?.averageScore },
         });
       }
     }

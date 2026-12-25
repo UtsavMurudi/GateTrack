@@ -5,7 +5,14 @@ import type {
   TimetableGoalMode,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { diffDays, formatDateShort, formatMinutes, getBrowserTimezoneOffset } from '@/utils/format';
+import {
+  diffDays,
+  formatDateShort,
+  formatMinutes,
+  getBrowserTimezoneOffset,
+  isIsoDateInput,
+} from '@/utils/format';
+import { WALKTHROUGHS } from '@/data/walkthroughs';
 import type { ThemeMode } from '@/utils/theme';
 import {
   ActionButton,
@@ -72,6 +79,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const prevOpenRef = useRef(false);
   const titleId = useId();
 
   const hasExisting = data.subjects.length > 0;
@@ -103,49 +111,39 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [startGuidedTour, setStartGuidedTour] = useState(true);
 
-  // Sync native <dialog> top-layer state cleanly with React `open`
+  // Reset draft state only when the dialog transitions from closed -> open
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (open) {
-      setStep(0);
-      setInlineError(null);
-      setStartGuidedTour(true);
-      setStartPath(data.subjects.length > 0 ? 'keep' : 'template');
-      setExamDate(data.settings.examDate);
-      setTimezoneOffset(data.settings.timezoneOffset);
-      setWeekdayMin(data.settings.weekdayCapacityMinutes);
-      setWeekendMin(data.settings.weekendCapacityMinutes);
-      setGoalMode(data.settings.timetableGoal?.mode ?? 'hours_per_day');
-      setSelectedSubjectIds(data.settings.activeSubjectIds ?? []);
-      setGgSaved(data.setupChecklist.hasGateGrindKey);
-      setTtSaved(data.setupChecklist.hasTickTickToken);
-      setGgKeyDraft('');
-      setTtTokenDraft('');
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
 
+    if (open) {
+      if (justOpened) {
+        setStep(0);
+        setInlineError(null);
+        setStartGuidedTour(true);
+        setStartPath(data.subjects.length > 0 ? 'keep' : 'template');
+        setExamDate(data.settings.examDate);
+        setTimezoneOffset(data.settings.timezoneOffset);
+        setWeekdayMin(data.settings.weekdayCapacityMinutes);
+        setWeekendMin(data.settings.weekendCapacityMinutes);
+        setGoalMode(data.settings.timetableGoal?.mode ?? 'hours_per_day');
+        setSelectedSubjectIds(data.settings.activeSubjectIds ?? []);
+        setGgSaved(data.setupChecklist.hasGateGrindKey);
+        setTtSaved(data.setupChecklist.hasTickTickToken);
+        setGgKeyDraft('');
+        setTtTokenDraft('');
+      }
       if (!dialog.open) {
         dialog.showModal();
-      }
-      if (!templateLoaded) {
-        void api
-          .get<{ schemaVersion: number; subjects: SubjectTemplateSummary[] }>(
-            '/sync/subjects-template',
-          )
-          .then((res) => {
-            setTemplateSubjects(res.subjects ?? []);
-            setTemplateLoaded(true);
-          })
-          .catch(() => {
-            setTemplateLoaded(true);
-          });
       }
     } else if (dialog.open) {
       dialog.close();
     }
   }, [
     open,
-    templateLoaded,
     data.subjects.length,
     data.settings.examDate,
     data.settings.timezoneOffset,
@@ -156,6 +154,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     data.setupChecklist.hasGateGrindKey,
     data.setupChecklist.hasTickTickToken,
   ]);
+
+  // Load CS/IT syllabus template once without resetting wizard step/drafts
+  useEffect(() => {
+    if (!open || templateLoaded) return;
+    let cancelled = false;
+    void api
+      .get<{ schemaVersion: number; subjects: SubjectTemplateSummary[] }>(
+        '/sync/subjects-template',
+      )
+      .then((res) => {
+        if (!cancelled) {
+          setTemplateSubjects(res.subjects ?? []);
+          setTemplateLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTemplateLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, templateLoaded]);
 
   const templateTotals = useMemo(() => {
     return templateSubjects.reduce(
@@ -238,8 +258,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     );
   };
 
-  const daysLeft = Math.max(0, diffDays(data.today, examDate));
-  const phaseName = phaseLabelFromDays(daysLeft);
+  const examDateValid = isIsoDateInput(examDate);
+  const daysLeft = examDateValid ? Math.max(0, diffDays(data.today, examDate)) : null;
+  const phaseName = daysLeft !== null ? phaseLabelFromDays(daysLeft) : 'Invalid date';
   const totalSteps = 4;
 
   const handleRestoreBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -369,6 +390,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setInlineError(null);
     if (step === 0 && startPath === 'demo') {
       void handleLaunchDemoNow();
+      return;
+    }
+    if (step === 1 && !examDateValid) {
+      setInlineError('Enter a valid exam date (YYYY-MM-DD) before continuing.');
       return;
     }
     if (step < totalSteps - 1) {
@@ -609,7 +634,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   hint="Default: Feb 5, 2028"
                 />
                 <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '8px' }}>
-                  <span className="countdown-pill">{daysLeft}d remaining</span>
+                  <span className="countdown-pill">
+                    {daysLeft !== null ? `${daysLeft}d remaining` : '—'}
+                  </span>
                   <span className="badge badge-neutral">{phaseName}</span>
                 </div>
               </div>
@@ -907,7 +934,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="onboarding-summary-cell">
                 <span className="onboarding-summary-k">Exam Target</span>
                 <span className="onboarding-summary-v">
-                  {formatDateShort(examDate)} · {daysLeft}d left
+                  {examDateValid ? `${formatDateShort(examDate)} · ${daysLeft}d left` : 'Invalid date'}
                 </span>
               </div>
 
@@ -961,7 +988,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   checked={startGuidedTour}
                   onChange={(e) => setStartGuidedTour(e.target.checked)}
                 />
-                <span>Start one-by-one guided walkthrough right after launching (all 13 tours)</span>
+                <span>Start one-by-one guided walkthrough right after launching (all {WALKTHROUGHS.length} tours)</span>
               </label>
             </div>
           </div>

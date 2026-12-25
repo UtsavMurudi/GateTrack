@@ -1184,7 +1184,7 @@ export function closeDay(
       if (isBlockCompleted && hasValidActual) {
         block.actualMinutes = Math.max(1, Math.round(ov.actualMinutes!));
       }
-      // Mirror onto underlying lecture or DPP if linked
+      // Mirror onto underlying lecture or DPP (and any duplicate unclosed blocks) if linked
       if (block.lectureId) {
         for (const s of db.subjects) {
           for (const ch of s.chapters) {
@@ -1200,6 +1200,16 @@ export function closeDay(
                   maybeAutoAddChapterToRevision(db, s, ch, targetDate);
                 }
               }
+              syncBlocksForEntity(
+                db,
+                { lectureId: lec.id },
+                {
+                  ...(ov.completed !== undefined
+                    ? { status: lec.completed ? 'completed' : 'pending', completedAt: lec.completedAt }
+                    : {}),
+                  ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
+                },
+              );
             }
           }
         }
@@ -1215,6 +1225,16 @@ export function closeDay(
               dpp.completed = ov.completed;
               dpp.completedAt = ov.completed ? block.completedAt : undefined;
             }
+            syncBlocksForEntity(
+              db,
+              { dppId: dpp.id },
+              {
+                ...(ov.completed !== undefined
+                  ? { status: dpp.completed ? 'completed' : 'pending', completedAt: dpp.completedAt }
+                  : {}),
+                ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
+              },
+            );
           }
         }
       }

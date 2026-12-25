@@ -35,7 +35,21 @@
     }
     Write-Host "  [ok] Node.js v$nodeVersionRaw" -ForegroundColor Green
 
-    # 2. Fetch latest GitHub Release metadata
+    # 2. Abort cleanly if a local server instance is currently running on port 3001
+    try {
+        $health = Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/health' -TimeoutSec 2 -ErrorAction Stop
+        if ($health -and $health.service -eq 'gate-command-center') {
+            Write-Host ''
+            Write-Host '  [!] GATE Command Center is currently running on http://127.0.0.1:3001.' -ForegroundColor Yellow
+            Write-Host '      Stop the running server before updating so locked files cannot leave a partial install.' -ForegroundColor Gray
+            Write-Host '      Then re-run this installer command.' -ForegroundColor Gray
+            return
+        }
+    } catch {
+        # Server is not running; safe to proceed.
+    }
+
+    # 3. Fetch latest GitHub Release metadata
     Write-Host '  [..] Checking latest GitHub Release...' -ForegroundColor Gray
     $headers = @{ 'User-Agent' = 'gate-command-center-installer' }
     $release = Invoke-RestMethod -Uri $ApiUrl -Headers $headers -UseBasicParsing

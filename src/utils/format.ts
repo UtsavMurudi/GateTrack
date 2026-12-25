@@ -115,3 +115,51 @@ export function getBrowserTimezoneOffset(): string {
   const mm = String(abs % 60).padStart(2, '0');
   return `${sign}${hh}${mm}`;
 }
+
+export function formatLocalDateTime(iso?: string, fallback = 'never'): string {
+  if (!iso) return fallback;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
+  return d.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export function confidenceBadgeMeta(conf: 'low' | 'medium' | 'high') {
+  const cls = `badge ${confidenceBadgeClass(conf)}`;
+  if (conf === 'low') return { cls, led: 'red' as const, label: 'Low', text: 'Low' };
+  if (conf === 'medium') return { cls, led: 'amber' as const, label: 'Medium', text: 'Medium' };
+  return { cls, led: 'olive' as const, label: 'High', text: 'High' };
+}
+
+export function blockBadgeClass(type: 'lecture' | 'dpp' | 'pyq' | 'revision'): string {
+  if (type === 'dpp') return 'badge badge-amber';
+  if (type === 'revision') return 'badge badge-red';
+  if (type === 'pyq') return 'badge badge-cobalt';
+  return 'badge badge-neutral';
+}
+
+export function blockStatusTone(
+  type: 'lecture' | 'dpp' | 'pyq' | 'revision',
+  done: boolean,
+): 'olive' | 'amber' | 'cobalt' | 'red' {
+  if (done) return 'olive';
+  if (type === 'dpp') return 'amber';
+  if (type === 'revision') return 'red';
+  return 'cobalt';
+}
+
+export function triggerTextDownload(text: string, filename: string, mime: string): void {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

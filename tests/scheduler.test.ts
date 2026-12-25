@@ -918,3 +918,81 @@ test('closeDay syncs duplicate pinned blocks on other unclosed days', () => {
   assert.equal(dupAfter.status, 'completed');
   assert.equal(dupAfter.actualMinutes, 75);
 });
+
+function seedClosedDayWithRollover() {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 260;
+  db.settings.weekendCapacityMinutes = 260;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [90, 90, 90, 90])];
+  db.settings.activeSubjectIds = ['s1'];
+  db.revisions = [
+    {
+      id: 'rev-os-1',
+      subjectId: 's1',
+      subjectName: 'Operating Systems',
+      chapterTitle: 'Basics of OS',
+      stageIndex: 0,
+      intervalDays: 3,
+      lastRevisedDate: '2026-12-22',
+      nextDueDate: '2026-12-25',
+      confidence: 'medium',
+      totalRevisions: 0,
+      autoAdded: false,
+      actionMethod: 'Recall',
+      history: [],
+    },
+  ];
+  ensureTimetableInitialized(db, '2026-12-25', 14);
+  const lec1Block = db.timetable['2026-12-25'].blocks.find((b) => b.lectureId === 'lec-s1-1');
+  assert.ok(lec1Block);
+  closeDay(
+    db,
+    {
+      date: '2026-12-25',
+      blockOverrides: [{ blockId: lec1Block.id, completed: true, actualMinutes: 90 }],
+    },
+    '2026-12-25',
+    14,
+  );
+  return db;
+}
+
+test('recalculateFutureOnly after closeDay preserves rolled-over pending blocks and due revision', () => {
+  const db = seedClosedDayWithRollover();
+  // Simulate updating capacity in Settings later the same evening (still 2026-12-25).
+  db.settings.weekdayCapacityMinutes = 480;
+  db.settings.weekendCapacityMinutes = 480;
+
+  const future = recalculateFutureOnly(db, '2026-12-25', 13);
+  const tomorrow = future[0];
+  assert.equal(tomorrow.date, '2026-12-26');
+  const keys = tomorrow.blocks.map((b) => b.revisionId ?? b.lectureId);
+  assert.deepEqual(keys.slice(0, 4), ['rev-os-1', 'lec-s1-2', 'lec-s1-3', 'lec-s1-4']);
+  assert.equal(keys.includes('lec-s1-1'), false);
+});
+
+test('ensureTimetableInitialized after closeDay with missing future day preserves rolled-over blocks', () => {
+  const db = seedClosedDayWithRollover();
+  delete db.timetable['2027-01-07'];
+
+  const res = ensureTimetableInitialized(db, '2026-12-25', 14);
+  assert.equal(res.changed, true);
+  const tomorrow = db.timetable['2026-12-26'];
+  const keys = tomorrow.blocks.map((b) => b.revisionId ?? b.lectureId);
+  assert.equal(keys[0], 'rev-os-1');
+  assert.equal(keys[1], 'lec-s1-2');
+  assert.equal(keys.includes('lec-s1-1'), false);
+});
+
+test('rebuildTodayPlan when today is already closed preserves rolled-over pending blocks on tomorrow', () => {
+  const db = seedClosedDayWithRollover();
+  const closedSnapshot = JSON.stringify(db.timetable['2026-12-25'].blocks.map((b) => b.id));
+
+  const rebuilt = rebuildTodayPlan(db, '2026-12-25', 14);
+  assert.equal(rebuilt.todayPlan.closed, true);
+  assert.equal(JSON.stringify(rebuilt.todayPlan.blocks.map((b) => b.id)), closedSnapshot);
+  const tomorrowKeys = rebuilt.futurePlans[0].blocks.map((b) => b.revisionId ?? b.lectureId);
+  assert.equal(tomorrowKeys[0], 'rev-os-1');
+  assert.equal(tomorrowKeys[1], 'lec-s1-2');
+  assert.equal(tomorrowKeys.includes('lec-s1-1'), false);
+});

@@ -112,6 +112,48 @@ settingsRouter.get('/diagnostics', (_req, res) => {
   res.json(report);
 });
 
+settingsRouter.patch('/onboarding', (req, res) => {
+  const body = (req.body ?? {}) as {
+    setupDismissed?: boolean;
+    completed?: boolean;
+    reset?: boolean;
+  };
+  if (
+    body.setupDismissed !== undefined &&
+    typeof body.setupDismissed !== 'boolean'
+  ) {
+    res.status(400).json({ error: 'setupDismissed must be a boolean.' });
+    return;
+  }
+  if (body.completed !== undefined && typeof body.completed !== 'boolean') {
+    res.status(400).json({ error: 'completed must be a boolean.' });
+    return;
+  }
+  if (body.reset !== undefined && typeof body.reset !== 'boolean') {
+    res.status(400).json({ error: 'reset must be a boolean.' });
+    return;
+  }
+
+  const meta = mutateDatabase((db) => {
+    if (body.reset === true) {
+      db.meta.setupDismissed = false;
+      db.meta.onboardingCompletedAt = undefined;
+      return db.meta;
+    }
+    if (body.completed === true) {
+      db.meta.setupDismissed = true;
+      db.meta.onboardingCompletedAt = new Date().toISOString();
+      db.meta.onboardingVersion = 1;
+      return db.meta;
+    }
+    if (typeof body.setupDismissed === 'boolean') {
+      db.meta.setupDismissed = body.setupDismissed;
+    }
+    return db.meta;
+  });
+  res.json({ meta });
+});
+
 settingsRouter.post('/backups/verify', (req, res) => {
   const { filename } = (req.body ?? {}) as { filename?: unknown };
   if (filename !== undefined && typeof filename !== 'string') {

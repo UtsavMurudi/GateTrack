@@ -40,6 +40,15 @@
 .blueprint-panel .text-dim {
   color: rgba(255, 255, 255, 0.82);
 }
+.blueprint-panel .btn-pop {
+  box-shadow: 4px 4px 0 #ffffff;
+}
+.blueprint-panel .btn-pop:hover:not(:disabled) {
+  box-shadow: 5px 5px 0 #ffffff;
+}
+.blueprint-panel .btn-pop:active:not(:disabled) {
+  box-shadow: 1px 1px 0 #ffffff;
+}
 
 /* Feedback Ice Offset-Shadow Callout (20px radius, 5px 5px 0 shadow) */
 .feedback-callout {

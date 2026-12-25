@@ -53,6 +53,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [ggStatus, setGgStatus] = useState<GateGrindDirectStatus | null>(null);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
+  const [healthInfo, setHealthInfo] = useState<{
+    version?: string;
+    gitSha?: string | null;
+    startedAt?: string;
+    distServerMtime?: string | null;
+  } | null>(null);
   const [verifyResult, setVerifyResult] = useState<BackupVerificationResult | null>(null);
   const [canary, setCanary] = useState<{ healthy: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; driftWarnings: string[] } | null>(null);
   const [syncAudit, setSyncAudit] = useState<Array<{ id: string; at: string; source: string; added: number; updated: number; kept: number; snapshotBackupFilename?: string }>>([]);
@@ -67,18 +73,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const loadBackups = async () => {
     try {
-      const [bRes, dRes, cRes, aRes, ggRes] = await Promise.all([
+      const [bRes, dRes, cRes, aRes, ggRes, hRes] = await Promise.all([
         api.get<{ backups: BackupInfo[] }>('/sync/backups'),
         api.get<DiagnosticsReport>('/settings/diagnostics'),
         api.get<{ healthy: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; driftWarnings: string[] }>('/sync/gategrind/canary'),
         api.get<{ entries: Array<{ id: string; at: string; source: string; added: number; updated: number; kept: number; snapshotBackupFilename?: string }> }>('/sync/audit'),
         api.get<GateGrindDirectStatus>('/sync/gategrind/status'),
+        api.get<{ version?: string; gitSha?: string | null; startedAt?: string; distServerMtime?: string | null }>('/health'),
       ]);
       setBackups(bRes.backups);
       setDiagnostics(dRes);
       setCanary(cRes);
       setSyncAudit(aRes.entries ?? []);
       setGgStatus(ggRes);
+      setHealthInfo(hRes);
       if (dRes.latestBackup) setVerifyResult(dRes.latestBackup);
     } catch {
       // Ignore offline backup listing errors
@@ -277,6 +285,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>Exam: <strong>{examDate}</strong></span>
             <span>TZ: <strong>{timezoneOffset}</strong></span>
             <span>Backups: <strong>{backups.length}</strong></span>
+            {healthInfo && (
+              <span>
+                Version:{' '}
+                <strong>
+                  v{healthInfo.version ?? '—'}
+                  {healthInfo.gitSha ? ` (${healthInfo.gitSha})` : ''}
+                </strong>
+              </span>
+            )}
           </div>
         </div>
         <div className="flex-row gap-2 flex-wrap">
@@ -827,6 +844,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   TT: {diagnostics.syncFreshness.lastTickTickSyncAt ? diagnostics.syncFreshness.lastTickTickSyncAt.slice(0, 10) : 'never'}
                 </span>
               </div>
+              {healthInfo && (
+                <div className="ui-list-item" style={{ padding: '8px 10px', gridColumn: '1 / -1' }}>
+                  <span className="text-muted">Running Build</span>
+                  <span className="text-bright">
+                    v{healthInfo.version ?? '—'}
+                    {healthInfo.gitSha ? ` · ${healthInfo.gitSha}` : ''}
+                    {healthInfo.distServerMtime ? ` · built ${formatLocalDateTime(healthInfo.distServerMtime)}` : ''}
+                  </span>
+                </div>
+              )}
             </div>
             {verifyResult && (
               <div className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>

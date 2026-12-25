@@ -34,9 +34,20 @@ const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 3001);
 const SERVER_STARTED_AT = new Date().toISOString();
 
-function readBuildInfo(): { distServerMtime: string | null; gitSha: string | null } {
+function readBuildInfo(): { version: string; distServerMtime: string | null; gitSha: string | null } {
   const selfDir = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(selfDir, '..');
+  let version = '0.0.0';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
+      version?: unknown;
+    };
+    if (typeof pkg.version === 'string' && pkg.version.trim()) {
+      version = pkg.version.trim();
+    }
+  } catch {
+    version = '0.0.0';
+  }
   const entry = path.join(repoRoot, 'dist-server', 'index.js');
   let distServerMtime: string | null = null;
   try {
@@ -55,7 +66,7 @@ function readBuildInfo(): { distServerMtime: string | null; gitSha: string | nul
   } catch {
     gitSha = null;
   }
-  return { distServerMtime, gitSha };
+  return { version, distServerMtime, gitSha };
 }
 
 const BUILD_INFO = readBuildInfo();
@@ -168,6 +179,7 @@ export function createApp(): express.Express {
       isDemo: db.meta.isDemo,
       subjectsCount: db.subjects.length,
       startedAt: SERVER_STARTED_AT,
+      version: BUILD_INFO.version,
       distServerMtime: BUILD_INFO.distServerMtime,
       gitSha: BUILD_INFO.gitSha,
       timestamp: new Date().toISOString(),

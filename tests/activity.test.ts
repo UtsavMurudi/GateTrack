@@ -61,6 +61,50 @@ test('buildActivityHeatmap credits any logged progress across lectures, DPPs, PY
   assert.equal(heatmap[heatmap.length - 1].isToday, true);
 });
 
+test('buildActivityHeatmap flags past days and closed today with unfinished blocks as penalty', () => {
+  const today = '2026-12-25';
+  const yesterday = addDays(today, -1);
+  const db = createEmptyDatabase('+0530');
+  db.timetable = {
+    [yesterday]: {
+      date: yesterday,
+      frozen: true,
+      closed: false,
+      capacityMinutes: 240,
+      plannedMinutes: 60,
+      adjustedMinutes: 60,
+      blocks: [
+        { id: 'b1', type: 'lecture', subjectId: 'os', subjectCode: 'OS', subjectName: 'OS', title: 'L1', plannedMinutes: 60, adjustedMinutes: 60, status: 'pending', locked: false, order: 1 },
+      ],
+    },
+    [today]: {
+      date: today,
+      frozen: true,
+      closed: false,
+      capacityMinutes: 240,
+      plannedMinutes: 60,
+      adjustedMinutes: 60,
+      blocks: [
+        { id: 'b2', type: 'lecture', subjectId: 'os', subjectCode: 'OS', subjectName: 'OS', title: 'L2', plannedMinutes: 60, adjustedMinutes: 60, status: 'pending', locked: false, order: 1 },
+      ],
+    },
+  };
+
+  const openHeatmap = buildActivityHeatmap(db, today, 7);
+  const yCell = openHeatmap.find((d) => d.date === yesterday);
+  const tOpenCell = openHeatmap.find((d) => d.date === today);
+  assert.equal(yCell?.isPenalty, true);
+  assert.equal(yCell?.missedBlocks, 1);
+  // Open today should NOT be flagged red before Close Day
+  assert.equal(tOpenCell?.isPenalty, false);
+
+  db.timetable[today].closed = true;
+  const closedHeatmap = buildActivityHeatmap(db, today, 7);
+  const tClosedCell = closedHeatmap.find((d) => d.date === today);
+  assert.equal(tClosedCell?.isPenalty, true);
+  assert.equal(tClosedCell?.missedBlocks, 1);
+});
+
 test('buildDoneList aggregates today completions without duplicating linked block lectures', () => {
   const today = '2026-12-24';
   const db = createEmptyDatabase('+0530');

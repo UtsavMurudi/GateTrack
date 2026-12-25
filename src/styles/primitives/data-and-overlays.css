@@ -553,7 +553,8 @@
 .foil-lvl-1::after,
 .foil-lvl-2::after,
 .foil-lvl-3::after,
-.foil-lvl-4::after {
+.foil-lvl-4::after,
+.foil-penalty::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -561,9 +562,9 @@
   background: linear-gradient(
     125deg,
     rgba(255, 255, 255, 0) 15%,
-    rgba(255, 255, 255, 0.42) 38%,
+    rgba(255, 255, 255, 0.45) 38%,
     rgba(255, 255, 255, 0.08) 52%,
-    rgba(255, 255, 255, 0.22) 72%,
+    rgba(255, 255, 255, 0.24) 72%,
     rgba(255, 255, 255, 0) 92%
   );
   background-size: 220% 220%;
@@ -584,26 +585,27 @@
   background-position: 100% 100%;
 }
 
-/* Dark mode shiny holographic/metallic foil ramp */
+/* Dark mode distinct rarity-tier shiny foil ramp:
+   0: Matte Slate · 1: Brushed Violet-Silver · 2: Electric Sapphire · 3: Emerald Jade · 4: Prismatic Diamond */
 .foil-lvl-0 {
   background: #161b22;
   border-color: rgba(240, 246, 252, 0.08);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 .foil-lvl-1 {
-  background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 40%, #74c69d 54%, #1f5c4a 75%, #163b30 100%);
-  border-color: rgba(149, 213, 178, 0.48);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 0 4px rgba(82, 183, 136, 0.22);
+  background: linear-gradient(135deg, #3b3556 0%, #635c8c 38%, #c4b5fd 52%, #4c4670 76%, #2e2948 100%);
+  border-color: rgba(196, 181, 253, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 0 4px rgba(167, 139, 250, 0.25);
 }
 .foil-lvl-2 {
-  background: linear-gradient(135deg, #0d6e56 0%, #1ea87f 35%, #a7f3d0 50%, #0f8a68 68%, #0c584a 100%);
-  border-color: rgba(167, 243, 208, 0.65);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 0 6px rgba(52, 211, 153, 0.35);
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 34%, #93c5fd 50%, #0284c7 72%, #1e3a8a 100%);
+  border-color: rgba(147, 197, 253, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 6px rgba(56, 189, 248, 0.38);
 }
 .foil-lvl-3 {
-  background: linear-gradient(135deg, #15803d 0%, #22c55e 28%, #bbf7d0 44%, #38bdf8 62%, #16a34a 100%);
-  border-color: rgba(187, 247, 208, 0.8);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.56), 0 0 7px rgba(74, 222, 128, 0.45);
+  background: linear-gradient(135deg, #047857 0%, #10b981 32%, #a7f3d0 50%, #059669 72%, #065f46 100%);
+  border-color: rgba(167, 243, 208, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 7px rgba(52, 211, 153, 0.48);
 }
 .foil-lvl-4 {
   background: linear-gradient(
@@ -622,6 +624,12 @@
     0 0 9px rgba(125, 211, 252, 0.55),
     0 0 4px rgba(253, 230, 138, 0.5);
 }
+/* Penalty / missed scheduled blocks — shiny crimson warning foil */
+.foil-penalty {
+  background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 36%, #fca5a5 52%, #b91c1c 74%, #681313 100%);
+  border-color: rgba(252, 165, 165, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 0 6px rgba(239, 68, 68, 0.45);
+}
 .gh-today {
   box-shadow: 0 0 0 1.5px var(--pop-yellow, #ffe066), 0 0 8px rgba(255, 224, 102, 0.45);
 }
@@ -637,19 +645,19 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 [data-theme="light"] .foil-lvl-1 {
-  background: linear-gradient(135deg, #bbf7d0 0%, #86efac 38%, #f0fdf4 52%, #6ee7b7 78%, #4ade80 100%);
-  border-color: rgba(22, 163, 74, 0.32);
+  background: linear-gradient(135deg, #ddd6fe 0%, #a78bfa 40%, #f5f3ff 54%, #8b5cf6 80%, #6d28d9 100%);
+  border-color: rgba(109, 40, 217, 0.35);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 [data-theme="light"] .foil-lvl-2 {
-  background: linear-gradient(135deg, #34d399 0%, #4ade80 34%, #dcfce7 48%, #22c55e 74%, #16a34a 100%);
-  border-color: rgba(21, 128, 61, 0.42);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 3px rgba(22, 163, 74, 0.25);
+  background: linear-gradient(135deg, #60a5fa 0%, #2563eb 36%, #dbeafe 52%, #0284c7 78%, #1d4ed8 100%);
+  border-color: rgba(29, 78, 216, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68), 0 1px 3px rgba(37, 99, 235, 0.25);
 }
 [data-theme="light"] .foil-lvl-3 {
-  background: linear-gradient(135deg, #059669 0%, #10b981 30%, #a7f3d0 46%, #38bdf8 68%, #15803d 100%);
-  border-color: rgba(6, 95, 70, 0.5);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 4px rgba(5, 150, 105, 0.32);
+  background: linear-gradient(135deg, #34d399 0%, #059669 34%, #d1fae5 50%, #10b981 76%, #047857 100%);
+  border-color: rgba(4, 120, 87, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68), 0 1px 4px rgba(5, 150, 105, 0.32);
 }
 [data-theme="light"] .foil-lvl-4 {
   background: linear-gradient(
@@ -664,9 +672,14 @@
   border-color: rgba(6, 95, 70, 0.72);
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), 0 1px 6px rgba(16, 185, 129, 0.42);
 }
+[data-theme="light"] .foil-penalty {
+  background: linear-gradient(135deg, #fecaca 0%, #ef4444 38%, #fee2e2 52%, #dc2626 78%, #991b1b 100%);
+  border-color: rgba(153, 27, 27, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 4px rgba(220, 38, 38, 0.32);
+}
 [data-theme="light"] .gh-cell:hover,
 [data-theme="light"] .gh-cell:focus-visible {
-  border-color: #064e3b;
+  border-color: #111827;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -674,7 +687,8 @@
   .foil-lvl-1::after,
   .foil-lvl-2::after,
   .foil-lvl-3::after,
-  .foil-lvl-4::after {
+  .foil-lvl-4::after,
+  .foil-penalty::after {
     transition: none;
   }
 }

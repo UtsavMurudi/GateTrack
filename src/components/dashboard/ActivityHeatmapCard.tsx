@@ -31,6 +31,9 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
   if (cell.revisionsDone > 0) parts.push(`${cell.revisionsDone} revision${cell.revisionsDone === 1 ? '' : 's'}`);
   if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} block${cell.blocksDone === 1 ? '' : 's'}`);
   if (cell.ticktickMinutes > 0) parts.push(`${cell.ticktickMinutes}m stopwatch`);
+  if (cell.isPenalty && (cell.missedBlocks ?? 0) > 0) {
+    parts.push(`MISSED ${cell.missedBlocks} block${cell.missedBlocks === 1 ? '' : 's'}`);
+  }
   return parts.length === 0 ? 'No study activity' : parts.join(' · ');
 }
 
@@ -164,7 +167,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                       const aria = `${detail} on ${readable}`;
                       const cls = [
                         'gh-cell',
-                        `foil-lvl-${cell.level}`,
+                        cell.isPenalty ? 'foil-penalty' : `foil-lvl-${cell.level}`,
                         cell.isToday ? 'gh-today' : '',
                         activeDetail?.date === cell.date ? 'gh-selected' : '',
                       ]
@@ -193,24 +196,32 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
 
         <div className="flex-between flex-wrap gap-2" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
           <div className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <StatusDot color={activeDetail?.isActive ? 'olive' : 'off'} />
+            <StatusDot color={activeDetail?.isPenalty ? 'red' : activeDetail?.isActive ? 'olive' : 'off'} />
             {activeDetail ? (
               <span>
-                <strong className="text-bright">{formatDayDetail(activeDetail)}</strong>{' '}
+                <strong className={activeDetail.isPenalty ? 'text-red' : 'text-bright'}>
+                  {formatDayDetail(activeDetail)}
+                </strong>{' '}
                 on {formatReadableDate(activeDetail.date)}
               </span>
             ) : (
               'Hover or focus any tile to inspect activity'
             )}
           </div>
-          <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-            <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Less</span>
-            <div className="flex-row" style={{ gap: '3px', alignItems: 'center' }} aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((lvl) => (
-                <span key={lvl} className={`gh-cell gh-legend foil-lvl-${lvl}`} />
-              ))}
+          <div className="flex-row gap-3 flex-wrap" style={{ alignItems: 'center' }}>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Closed or past day with unfinished scheduled blocks">
+              <span className="gh-cell gh-legend foil-penalty" aria-hidden="true" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Missed</span>
             </div>
-            <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>More</span>
+            <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Less</span>
+              <div className="flex-row" style={{ gap: '3px', alignItems: 'center' }} aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((lvl) => (
+                  <span key={lvl} className={`gh-cell gh-legend foil-lvl-${lvl}`} />
+                ))}
+              </div>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>More</span>
+            </div>
           </div>
         </div>
       </PanelFrame>

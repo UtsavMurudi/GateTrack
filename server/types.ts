@@ -829,6 +829,8 @@ export interface ActivityHeatmapDay {
   level: 0 | 1 | 2 | 3 | 4;
   score: number;
   isActive: boolean;
+  isPenalty?: boolean;
+  missedBlocks?: number;
   isToday: boolean;
   lecturesDone: number;
   dppsDone: number;

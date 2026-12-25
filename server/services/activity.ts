@@ -18,6 +18,8 @@ interface DayBucket {
   pyqsSolved: number;
   revisionsDone: number;
   blocksDone: number;
+  missedBlocks: number;
+  dayClosed: boolean;
   ticktickMinutes: number;
 }
 
@@ -28,6 +30,8 @@ function emptyBucket(): DayBucket {
     pyqsSolved: 0,
     revisionsDone: 0,
     blocksDone: 0,
+    missedBlocks: 0,
+    dayClosed: false,
     ticktickMinutes: 0,
   };
 }
@@ -72,10 +76,16 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
   }
 
   for (const plan of Object.values(db.timetable)) {
+    const planDay = isoDay(plan.date);
+    if (planDay && plan.closed) {
+      get(planDay).dayClosed = true;
+    }
     for (const blk of plan.blocks) {
       if (blk.status === 'completed') {
-        const d = isoDay(blk.completedAt) ?? isoDay(plan.date);
+        const d = isoDay(blk.completedAt) ?? planDay;
         if (d) get(d).blocksDone += 1;
+      } else if (planDay) {
+        get(planDay).missedBlocks += 1;
       }
     }
   }
@@ -132,13 +142,23 @@ export function buildActivityHeatmap(
       b.blocksDone > 0 ||
       b.ticktickMinutes >= minTt;
     const score = dayActivityScore(b);
+    const isPastDay = date < today;
+    // Mark penalty red when a past day OR a closed today still had incomplete scheduled blocks.
+    const isPenalty = b.missedBlocks > 0 && (isPastDay || b.dayClosed);
     out.push({
       date,
       level: levelFromScore(score, isActive),
       score,
       isActive,
+      isPenalty,
+      missedBlocks: b.missedBlocks,
       isToday: date === today,
-      ...b,
+      lecturesDone: b.lecturesDone,
+      dppsDone: b.dppsDone,
+      pyqsSolved: b.pyqsSolved,
+      revisionsDone: b.revisionsDone,
+      blocksDone: b.blocksDone,
+      ticktickMinutes: b.ticktickMinutes,
     });
   }
   return out;

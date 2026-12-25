@@ -688,3 +688,128 @@ test('allows adding manual items to a closed day and reopens day cleanly restori
     }
   }
 });
+
+test('rebuildTodayPlan avoids colliding with locked/completed block IDs', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 360;
+  db.settings.weekendCapacityMinutes = 360;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 100, 100, 100])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  // Initially block #2 gets id blk-2026-12-25-2-os.
+  const init = ensureTimetableInitialized(db, '2026-12-25', 3);
+  const second = init.todayPlan.blocks[1];
+  assert.equal(second.id, 'blk-2026-12-25-2-os');
+
+  // Complete block #2 and leave block #1 pending; add a due OS revision that sorts ahead of lectures.
+  second.status = 'completed';
+  second.actualMinutes = 103;
+  db.revisions.push({
+    id: 'rev-os-basics',
+    subjectId: 's1',
+    subjectName: 'Operating Systems',
+    chapterTitle: 'Basics of OS',
+    completedDate: '2026-12-22',
+    lastRevisedDate: '2026-12-22',
+    stageIndex: 0,
+    intervalDays: 3,
+    nextDueDate: '2026-12-25',
+    confidence: 'medium',
+    totalRevisions: 0,
+    autoAdded: true,
+    actionMethod: 'Active Recall',
+    history: [],
+  });
+
+  // Remove block #1 (pending) so the surviving completed block shifts to order 1 while keeping id blk-2026-12-25-2-os.
+  removeBlockFromDate(db, '2026-12-25', init.todayPlan.blocks[0].id);
+
+  // Rebuilding today packs new OS blocks starting at dayBlocks.length + 1 === 2 — must NOT collide.
+  const rebuilt = rebuildTodayPlan(db, '2026-12-25', 3);
+  const ids = rebuilt.todayPlan.blocks.map((b) => b.id);
+  assert.equal(ids.length, new Set(ids).size, `Expected unique block IDs, got: ${ids.join(', ')}`);
+  assert.equal(rebuilt.todayPlan.blocks.find((b) => b.lectureId === second.lectureId)?.id, 'blk-2026-12-25-2-os');
+});
+
+test('ensureTimetableInitialized repairs existing duplicate block IDs without renaming unrelated blocks', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 360;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [106, 102, 108])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  // Populate future days first, then inject the exact duplicate-ID shape on frozen today.
+  ensureTimetableInitialized(db, '2026-12-25', 14);
+  db.timetable['2026-12-25'].blocks = [
+    {
+      id: 'blk-2026-12-25-2-os',
+      type: 'lecture',
+      subjectId: 's1',
+      subjectCode: 'OS',
+      subjectName: 'Operating Systems',
+      chapterId: 'ch-s1-1',
+      lectureId: 'lec-s1-1',
+      title: 'Multithreading — Lecture 1',
+      plannedMinutes: 106,
+      adjustedMinutes: 103,
+      actualMinutes: 103,
+      status: 'completed',
+      locked: false,
+      order: 1,
+    },
+    {
+      id: 'blk-2026-12-25-2-os',
+      type: 'revision',
+      subjectId: 's1',
+      subjectCode: 'OS',
+      subjectName: 'Operating Systems',
+      revisionId: 'rev-os-basics',
+      title: 'Revise: Basics of OS',
+      plannedMinutes: 40,
+      adjustedMinutes: 40,
+      status: 'pending',
+      locked: false,
+      order: 2,
+    },
+    {
+      id: 'blk-2026-12-25-3-os',
+      type: 'lecture',
+      subjectId: 's1',
+      subjectCode: 'OS',
+      subjectName: 'Operating Systems',
+      chapterId: 'ch-s1-1',
+      lectureId: 'lec-s1-2',
+      title: 'Process Synchronization — Lecture 1',
+      plannedMinutes: 102,
+      adjustedMinutes: 99,
+      status: 'pending',
+      locked: false,
+      order: 3,
+    },
+    {
+      id: 'blk-2026-12-25-4-os',
+      type: 'lecture',
+      subjectId: 's1',
+      subjectCode: 'OS',
+      subjectName: 'Operating Systems',
+      chapterId: 'ch-s1-1',
+      lectureId: 'lec-s1-3',
+      title: 'Process Synchronization — Lecture 2',
+      plannedMinutes: 108,
+      adjustedMinutes: 104,
+      status: 'pending',
+      locked: false,
+      order: 4,
+    },
+  ];
+
+  const first = ensureTimetableInitialized(db, '2026-12-25', 14);
+  assert.equal(first.changed, true);
+  const ids = first.todayPlan.blocks.map((b) => b.id);
+  assert.equal(ids.length, new Set(ids).size, `Expected unique block IDs, got: ${ids.join(', ')}`);
+  assert.equal(ids[0], 'blk-2026-12-25-2-os');
+  assert.equal(ids[2], 'blk-2026-12-25-3-os');
+  assert.equal(ids[3], 'blk-2026-12-25-4-os');
+
+  const second = ensureTimetableInitialized(db, '2026-12-25', 14);
+  assert.equal(second.changed, false);
+});

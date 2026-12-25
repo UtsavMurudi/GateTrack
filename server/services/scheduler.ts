@@ -543,6 +543,44 @@ function blockIdentityKey(block: ScheduledBlock): string {
   return `pyq:${block.subjectId}:${block.title}`;
 }
 
+function allocateUniqueBlockId(
+  dateStr: string,
+  subjectCode: string,
+  preferredSeq: number,
+  usedIds: Set<string>,
+): string {
+  const code = subjectCode.toLowerCase();
+  let seq = preferredSeq;
+  let candidate = `blk-${dateStr}-${seq}-${code}`;
+  while (usedIds.has(candidate)) {
+    seq += 1;
+    candidate = `blk-${dateStr}-${seq}-${code}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
+/**
+ * Repairs duplicate block IDs on a plan in place while preserving the first
+ * occurrence (completed/locked blocks keep their IDs) and leaving unrelated IDs intact.
+ */
+function deduplicatePlanBlockIds(plan: DayPlan): boolean {
+  const reservedIds = new Set(plan.blocks.map((b) => b.id));
+  const seenIds = new Set<string>();
+  let changed = false;
+  for (let i = 0; i < plan.blocks.length; i += 1) {
+    const block = plan.blocks[i];
+    if (!seenIds.has(block.id)) {
+      seenIds.add(block.id);
+      continue;
+    }
+    block.id = allocateUniqueBlockId(plan.date, block.subjectCode, i + 1, reservedIds);
+    seenIds.add(block.id);
+    changed = true;
+  }
+  return changed;
+}
+
 function sumPlanMinutes(blocks: ScheduledBlock[]): { planned: number; adjusted: number } {
   let planned = 0;
   let adjusted = 0;
@@ -739,6 +777,7 @@ export function buildScheduleFromDate(
       ...b,
       order: idx + 1,
     }));
+    const usedBlockIds = new Set<string>(dayBlocks.map((b) => b.id));
 
     let usedMinutes = dayBlocks.reduce((sum, b) => sum + b.adjustedMinutes, 0);
 
@@ -798,7 +837,12 @@ export function buildScheduleFromDate(
         const [picked] = remaining.splice(chosenIdx, 1);
         dayBlocks.push({
           ...picked.block,
-          id: `blk-${dateStr}-${dayBlocks.length + 1}-${picked.block.subjectCode.toLowerCase()}`,
+          id: allocateUniqueBlockId(
+            dateStr,
+            picked.block.subjectCode,
+            dayBlocks.length + 1,
+            usedBlockIds,
+          ),
           adjustedMinutes: picked.adjustedMinutes,
           status: 'pending',
           locked: false,
@@ -819,6 +863,7 @@ export function buildScheduleFromDate(
       adjustedMinutes: totals.adjusted,
       blocks: dayBlocks,
     };
+    deduplicatePlanBlockIds(plan);
 
     db.timetable[dateStr] = plan;
     results.push(plan);
@@ -858,7 +903,10 @@ export function ensureTimetableInitialized(
 
   let changed = false;
 
-  // Enforce Frozen Today invariant
+  // Enforce Frozen Today invariant and heal any legacy duplicate block IDs.
+  if (deduplicatePlanBlockIds(existingToday)) {
+    changed = true;
+  }
   if (!existingToday.closed && !existingToday.frozen) {
     existingToday.frozen = true;
     changed = true;
@@ -881,6 +929,9 @@ export function ensureTimetableInitialized(
     changed = true;
   } else {
     futurePlans = Array.from({ length: horizonDays - 1 }, (_, i) => db.timetable[addDays(tomorrow, i)]);
+    for (const fp of futurePlans) {
+      if (deduplicatePlanBlockIds(fp)) changed = true;
+    }
   }
 
   if (db.meta.lastDateOpened !== today) {

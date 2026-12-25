@@ -194,7 +194,6 @@ test('re-import preserves progress, manual duration override, edited hours, and 
 });
 
 test('rebalance updates incomplete lectures evenly, keeps completed fixed, and marks manual overrides', () => {
-  const db = createEmptyDatabase('+0530');
   const completed: Lecture = {
     id: 'l1',
     title: 'Done',

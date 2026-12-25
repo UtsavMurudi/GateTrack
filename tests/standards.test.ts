@@ -26,11 +26,12 @@ function listFiles(dir: string, exts: RegExp): string[] {
 
 const CODE_EXT = /\.(ts|tsx|js|mjs|css|html)$/;
 
-test('mechanical coding standards: no removed themes, Pomodoro UI labels, or pw.live scrapers', () => {
+test('mechanical coding standards: no removed themes, Pomodoro UI labels, pw.live scrapers, or bypassed shared helpers', () => {
   const srcFiles = listFiles('src', CODE_EXT);
   const serverFiles = listFiles('server', CODE_EXT);
   const scriptFiles = listFiles('scripts', CODE_EXT);
-  const allFiles = [...srcFiles, ...serverFiles, ...scriptFiles];
+  const extensionFiles = listFiles('extension', CODE_EXT);
+  const allFiles = [...srcFiles, ...serverFiles, ...scriptFiles, ...extensionFiles];
 
   const violations: string[] = [];
 
@@ -51,6 +52,15 @@ test('mechanical coding standards: no removed themes, Pomodoro UI labels, or pw.
     const content = fs.readFileSync(file, 'utf8');
     if (/\bpomodoro\b|type\s*=\s*0\b/i.test(content)) {
       violations.push(`${rel}: contains banned Pomodoro or type=0 UI copy`);
+    }
+    if (
+      !rel.startsWith('src/utils/') &&
+      /window\.localStorage|\blocalStorage\.(?:getItem|setItem|removeItem|clear|key|length)\b/.test(content)
+    ) {
+      violations.push(`${rel}: accesses localStorage directly instead of reusing src/utils helpers`);
+    }
+    if (rel !== 'src/utils/format.ts' && /\.toLocaleDateString\s*\(/.test(content)) {
+      violations.push(`${rel}: calls toLocaleDateString() directly instead of reusing src/utils/format.ts`);
     }
   }
 

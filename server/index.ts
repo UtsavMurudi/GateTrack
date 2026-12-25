@@ -267,7 +267,9 @@ export function createApp(): express.Express {
   });
 
   // Serve built frontend statically in production single-origin mode
-  const distDir = path.join(process.cwd(), 'dist');
+  const distDir = process.env.GCC_DIST_DIR
+    ? path.resolve(process.env.GCC_DIST_DIR)
+    : path.join(process.cwd(), 'dist');
   const indexHtml = path.join(distDir, 'index.html');
   if (fs.existsSync(indexHtml)) {
     app.use(express.static(distDir));

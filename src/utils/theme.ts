@@ -52,6 +52,22 @@ export function applyTheme(mode: ThemeMode, persist = true): ResolvedTheme {
   return resolved;
 }
 
+export function readStringPref(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeStringPref(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function readBoolPref(key: string, fallback: boolean): boolean {
   try {
     const raw = window.localStorage.getItem(key);

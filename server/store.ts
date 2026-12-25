@@ -15,9 +15,40 @@ import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.
 import { ensureTimetableInitialized } from './services/scheduler.js';
 import { toLocalDateString } from './services/ticktick.js';
 
-export const DATA_DIR = path.join(process.cwd(), 'server', 'data');
+export const DATA_DIR = process.env.GCC_DATA_DIR
+  ? path.resolve(process.env.GCC_DATA_DIR)
+  : path.join(process.cwd(), 'server', 'data');
 export const DB_PATH = path.join(DATA_DIR, 'db.json');
 export const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+
+/** Read up to the last `maxLines` non-empty lines from the trailing `maxBytes` of a log file. */
+export function readLogTail(filePath: string, maxLines = 50, maxBytes = 16 * 1024): string[] {
+  let fd: number | null = null;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size === 0) return [];
+    const readSize = Math.min(stat.size, maxBytes);
+    const start = stat.size - readSize;
+    const buffer = Buffer.alloc(readSize);
+    fd = fs.openSync(filePath, 'r');
+    fs.readSync(fd, buffer, 0, readSize, start);
+    const raw = buffer.toString('utf8');
+    // Drop the potentially truncated leading line when we started mid-file.
+    const trimmed = start > 0 ? raw.slice(raw.indexOf('\n') + 1) : raw;
+    const lines = trimmed.split(/\r?\n/).filter((line) => line.length > 0);
+    return lines.slice(-maxLines);
+  } catch {
+    return [];
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
+}
 const GFS_RECENT_KEEP = 5;
 const GFS_DAILY_KEEP = 7;
 const GFS_WEEKLY_KEEP = 4;
@@ -565,6 +596,11 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       lastGateGrindSyncAt: db.meta.lastGateGrindSyncAt,
       lastTickTickSyncAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
       lastBackupAt: db.meta.lastBackupAt,
+    },
+    logTails: {
+      autostart: readLogTail(path.join(DATA_DIR, 'autostart.log')),
+      server: readLogTail(path.join(DATA_DIR, 'server.log')),
+      serverErr: readLogTail(path.join(DATA_DIR, 'server.err.log')),
     },
   };
 }

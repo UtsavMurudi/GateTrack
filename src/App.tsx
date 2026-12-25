@@ -21,8 +21,10 @@ import {
 } from '@/utils/stopwatch';
 import {
   readSidebarCollapsed,
+  readStringPref,
   useTheme,
   writeSidebarCollapsed,
+  writeStringPref,
   type ThemeMode,
 } from '@/utils/theme';
 import {
@@ -105,11 +107,11 @@ function readInitialTab(): NavKey {
   try {
     const hash = window.location.hash.replace(/^#/, '').split('?')[0];
     if (isNavKey(hash)) return hash;
-    const saved = window.localStorage.getItem(ACTIVE_TAB_KEY);
-    if (isNavKey(saved)) return saved;
   } catch {
-    // Ignore storage errors
+    // Ignore history errors
   }
+  const saved = readStringPref(ACTIVE_TAB_KEY);
+  if (isNavKey(saved)) return saved;
   return 'dashboard';
 }
 
@@ -133,13 +135,13 @@ export const App: React.FC = () => {
 
   const setActiveTab = useCallback((next: NavKey) => {
     setActiveTabState(next);
+    writeStringPref(ACTIVE_TAB_KEY, next);
     try {
-      window.localStorage.setItem(ACTIVE_TAB_KEY, next);
       if (window.location.hash.replace(/^#/, '').split('?')[0] !== next) {
         window.history.replaceState(null, '', `#${next}`);
       }
     } catch {
-      // Ignore storage/history errors
+      // Ignore history errors
     }
   }, []);
 
@@ -544,6 +546,7 @@ export const App: React.FC = () => {
                 return (
                   <ActionButton
                     key={item.key}
+                    data-nav-key={item.key}
                     nav
                     active={isActive}
                     status={isActive ? 'cobalt' : undefined}

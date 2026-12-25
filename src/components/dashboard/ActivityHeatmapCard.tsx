@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { ActivityHeatmapDay } from '@shared/types';
+import { formatUtcDateShort } from '@/utils/format';
 import { SurfaceCard, PanelFrame, StatusDot } from '../ui';
 
 export interface ActivityHeatmapCardProps {
@@ -14,13 +15,7 @@ function parseUtcDate(iso: string): Date {
 }
 
 function formatReadableDate(iso: string): string {
-  const dt = parseUtcDate(iso);
-  return dt.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return formatUtcDateShort(iso);
 }
 
 function formatDayDetail(cell: ActivityHeatmapDay): string {

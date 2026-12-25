@@ -7,3 +7,13 @@
 - **Verification gate:** Run `npm run check` (`typecheck` + `test` + `check:extension`); pre-commit hook runs it automatically.
 - **Review rules:** Read `CODING_STANDARDS.md` during review.
 - **PowerShell 5.1 shell:** Avoid `&&`/`||` chaining and `Select-String -Path "src\**\*"` (fails on directories); pipe `Get-ChildItem -Recurse -File` into `Select-String`.
+
+Follow strict Git and GitHub version control practices throughout this task:
+
+1. **Branching:** Never edit or commit directly to `main`. Before changing any code, check `git status`, pull the latest `main`, and create a descriptive feature branch (e.g., `feat/<short-name>` or `fix/<short-name>`).
+2. **Checkpoint Commits:** Make small, atomic commits after every logical, working milestone—and always commit a clean working state before attempting any risky refactor. Use clear Conventional Commit messages (e.g., `feat:`, `fix:`, `refactor:`).
+3. **Remote Backups:** Push your branch to `origin` after every commit so work is continuously backed up on GitHub.
+4. **Sanity Checks:** Run `git status` and review `git diff` before staging. Never commit secrets, `.env` files, build artifacts, or unrelated changes. Run existing tests/linters before committing whenever possible.
+5. **Hard Safety Rails:**
+   - NEVER run destructive Git commands (`git push --force`, `git reset --hard`, `git clean -fd`, or deleting branches) without my explicit permission.
+   - NEVER merge into `main` yourself. When the task is complete, push the final commit (or open a Pull Request) and wait for my review.

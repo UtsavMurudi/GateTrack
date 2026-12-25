@@ -219,7 +219,7 @@
 .info-tip-trigger:hover,
 .info-tip-trigger:focus-visible {
   opacity: 1;
-  color: var(--sky-pop);
+  color: var(--accent-ink, var(--accent-primary));
   outline: 2px solid var(--control-selected-line);
   outline-offset: 2px;
 }

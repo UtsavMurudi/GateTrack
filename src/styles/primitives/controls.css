@@ -201,7 +201,7 @@
   font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
   font-size: 12px;
   font-weight: 700;
-  color: var(--sky-pop, var(--accent-primary));
+  color: var(--accent-ink, var(--accent-primary));
   font-variant-numeric: tabular-nums;
 }
 

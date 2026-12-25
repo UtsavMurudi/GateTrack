@@ -129,7 +129,7 @@ html {
 .text-dim { color: var(--text-tertiary); }
 .text-amber { color: var(--status-warning); }
 .text-olive { color: var(--status-positive); }
-.text-cobalt { color: var(--sky-pop, var(--accent-primary)); }
+.text-cobalt { color: var(--accent-ink, var(--accent-primary)); }
 .text-red { color: var(--status-negative); }
 
 .section-label,

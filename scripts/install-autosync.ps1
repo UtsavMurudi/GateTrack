@@ -25,9 +25,9 @@ if (-not (Test-Path -LiteralPath $SyncScriptPath)) {
 
 $WScriptExe = Join-Path $env:SystemRoot 'System32\wscript.exe'
 $ActionArgs = '"' + $VbsPath + '"'
+$CurrentUser = if ($env:USERDOMAIN) { "$env:USERDOMAIN\$env:USERNAME" } else { $env:USERNAME }
 
 $Action = New-ScheduledTaskAction -Execute $WScriptExe -Argument $ActionArgs -WorkingDirectory $RepoRoot
-$LogonTrigger = New-ScheduledTaskTrigger -AtLogOn
 $RepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes)
 $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
@@ -39,14 +39,16 @@ $Settings = New-ScheduledTaskSettingsSet `
 Register-ScheduledTask `
     -TaskName $TaskName `
     -Action $Action `
-    -Trigger @($LogonTrigger, $RepeatTrigger) `
+    -Trigger $RepeatTrigger `
     -Settings $Settings `
+    -User $CurrentUser `
     -Description "Silently syncs GateTrack main branch with origin/main every $IntervalMinutes minutes when clean on main." `
     -Force | Out-Null
 
 Write-Host "[GCC] Scheduled task installed: $TaskName" -ForegroundColor Green
 Write-Host "      Repo: $RepoRoot"
-Write-Host "      Interval: every $IntervalMinutes minute(s) + at login"
+Write-Host "      User: $CurrentUser"
+Write-Host "      Interval: every $IntervalMinutes minute(s) (StartWhenAvailable enabled)"
 Write-Host "      Log: $(Join-Path $RepoRoot 'server\data\sync-local.log')"
 
 if ($StartNow) {

@@ -8,7 +8,6 @@ export {
   type ActionButtonSize,
 } from './ActionButton';
 export { RangeSlider, type RangeSliderProps } from './RangeSlider';
-export { ProgressDial, type ProgressDialProps } from './ProgressDial';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';
 export {
   ThemeSwitch,

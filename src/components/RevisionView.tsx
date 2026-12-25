@@ -7,7 +7,13 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { confidenceBadgeClass, normalizeMatchText as normMatch } from '@/utils/format';
+import {
+  confidenceBadgeClass,
+  confidenceLabel,
+  getLocalTodayIso,
+  isIsoDateInput,
+  normalizeMatchText as normMatch,
+} from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
   SurfaceCard,
@@ -26,22 +32,6 @@ export interface RevisionViewProps {
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
-}
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function getFallbackLocalToday(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function isIsoDateInput(value: string): boolean {
-  if (!ISO_DATE_RE.test(value)) return false;
-  const dt = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
 }
 
 function confidenceBadge(conf: ConfidenceLevel) {
@@ -73,12 +63,6 @@ const CONF_OPTIONS: ReadonlyArray<{
   { level: 'medium', label: 'Med', fullLabel: 'Medium', title: 'Repeat current stage' },
   { level: 'high', label: 'High', fullLabel: 'High', title: 'Advance 1 stage' },
 ];
-
-function confidenceLabel(conf: ConfidenceLevel): string {
-  if (conf === 'low') return 'Low';
-  if (conf === 'medium') return 'Medium';
-  return 'High';
-}
 
 function formatStageBadge(stageIndex: number, stageLabel: string): string {
   const trimmed = stageLabel.trim();
@@ -120,7 +104,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   onRefresh,
   onNotify,
 }) => {
-  const effectiveToday = today && isIsoDateInput(today) ? today : getFallbackLocalToday();
+  const effectiveToday = today && isIsoDateInput(today) ? today : getLocalTodayIso();
   const [chapterTitle, setChapterTitle] = useState('');
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? '');
   const [confidence, setConfidence] = useState<ConfidenceLevel>('medium');
@@ -388,15 +372,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           label: 'Undo',
           onClick: async () => {
             try {
-              await api.post('/revision', {
-                subjectId: row.subjectId,
-                subjectName: row.subjectName,
-                chapterTitle: row.chapterTitle,
-                confidence: row.confidence,
-                date: row.lastRevisedDate,
-                completedDate: row.completedDate ?? row.lastRevisedDate,
-                stageIndex: row.stageIndex,
-              });
+              await api.post('/revision/restore', row);
               await onRefresh();
               onNotify(`Restored "${row.chapterTitle}" to queue.`, 'olive');
             } catch (err) {
@@ -413,10 +389,10 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const handleExport = async (format: 'csv' | 'tsv') => {
     try {
       const text = await api.downloadText(`/revision/export-csv?format=${format}`);
-      const today = new Date().toISOString().slice(0, 10);
+      const todayStr = effectiveToday || getLocalTodayIso();
       triggerDownload(
         text,
-        `gcc-revisions-${today}.${format}`,
+        `gcc-revisions-${todayStr}.${format}`,
         format === 'tsv' ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8'
       );
       onNotify(`Exported ${rows.length} rows as ${format.toUpperCase()} for Google Sheets.`, 'cobalt');

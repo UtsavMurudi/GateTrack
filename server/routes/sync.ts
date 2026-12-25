@@ -22,6 +22,7 @@ import {
 } from '../store.js';
 import {
   applyGateGrindSync,
+  isGateGrindSyncNoOp,
   previewGateGrindSync,
 } from '../services/syncDiff.js';
 import { validateGateGrindPayload } from '../services/gateGrindPayload.js';
@@ -152,6 +153,10 @@ syncRouter.post('/preview/gategrind', (req, res) => {
       : undefined;
   const preview = previewGateGrindSync(db, validated.payload, aliasOverrides);
   if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
+    if (isGateGrindSyncNoOp(db, validated.payload, aliasOverrides)) {
+      res.json({ ...preview, autoApplied: true, unchanged: true });
+      return;
+    }
     const backup = createBackup('pre-gg-sync');
     mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);
@@ -261,6 +266,18 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
     }
 
     const preview = previewGateGrindSync(getDatabase(), payload);
+    if (isGateGrindSyncNoOp(getDatabase(), payload)) {
+      res.json({
+        synced: true,
+        autoApplied: true,
+        unchanged: true,
+        counts: { added: 0, updated: 0, kept: preview.counts.kept },
+        warnings: payload.warnings ?? [],
+        preview,
+        status: buildGateGrindStatus(),
+      });
+      return;
+    }
     const backup = createBackup('pre-gg-sync');
     const applied = mutateDatabase((mutDb) => {
       const today = getTodayLocal(mutDb.settings.timezoneOffset);

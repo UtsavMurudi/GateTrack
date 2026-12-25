@@ -9,6 +9,7 @@ import type {
   TickTickStatus,
 } from '@shared/types';
 import { api } from '@/utils/api';
+import { getLocalTodayIso } from '@/utils/format';
 import {
   ConfirmModal,
   SurfaceCard,
@@ -228,7 +229,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `gcc-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `gcc-backup-${getLocalTodayIso()}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();

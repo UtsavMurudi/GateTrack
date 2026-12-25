@@ -732,6 +732,12 @@ export function buildScheduleFromDate(
       const dateStr = addDays(fromDate, i);
       const existing = db.timetable[dateStr];
       if (!existing) continue;
+      if (existing.closed) {
+        for (const b of existing.blocks) {
+          if (b.status === 'completed') excludeKeys.add(blockIdentityKey(b));
+        }
+        continue;
+      }
       const lockedBlocks = existing.blocks.filter(
         (b) => (b.locked || b.status === 'completed') && isBlockStillValid(b),
       );
@@ -772,6 +778,11 @@ export function buildScheduleFromDate(
 
   for (let i = 0; i < horizonDays; i += 1) {
     const dateStr = addDays(fromDate, i);
+    const existingClosed = db.timetable[dateStr];
+    if (existingClosed?.closed) {
+      results.push(existingClosed);
+      continue;
+    }
     const capacityMinutes = getCapacityForDate(dateStr, db.settings);
     const dayBlocks: ScheduledBlock[] = (lockedByDate.get(dateStr) ?? []).map((b, idx) => ({
       ...b,

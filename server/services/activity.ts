@@ -5,10 +5,14 @@ import type {
   NextWinMilestone,
 } from '../types.js';
 import { addDays, sortRevisionsByUrgency } from './spacedRepetition.js';
+import { toLocalDateString } from './ticktick.js';
 
-function isoDay(raw?: string): string | null {
+function isoDay(raw?: string, tzOffset = '+0530'): string | null {
   if (!raw || typeof raw !== 'string') return null;
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return toLocalDateString(trimmed, tzOffset);
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
   return m ? m[1] : null;
 }
 
@@ -46,7 +50,7 @@ function emptyBucket(): DayBucket {
   };
 }
 
-function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
+function collectDailyBuckets(db: AppDatabase, tzOffset: string): Map<string, DayBucket> {
   const map = new Map<string, DayBucket>();
   const get = (date: string): DayBucket => {
     let b = map.get(date);
@@ -59,7 +63,8 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
 
   // Index timetable plans first so we know which items belonged to each day's baseline plan.
   for (const plan of Object.values(db.timetable)) {
-    const planDay = isoDay(plan.date);
+    if (!plan || !Array.isArray(plan.blocks)) continue;
+    const planDay = isoDay(plan.date, tzOffset);
     if (planDay && plan.closed) {
       get(planDay).dayClosed = true;
     }
@@ -74,7 +79,7 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
     }
     for (const blk of plan.blocks) {
       if (blk.status === 'completed') {
-        const d = isoDay(blk.completedAt) ?? planDay;
+        const d = isoDay(blk.completedAt, tzOffset) ?? planDay;
         if (d) get(d).blocksDone += 1;
       } else if (planDay) {
         get(planDay).missedBlocks += 1;
@@ -83,10 +88,10 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
   }
 
   for (const subj of db.subjects) {
-    for (const ch of subj.chapters) {
-      for (const lec of ch.lectures) {
+    for (const ch of subj.chapters ?? []) {
+      for (const lec of ch.lectures ?? []) {
         if (lec.completed) {
-          const d = isoDay(lec.completedAt);
+          const d = isoDay(lec.completedAt, tzOffset);
           if (d) {
             const bucket = get(d);
             bucket.lecturesDone += 1;
@@ -97,9 +102,9 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
         }
       }
     }
-    for (const dpp of subj.dpps) {
+    for (const dpp of subj.dpps ?? []) {
       if (dpp.completed) {
-        const d = isoDay(dpp.completedAt);
+        const d = isoDay(dpp.completedAt, tzOffset);
         if (d) {
           const bucket = get(d);
           bucket.dppsDone += 1;
@@ -109,15 +114,15 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
         }
       }
     }
-    for (const log of subj.pyqLogs) {
-      const d = isoDay(log.date);
+    for (const log of subj.pyqLogs ?? []) {
+      const d = isoDay(log.date, tzOffset);
       if (d && log.count > 0) get(d).pyqsSolved += log.count;
     }
   }
 
   for (const rev of db.revisions) {
-    for (const h of rev.history) {
-      const d = isoDay(h.date);
+    for (const h of rev.history ?? []) {
+      const d = isoDay(h.date, tzOffset);
       if (d) {
         const bucket = get(d);
         bucket.revisionsDone += 1;
@@ -130,7 +135,7 @@ function collectDailyBuckets(db: AppDatabase): Map<string, DayBucket> {
 
   for (const sess of db.ticktickCache.sessions) {
     if (sess.type !== 1) continue;
-    const d = isoDay(sess.date);
+    const d = isoDay(sess.date, tzOffset);
     if (d && sess.durationMinutes > 0) {
       get(d).ticktickMinutes += Math.round(sess.durationMinutes);
     }
@@ -189,9 +194,10 @@ export function buildActivityHeatmap(
   db: AppDatabase,
   today: string,
   days = 112,
+  tzOffset = db.settings.timezoneOffset,
 ): ActivityHeatmapDay[] {
   const safeDays = Math.max(7, Math.min(365, Math.round(days)));
-  const buckets = collectDailyBuckets(db);
+  const buckets = collectDailyBuckets(db, tzOffset);
   const minTt = 15;
   const start = addDays(today, -(safeDays - 1));
   const out: ActivityHeatmapDay[] = [];
@@ -233,13 +239,17 @@ export function buildActivityHeatmap(
   return out;
 }
 
-export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {
+export function buildDoneList(
+  db: AppDatabase,
+  date: string,
+  tzOffset = db.settings.timezoneOffset,
+): DoneListItem[] {
   const items: DoneListItem[] = [];
   const seenLectureIds = new Set<string>();
   const seenDppIds = new Set<string>();
 
   const plan = db.timetable[date];
-  if (plan) {
+  if (plan && Array.isArray(plan.blocks)) {
     for (const blk of plan.blocks) {
       if (blk.status !== 'completed') continue;
       if (blk.lectureId) seenLectureIds.add(blk.lectureId);
@@ -256,10 +266,10 @@ export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {
   }
 
   for (const subj of db.subjects) {
-    for (const ch of subj.chapters) {
-      for (const lec of ch.lectures) {
+    for (const ch of subj.chapters ?? []) {
+      for (const lec of ch.lectures ?? []) {
         if (!lec.completed || seenLectureIds.has(lec.id)) continue;
-        if (isoDay(lec.completedAt) !== date) continue;
+        if (isoDay(lec.completedAt, tzOffset) !== date) continue;
         items.push({
           id: `lec-${lec.id}`,
           kind: 'lecture',
@@ -270,9 +280,9 @@ export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {
         });
       }
     }
-    for (const dpp of subj.dpps) {
+    for (const dpp of subj.dpps ?? []) {
       if (!dpp.completed || seenDppIds.has(dpp.id)) continue;
-      if (isoDay(dpp.completedAt) !== date) continue;
+      if (isoDay(dpp.completedAt, tzOffset) !== date) continue;
       items.push({
         id: `dpp-${dpp.id}`,
         kind: 'dpp',
@@ -282,8 +292,8 @@ export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {
         detail: dpp.questionCount ? `${dpp.questionCount} Qs` : undefined,
       });
     }
-    for (const log of subj.pyqLogs) {
-      if (isoDay(log.date) !== date || log.count <= 0) continue;
+    for (const log of subj.pyqLogs ?? []) {
+      if (isoDay(log.date, tzOffset) !== date || log.count <= 0) continue;
       items.push({
         id: `pyq-${log.id}`,
         kind: 'pyq',
@@ -300,9 +310,9 @@ export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {
 
   for (const rev of db.revisions) {
     const subj = db.subjects.find((s) => s.id === rev.subjectId);
-    for (let i = 0; i < rev.history.length; i += 1) {
+    for (let i = 0; i < (rev.history ?? []).length; i += 1) {
       const h = rev.history[i];
-      if (isoDay(h.date) !== date) continue;
+      if (isoDay(h.date, tzOffset) !== date) continue;
       items.push({
         id: `rev-${rev.id}-${i}`,
         kind: 'revision',
@@ -314,7 +324,7 @@ export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {
   }
 
   for (const sess of db.ticktickCache.sessions) {
-    if (sess.type !== 1 || isoDay(sess.date) !== date || sess.durationMinutes <= 0) continue;
+    if (sess.type !== 1 || isoDay(sess.date, tzOffset) !== date || sess.durationMinutes <= 0) continue;
     const subj = sess.subjectId ? db.subjects.find((s) => s.id === sess.subjectId) : undefined;
     items.push({
       id: `tt-${sess.id}`,

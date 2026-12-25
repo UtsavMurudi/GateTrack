@@ -31,10 +31,6 @@ import {
 
 const GOAL_MODES: TimetableGoalMode[] = ['hours_per_day', 'active_in_days', 'syllabus_in_days'];
 
-function isValidDate(value: unknown): value is string {
-  return isValidIsoDate(value);
-}
-
 export const timetableRouter = Router();
 
 timetableRouter.get('/', (_req, res) => {
@@ -71,7 +67,7 @@ timetableRouter.patch('/goal', (req, res) => {
     res.status(400).json({ error: 'Invalid goal mode.' });
     return;
   }
-  if (body.targetDate !== undefined && body.targetDate !== null && body.targetDate !== '' && !isValidDate(body.targetDate)) {
+  if (body.targetDate !== undefined && body.targetDate !== null && body.targetDate !== '' && !isValidIsoDate(body.targetDate)) {
     res.status(400).json({ error: 'targetDate must be a valid YYYY-MM-DD date.' });
     return;
   }
@@ -117,7 +113,7 @@ timetableRouter.patch('/goal', (req, res) => {
         if (!validSubjectIds.has(subjId)) continue;
         if (val === null || val === '') {
           delete nextDates[subjId];
-        } else if (isValidDate(val)) {
+        } else if (isValidIsoDate(val)) {
           nextDates[subjId] = val;
         }
       }
@@ -157,7 +153,7 @@ timetableRouter.post('/rebuild-today', (_req, res) => {
 });
 
 timetableRouter.post('/days/:date/blocks', (req, res) => {
-  if (!isValidDate(req.params.date)) {
+  if (!isValidIsoDate(req.params.date)) {
     res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
     return;
   }
@@ -199,7 +195,7 @@ timetableRouter.post('/days/:date/blocks', (req, res) => {
 });
 
 timetableRouter.delete('/days/:date/blocks/:blockId', (req, res) => {
-  if (!isValidDate(req.params.date)) {
+  if (!isValidIsoDate(req.params.date)) {
     res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
     return;
   }
@@ -372,7 +368,7 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
 
 timetableRouter.post('/close-day', (req, res) => {
   const body = (req.body ?? {}) as CloseDayRequest;
-  if (body.date !== undefined && body.date !== '' && !isValidDate(body.date)) {
+  if (body.date !== undefined && body.date !== '' && !isValidIsoDate(body.date)) {
     res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
     return;
   }
@@ -435,7 +431,7 @@ timetableRouter.post('/close-day', (req, res) => {
 });
 
 timetableRouter.post('/days/:date/reopen', (req, res) => {
-  if (!isValidDate(req.params.date)) {
+  if (!isValidIsoDate(req.params.date)) {
     res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
     return;
   }

@@ -111,19 +111,6 @@ export function readSnapshot<T>(key: string): SnapshotEnvelope<T> | null {
   }
 }
 
-export function clearSnapshots(): void {
-  try {
-    const toRemove: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const k = window.localStorage.key(i);
-      if (k && k.startsWith(SNAPSHOT_PREFIX)) toRemove.push(k);
-    }
-    toRemove.forEach((k) => window.localStorage.removeItem(k));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 function resolveUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   if (path.startsWith('/api')) return path;
@@ -272,14 +259,6 @@ export function apiPost<T, B = unknown>(
   return apiRequest<T>('POST', path, body, options);
 }
 
-export function apiPut<T, B = unknown>(
-  path: string,
-  body?: B,
-  options?: ApiRequestOptions
-): Promise<T> {
-  return apiRequest<T>('PUT', path, body, options);
-}
-
 export function apiPatch<T, B = unknown>(
   path: string,
   body?: B,
@@ -312,7 +291,6 @@ export async function apiDownloadText(path: string, timeoutMs = DEFAULT_TIMEOUT_
 export const api = {
   get: apiGet,
   post: apiPost,
-  put: apiPut,
   patch: apiPatch,
   delete: apiDelete,
   downloadText: apiDownloadText,
@@ -321,7 +299,6 @@ export const api = {
   subscribeConnectionStatus,
   readSnapshot,
   writeSnapshot,
-  clearSnapshots,
 };
 
 export default api;

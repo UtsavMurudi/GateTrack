@@ -813,3 +813,17 @@ test('ensureTimetableInitialized repairs existing duplicate block IDs without re
   const second = ensureTimetableInitialized(db, '2026-12-25', 14);
   assert.equal(second.changed, false);
 });
+
+test('reopenDay on an earlier day never overwrites a later closed day', () => {
+  const db = createEmptyDatabase();
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60, 60, 60])];
+  db.settings.activeSubjectIds = ['s1'];
+  ensureTimetableInitialized(db, '2026-12-23', 14);
+  closeDay(db, { date: '2026-12-23', totalActualMinutes: 120 }, '2026-12-23', 14);
+  closeDay(db, { date: '2026-12-24', totalActualMinutes: 150, note: 'keep-me' }, '2026-12-24', 14);
+
+  reopenDay(db, '2026-12-23', 14);
+  assert.equal(db.timetable['2026-12-23'].closed, false);
+  assert.equal(db.timetable['2026-12-24'].closed, true);
+  assert.equal(db.timetable['2026-12-24'].note, 'keep-me');
+});

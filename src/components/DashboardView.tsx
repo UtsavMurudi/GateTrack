@@ -783,7 +783,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <SurfaceCard
           className="col-span-7"
           title="Revision Queue"
-          status="red"
           headerRight={
             <button
               type="button"
@@ -861,7 +860,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             >
                               {row.daysSinceRevision}d
                             </td>
-                            <td className="font-mono-tech">{row.stageLabel}</td>
+                            <td className="font-mono-tech" style={{ whiteSpace: 'nowrap' }}>{row.stageLabel}</td>
                             <td>
                               <span className={badge.cls}>
                                 <StatusDot color={badge.led} />

@@ -19,6 +19,7 @@ import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import {
   addDays,
   applyFsrsRevisionReview,
+  findMatchingRevisionIndex,
   maybeAutoAddChapterToRevision,
   revertRevisionReviewByDate,
 } from '../services/spacedRepetition.js';
@@ -321,10 +322,15 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
     }
 
     // Two-way sync: mirror revision block completion/uncheck onto Spaced Repetition queue
-    if (block.revisionId && status && ['pending', 'completed'].includes(status)) {
-      const revIdx = db.revisions.findIndex((r) => r.id === block.revisionId);
+    // (falls back to subject/chapter/title when a frozen block holds a stale revisionId).
+    if ((block.type === 'revision' || block.revisionId) && status && ['pending', 'completed'].includes(status)) {
+      const revIdx = findMatchingRevisionIndex(db.revisions, block);
       if (revIdx !== -1) {
         const rev = db.revisions[revIdx];
+        // Heal stale revisionId on the frozen block so future syncs hit exact ID directly.
+        if (block.revisionId !== rev.id) {
+          block.revisionId = rev.id;
+        }
         if (status === 'completed') {
           const alreadyLoggedToday = (rev.history || []).some((h) => h.date === req.params.date);
           if (!alreadyLoggedToday || confidence !== undefined) {

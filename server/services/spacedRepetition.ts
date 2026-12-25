@@ -250,6 +250,43 @@ export function revertRevisionReviewByDate(
   };
 }
 
+function stripRevisePrefix(title: string): string {
+  return normalizeText(title.replace(/^revise\s*:\s*/i, ''));
+}
+
+/**
+ * Checks whether a timetable revision block corresponds to a revision queue row.
+ * Matches by exact `revisionId` first, then falls back to `subjectId` + (`chapterId` or
+ * normalized chapter title) so stale/re-created revision IDs on frozen plans still sync.
+ */
+export function blockMatchesRevisionRow(
+  block: { type?: string; revisionId?: string; subjectId?: string; chapterId?: string; title?: string },
+  rev: RevisionRow,
+): boolean {
+  if (block.revisionId && block.revisionId === rev.id) return true;
+  if (block.type !== 'revision' && !block.revisionId) return false;
+  if (block.subjectId && rev.subjectId && block.subjectId !== rev.subjectId) return false;
+  if (block.chapterId && rev.chapterId && block.chapterId === rev.chapterId) return true;
+  const blockTitleNorm = stripRevisePrefix(block.title ?? '');
+  const revTitleNorm = normalizeText(rev.chapterTitle);
+  return Boolean(blockTitleNorm && revTitleNorm && blockTitleNorm === revTitleNorm);
+}
+
+/**
+ * Finds the matching revision row index in `revisions` for a timetable revision block
+ * (exact `revisionId` first, then subject/chapter/title fallback).
+ */
+export function findMatchingRevisionIndex(
+  revisions: RevisionRow[],
+  block: { type?: string; revisionId?: string; subjectId?: string; chapterId?: string; title?: string },
+): number {
+  if (block.revisionId) {
+    const exact = revisions.findIndex((r) => r.id === block.revisionId);
+    if (exact !== -1) return exact;
+  }
+  return revisions.findIndex((r) => blockMatchesRevisionRow(block, r));
+}
+
 export function computeUrgencyScore(row: RevisionRow, today: string): number {
   const daysOverdue = diffDays(row.nextDueDate, today);
   const daysSince = Math.max(0, diffDays(row.lastRevisedDate, today));

@@ -5,6 +5,7 @@ import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import {
   addDays,
   applyFsrsRevisionReview,
+  blockMatchesRevisionRow,
   createRevisionRow,
   enrichRevisionRow,
   intervalForStage,
@@ -155,7 +156,8 @@ revisionRouter.post('/:id/review', (req, res) => {
       if (!plan) continue;
       let planChanged = false;
       for (const blk of plan.blocks) {
-        if (blk.revisionId === updated.id) {
+        if (blockMatchesRevisionRow(blk, updated)) {
+          blk.revisionId = updated.id;
           blk.meta = `S${updated.stageIndex + 1} · ${updated.intervalDays}d`;
           if (blk.status !== 'completed') {
             blk.status = 'completed';

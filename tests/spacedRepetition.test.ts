@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   SR_INTERVALS,
   applyFsrsRevisionReview,
+  blockMatchesRevisionRow,
   createRevisionRow,
+  findMatchingRevisionIndex,
   revertRevisionReviewByDate,
   sortRevisionsByUrgency,
 } from '../server/services/spacedRepetition.js';
@@ -112,4 +114,30 @@ test('revertRevisionReviewByDate restores exact previous FSRS state and metadata
   assert.deepEqual(reverted.fsrs, initial.fsrs);
 
   assert.equal(revertRevisionReviewByDate(initial, '2026-12-25'), null);
+});
+
+test('revision block matching falls back to subject + chapter title for stale revisionId', () => {
+  const row = createRevisionRow({
+    id: 'rev-new',
+    subjectId: 'os',
+    subjectName: 'Operating System',
+    chapterTitle: 'Basics of OS',
+    date: '2026-12-22',
+  });
+  const staleBlock = {
+    type: 'revision',
+    revisionId: 'rev-old-deleted',
+    subjectId: 'os',
+    title: 'Revise: Basics of OS',
+  };
+  assert.equal(blockMatchesRevisionRow(staleBlock, row), true);
+  assert.equal(findMatchingRevisionIndex([row], staleBlock), 0);
+
+  const otherBlock = {
+    type: 'revision',
+    revisionId: 'rev-other',
+    subjectId: 'dbms',
+    title: 'Revise: Basics of OS',
+  };
+  assert.equal(blockMatchesRevisionRow(otherBlock, row), false);
 });

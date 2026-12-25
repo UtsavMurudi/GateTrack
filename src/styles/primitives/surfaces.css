@@ -330,6 +330,12 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   white-space: nowrap;
 }
+[data-theme="light"] .pace-timer-pill {
+  background: var(--status-positive-bg, #e7f6ee);
+  border-color: var(--status-positive-border, rgba(15, 92, 72, 0.35));
+  color: var(--status-positive, #0f5c48);
+  box-shadow: none;
+}
 
 /* Tactile Revision Confidence Selector Pills */
 .conf-btn {

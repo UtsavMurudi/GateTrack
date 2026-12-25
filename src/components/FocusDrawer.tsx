@@ -306,7 +306,15 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
             {formatTimerShort(elapsedSeconds)}
           </span>
 
-          <div className="text-muted tabular-nums" style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>
+          <div
+            className="text-muted tabular-nums"
+            style={{
+              fontSize: '12px',
+              fontFamily: 'var(--font-mono)',
+              maxWidth: '340px',
+              textWrap: 'balance',
+            }}
+          >
             {done && activeBlock.actualMinutes !== undefined
               ? `Logged: ${activeBlock.actualMinutes}m actual (synced with Curriculum & Timetable)`
               : pendingActualPreview !== undefined

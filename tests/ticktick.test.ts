@@ -221,11 +221,18 @@ test('formatTimeInOffset converts UTC timestamps into local timezone HH:MM', () 
 test('fetchTickTickFocusRecords aborts stalled requests via timeout', async () => {
   const hangingFetch = (async (_input: string | URL, init?: RequestInit) => {
     await new Promise<void>((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => {
-        const err = new Error('The operation was aborted.');
-        err.name = 'AbortError';
-        reject(err);
-      });
+      // Simulate an open socket keeping the event loop alive until aborted
+      const keepAlive = setTimeout(() => {}, 5000);
+      init?.signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(keepAlive);
+          const err = new Error('The operation was aborted.');
+          err.name = 'AbortError';
+          reject(err);
+        },
+        { once: true },
+      );
     });
     return new Response('[]', { status: 200 });
   }) as unknown as typeof fetch;

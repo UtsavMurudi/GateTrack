@@ -13,6 +13,7 @@ import {
   recalculateFutureOnly,
   recomputeDayTotals,
   removeBlockFromDate,
+  reopenDay,
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { addDays, maybeAutoAddChapterToRevision } from '../services/spacedRepetition.js';
@@ -380,4 +381,17 @@ timetableRouter.post('/close-day', (req, res) => {
     );
   });
   res.json(result);
+});
+
+timetableRouter.post('/days/:date/reopen', (req, res) => {
+  if (!isValidDate(req.params.date)) {
+    res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
+    return;
+  }
+  try {
+    const result = mutateDatabase((db) => reopenDay(db, req.params.date, 14));
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reopen day.' });
+  }
 });

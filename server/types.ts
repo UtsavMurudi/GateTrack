@@ -406,6 +406,7 @@ export interface PaceHistoryEntry {
   plannedMinutes: number;
   actualMinutes: number;
   dailyFactor: number;
+  prevEwma?: number;
   ewmaAfter: number;
   completedBlocks: number;
   rolledOverBlocks: number;
@@ -731,6 +732,14 @@ export interface CloseDayResult {
   newEwma: number;
   completedBlocks: number;
   rolledOverBlocks: number;
+  recalculatedDates: string[];
+  timetable: DayPlan[];
+}
+
+export interface ReopenDayResult {
+  reopenedDate: string;
+  previousEwma: number;
+  restoredEwma: number;
   recalculatedDates: string[];
   timetable: DayPlan[];
 }

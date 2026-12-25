@@ -122,6 +122,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       .catch(() => {});
   }, [settings.activeSubjectIds]);
   const [goalBusy, setGoalBusy] = useState(false);
+  const [reopenBusy, setReopenBusy] = useState(false);
   const [expandedBlockIds, setExpandedBlockIds] = useState<Set<string>>(() => new Set());
   const [focusTarget, setFocusTarget] = useState<{ date: string; blockId: string } | null>(null);
   const [addModalDate, setAddModalDate] = useState<string | null>(null);
@@ -196,6 +197,24 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       onNotify(err instanceof Error ? err.message : 'Failed to rebuild Today.', 'red');
     } finally {
       setGoalBusy(false);
+    }
+  };
+
+  const handleReopenDay = async (date: string) => {
+    setReopenBusy(true);
+    try {
+      const res = await api.post<{ previousEwma: number; restoredEwma: number }>(
+        `/timetable/days/${date}/reopen`,
+      );
+      await onRefresh();
+      onNotify(
+        `Day reopened · Pace restored ${res.previousEwma.toFixed(2)}× → ${res.restoredEwma.toFixed(2)}×`,
+        'olive',
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to reopen day.', 'red');
+    } finally {
+      setReopenBusy(false);
     }
   };
 
@@ -460,14 +479,14 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             <button
               type="button"
               className="btn-rect hit-expand"
-              disabled={!todayPlan || todayPlan.closed}
+              disabled={!todayPlan}
               title={
                 todayPlan?.closed
-                  ? 'Today is closed — re-close to adjust today or add items to tomorrow.'
+                  ? 'Adds a locked item to today without altering closed pace until you re-close.'
                   : undefined
               }
               onClick={() => setAddModalDate(todayPlan?.date ?? today)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: todayPlan?.closed ? 'not-allowed' : 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: !todayPlan ? 'not-allowed' : 'pointer' }}
             >
               <Plus size={12} />
               Add Item
@@ -511,20 +530,32 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                   : ''}
               </span>
             </div>
-            {meta.paceHistory.length > 0 && (
-              <ActionButton
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-                  document
-                    .getElementById('closed-days-log')
-                    ?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-                }}
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn-rect"
+                disabled={reopenBusy}
+                onClick={() => todayPlan && void handleReopenDay(todayPlan.date)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px' }}
               >
-                View Log ↓
-              </ActionButton>
-            )}
+                <Unlock size={11} />
+                {reopenBusy ? 'Reopening...' : 'Undo Close'}
+              </button>
+              {meta.paceHistory.length > 0 && (
+                <ActionButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                    document
+                      .getElementById('closed-days-log')
+                      ?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+                  }}
+                >
+                  View Log ↓
+                </ActionButton>
+              )}
+            </div>
           </div>
         )}
 

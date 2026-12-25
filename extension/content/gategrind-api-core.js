@@ -164,11 +164,11 @@
     };
   });
 
-  // Fetch all previous test attempts (paginated, 50 per page).
+  // Fetch all previous test attempts (paginated, 50 per page) with per-question stats.
   const testRows = [];
   for (let page = 0; page < 20; page += 1) {
     const rows = arr(
-      await api('/users/me/statistics/tests?page=' + page + '&includeStatistics=false'),
+      await api('/users/me/statistics/tests?page=' + page + '&includeStatistics=true'),
     );
     testRows.push.apply(testRows, rows);
     if (rows.length < 50) break;
@@ -229,26 +229,35 @@
     if (subject && subject.id !== undefined) subjectMetaById.set(subject.id, subject);
   });
 
-  const syllabusByBranch = await Promise.all(
-    branches.map(function (branch) {
-      return optional(api('/syllabus?branch=' + encodeURIComponent(branch.name)), null);
-    }),
-  );
+  const [syllabusByBranch, aptitudeSyllabusRaw] = await Promise.all([
+    Promise.all(
+      branches.map(function (branch) {
+        return optional(api('/syllabus?branch=' + encodeURIComponent(branch.name)), null);
+      }),
+    ),
+    optional(api('/syllabus?branch=Aptitude'), null),
+  ]);
 
   const subjectDefs = [];
+  const seenSubjectIds = new Set();
   const topicMeta = new Map();
   const branchLabels = [];
 
-  syllabusByBranch.forEach(function (syllabus, index) {
-    const branch = branches[index];
+  function registerSyllabusSubjects(syllabus, branchLabel, branchCode, requireBranchMatch) {
     const syllabusSubjects = arr(syllabus && syllabus.subjects);
-    if (syllabusSubjects.length === 0) {
-      warnings.push('No syllabus subjects were returned for ' + branch.name + '.');
-      return;
+    if (syllabusSubjects.length === 0) return false;
+    if (
+      requireBranchMatch &&
+      String((syllabus && syllabus.branch) || '').trim().toLowerCase() !==
+        branchLabel.toLowerCase()
+    ) {
+      return false;
     }
-    branchLabels.push(branch.name);
+    let addedAny = false;
     syllabusSubjects.forEach(function (subj) {
       if (!subj || !subj.name) return;
+      const subjIdKey = subj.id !== undefined && subj.id !== null ? String(subj.id) : '';
+      if (subjIdKey && seenSubjectIds.has(subjIdKey)) return;
       const meta = subjectMetaById.get(subj.id);
       if (meta && meta.retired === true) return;
       if (!meta && Number(subj.weight) === 0) return;
@@ -260,12 +269,13 @@
       }, 0);
       if (questionTotal <= 0) return;
 
+      if (subjIdKey) seenSubjectIds.add(subjIdKey);
       const checkpointList = arr(subj.checkpoints);
       const def = {
         id: subj.id,
         name: String(subj.name).trim(),
-        branch: branch.name,
-        branchCode: branch.code,
+        branch: branchLabel,
+        branchCode: branchCode,
         questionTotal: questionTotal,
         checkpointsTotal: checkpointList.length,
         checkpointTopicIds: new Set(
@@ -277,6 +287,7 @@
         ),
       };
       subjectDefs.push(def);
+      addedAny = true;
       topics.forEach(function (topic) {
         if (!topic || topic.id === undefined) return;
         topicMeta.set(String(topic.id), {
@@ -288,7 +299,25 @@
         });
       });
     });
+    return addedAny;
+  }
+
+  syllabusByBranch.forEach(function (syllabus, index) {
+    const branch = branches[index];
+    const syllabusSubjects = arr(syllabus && syllabus.subjects);
+    if (syllabusSubjects.length === 0) {
+      warnings.push('No syllabus subjects were returned for ' + branch.name + '.');
+      return;
+    }
+    branchLabels.push(branch.name);
+    registerSyllabusSubjects(syllabus, branch.name, branch.code, false);
   });
+
+  // Include General Aptitude (shared across GATE papers under branch="Aptitude")
+  // only when the server actually returns the Aptitude branch syllabus.
+  if (aptitudeSyllabusRaw) {
+    registerSyllabusSubjects(aptitudeSyllabusRaw, 'Aptitude', 'GA', true);
+  }
 
   if (subjectDefs.length === 0) {
     throw new Error('GATE Grind returned no syllabus subjects for your target papers.');
@@ -468,10 +497,14 @@
     if (!row || !row.kind) return;
     const rawKind = String(row.kind);
     const kind = kindMap[rawKind] || 'subject_test';
-    const dateHint = row.created_at ? String(row.created_at).slice(0, 10) : undefined;
+    const testId = row.test_id !== undefined && row.test_id !== null ? String(row.test_id) : '';
+    const createdDateHint = row.created_at ? String(row.created_at).slice(0, 10) : undefined;
+    const dateHint =
+      rawKind === 'APTITUDE_DAILY' && /^\d{4}-\d{2}-\d{2}$/.test(testId)
+        ? testId
+        : createdDateHint;
     const score = Number(row.score);
     const maxScore = Number(row.max_score);
-    const testId = row.test_id !== undefined && row.test_id !== null ? String(row.test_id) : '';
     const test = {
       attemptId: row.attempt_id !== undefined && row.attempt_id !== null
         ? String(row.attempt_id)
@@ -484,28 +517,68 @@
     if (Number.isFinite(score)) test.score = score;
     if (Number.isFinite(maxScore)) test.maxScore = maxScore;
 
-    // Normalize optional per-question attempt details when present on the API response.
-    const rawQs = arr(row.questions || row.questionDetails || row.question_results || row.attempts);
+    // Normalize optional per-question attempt details from direct fields or serialized `statistics` JSON.
+    let statsObj = null;
+    if (row.statistics && typeof row.statistics === 'object' && !Array.isArray(row.statistics)) {
+      statsObj = row.statistics;
+    } else if (typeof row.statistics === 'string' && row.statistics.trim()) {
+      try {
+        const parsedStats = JSON.parse(row.statistics);
+        if (parsedStats && typeof parsedStats === 'object' && !Array.isArray(parsedStats)) {
+          statsObj = parsedStats;
+        }
+      } catch (_) {
+        statsObj = null;
+      }
+    }
+    const rawQs = arr(
+      row.questions ||
+        row.questionDetails ||
+        row.question_results ||
+        row.attempts ||
+        (statsObj && statsObj.questions),
+    );
     if (rawQs.length > 0) {
       const normalizedQs = rawQs
         .map(function (q, qIdx) {
           if (!q || typeof q !== 'object') return null;
-          const rawSt = String(q.status || q.result || (q.is_correct === true ? 'correct' : q.is_correct === false ? 'wrong' : q.attempted === false ? 'unattempted' : '')).toLowerCase();
           let st = '';
+          const rawSt = String(
+            q.status ||
+              q.result ||
+              (q.answered === false
+                ? 'unattempted'
+                : q.correct === true || q.is_correct === true
+                  ? 'correct'
+                  : q.correct === false || q.is_correct === false
+                    ? 'wrong'
+                    : q.attempted === false
+                      ? 'unattempted'
+                      : ''),
+          ).toLowerCase();
           if (rawSt === 'correct' || rawSt === 'right') st = 'correct';
           else if (rawSt === 'wrong' || rawSt === 'incorrect') st = 'wrong';
           else if (rawSt === 'unattempted' || rawSt === 'skipped') st = 'unattempted';
           if (!st) return null;
           const item = {
-            questionRef: String(q.questionRef || q.question_id || q.questionId || ('Q' + (qIdx + 1))).slice(0, 80),
+            questionRef: String(
+              q.questionRef || q.ref || q.question_id || q.questionId || q.id || ('Q' + (qIdx + 1)),
+            ).slice(0, 80),
             status: st,
           };
           if (q.topic || q.topicName || q.topic_name) {
             item.topic = String(q.topic || q.topicName || q.topic_name).slice(0, 160);
           }
-          const marksNum = Number(q.marks !== undefined ? q.marks : q.marks_awarded);
+          const marksRaw = q.marks !== undefined ? q.marks : q.marks_awarded !== undefined ? q.marks_awarded : q.score;
+          const marksNum = Number(marksRaw);
           if (Number.isFinite(marksNum) && marksNum >= -10 && marksNum <= 50) item.marks = marksNum;
-          const secsNum = Number(q.timeSeconds !== undefined ? q.timeSeconds : q.time_seconds);
+          const secsRaw =
+            q.timeSeconds !== undefined
+              ? q.timeSeconds
+              : q.time_seconds !== undefined
+                ? q.time_seconds
+                : q.seconds;
+          const secsNum = Number(secsRaw);
           if (Number.isFinite(secsNum) && secsNum >= 0 && secsNum <= 36000) item.timeSeconds = Math.round(secsNum);
           return item;
         })

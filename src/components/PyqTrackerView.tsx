@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type {
+  GateGrindDirectStatus,
   GateGrindProgressSnapshot,
   GateGrindSavedList,
   GateGrindTestAttempt,
@@ -18,8 +19,20 @@ import {
   ActionButton,
   ProgressRing,
 } from './ui';
-import { Check, ExternalLink, Plus, Target, Upload } from 'lucide-react';
+import { Check, ExternalLink, Plus, RefreshCw, Target, Upload } from 'lucide-react';
 import { AnalysisWorkbench } from './pyq/AnalysisWorkbench';
+
+function formatLocalSyncTime(iso?: string): string {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
+  return d.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
 
 function testsForSubject(
   subject: Subject,
@@ -56,6 +69,8 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyListId, setBusyListId] = useState<string | null>(null);
+  const [syncingDirect, setSyncingDirect] = useState(false);
+  const [directStatus, setDirectStatus] = useState<GateGrindDirectStatus | null>(null);
   const [showProgress, setShowProgress] = useState<boolean>(() =>
     readBoolPref('gcc-pyq-show-progress', true)
   );
@@ -65,6 +80,49 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   const [tipDismissed, setTipDismissed] = useState<boolean>(() =>
     readBoolPref('gcc-pyq-tip-dismissed', false)
   );
+
+  const loadDirectStatus = useCallback(async () => {
+    try {
+      const res = await api.get<GateGrindDirectStatus>('/sync/gategrind/status');
+      setDirectStatus(res);
+    } catch {
+      // Ignore offline status lookup errors
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDirectStatus();
+  }, [loadDirectStatus]);
+
+  const handleSyncNow = async () => {
+    if (!directStatus?.configured) {
+      if (onOpenAutoSync) onOpenAutoSync();
+      else onOpenSyncModal('json');
+      return;
+    }
+    setSyncingDirect(true);
+    try {
+      const res = await api.post<{
+        synced: boolean;
+        counts: { added: number; updated: number; kept: number };
+        warnings?: string[];
+        status: GateGrindDirectStatus;
+      }>('/sync/gategrind/pull');
+      setDirectStatus(res.status);
+      await onRefresh();
+      const { added, updated, kept } = res.counts;
+      const changed = added + updated;
+      const msg =
+        changed > 0
+          ? `GATE Grind synced: +${added} added, ~${updated} updated, =${kept} kept.`
+          : `GATE Grind is up to date (=${kept} kept, no new changes).`;
+      onNotify(res.warnings?.length ? `${msg} Note: ${res.warnings[0]}` : msg, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'GATE Grind sync failed.', 'red');
+    } finally {
+      setSyncingDirect(false);
+    }
+  };
 
   const toggleShowProgress = () => {
     setShowProgress((prev) => {
@@ -178,6 +236,20 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             {incompleteOnly && <Check size={11} />}
             Incomplete only
           </button>
+          <ActionButton
+            size="sm"
+            variant="primary"
+            status="olive"
+            disabled={syncingDirect}
+            onClick={() => void handleSyncNow()}
+          >
+            <RefreshCw size={12} />
+            {syncingDirect
+              ? 'Syncing...'
+              : directStatus?.configured
+                ? 'Sync Now'
+                : 'GATE Grind Sync'}
+          </ActionButton>
           <ActionButton size="sm" onClick={() => onOpenSyncModal('paste')}>
             <Upload size={12} />
             Paste Text / CSV
@@ -196,6 +268,11 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         code="SUMMARY"
         title="Overall PYQ Progress"
         status="cobalt"
+        headerRight={
+          <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10.5px' }}>
+            Last synced: {formatLocalSyncTime(directStatus?.lastSyncedAt ?? gateGrindSnapshot?.capturedAt)}
+          </span>
+        }
       >
         <div className="stem-box flex-col gap-3">
           <div className="grid-3" style={{ alignItems: 'center' }}>
@@ -271,9 +348,16 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
           title="Aptitude"
           status={gateGrindSnapshot.aptitude.dailyCompleted ? 'olive' : 'cobalt'}
           headerRight={
-            <span className={`badge ${gateGrindSnapshot.aptitude.dailyCompleted ? 'badge-olive' : 'badge-neutral'}`}>
-              Daily: {gateGrindSnapshot.aptitude.dailyCompleted ? 'Done' : 'Pending'}
-            </span>
+            <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+              <span className={`badge ${gateGrindSnapshot.aptitude.dailyCompleted ? 'badge-olive' : 'badge-neutral'}`}>
+                Daily: {gateGrindSnapshot.aptitude.dailyCompleted ? 'Done' : 'Pending'}
+              </span>
+              {onOpenAutoSync && (
+                <button type="button" className="btn-rect hit-expand" onClick={onOpenAutoSync}>
+                  Sync Setup
+                </button>
+              )}
+            </div>
           }
         >
           <div className="grid-3" style={{ gap: '12px' }}>
@@ -595,6 +679,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
           )}
           <AnalysisWorkbench
             subjects={subjects}
+            syncStamp={gateGrindSnapshot?.capturedAt}
             onRefresh={onRefresh}
             onNotify={onNotify}
           />

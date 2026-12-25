@@ -17,6 +17,7 @@
   const AUTO_SYNC_ENDPOINT = 'http://127.0.0.1:3001/api/sync/preview/gategrind';
   const AUTO_SYNC_STORAGE_KEY = 'gcc-gategrind-last-auto-sync-at';
   const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+  const AUTO_SYNC_RETRY_MS = 60 * 1000;
   let autoSyncInFlight = false;
 
   async function extractGateGrindData() {
@@ -48,18 +49,14 @@
 
     autoSyncInFlight = true;
     try {
-      try {
-        store.setItem(AUTO_SYNC_STORAGE_KEY, String(now));
-      } catch (_) {
-        // Ignore storage write errors
-      }
       const payload = await extractGateGrindData();
       if (!payload) return;
       const controller =
         typeof globalThis.AbortController === 'function' ? new globalThis.AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+      let res;
       try {
-        await globalThis.fetch(AUTO_SYNC_ENDPOINT, {
+        res = await globalThis.fetch(AUTO_SYNC_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -68,8 +65,30 @@
       } finally {
         if (timer !== null) clearTimeout(timer);
       }
-    } catch (_) {
-      // Fail silently when offline or session expired.
+      if (!res || !res.ok) {
+        throw new Error('Local sync returned HTTP ' + (res ? res.status : 'unknown'));
+      }
+      try {
+        store.setItem(AUTO_SYNC_STORAGE_KEY, String(Date.now()));
+      } catch (_) {
+        // Ignore storage write errors
+      }
+    } catch (err) {
+      // Back off briefly on failure instead of burning the full 5-min cooldown.
+      try {
+        store.setItem(
+          AUTO_SYNC_STORAGE_KEY,
+          String(Date.now() - AUTO_SYNC_INTERVAL_MS + AUTO_SYNC_RETRY_MS),
+        );
+      } catch (_) {
+        // Ignore storage write errors
+      }
+      if (globalThis.console && typeof globalThis.console.warn === 'function') {
+        globalThis.console.warn(
+          '[GCC] GATE Grind auto-sync failed:',
+          err && err.message ? err.message : 'unknown error',
+        );
+      }
     } finally {
       autoSyncInFlight = false;
     }

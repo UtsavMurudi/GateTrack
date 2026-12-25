@@ -761,6 +761,12 @@ export interface TickTickStatus {
   timezoneOffset: string;
 }
 
+export interface GateGrindDirectStatus {
+  configured: boolean;
+  envPath: string;
+  lastSyncedAt?: string;
+}
+
 export interface TickTickFocusResponse {
   date: string;
   rangeStart: string;

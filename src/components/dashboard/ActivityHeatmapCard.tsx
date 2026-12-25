@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { ActivityHeatmapDay } from '@shared/types';
 import { SurfaceCard, PanelFrame, StatusDot } from '../ui';
 
@@ -6,15 +6,46 @@ export interface ActivityHeatmapCardProps {
   heatmap: ActivityHeatmapDay[];
 }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function parseUtcDate(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
+}
+
+function formatReadableDate(iso: string): string {
+  const dt = parseUtcDate(iso);
+  return dt.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 function formatDayDetail(cell: ActivityHeatmapDay): string {
   const parts: string[] = [];
-  if (cell.lecturesDone > 0) parts.push(`${cell.lecturesDone} lec`);
-  if (cell.dppsDone > 0) parts.push(`${cell.dppsDone} DPP`);
-  if (cell.pyqsSolved > 0) parts.push(`${cell.pyqsSolved} PYQ`);
-  if (cell.revisionsDone > 0) parts.push(`${cell.revisionsDone} rev`);
-  if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} blk`);
-  if (cell.ticktickMinutes > 0) parts.push(`${cell.ticktickMinutes}m TT`);
-  return parts.length === 0 ? 'No logged activity' : parts.join(' · ');
+  if (cell.lecturesDone > 0) parts.push(`${cell.lecturesDone} lecture${cell.lecturesDone === 1 ? '' : 's'}`);
+  if (cell.dppsDone > 0) parts.push(`${cell.dppsDone} DPP${cell.dppsDone === 1 ? '' : 's'}`);
+  if (cell.pyqsSolved > 0) parts.push(`${cell.pyqsSolved} PYQ${cell.pyqsSolved === 1 ? '' : 's'}`);
+  if (cell.revisionsDone > 0) parts.push(`${cell.revisionsDone} revision${cell.revisionsDone === 1 ? '' : 's'}`);
+  if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} block${cell.blocksDone === 1 ? '' : 's'}`);
+  if (cell.ticktickMinutes > 0) parts.push(`${cell.ticktickMinutes}m stopwatch`);
+  return parts.length === 0 ? 'No study activity' : parts.join(' · ');
+}
+
+function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
+  return heatmap.reduce(
+    (sum, d) =>
+      sum +
+      d.lecturesDone +
+      d.dppsDone +
+      d.revisionsDone +
+      d.blocksDone +
+      (d.pyqsSolved > 0 ? 1 : 0) +
+      (d.ticktickMinutes >= 15 ? 1 : 0),
+    0,
+  );
 }
 
 export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatmap }) => {
@@ -22,77 +53,164 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   const [selected, setSelected] = useState<ActivityHeatmapDay | null>(null);
   const activeDetail = selected ?? todayCell;
   const totalActiveDays = heatmap.filter((d) => d.isActive).length;
+  const totalActions = useMemo(() => totalUnitCount(heatmap), [heatmap]);
 
-  const weeks: ActivityHeatmapDay[][] = [];
-  for (let i = 0; i < heatmap.length; i += 7) {
-    weeks.push(heatmap.slice(i, i + 7));
-  }
+  // Build exact GitHub-style Sun..Sat week columns with leading padding before first day.
+  const { weeks, monthLabels } = useMemo(() => {
+    if (heatmap.length === 0) {
+      return { weeks: [] as Array<Array<ActivityHeatmapDay | null>>, monthLabels: [] as Array<{ col: number; label: string }> };
+    }
+    const firstDow = parseUtcDate(heatmap[0].date).getUTCDay(); // 0=Sun..6=Sat
+    const padded: Array<ActivityHeatmapDay | null> = [
+      ...Array.from({ length: firstDow }, () => null),
+      ...heatmap,
+    ];
+    const cols: Array<Array<ActivityHeatmapDay | null>> = [];
+    for (let i = 0; i < padded.length; i += 7) {
+      const slice = padded.slice(i, i + 7);
+      while (slice.length < 7) slice.push(null);
+      cols.push(slice);
+    }
+
+    const labels: Array<{ col: number; label: string }> = [];
+    let lastMonth = -1;
+    let lastCol = -3;
+    cols.forEach((col, colIdx) => {
+      // Find first non-null day in this week column to anchor month label.
+      const firstReal = col.find((c) => c !== null);
+      if (!firstReal) return;
+      const month = Number(firstReal.date.slice(5, 7)) - 1;
+      // Check if the 1st of a month lands inside this week or it's the very first column.
+      const firstOfMonth = col.find((c) => c !== null && c.date.endsWith('-01'));
+      const labelMonth = firstOfMonth ? Number(firstOfMonth.date.slice(5, 7)) - 1 : month;
+      if ((firstOfMonth || colIdx === 0) && labelMonth !== lastMonth && colIdx - lastCol >= 2) {
+        labels.push({ col: colIdx, label: MONTH_NAMES[labelMonth] ?? '' });
+        lastMonth = labelMonth;
+        lastCol = colIdx;
+      }
+    });
+
+    return { weeks: cols, monthLabels: labels };
+  }, [heatmap]);
+
+  const monthByCol = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const m of monthLabels) map.set(m.col, m.label);
+    return map;
+  }, [monthLabels]);
 
   return (
     <SurfaceCard
-      className="col-span-7"
-      code="CONSISTENCY · 16 WEEKS"
-      title="Study Heatmap"
+      className="col-span-12"
+      code="CONTRIBUTION GRAPH · FOIL EDITION"
+      title={`${totalActions} study activities in the last year`}
       status={totalActiveDays > 0 ? 'olive' : 'cobalt'}
       titleBadge={
         <span className="badge badge-neutral tabular-nums">
-          {totalActiveDays} active days (16w)
+          {totalActiveDays} active {totalActiveDays === 1 ? 'day' : 'days'}
         </span>
       }
     >
       <PanelFrame padding="md" className="flex-col gap-3">
-        <div
-          className="heatmap-grid"
-          role="grid"
-          aria-label="16-week study activity heatmap"
-        >
-          {weeks.map((week, wIdx) => (
-            <div key={wIdx} className="heatmap-col" role="row">
-              {week.map((cell) => {
-                const label = `${cell.date}: ${formatDayDetail(cell)}`;
-                const cls = [
-                  'heatmap-cell',
-                  `heatmap-lvl-${cell.level}`,
-                  cell.isToday ? 'heatmap-today' : '',
-                  activeDetail?.date === cell.date ? 'heatmap-selected' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-                return (
-                  <button
-                    key={cell.date}
-                    type="button"
-                    role="gridcell"
-                    aria-label={label}
-                    title={label}
-                    className={cls}
-                    onMouseEnter={() => setSelected(cell)}
-                    onFocus={() => setSelected(cell)}
-                    onClick={() => setSelected(cell)}
-                  />
-                );
-              })}
+        <div className="gh-heatmap-scroll">
+          <div className="gh-heatmap-outer" role="region" aria-label="Yearly study activity heatmap">
+            {/* Top month labels row */}
+            <div className="gh-months-row" aria-hidden="true">
+              <div className="gh-day-spacer" />
+              <div
+                className="gh-months-track"
+                style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, 12px)` }}
+              >
+                {weeks.map((_, colIdx) => (
+                  <span key={colIdx} className="gh-month-label">
+                    {monthByCol.get(colIdx) ?? ''}
+                  </span>
+                ))}
+              </div>
             </div>
-          ))}
+
+            {/* Body: left weekday labels + 7xN Sun-Sat tile grid */}
+            <div className="gh-body-row">
+              <div className="gh-day-labels" aria-hidden="true">
+                <span />
+                <span>Mon</span>
+                <span />
+                <span>Wed</span>
+                <span />
+                <span>Fri</span>
+                <span />
+              </div>
+
+              <div
+                className="gh-grid"
+                role="grid"
+                aria-label="Study activity calendar grid"
+                style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, 12px)` }}
+              >
+                {weeks.map((week, wIdx) => (
+                  <div key={wIdx} className="gh-col" role="row">
+                    {week.map((cell, rIdx) => {
+                      if (!cell) {
+                        return (
+                          <span
+                            key={`pad-${wIdx}-${rIdx}`}
+                            className="gh-cell gh-cell-empty-pad"
+                            aria-hidden="true"
+                          />
+                        );
+                      }
+                      const readable = formatReadableDate(cell.date);
+                      const detail = formatDayDetail(cell);
+                      const aria = `${detail} on ${readable}`;
+                      const cls = [
+                        'gh-cell',
+                        `foil-lvl-${cell.level}`,
+                        cell.isToday ? 'gh-today' : '',
+                        activeDetail?.date === cell.date ? 'gh-selected' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ');
+                      return (
+                        <button
+                          key={cell.date}
+                          type="button"
+                          role="gridcell"
+                          aria-label={aria}
+                          title={aria}
+                          className={cls}
+                          onMouseEnter={() => setSelected(cell)}
+                          onFocus={() => setSelected(cell)}
+                          onClick={() => setSelected(cell)}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="flex-between flex-wrap gap-2" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
-          <div className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11px' }}>
+          <div className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <StatusDot color={activeDetail?.isActive ? 'olive' : 'off'} />
             {activeDetail ? (
-              <>
-                <StatusDot color={activeDetail.isActive ? 'olive' : 'off'} />{' '}
-                <strong className="text-bright">{activeDetail.date}</strong> · {formatDayDetail(activeDetail)}
-              </>
+              <span>
+                <strong className="text-bright">{formatDayDetail(activeDetail)}</strong>{' '}
+                on {formatReadableDate(activeDetail.date)}
+              </span>
             ) : (
-              'Hover or focus any day'
+              'Hover or focus any tile to inspect activity'
             )}
           </div>
           <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-            <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>Less</span>
-            {[0, 1, 2, 3, 4].map((lvl) => (
-              <span key={lvl} className={`heatmap-cell heatmap-legend heatmap-lvl-${lvl}`} aria-hidden="true" />
-            ))}
-            <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>More</span>
+            <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Less</span>
+            <div className="flex-row" style={{ gap: '3px', alignItems: 'center' }} aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((lvl) => (
+                <span key={lvl} className={`gh-cell gh-legend foil-lvl-${lvl}`} />
+              ))}
+            </div>
+            <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>More</span>
           </div>
         </div>
       </PanelFrame>

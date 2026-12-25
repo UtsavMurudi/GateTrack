@@ -185,7 +185,7 @@ export function createApp(): express.Express {
     });
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
-    const activityHeatmap = buildActivityHeatmap(db, today, 112);
+    const activityHeatmap = buildActivityHeatmap(db, today, 365);
     const doneListToday = buildDoneList(db, today);
     const nextNearestWins = computeNextNearestWins(db, today, 3);
 

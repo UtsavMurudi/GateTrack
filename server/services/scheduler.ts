@@ -8,6 +8,7 @@ import type {
   DayPlan,
   GoalSummary,
   PrepPhase,
+  ReopenDayResult,
   ScheduledBlock,
   Subject,
   SubjectGoalStatus,
@@ -938,9 +939,6 @@ export function addManualBlockToDate(
     adjustedMinutes: 0,
     blocks: [],
   };
-  if (plan.closed) {
-    throw new Error('Cannot add blocks to a closed day.');
-  }
 
   let newBlock: Omit<ScheduledBlock, 'id' | 'order' | 'status' | 'locked'>;
   if (input.type === 'lecture') {
@@ -1169,7 +1167,10 @@ export function closeDay(
         : plannedForPace;
 
   const dailyPaceFactor = clampPaceFactor(actualForPace / plannedForPace);
-  const previousEwma = clampPaceFactor(db.meta.currentPaceFactor || 1.0);
+  const existingEntry = db.meta.paceHistory.find((h) => h.date === targetDate);
+  const previousEwma = existingEntry?.prevEwma !== undefined
+    ? clampPaceFactor(existingEntry.prevEwma)
+    : clampPaceFactor(db.meta.currentPaceFactor || 1.0);
   const newEwma = computeEwma(
     previousEwma,
     dailyPaceFactor,
@@ -1192,6 +1193,7 @@ export function closeDay(
       plannedMinutes: plannedForPace,
       actualMinutes: actualForPace,
       dailyFactor: dailyPaceFactor,
+      prevEwma: previousEwma,
       ewmaAfter: newEwma,
       completedBlocks,
       rolledOverBlocks,
@@ -1220,6 +1222,77 @@ export function closeDay(
     newEwma,
     completedBlocks,
     rolledOverBlocks,
+    recalculatedDates: futurePlans.map((p) => p.date),
+    timetable: [plan, ...futurePlans],
+  };
+}
+
+/**
+ * Reopens a previously closed day so the user is never locked out:
+ * 1. Marks the day open (`closed = false`) while keeping it `frozen = true` so today's blocks stay intact.
+ * 2. Removes its `paceHistory` entry, replays any subsequent entries, and restores `currentPaceFactor`.
+ * 3. Re-packs strictly future days (`date > targetDate`) so pending blocks on `targetDate` aren't duplicated.
+ */
+export function reopenDay(
+  db: AppDatabase,
+  targetDate: string,
+  horizonDays = 14,
+): ReopenDayResult {
+  const plan = db.timetable[targetDate];
+  if (!plan || !plan.closed) {
+    throw new Error('Day is not closed.');
+  }
+
+  const previousEwma = clampPaceFactor(db.meta.currentPaceFactor || 1.0);
+  const sorted = [...db.meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
+  const idx = sorted.findIndex((h) => h.date === targetDate);
+  const alpha = db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA;
+
+  let restoredEwma = 1.0;
+  let nextHistory = sorted;
+
+  if (idx !== -1) {
+    const removed = sorted[idx];
+    const prior = idx > 0 ? sorted[idx - 1] : undefined;
+    let running =
+      removed.prevEwma !== undefined
+        ? clampPaceFactor(removed.prevEwma)
+        : prior
+          ? clampPaceFactor(prior.ewmaAfter)
+          : 1.0;
+    const before = sorted.slice(0, idx);
+    const after = sorted.slice(idx + 1).map((entry) => {
+      const prev = running;
+      running = computeEwma(prev, entry.dailyFactor, alpha);
+      return { ...entry, prevEwma: prev, ewmaAfter: running };
+    });
+    nextHistory = [...before, ...after];
+    restoredEwma = running;
+  } else if (sorted.length > 0) {
+    restoredEwma = clampPaceFactor(sorted[sorted.length - 1].ewmaAfter);
+  }
+
+  db.meta.paceHistory = nextHistory;
+  db.meta.currentPaceFactor = restoredEwma;
+
+  plan.closed = false;
+  plan.frozen = true;
+  plan.closedAt = undefined;
+  plan.dailyPaceFactor = undefined;
+  plan.ewmaAfter = undefined;
+  recomputeDayTotals(plan);
+
+  const todayKeys = new Set(plan.blocks.map(blockIdentityKey));
+  const futurePlans = buildScheduleFromDate(db, addDays(targetDate, 1), Math.max(1, horizonDays - 1), {
+    paceFactor: restoredEwma,
+    preserveExistingLocked: true,
+    alreadyAssignedKeys: todayKeys,
+  });
+
+  return {
+    reopenedDate: targetDate,
+    previousEwma,
+    restoredEwma,
     recalculatedDates: futurePlans.map((p) => p.date),
     timetable: [plan, ...futurePlans],
   };

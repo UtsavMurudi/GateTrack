@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { BlockStatus, CloseDayRequest, TimetableGoalMode } from '../types.js';
+import type { BlockStatus, CloseDayRequest, ConfidenceLevel, TimetableGoalMode } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase, saveDatabase } from '../store.js';
 import {
   addManualBlockToDate,
@@ -13,9 +13,17 @@ import {
   recalculateFutureOnly,
   recomputeDayTotals,
   removeBlockFromDate,
+  reopenDay,
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
-import { addDays, maybeAutoAddChapterToRevision } from '../services/spacedRepetition.js';
+import {
+  addDays,
+  applyFsrsRevisionReview,
+  findMatchingRevisionIndex,
+  maybeAutoAddChapterToRevision,
+  revertRevisionReviewByDate,
+} from '../services/spacedRepetition.js';
+import { clampDesiredRetention } from '../services/fsrs.js';
 import {
   computeActivePrereqWarnings,
   computeRecommendedSubjectOrder,
@@ -225,11 +233,17 @@ timetableRouter.post('/recalculate', (_req, res) => {
 });
 
 timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
-  const { status, locked, actualMinutes } = req.body as {
+  const { status, locked, actualMinutes, confidence } = req.body as {
     status?: BlockStatus;
     locked?: boolean;
     actualMinutes?: number | null;
+    confidence?: ConfidenceLevel;
   };
+
+  if (confidence !== undefined && !['low', 'medium', 'high'].includes(confidence)) {
+    res.status(400).json({ error: "confidence must be 'low', 'medium', or 'high'." });
+    return;
+  }
 
   if (actualMinutes !== undefined && actualMinutes !== null) {
     const n = Number(actualMinutes);
@@ -307,6 +321,44 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
       }
     }
 
+    // Two-way sync: mirror revision block completion/uncheck onto Spaced Repetition queue
+    // (falls back to subject/chapter/title when a frozen block holds a stale revisionId).
+    if ((block.type === 'revision' || block.revisionId) && status && ['pending', 'completed'].includes(status)) {
+      const revIdx = findMatchingRevisionIndex(db.revisions, block);
+      if (revIdx !== -1) {
+        const rev = db.revisions[revIdx];
+        // Heal stale revisionId on the frozen block so future syncs hit exact ID directly.
+        if (block.revisionId !== rev.id) {
+          block.revisionId = rev.id;
+        }
+        if (status === 'completed') {
+          const alreadyLoggedToday = (rev.history || []).some((h) => h.date === req.params.date);
+          if (!alreadyLoggedToday || confidence !== undefined) {
+            const baseRev =
+              alreadyLoggedToday && confidence !== undefined
+                ? (revertRevisionReviewByDate(rev, req.params.date) ?? rev)
+                : rev;
+            const dr = clampDesiredRetention(db.settings.srDesiredRetention);
+            const updatedRev = applyFsrsRevisionReview(
+              baseRev,
+              confidence ?? 'medium',
+              req.params.date,
+              undefined,
+              dr,
+            );
+            db.revisions[revIdx] = updatedRev;
+            block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
+          }
+        } else if (status === 'pending') {
+          const reverted = revertRevisionReviewByDate(rev, req.params.date);
+          if (reverted) {
+            db.revisions[revIdx] = reverted;
+            block.meta = `S${reverted.stageIndex + 1} · ${reverted.intervalDays}d`;
+          }
+        }
+      }
+    }
+
     // Notice: we NEVER re-pack today's frozen plan here!
     return { plan, block, autoAddedRevision };
   });
@@ -380,4 +432,17 @@ timetableRouter.post('/close-day', (req, res) => {
     );
   });
   res.json(result);
+});
+
+timetableRouter.post('/days/:date/reopen', (req, res) => {
+  if (!isValidDate(req.params.date)) {
+    res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
+    return;
+  }
+  try {
+    const result = mutateDatabase((db) => reopenDay(db, req.params.date, 14));
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reopen day.' });
+  }
 });

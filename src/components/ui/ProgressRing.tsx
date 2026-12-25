@@ -36,13 +36,18 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   variant = 'compact',
 }) => {
   const isHero = variant === 'hero';
-  const resolvedSize = size ?? (isHero ? 128 : 82);
+  const resolvedSize = size ?? (isHero ? 128 : 96);
   const clamped = Math.max(0, Math.min(100, percent));
-  const strokeWidth = Math.max(isHero ? 7 : 6, Math.round(resolvedSize * (isHero ? 0.068 : 0.08)));
+  const strokeWidth = Math.max(6, Math.round(resolvedSize * 0.073));
   const radius = (resolvedSize - strokeWidth * 2) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clamped / 100);
   const stroke = strokeForTone(color);
+  const resolvedValue = valueText ?? `${Math.round(clamped)}%`;
+  const valueLen = String(resolvedValue).length;
+  const valueFontSize = isHero
+    ? Math.round(resolvedSize * (valueLen >= 6 ? 0.175 : 0.21))
+    : Math.max(12, Math.round(resolvedSize * (valueLen >= 6 ? 0.15 : 0.19)));
 
   return (
     <div
@@ -86,20 +91,15 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           <span
             className="tabular-nums"
             style={{
-              fontSize: isHero
-                ? Math.round(resolvedSize * (String(valueText ?? '').length >= 6 ? 0.19 : 0.25))
-                : Math.max(
-                    11,
-                    Math.round(resolvedSize * (String(valueText ?? '').length >= 6 ? 0.135 : 0.165)),
-                  ),
+              fontSize: valueFontSize,
               fontWeight: 700,
-              letterSpacing: isHero ? '-0.03em' : '-0.02em',
-              lineHeight: isHero ? 1 : 1.1,
+              letterSpacing: '-0.02em',
+              lineHeight: 1.05,
               color: 'var(--text-primary)',
               whiteSpace: 'nowrap',
             }}
           >
-            {valueText ?? `${Math.round(clamped)}%`}
+            {resolvedValue}
           </span>
           {subText && (
             <span

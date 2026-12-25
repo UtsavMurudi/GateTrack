@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
-A **local-first GATE 2028 preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI, adaptive timetable with EWMA pacing, spaced repetition, PYQ tracking, authenticated GATE Grind sync, and TickTick Stopwatch-only effort telemetry.
+A **local-first GATE 2028 preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing, FSRS-5/6 spaced repetition, earned-foil activity heatmap, F/C/S/T mistake notebook & mock post-mortems, authenticated GATE Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
 
 > All study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
@@ -18,15 +18,25 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
 | :---: | :---: |
 | ![Timetable](docs/screenshots/timetable.png) | ![Curriculum & DPPs](docs/screenshots/curriculum.png) |
 
+| Activity Heatmap & Momentum | FSRS-5/6 Revision Queue |
+| :---: | :---: |
+| ![Activity Heatmap & Done Today](docs/screenshots/dashboard-heatmap.png) | ![Revision Queue](docs/screenshots/revision.png) |
+
+| PYQ Grind Tracker | Error Notebook & Post-Mortems |
+| :---: | :---: |
+| ![PYQ Grind Tracker](docs/screenshots/pyq.png) | ![Error Notebook & Post-Mortem Workbench](docs/screenshots/analysis-workbench.png) |
+
 ---
 
 ## Features
 
-- **Adaptive Timetable & Goal Planner:** Interleaves multiple active subjects with chapter-linked DPPs, per-subject deadlines, smooth rollover, and EWMA pace calibration (`alpha = 0.35`).
-- **Curriculum & DPPs Manager:** Full CRUD for subjects, chapters, lectures (with planned vs. actual duration sync from the Timetable stopwatch), DPPs, planned tests, target hours, and Batch/Khazana labels.
-- **Spaced Repetition Queue:** Auto-enrolls completed chapters across `[3, 7, 14, 30, 60, 120, 180, 240]`-day stages with confidence-based scheduling (`High` / `Medium` / `Low`).
-- **PYQ Grind & GATE Grind Sync:** Tracks solved counts, accuracy, checkpoints, saved lists, aptitude readiness, and mock attempts via the companion browser extension, userscript, or bookmarklet.
-- **TickTick Effort Telemetry:** Stopwatch-only (`type=1`) session syncing with automatic subject mapping and unassigned effort totals.
+- **Dashboard, Activity Heatmap & Momentum:** Prep-phase dashboard layouts with standardized KPI rings, a full-year GitHub-style contribution graph with earned-foil overachievement tiers (`Base`, `+1` to `+5+`) and missed-block penalty tiles, plus a **Done Today & Next Wins** momentum panel.
+- **Adaptive Timetable & Goal Planner:** Interleaves multiple active subjects while preserving intra-subject order and gating DPPs on completed chapter lectures. Includes a prerequisite sequencer, per-subject deadlines, smooth rollover, EWMA pace calibration (`alpha = 0.35`), persistent close-day feedback, undo day closure, post-close item additions, and a persistent top-bar stopwatch capsule with resume and dismiss.
+- **Curriculum & DPPs Manager:** Full CRUD for subjects, chapters, virtualized lecture lists (with planned vs. actual duration sync from the Timetable stopwatch), DPPs, planned tests, target hours, and Batch/Khazana source labels.
+- **FSRS-5/6 Spaced Repetition Queue:** Adaptive DSR scheduler with configurable desired retention (`85%–94%`, default `90%`), `Low` / `Medium` / `High` ratings with lapse-repair workflows, editable completed/last-revised/review/history dates, inline completion sync between Timetable and Revision Queue, interleaved drills, and CSV / TSV (Sheets) export.
+- **PYQ Grind, Error Notebook & Analysis Workbench:** Quick `+1` / `+5` / `+10` logging, saved lists, mock attempts, 3-pass PYQ tracking, an **F/C/S/T** mistake notebook (`Formula`, `Concept`, `Silly`, `Time-Trap`, plus `Pre-Mock S+T` filter), mock post-mortems, confidence-vs-accuracy calibration, printable **Final War Sheet**, and GATE Grind sync via the companion browser extension, userscript, or bookmarklet.
+- **TickTick Effort Telemetry & Alias Triage:** Stopwatch-only (`type=1`) session syncing with automatic subject mapping, editable alias rules, and unassigned effort totals.
+- **Local Durability, Diagnostics & Sync Safety:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, diagnostics panel, GateGrind sync canary with drift warnings, and sync audit history.
 - **Sanitized Subject Catalog Included:** Ships with a clean 11-subject GATE CS/IT syllabus template (`server/fixtures/subjectsTemplate.json` — 82 chapters, 464 lectures, durations, 90 DPPs, 63 planned tests) containing **zero personal progress, completion flags, notes, or logs**.
 
 ---

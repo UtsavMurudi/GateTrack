@@ -206,3 +206,112 @@ test('computeNextNearestWins surfaces closest tangible milestones first', () => 
   assert.equal(wins[1].remaining, 1);
   assert.equal(wins[1].pct, 75);
 });
+
+test('buildActivityHeatmap classifies partial, baseline, and +1 through +5+ overachievement tiers', () => {
+  const today = '2026-12-25';
+  const dPartial = addDays(today, -6);
+  const dBase = addDays(today, -5);
+  const dPlus1 = addDays(today, -4);
+  const dPlus2 = addDays(today, -3);
+  const dPlus3 = addDays(today, -2);
+  const dPlus4 = addDays(today, -1);
+  const db = createEmptyDatabase('+0530');
+  const makeLec = (id: string, completedAt: string) => ({
+    id,
+    title: id.toUpperCase(),
+    order: 1,
+    durationMinutes: 60,
+    completed: true,
+    completedAt,
+  });
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'OS',
+      order: 1,
+      pyqTarget: 50,
+      pyqSolved: 0,
+      pyqLogs: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'Threads',
+          order: 1,
+          lectures: [
+            makeLec('lp1', dPartial),
+            makeLec('lb1', dBase),
+            makeLec('l1a', dPlus1),
+            makeLec('l1b', dPlus1),
+            makeLec('l2a', dPlus2),
+            makeLec('l2b', dPlus2),
+            makeLec('l2c', dPlus2),
+            makeLec('l3a', dPlus3),
+            makeLec('l3b', dPlus3),
+            makeLec('l3c', dPlus3),
+            makeLec('l3d', dPlus3),
+            makeLec('l4a', dPlus4),
+            makeLec('l4b', dPlus4),
+            makeLec('l4c', dPlus4),
+            makeLec('l4d', dPlus4),
+            makeLec('l4e', dPlus4),
+            makeLec('l5a', today),
+            makeLec('l5b', today),
+            makeLec('l5c', today),
+            makeLec('l5d', today),
+            makeLec('l5e', today),
+            makeLec('l5f', today),
+          ],
+        },
+      ],
+      dpps: [],
+    },
+  ];
+  const makePlan = (date: string, lectureId: string, closed = true) => ({
+    date,
+    frozen: true,
+    closed,
+    capacityMinutes: 240,
+    plannedMinutes: 60,
+    adjustedMinutes: 60,
+    blocks: [
+      { id: `b-${date}`, type: 'lecture' as const, subjectId: 'subj-os', subjectCode: 'OS', subjectName: 'OS', lectureId, title: lectureId, plannedMinutes: 60, adjustedMinutes: 60, status: 'completed' as const, completedAt: date, locked: false, order: 1 },
+    ],
+  });
+  db.timetable = {
+    [dPartial]: {
+      date: dPartial,
+      frozen: true,
+      closed: true,
+      capacityMinutes: 240,
+      plannedMinutes: 120,
+      adjustedMinutes: 120,
+      blocks: [
+        { id: 'bp1', type: 'lecture', subjectId: 'subj-os', subjectCode: 'OS', subjectName: 'OS', lectureId: 'lp1', title: 'lp1', plannedMinutes: 60, adjustedMinutes: 60, status: 'completed', completedAt: dPartial, locked: false, order: 1 },
+        { id: 'bp2', type: 'lecture', subjectId: 'subj-os', subjectCode: 'OS', subjectName: 'OS', title: 'Unfinished', plannedMinutes: 60, adjustedMinutes: 60, status: 'pending', locked: false, order: 2 },
+      ],
+    },
+    [dBase]: makePlan(dBase, 'lb1'),
+    [dPlus1]: makePlan(dPlus1, 'l1a'),
+    [dPlus2]: makePlan(dPlus2, 'l2a'),
+    [dPlus3]: makePlan(dPlus3, 'l3a'),
+    [dPlus4]: makePlan(dPlus4, 'l4a'),
+    [today]: makePlan(today, 'l5a', false),
+  };
+
+  const heatmap = buildActivityHeatmap(db, today, 14);
+  assert.equal(heatmap.find((d) => d.date === dPartial)?.tier, 'partial');
+  assert.equal(heatmap.find((d) => d.date === dBase)?.tier, 'baseline');
+  assert.equal(heatmap.find((d) => d.date === dBase)?.level, 2);
+  assert.equal(heatmap.find((d) => d.date === dPlus1)?.tier, 'plus1');
+  assert.equal(heatmap.find((d) => d.date === dPlus1)?.level, 3);
+  assert.equal(heatmap.find((d) => d.date === dPlus2)?.tier, 'plus2');
+  assert.equal(heatmap.find((d) => d.date === dPlus2)?.level, 4);
+  assert.equal(heatmap.find((d) => d.date === dPlus3)?.tier, 'plus3');
+  assert.equal(heatmap.find((d) => d.date === dPlus3)?.level, 5);
+  assert.equal(heatmap.find((d) => d.date === dPlus4)?.tier, 'plus4');
+  assert.equal(heatmap.find((d) => d.date === dPlus4)?.level, 6);
+  assert.equal(heatmap.find((d) => d.date === today)?.tier, 'plus5');
+  assert.equal(heatmap.find((d) => d.date === today)?.level, 7);
+});

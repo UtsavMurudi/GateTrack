@@ -43,7 +43,7 @@ export const ActionButton: React.FC<ActionButtonProps> = ({
         </>
       ) : (
         <>
-          {status && <StatusDot color={status} />}
+          {status && variant !== 'primary' && <StatusDot color={status} />}
           {children}
         </>
       )}

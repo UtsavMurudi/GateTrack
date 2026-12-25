@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppBootstrapResponse,
   AppSettings,
+  ConfidenceLevel,
   PendingPreviewSummary,
   ScheduledBlock,
   SyncPreviewResult,
@@ -9,10 +10,12 @@ import type {
 import { formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
 import {
+  dismissStopwatchFromBar,
   elapsedToActualMinutes,
-  listRunningStopwatches,
+  listActiveStopwatches,
   pauseStopwatch,
   readStopwatch,
+  startStopwatch,
   STOPWATCH_EVENT,
   type ActiveStopwatch,
 } from '@/utils/stopwatch';
@@ -47,6 +50,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
+  Play,
   Repeat,
   Settings as SettingsIcon,
   Target,
@@ -157,8 +161,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const syncTimer = () => {
-      const running = listRunningStopwatches();
-      setActiveTimer(running[0] ?? null);
+      const active = listActiveStopwatches();
+      setActiveTimer(active[0] ?? null);
     };
     syncTimer();
     const interval = window.setInterval(syncTimer, 1000);
@@ -283,12 +287,20 @@ export const App: React.FC = () => {
     date: string,
     block: ScheduledBlock,
     actualMinutes?: number,
+    confidence?: ConfidenceLevel,
   ) => {
     const nextStatus = block.status === 'completed' ? 'pending' : 'completed';
-    const body: { status: 'pending' | 'completed'; actualMinutes?: number } = {
+    const body: {
+      status: 'pending' | 'completed';
+      actualMinutes?: number;
+      confidence?: ConfidenceLevel;
+    } = {
       status: nextStatus,
     };
     if (nextStatus === 'completed') {
+      if (confidence !== undefined) {
+        body.confidence = confidence;
+      }
       const effectiveMinutes =
         actualMinutes ??
         (() => {
@@ -617,7 +629,11 @@ export const App: React.FC = () => {
 
           <div className="top-bar-right">
             {activeTimer && (
-              <div className="global-timer-pill" role="status" aria-live="off">
+              <div
+                className={`global-timer-pill${activeTimer.running ? '' : ' is-paused'}`}
+                role="status"
+                aria-live="off"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -636,23 +652,54 @@ export const App: React.FC = () => {
                     cursor: 'pointer',
                     padding: 0,
                   }}
-                  title="Open active Focus block"
+                  title={
+                    activeTimer.running
+                      ? 'Open active Focus block'
+                      : 'Paused — click to open Focus block'
+                  }
                 >
-                  <StatusDot color="olive" pulse />
+                  <StatusDot
+                    color={activeTimer.running ? 'olive' : 'cobalt'}
+                    pulse={activeTimer.running}
+                  />
                   <span>{formatTimerShort(activeTimer.elapsedSeconds)}</span>
                 </button>
                 <button
                   type="button"
                   className="global-timer-pause"
-                  aria-label="Pause running stopwatch"
+                  aria-label={
+                    activeTimer.running ? 'Pause running stopwatch' : 'Resume paused stopwatch'
+                  }
+                  title={activeTimer.running ? 'Pause' : 'Resume'}
                   onClick={(e) => {
                     e.stopPropagation();
-                    pauseStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
-                    setActiveTimer(null);
+                    if (activeTimer.running) {
+                      pauseStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
+                    } else {
+                      startStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
+                    }
                   }}
                 >
-                  <Pause size={11} aria-hidden="true" />
+                  {activeTimer.running ? (
+                    <Pause size={11} aria-hidden="true" />
+                  ) : (
+                    <Play size={11} aria-hidden="true" />
+                  )}
                 </button>
+                {!activeTimer.running && (
+                  <button
+                    type="button"
+                    className="global-timer-pause"
+                    aria-label="Hide paused timer from top bar"
+                    title="Hide from top bar (time stays saved)"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissStopwatchFromBar(activeTimer.blockId);
+                    }}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             )}
             <ThemeSwitch mode={mode} onChange={handleModeChange} />
@@ -756,11 +803,7 @@ export const App: React.FC = () => {
                 rows={data.revisions}
                 subjects={data.subjects}
                 today={data.today}
-                recallRevealEnabled={data.settings.recallRevealEnabled ?? true}
                 gateGrindSnapshot={data.gateGrindSnapshot}
-                onToggleRecallReveal={(enabled) =>
-                  handleUpdateSettings({ recallRevealEnabled: enabled })
-                }
                 onRefresh={loadBootstrap}
                 onNotify={notify}
               />

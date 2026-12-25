@@ -217,6 +217,12 @@ export interface RevisionHistoryEntry {
   nextIntervalDays: number;
   actionMethod: string;
   note?: string;
+  prevConfidence?: ConfidenceLevel;
+  prevLastRevisedDate?: string;
+  prevNextDueDate?: string;
+  prevLastStepBack?: boolean;
+  prevActionMethod?: string;
+  prevFsrs?: FsrsState;
 }
 
 export interface FsrsState {
@@ -399,7 +405,6 @@ export interface AppSettings {
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
   srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-5/6
-  recallRevealEnabled?: boolean; // LS-02 blank-sheet reveal gate default on
 }
 
 export interface PaceHistoryEntry {
@@ -407,6 +412,7 @@ export interface PaceHistoryEntry {
   plannedMinutes: number;
   actualMinutes: number;
   dailyFactor: number;
+  prevEwma?: number;
   ewmaAfter: number;
   completedBlocks: number;
   rolledOverBlocks: number;
@@ -736,6 +742,14 @@ export interface CloseDayResult {
   timetable: DayPlan[];
 }
 
+export interface ReopenDayResult {
+  reopenedDate: string;
+  previousEwma: number;
+  restoredEwma: number;
+  recalculatedDates: string[];
+  timetable: DayPlan[];
+}
+
 // --- TickTick ---
 
 export interface TickTickStatus {
@@ -827,7 +841,10 @@ export interface DiagnosticsReport {
 
 export interface ActivityHeatmapDay {
   date: string; // YYYY-MM-DD
-  level: 0 | 1 | 2 | 3 | 4;
+  level: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  tier?: 'empty' | 'partial' | 'baseline' | 'plus1' | 'plus2' | 'plus3' | 'plus4' | 'plus5';
+  extraUnits?: number;
+  plannedBlocks?: number;
   score: number;
   isActive: boolean;
   isPenalty?: boolean;

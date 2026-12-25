@@ -11,7 +11,6 @@ import {
   PanelFrame,
   StatusDot,
   ActionButton,
-  ProgressDial,
   ProgressRing,
 } from './ui';
 import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, Sparkles, Upload } from 'lucide-react';
@@ -352,15 +351,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 }
               >
-                <div className="flex-row gap-3 flex-1" style={{ alignItems: 'center' }}>
-                  <ProgressDial
-                    value={totalBlocks > 0 ? `${completedBlocks}/${totalBlocks}` : '—'}
-                    sublabel="BLOCKS"
-                    progress={totalBlocks > 0 ? completedBlocks / totalBlocks : 0}
-                    size={104}
-                    color={totalBlocks > 0 && completedBlocks === totalBlocks ? 'olive' : 'cobalt'}
-                    ariaLabel="Today's completed blocks"
-                  />
+                <div className="flex-row gap-3 flex-1" style={{ alignItems: 'stretch' }}>
+                  <PanelFrame
+                    padding="sm"
+                    className="flex-col"
+                    style={{ alignItems: 'center', justifyContent: 'center', width: '124px', flexShrink: 0 }}
+                  >
+                    <ProgressRing
+                      percent={totalBlocks > 0 ? (completedBlocks / totalBlocks) * 100 : 0}
+                      valueText={totalBlocks > 0 ? `${completedBlocks}/${totalBlocks}` : '—'}
+                      subText="BLOCKS"
+                      size={96}
+                      color={totalBlocks > 0 && completedBlocks === totalBlocks ? 'olive' : 'cobalt'}
+                      ariaLabel="Today's completed blocks"
+                    />
+                  </PanelFrame>
                   <PanelFrame padding="sm" className="flex-1 flex-col" style={{ minWidth: 0, justifyContent: 'center' }}>
                     <div className="tabular-nums text-bright" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2 }}>
                       {totalBlocks === 0
@@ -446,12 +451,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <PanelFrame
                 padding="sm"
                 className="flex-col"
-                style={{ alignItems: 'center', justifyContent: 'center', width: '132px', flexShrink: 0, gap: '4px' }}
+                style={{ alignItems: 'center', justifyContent: 'center', width: '124px', flexShrink: 0, gap: '4px' }}
               >
                 <ProgressRing
                   percent={effortPct}
                   color="cobalt"
-                  size={100}
+                  size={96}
                   valueText={formatMinutes(effortSummary.dailyTotalMinutes)}
                   subText={`/ ${(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h`}
                   ariaLabel="Daily focus effort quota"
@@ -572,7 +577,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <ProgressRing
                         percent={s.masteryPct}
                         color={s.accent ?? ringColors[idx % ringColors.length]}
-                        size={featuredSubjects.length === 1 ? 88 : 72}
+                        size={featuredSubjects.length === 1 ? 96 : 74}
                         valueText={`${Math.round(s.masteryPct)}%`}
                         label={`${s.subjectCode} ${Math.round(s.masteryPct)}%`}
                       />
@@ -783,7 +788,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <SurfaceCard
           className="col-span-7"
           title="Revision Queue"
-          status="red"
           headerRight={
             <button
               type="button"
@@ -861,7 +865,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             >
                               {row.daysSinceRevision}d
                             </td>
-                            <td className="font-mono-tech">{row.stageLabel}</td>
+                            <td className="font-mono-tech" style={{ whiteSpace: 'nowrap' }}>{row.stageLabel}</td>
                             <td>
                               <span className={badge.cls}>
                                 <StatusDot color={badge.led} />

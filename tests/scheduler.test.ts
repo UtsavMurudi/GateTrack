@@ -12,6 +12,7 @@ import {
   ensureTimetableInitialized,
   rebuildTodayPlan,
   removeBlockFromDate,
+  reopenDay,
   syncBlocksForEntity,
 } from '../server/services/scheduler.js';
 import type { Subject } from '../server/types.js';
@@ -632,4 +633,58 @@ test('unlinked DPP waits for all chapters and future locked lectures, and stays 
     plans[2].blocks.map((b) => b.title),
     ['DL 1', 'OS Mixed DPP'],
   );
+});
+
+test('allows adding manual items to a closed day and reopens day cleanly restoring EWMA', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 240;
+  db.settings.weekendCapacityMinutes = 240;
+  db.settings.paceEwmaAlpha = 0.35;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60, 60, 90])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  const { todayPlan } = ensureTimetableInitialized(db, '2026-12-25', 5);
+  const firstBlock = todayPlan.blocks[0];
+  const closed = closeDay(
+    db,
+    {
+      date: '2026-12-25',
+      blockOverrides: [{ blockId: firstBlock.id, completed: true, actualMinutes: 120 }],
+    },
+    '2026-12-25',
+    5,
+  );
+
+  assert.equal(db.timetable['2026-12-25'].closed, true);
+  assert.ok(closed.newEwma > 1.0);
+  assert.equal(db.meta.paceHistory.length, 1);
+
+  // Adding a manual block on a closed day should succeed and keep it closed.
+  const added = addManualBlockToDate(db, '2026-12-25', {
+    type: 'lecture',
+    subjectId: 's1',
+    chapterId: 'ch-s1-1',
+    lectureId: 'lec-s1-4',
+  });
+  assert.equal(db.timetable['2026-12-25'].closed, true);
+  assert.ok(added.plan.blocks.some((b) => b.lectureId === 'lec-s1-4'));
+
+  // Reopening restores prior EWMA, removes paceHistory entry, and clears closed state.
+  const reopened = reopenDay(db, '2026-12-25', 5);
+  assert.equal(db.timetable['2026-12-25'].closed, false);
+  assert.equal(db.timetable['2026-12-25'].closedAt, undefined);
+  assert.equal(db.meta.paceHistory.length, 0);
+  assert.equal(reopened.restoredEwma, 1.0);
+  assert.equal(db.meta.currentPaceFactor, 1.0);
+
+  // Pending blocks on reopened today should NOT be duplicated on tomorrow.
+  const todayLecIds = new Set(db.timetable['2026-12-25'].blocks.map((b) => b.lectureId).filter(Boolean));
+  const tomorrow = db.timetable['2026-12-26'];
+  if (tomorrow) {
+    for (const blk of tomorrow.blocks) {
+      if (blk.lectureId) {
+        assert.equal(todayLecIds.has(blk.lectureId), false);
+      }
+    }
+  }
 });

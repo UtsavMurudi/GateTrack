@@ -40,6 +40,15 @@
 .blueprint-panel .text-dim {
   color: rgba(255, 255, 255, 0.82);
 }
+.blueprint-panel .btn-pop {
+  box-shadow: 4px 4px 0 #ffffff;
+}
+.blueprint-panel .btn-pop:hover:not(:disabled) {
+  box-shadow: 5px 5px 0 #ffffff;
+}
+.blueprint-panel .btn-pop:active:not(:disabled) {
+  box-shadow: 1px 1px 0 #ffffff;
+}
 
 /* Feedback Ice Offset-Shadow Callout (20px radius, 5px 5px 0 shadow) */
 .feedback-callout {
@@ -320,6 +329,12 @@
   font-variant-numeric: tabular-nums;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   white-space: nowrap;
+}
+[data-theme="light"] .pace-timer-pill {
+  background: var(--status-positive-bg, #e7f6ee);
+  border-color: var(--status-positive-border, rgba(15, 92, 72, 0.35));
+  color: var(--status-positive, #0f5c48);
+  box-shadow: none;
 }
 
 /* Tactile Revision Confidence Selector Pills */

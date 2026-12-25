@@ -3,7 +3,10 @@ import test from 'node:test';
 import {
   SR_INTERVALS,
   applyFsrsRevisionReview,
+  blockMatchesRevisionRow,
   createRevisionRow,
+  findMatchingRevisionIndex,
+  revertRevisionReviewByDate,
   sortRevisionsByUrgency,
 } from '../server/services/spacedRepetition.js';
 
@@ -82,4 +85,59 @@ test('completedDate defaults to date, stays preserved across reviews, and backfi
   const afterLegacyReview = applyFsrsRevisionReview(legacy, 'medium', '2026-11-20');
   assert.equal(afterLegacyReview.completedDate, '2026-11-05');
   assert.equal(afterLegacyReview.lastRevisedDate, '2026-11-20');
+});
+
+test('revertRevisionReviewByDate restores exact previous FSRS state and metadata', () => {
+  const initial = createRevisionRow({
+    id: 'r1',
+    subjectId: 'os',
+    subjectName: 'Operating Systems',
+    chapterTitle: 'Paging',
+    date: '2026-12-20',
+    stageIndex: 1,
+    confidence: 'medium',
+  });
+  const afterReview = applyFsrsRevisionReview(initial, 'high', '2026-12-25');
+  assert.equal(afterReview.history.length, 1);
+  assert.equal(afterReview.confidence, 'high');
+  assert.equal(afterReview.lastRevisedDate, '2026-12-25');
+
+  const reverted = revertRevisionReviewByDate(afterReview, '2026-12-25');
+  assert.ok(reverted);
+  assert.equal(reverted.history.length, 0);
+  assert.equal(reverted.confidence, 'medium');
+  assert.equal(reverted.stageIndex, initial.stageIndex);
+  assert.equal(reverted.intervalDays, initial.intervalDays);
+  assert.equal(reverted.lastRevisedDate, '2026-12-20');
+  assert.equal(reverted.nextDueDate, initial.nextDueDate);
+  assert.equal(reverted.totalRevisions, 0);
+  assert.deepEqual(reverted.fsrs, initial.fsrs);
+
+  assert.equal(revertRevisionReviewByDate(initial, '2026-12-25'), null);
+});
+
+test('revision block matching falls back to subject + chapter title for stale revisionId', () => {
+  const row = createRevisionRow({
+    id: 'rev-new',
+    subjectId: 'os',
+    subjectName: 'Operating System',
+    chapterTitle: 'Basics of OS',
+    date: '2026-12-22',
+  });
+  const staleBlock = {
+    type: 'revision',
+    revisionId: 'rev-old-deleted',
+    subjectId: 'os',
+    title: 'Revise: Basics of OS',
+  };
+  assert.equal(blockMatchesRevisionRow(staleBlock, row), true);
+  assert.equal(findMatchingRevisionIndex([row], staleBlock), 0);
+
+  const otherBlock = {
+    type: 'revision',
+    revisionId: 'rev-other',
+    subjectId: 'dbms',
+    title: 'Revise: Basics of OS',
+  };
+  assert.equal(blockMatchesRevisionRow(otherBlock, row), false);
 });

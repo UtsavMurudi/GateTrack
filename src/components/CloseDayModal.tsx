@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { CloseDayResult, DayPlan } from '@shared/types';
+import type { CloseDayResult, DayPlan, ReopenDayResult } from '@shared/types';
 import { api } from '@/utils/api';
 import { clamp, formatClosedTime } from '@/utils/format';
 import { buildCloseDayOverrides } from '@/utils/closeDay';
@@ -129,6 +129,37 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     }
   };
 
+  const handleReopenDay = async () => {
+    if (!todayPlan) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.post<ReopenDayResult>(`/timetable/days/${todayPlan.date}/reopen`);
+      await onClosed({
+        closedDate: result.reopenedDate,
+        nextToday: todayPlan.date,
+        plannedMinutes: todayPlan.plannedMinutes,
+        actualMinutes: 0,
+        dailyPaceFactor: result.restoredEwma,
+        previousEwma: result.previousEwma,
+        newEwma: result.restoredEwma,
+        completedBlocks: 0,
+        rolledOverBlocks: 0,
+        recalculatedDates: result.recalculatedDates,
+        timetable: result.timetable,
+      });
+      onNotify(
+        `Day reopened · Pace restored ${result.previousEwma.toFixed(2)}× → ${result.restoredEwma.toFixed(2)}×`,
+        'olive',
+      );
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reopen day.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal
       open={open}
@@ -143,6 +174,16 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
             RECALCULATES ONLY DATE &gt; TODAY · α = {ewmaAlpha.toFixed(2)}
           </span>
           <div className="flex-row gap-2">
+            {isAlreadyClosed && (
+              <ActionButton
+                variant="default"
+                size="sm"
+                disabled={busy || !todayPlan}
+                onClick={() => void handleReopenDay()}
+              >
+                Undo Close / Reopen Day
+              </ActionButton>
+            )}
             <ActionButton variant="ghost" size="sm" onClick={onClose}>
               Cancel
             </ActionButton>

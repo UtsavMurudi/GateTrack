@@ -10,6 +10,22 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
 
 ---
 
+## Table of Contents
+
+- [Screenshots](#screenshots-demo-workspace)
+- [Features](#features)
+- [Quick Start](#quick-start)
+  - [Option 1: One-Line PowerShell Install](#option-1-one-line-powershell-install-windows-recommended)
+  - [Option 2: Download a Portable Release](#option-2-download-a-portable-release-windows)
+  - [Option 3: Run from Source](#option-3-run-from-source)
+- [Browser Companion (GATE Grind Sync)](#browser-companion-gate-grind-sync)
+- [Privacy & Local Data](#privacy--local-data)
+- [Development](#development)
+- [Contributing & Security](#contributing--security)
+- [License](#license)
+
+---
+
 ## Screenshots *(Demo Workspace)*
 
 ![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)

@@ -6,7 +6,6 @@ import {
   computeActivePrereqWarnings,
   computeRecommendedSubjectOrder,
 } from '../server/services/prereqs.js';
-import { buildTimetableIcs } from '../server/services/icsExport.js';
 
 test('prereq graph sorts DL before COA and warns when active subject lacks prerequisites', () => {
   const db = createEmptyDatabase('+0530');
@@ -34,41 +33,4 @@ test('buildInterleavedDrill mixes distinct subjects and distributes quota evenly
   const drill = buildInterleavedDrill(db, '2026-12-24', 15);
   assert.equal(drill.length, 3);
   assert.equal(drill.reduce((a, b) => a + b.questionQuota, 0), 15);
-});
-
-test('buildTimetableIcs emits valid RFC 5545 calendar with tests and study plan blocks', () => {
-  const db = createEmptyDatabase('+0530');
-  db.subjects = [
-    {
-      id: 'os',
-      code: 'OS',
-      name: 'Operating System',
-      order: 1,
-      chapters: [],
-      dpps: [],
-      pyqTarget: 50,
-      pyqSolved: 0,
-      pyqLogs: [],
-      plannedTests: [
-        { id: 't1', subjectId: 'os', title: 'Weekly Test 1', kind: 'weekly', plannedDate: '2026-12-28', syllabus: 'Scheduling, Sync' },
-      ],
-    },
-  ];
-  db.timetable['2026-12-25'] = {
-    date: '2026-12-25',
-    frozen: false,
-    closed: false,
-    capacityMinutes: 240,
-    plannedMinutes: 60,
-    adjustedMinutes: 60,
-    blocks: [
-      { id: 'b1', type: 'lecture', subjectId: 'os', subjectCode: 'OS', subjectName: 'OS', title: 'Paging', plannedMinutes: 60, adjustedMinutes: 60, status: 'pending', locked: false, order: 1 },
-    ],
-  };
-
-  const ics = buildTimetableIcs(db, '2026-12-24');
-  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
-  assert.match(ics, /SUMMARY:\[TEST\] OS · Weekly Test 1/);
-  assert.match(ics, /SUMMARY:GATE Study Plan \(1 blocks · 60m\)/);
-  assert.match(ics, /END:VCALENDAR\r\n$/);
 });

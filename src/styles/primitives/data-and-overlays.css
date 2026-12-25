@@ -512,16 +512,6 @@
 .heatmap-lvl-2 { background: #21569f; border-color: #4f85cc; }
 .heatmap-lvl-3 { background: #3b82f6; border-color: #7db5ff; }
 .heatmap-lvl-4 { background: #9ac5ff; border-color: #dbeafe; }
-.heatmap-rest {
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 224, 102, 0.22),
-    rgba(255, 224, 102, 0.22) 3px,
-    rgba(255, 255, 255, 0.05) 3px,
-    rgba(255, 255, 255, 0.05) 6px
-  );
-  border-color: rgba(255, 224, 102, 0.55);
-}
 .heatmap-today { box-shadow: 0 0 0 1.5px var(--pop-yellow, #ffe066); }
 .heatmap-selected { border-color: var(--text-primary, #ffffff); }
 
@@ -530,13 +520,3 @@
 [data-theme="light"] .heatmap-lvl-2 { background: #9ac5ff; border-color: #60a5fa; }
 [data-theme="light"] .heatmap-lvl-3 { background: #3b82f6; border-color: #21569f; }
 [data-theme="light"] .heatmap-lvl-4 { background: #132f53; border-color: #0f2542; }
-[data-theme="light"] .heatmap-rest {
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 224, 102, 0.45),
-    rgba(255, 224, 102, 0.45) 3px,
-    #f8fafc 3px,
-    #f8fafc 6px
-  );
-  border-color: #b45309;
-}

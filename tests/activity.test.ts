@@ -4,16 +4,13 @@ import { createEmptyDatabase } from '../server/store.js';
 import {
   buildActivityHeatmap,
   buildDoneList,
-  computeFlexStreak,
   computeNextNearestWins,
 } from '../server/services/activity.js';
 import { addDays } from '../server/services/spacedRepetition.js';
 
-test('buildActivityHeatmap and computeFlexStreak credit any logged progress and preserve planned rest days', () => {
+test('buildActivityHeatmap credits any logged progress across lectures, DPPs, PYQs, and TickTick', () => {
   const today = '2026-12-24';
   const db = createEmptyDatabase('+0530');
-  db.settings.flexStreakTargetDays = 5;
-  db.settings.plannedRestDays = [addDays(today, -1)];
   db.subjects = [
     {
       id: 'subj-os',
@@ -59,13 +56,9 @@ test('buildActivityHeatmap and computeFlexStreak credit any logged progress and 
 
   const heatmap = buildActivityHeatmap(db, today, 28);
   assert.equal(heatmap.length, 28);
-  const streak = computeFlexStreak(db, today, heatmap);
-  assert.equal(streak.activeDaysIn7, 5);
-  assert.equal(streak.plannedRestDaysIn7, 1);
-  assert.equal(streak.creditedDaysIn7, 6);
-  assert.equal(streak.goalMetThisWeek, true);
-  assert.equal(streak.consecutiveWeeks, 1);
-  assert.equal(streak.todayIsActive, true);
+  assert.equal(heatmap.filter((d) => d.isActive).length, 5);
+  assert.equal(heatmap[heatmap.length - 1].isActive, true);
+  assert.equal(heatmap[heatmap.length - 1].isToday, true);
 });
 
 test('buildDoneList aggregates today completions without duplicating linked block lectures', () => {

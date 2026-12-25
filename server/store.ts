@@ -114,9 +114,6 @@ export function createDefaultSettings(): AppSettings {
     autoApplyGateGrindApi: false,
     activeSubjectIds: [],
     subjectTargetDates: {},
-    flexStreakTargetDays: 5,
-    plannedRestDays: [],
-    flexStreakMinTickTickMinutes: 15,
     srDesiredRetention: 0.9,
     recallRevealEnabled: true,
     timetableGoal: {
@@ -227,13 +224,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeRevisions: rawGoal?.includeRevisions !== false,
   };
 
-  const rawRestDays = Array.isArray(raw.settings?.plannedRestDays)
-    ? raw.settings!.plannedRestDays
-    : [];
-  const plannedRestDays = [
-    ...new Set(rawRestDays.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))),
-  ].sort();
-
   return {
     meta: { ...base.meta, ...(raw.meta ?? {}) },
     settings: {
@@ -246,15 +236,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       activeSubjectIds,
       subjectTargetDates,
       timetableGoal,
-      flexStreakTargetDays: Math.max(
-        1,
-        Math.min(7, Math.round(Number(raw.settings?.flexStreakTargetDays ?? 5) || 5)),
-      ),
-      plannedRestDays,
-      flexStreakMinTickTickMinutes: Math.max(
-        1,
-        Math.min(240, Math.round(Number(raw.settings?.flexStreakMinTickTickMinutes ?? 15) || 15)),
-      ),
       srDesiredRetention: clampDesiredRetention(raw.settings?.srDesiredRetention),
       recallRevealEnabled: raw.settings?.recallRevealEnabled !== false,
     },
@@ -290,7 +271,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     mistakes: Array.isArray(raw.mistakes) ? raw.mistakes : [],
     mockPostMortems: Array.isArray(raw.mockPostMortems) ? raw.mockPostMortems : [],
     syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
-    dailyCheckIns: Array.isArray(raw.dailyCheckIns) ? raw.dailyCheckIns : [],
   };
 }
 

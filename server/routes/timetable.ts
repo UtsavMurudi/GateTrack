@@ -16,7 +16,6 @@ import {
 } from '../services/scheduler.js';
 import { isValidIsoDate } from '../services/validation.js';
 import { addDays, maybeAutoAddChapterToRevision } from '../services/spacedRepetition.js';
-import { buildTimetableIcs } from '../services/icsExport.js';
 import {
   computeActivePrereqWarnings,
   computeRecommendedSubjectOrder,
@@ -127,15 +126,6 @@ timetableRouter.patch('/goal', (req, res) => {
   res.json(payload);
 });
 
-timetableRouter.get('/export-ics', (_req, res) => {
-  const db = getDatabase();
-  const today = getTodayLocal(db.settings.timezoneOffset);
-  const ics = buildTimetableIcs(db, today);
-  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="gcc-timetable-${today}.ics"`);
-  res.send(ics);
-});
-
 timetableRouter.get('/prerequisites', (_req, res) => {
   const db = getDatabase();
   const ordered = computeRecommendedSubjectOrder(db.subjects).map((s) => ({
@@ -145,24 +135,6 @@ timetableRouter.get('/prerequisites', (_req, res) => {
   }));
   const warnings = computeActivePrereqWarnings(db);
   res.json({ recommendedOrder: ordered, warnings });
-});
-
-timetableRouter.post('/rest-day', (req, res) => {
-  const { date, isRestDay } = (req.body ?? {}) as { date?: string; isRestDay?: boolean };
-  const target = date ?? getTodayLocal(getDatabase().settings.timezoneOffset);
-  if (!isValidDate(target)) {
-    res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
-    return;
-  }
-  const result = mutateDatabase((db) => {
-    const current = new Set(db.settings.plannedRestDays ?? []);
-    const nextState = typeof isRestDay === 'boolean' ? isRestDay : !current.has(target);
-    if (nextState) current.add(target);
-    else current.delete(target);
-    db.settings.plannedRestDays = [...current].sort();
-    return { date: target, isRestDay: nextState, plannedRestDays: db.settings.plannedRestDays };
-  });
-  res.json(result);
 });
 
 timetableRouter.post('/rebuild-today', (_req, res) => {

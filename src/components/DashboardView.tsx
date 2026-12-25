@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import type {
   AppBootstrapResponse,
   BlockType,
   ScheduledBlock,
 } from '@shared/types';
-import { api } from '@/utils/api';
 import { formatMinutes } from '@/utils/format';
 import {
   SurfaceCard,
@@ -24,8 +23,6 @@ export interface DashboardViewProps {
   onNavigate: (tab: string) => void;
   onToggleBlock: (date: string, block: ScheduledBlock) => Promise<void>;
   onCapacityChange: (minutes: number) => Promise<void>;
-  onToggleRestDay: (date: string, isRestDay: boolean) => Promise<void>;
-  onUpdateFlexTarget: (days: number) => Promise<void>;
   onOpenCloseDay: () => void;
   onOpenSyncModal: () => void;
   onLoadDemo: () => Promise<void>;
@@ -58,8 +55,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onToggleBlock,
   onCapacityChange,
-  onToggleRestDay,
-  onUpdateFlexTarget,
   onOpenCloseDay,
   onOpenSyncModal,
   onLoadDemo,
@@ -69,28 +64,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     data;
 
   const [expandedRevIds, setExpandedRevIds] = useState<Set<string>>(() => new Set());
-  const [energyCorr, setEnergyCorr] = useState<{
-    pairedDays: number;
-    highEnergyPace: number | null;
-    lowEnergyPace: number | null;
-    highSleepPace: number | null;
-    lowSleepPace: number | null;
-  } | null>(null);
-
-  useEffect(() => {
-    void api
-      .get<{
-        correlation: {
-          pairedDays: number;
-          highEnergyPace: number | null;
-          lowEnergyPace: number | null;
-          highSleepPace: number | null;
-          lowSleepPace: number | null;
-        };
-      }>('/settings/check-ins')
-      .then((res) => setEnergyCorr(res.correlation))
-      .catch(() => {});
-  }, [meta.paceHistory.length]);
   const toggleRevExpanded = (id: string) => {
     setExpandedRevIds((prev) => {
       const next = new Set(prev);
@@ -695,27 +668,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* CONSISTENCY HEATMAP, FLEX STREAK, DONE TODAY & NEXT WINS */}
-      {energyCorr && energyCorr.pairedDays > 0 && (
-        <div className="feedback-callout flex-between flex-wrap gap-2" style={{ padding: '10px 14px' }}>
-          <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase' }}>
-            Energy &amp; Sleep vs Pace ({energyCorr.pairedDays}d logged)
-          </span>
-          <span className="font-mono-tech tabular-nums" style={{ fontSize: '11.5px' }}>
-            High Energy: {energyCorr.highEnergyPace ? `${energyCorr.highEnergyPace.toFixed(2)}×` : '—'} · Low Energy:{' '}
-            {energyCorr.lowEnergyPace ? `${energyCorr.lowEnergyPace.toFixed(2)}×` : '—'} · High Sleep:{' '}
-            {energyCorr.highSleepPace ? `${energyCorr.highSleepPace.toFixed(2)}×` : '—'}
-          </span>
-        </div>
-      )}
-      {data.activityHeatmap && data.flexStreak && (
+      {/* CONSISTENCY HEATMAP, DONE TODAY & NEXT WINS */}
+      {data.activityHeatmap && (
         <div className="bento-grid">
-          <ActivityHeatmapCard
-            heatmap={data.activityHeatmap}
-            streak={data.flexStreak}
-            onToggleRestDay={onToggleRestDay}
-            onUpdateTargetDays={onUpdateFlexTarget}
-          />
+          <ActivityHeatmapCard heatmap={data.activityHeatmap} />
           <DoneListAndWinsCard
             doneList={data.doneListToday ?? []}
             nextWins={data.nextNearestWins ?? []}

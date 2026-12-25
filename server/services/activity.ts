@@ -2,7 +2,6 @@ import type {
   ActivityHeatmapDay,
   AppDatabase,
   DoneListItem,
-  FlexStreakSummary,
   NextWinMilestone,
 } from '../types.js';
 import { addDays, sortRevisionsByUrgency } from './spacedRepetition.js';
@@ -118,8 +117,7 @@ export function buildActivityHeatmap(
 ): ActivityHeatmapDay[] {
   const safeDays = Math.max(7, Math.min(365, Math.round(days)));
   const buckets = collectDailyBuckets(db);
-  const restSet = new Set(db.settings.plannedRestDays ?? []);
-  const minTt = Math.max(1, db.settings.flexStreakMinTickTickMinutes ?? 15);
+  const minTt = 15;
   const start = addDays(today, -(safeDays - 1));
   const out: ActivityHeatmapDay[] = [];
 
@@ -139,52 +137,11 @@ export function buildActivityHeatmap(
       level: levelFromScore(score, isActive),
       score,
       isActive,
-      isRestDay: restSet.has(date),
       isToday: date === today,
       ...b,
     });
   }
   return out;
-}
-
-export function computeFlexStreak(
-  db: AppDatabase,
-  today: string,
-  heatmap?: ActivityHeatmapDay[],
-): FlexStreakSummary {
-  const target = Math.max(1, Math.min(7, Math.round(db.settings.flexStreakTargetDays ?? 5)));
-  const days = heatmap ?? buildActivityHeatmap(db, today, 112);
-  const last7 = days.slice(-7);
-  const activeDaysIn7 = last7.filter((d) => d.isActive).length;
-  const plannedRestDaysIn7 = last7.filter((d) => d.isRestDay && !d.isActive).length;
-  const creditedDaysIn7 = Math.min(7, activeDaysIn7 + plannedRestDaysIn7);
-  const goalMetThisWeek = creditedDaysIn7 >= target;
-
-  // Count consecutive rolling 7-day windows ending on today meeting the target.
-  let consecutiveWeeks = 0;
-  for (let end = days.length; end >= 7; end -= 7) {
-    const win = days.slice(end - 7, end);
-    const active = win.filter((d) => d.isActive).length;
-    const rest = win.filter((d) => d.isRestDay && !d.isActive).length;
-    if (Math.min(7, active + rest) >= target) {
-      consecutiveWeeks += 1;
-    } else {
-      break;
-    }
-  }
-
-  const todayCell = days[days.length - 1];
-  return {
-    targetDaysPerWeek: target,
-    activeDaysIn7,
-    plannedRestDaysIn7,
-    creditedDaysIn7,
-    goalMetThisWeek,
-    consecutiveWeeks,
-    totalActiveDays: days.filter((d) => d.isActive).length,
-    todayIsRestDay: Boolean(todayCell?.isRestDay),
-    todayIsActive: Boolean(todayCell?.isActive),
-  };
 }
 
 export function buildDoneList(db: AppDatabase, date: string): DoneListItem[] {

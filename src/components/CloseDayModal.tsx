@@ -29,9 +29,6 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
   const [blockMinutes, setBlockMinutes] = useState<Record<string, string>>({});
   const [blockDone, setBlockDone] = useState<Record<string, boolean>>({});
   const [note, setNote] = useState('');
-  const [sleepScore, setSleepScore] = useState<number>(3);
-  const [energyScore, setEnergyScore] = useState<number>(3);
-  const [moodScore, setMoodScore] = useState<number>(3);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,17 +119,6 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
         blockOverrides: overrides,
         note: note.trim() || undefined,
       });
-
-      // Best-effort optional daily sleep/energy/mood check-in (MH-04)
-      void api
-        .post('/settings/check-in', {
-          date: todayPlan.date,
-          sleep: sleepScore,
-          energy: energyScore,
-          mood: moodScore,
-          note: note.trim() || undefined,
-        })
-        .catch(() => {});
 
       onClosed(result);
       onNotify(
@@ -247,36 +233,6 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
-
-        <PanelFrame padding="sm" className="flex-between flex-wrap gap-3">
-          <span className="section-label-muted" style={{ fontSize: '9.5px' }}>
-            DAILY CHECK-IN (1–5 · CORRELATES VS PACE)
-          </span>
-          <div className="flex-row gap-3 flex-wrap font-mono-tech tabular-nums" style={{ fontSize: '11px' }}>
-            {[
-              { label: 'Sleep', value: sleepScore, set: setSleepScore },
-              { label: 'Energy', value: energyScore, set: setEnergyScore },
-              { label: 'Mood', value: moodScore, set: setMoodScore },
-            ].map((item) => (
-              <div key={item.label} className="flex-row gap-1" style={{ alignItems: 'center' }}>
-                <span className="text-muted">{item.label}</span>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={`${item.label} ${n} of 5`}
-                    aria-pressed={item.value === n}
-                    onClick={() => item.set(n)}
-                    className={`ui-tab ${item.value === n ? 'active' : ''}`}
-                    style={{ height: '24px', minWidth: '24px', padding: '0 6px', fontSize: '10.5px' }}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        </PanelFrame>
 
         <div className="flex-between flex-wrap gap-2">
           <span className="section-label-muted" style={{ fontSize: '10px' }}>

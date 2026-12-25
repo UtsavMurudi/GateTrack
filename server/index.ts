@@ -12,7 +12,6 @@ import { sortRevisionsByUrgency } from './services/spacedRepetition.js';
 import {
   buildActivityHeatmap,
   buildDoneList,
-  computeFlexStreak,
   computeNextNearestWins,
 } from './services/activity.js';
 import { resolvePrerequisiteIds } from './services/prereqs.js';
@@ -187,7 +186,6 @@ export function createApp(): express.Express {
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
     const activityHeatmap = buildActivityHeatmap(db, today, 112);
-    const flexStreak = computeFlexStreak(db, today, activityHeatmap);
     const doneListToday = buildDoneList(db, today);
     const nextNearestWins = computeNextNearestWins(db, today, 3);
 
@@ -205,7 +203,6 @@ export function createApp(): express.Express {
       aliases: db.aliases,
       gateGrindSnapshot: db.gateGrindSnapshot,
       activityHeatmap,
-      flexStreak,
       doneListToday,
       nextNearestWins,
       ticktickStatus: {

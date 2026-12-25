@@ -1,13 +1,9 @@
 import React, { useState } from 'react';
-import type { ActivityHeatmapDay, FlexStreakSummary } from '@shared/types';
-import { SurfaceCard, PanelFrame, StatusDot, ActionButton } from '../ui';
-import { Flame, PauseCircle } from 'lucide-react';
+import type { ActivityHeatmapDay } from '@shared/types';
+import { SurfaceCard, PanelFrame, StatusDot } from '../ui';
 
 export interface ActivityHeatmapCardProps {
   heatmap: ActivityHeatmapDay[];
-  streak: FlexStreakSummary;
-  onToggleRestDay: (date: string, isRestDay: boolean) => Promise<void>;
-  onUpdateTargetDays: (days: number) => Promise<void>;
 }
 
 function formatDayDetail(cell: ActivityHeatmapDay): string {
@@ -18,23 +14,15 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
   if (cell.revisionsDone > 0) parts.push(`${cell.revisionsDone} rev`);
   if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} blk`);
   if (cell.ticktickMinutes > 0) parts.push(`${cell.ticktickMinutes}m TT`);
-  if (parts.length === 0) {
-    return cell.isRestDay ? 'Planned rest day (streak preserved)' : 'No logged activity';
-  }
-  return parts.join(' · ');
+  return parts.length === 0 ? 'No logged activity' : parts.join(' · ');
 }
 
-export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({
-  heatmap,
-  streak,
-  onToggleRestDay,
-  onUpdateTargetDays,
-}) => {
+export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatmap }) => {
   const todayCell = heatmap[heatmap.length - 1] ?? null;
   const [selected, setSelected] = useState<ActivityHeatmapDay | null>(null);
   const activeDetail = selected ?? todayCell;
+  const totalActiveDays = heatmap.filter((d) => d.isActive).length;
 
-  // Group flat array into columns of 7 days (16 weeks)
   const weeks: ActivityHeatmapDay[][] = [];
   for (let i = 0; i < heatmap.length; i += 7) {
     weeks.push(heatmap.slice(i, i + 7));
@@ -43,26 +31,13 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({
   return (
     <SurfaceCard
       className="col-span-7"
-      code="CONSISTENCY · FLEX STREAK"
-      title="Study Heatmap & Flex Streak"
-      status={streak.goalMetThisWeek ? 'olive' : 'amber'}
+      code="CONSISTENCY · 16 WEEKS"
+      title="Study Heatmap"
+      status={totalActiveDays > 0 ? 'olive' : 'cobalt'}
       titleBadge={
-        <span className={`badge ${streak.goalMetThisWeek ? 'badge-olive' : 'badge-amber'}`}>
-          <Flame size={10} />
-          {streak.creditedDaysIn7}/{streak.targetDaysPerWeek} this week
+        <span className="badge badge-neutral tabular-nums">
+          {totalActiveDays} active days (16w)
         </span>
-      }
-      headerRight={
-        todayCell ? (
-          <ActionButton
-            size="sm"
-            variant={streak.todayIsRestDay ? 'primary' : 'ghost'}
-            onClick={() => void onToggleRestDay(todayCell.date, !streak.todayIsRestDay)}
-          >
-            <PauseCircle size={12} />
-            {streak.todayIsRestDay ? 'Rest Day Active' : 'Mark Rest Day'}
-          </ActionButton>
-        ) : null
       }
     >
       <PanelFrame padding="md" className="flex-col gap-3">
@@ -78,7 +53,6 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({
                 const cls = [
                   'heatmap-cell',
                   `heatmap-lvl-${cell.level}`,
-                  cell.isRestDay && !cell.isActive ? 'heatmap-rest' : '',
                   cell.isToday ? 'heatmap-today' : '',
                   activeDetail?.date === cell.date ? 'heatmap-selected' : '',
                 ]
@@ -106,6 +80,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({
           <div className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11px' }}>
             {activeDetail ? (
               <>
+                <StatusDot color={activeDetail.isActive ? 'olive' : 'off'} />{' '}
                 <strong className="text-bright">{activeDetail.date}</strong> · {formatDayDetail(activeDetail)}
               </>
             ) : (
@@ -119,35 +94,6 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({
             ))}
             <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>More</span>
           </div>
-        </div>
-
-        <div className="flex-between flex-wrap gap-2 font-mono-tech tabular-nums" style={{ fontSize: '11px' }}>
-          <div className="flex-row gap-3 flex-wrap" style={{ alignItems: 'center' }}>
-            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
-              <StatusDot color={streak.goalMetThisWeek ? 'olive' : 'amber'} />
-              <strong className="text-bright">{streak.consecutiveWeeks}</strong> wk flex streak
-            </span>
-            <span className="text-muted">
-              {streak.activeDaysIn7} active + {streak.plannedRestDaysIn7} rest (last 7d)
-            </span>
-            <span className="text-dim">{streak.totalActiveDays} active days (16w)</span>
-          </div>
-          <label className="flex-row gap-1" style={{ alignItems: 'center', cursor: 'pointer' }}>
-            <span className="text-dim" style={{ fontSize: '10.5px' }}>Goal:</span>
-            <select
-              className="field-select"
-              aria-label="Weekly flex streak target days"
-              style={{ height: '26px', padding: '0 8px', fontSize: '11px', width: 'auto' }}
-              value={streak.targetDaysPerWeek}
-              onChange={(e) => void onUpdateTargetDays(Number(e.target.value))}
-            >
-              {[3, 4, 5, 6, 7].map((n) => (
-                <option key={n} value={n}>
-                  {n} of 7 days
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
       </PanelFrame>
     </SurfaceCard>

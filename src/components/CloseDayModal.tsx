@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { CloseDayResult, DayPlan } from '@shared/types';
 import { api } from '@/utils/api';
 import { clamp, formatClosedTime } from '@/utils/format';
+import { buildCloseDayOverrides } from '@/utils/closeDay';
 import type { NotifyOptions } from '@/App';
 import { FieldInput, InfoTip, PanelFrame, StatusDot, ActionButton, Modal } from './ui';
 
@@ -101,27 +102,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const overrides = showOverrides
-        ? blocks.map((b) => {
-            const completed = Boolean(blockDone[b.id]);
-            return completed
-              ? {
-                  blockId: b.id,
-                  actualMinutes: Math.max(1, Math.round(Number(blockMinutes[b.id]) || b.plannedMinutes)),
-                  completed: true,
-                }
-              : { blockId: b.id, completed: false };
-          })
-        : blocks.map((b) => {
-            const completed = Boolean(blockDone[b.id]);
-            return completed && b.actualMinutes !== undefined
-              ? {
-                  blockId: b.id,
-                  actualMinutes: Math.max(1, Math.round(b.actualMinutes)),
-                  completed: true,
-                }
-              : { blockId: b.id, completed };
-          });
+      const overrides = buildCloseDayOverrides(blocks, blockDone, blockMinutes, showOverrides);
 
       const result = await api.post<CloseDayResult>('/timetable/close-day', {
         date: todayPlan.date,

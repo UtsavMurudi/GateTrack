@@ -14,7 +14,7 @@ export function testKindLabel(kind: PlannedTest['kind']): string {
   return 'Test';
 }
 
-export function formatHours(hours: number): string {
+export function formatHoursInput(hours: number): string {
   return Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100);
 }
 

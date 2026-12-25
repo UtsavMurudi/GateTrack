@@ -95,20 +95,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     .sort((a, b) => (activeOrder.get(a.subjectId) ?? 0) - (activeOrder.get(b.subjectId) ?? 0));
   const featuredSubjects = activeMatches.length > 0 ? activeMatches : mastery.subjects.slice(0, 3);
   const showingActiveSubjects = activeMatches.length > 0;
-  const bufferLabel =
-    countdown.bufferDays === undefined
-      ? 'No backlog queued'
-      : countdown.bufferDays >= 0
-        ? `+${countdown.bufferDays}d buffer · On pace`
-        : `${countdown.bufferDays}d behind · Adjust cap`;
-
   const ringColors: Array<'olive' | 'amber' | 'cobalt' | 'red'> = ['olive', 'amber', 'cobalt', 'red'];
 
   const checklistSteps = [
     {
       done: setupChecklist.hasSubjects,
-      title: 'Sync Physics Wallah Curriculum',
-      desc: 'Use the Zen Browser extension, bookmarklet, or Paste Text/CSV import.',
+      title: 'Sync Curriculum & Subjects',
+      desc: 'Add subjects manually, import from the planner template, or use Paste Text/CSV import.',
       actionLabel: 'Open Sync Preview',
       onClick: onOpenSyncModal,
     },

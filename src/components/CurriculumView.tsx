@@ -15,24 +15,21 @@ import {
   ConfirmModal,
   SurfaceCard,
   FieldInput,
-  FieldSelect,
   PanelFrame,
   StatusDot,
   ActionButton,
   ProgressRing,
 } from './ui';
-import { SubjectRail, formatHours, listsForSubject } from './curriculum/SubjectRail';
+import { SubjectRail, formatHoursInput, listsForSubject } from './curriculum/SubjectRail';
 import { DppsPanel, type DppEditDraft } from './curriculum/DppsPanel';
 import { PlannedTestsPanel, type TestEditDraft } from './curriculum/PlannedTestsPanel';
 import { TargetHoursPanel } from './curriculum/TargetHoursPanel';
 import {
-  Bookmark,
   CalendarDays,
   Check,
   ChevronDown,
   Clock,
   ExternalLink,
-  Layers,
   Pencil,
   Plus,
   Save,
@@ -256,7 +253,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   React.useEffect(() => {
     const next: Record<string, string> = {};
     for (const section of activeSubject?.planSections ?? []) {
-      next[section.id] = formatHours(section.targetHours);
+      next[section.id] = formatHoursInput(section.targetHours);
     }
     setHourDrafts(next);
   }, [selectedId, planSectionsKey]);
@@ -1043,7 +1040,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         {totalHours > 0 && (
                           <span className="badge badge-neutral tabular-nums">
                             <Clock size={10} />
-                            {formatHours(totalHours)}h target
+                            {formatHoursInput(totalHours)}h target
                           </span>
                         )}
                         {sectionCount > 0 && (

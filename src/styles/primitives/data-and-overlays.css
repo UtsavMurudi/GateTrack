@@ -526,15 +526,17 @@
   gap: 3px;
 }
 .gh-cell {
+  appearance: none;
   position: relative;
   width: 12px;
   height: 12px;
   border-radius: 2px;
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
+  outline: none;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 130ms ease, filter 130ms ease, box-shadow 130ms ease;
+  transition: transform 130ms ease, filter 130ms ease;
 }
 .gh-cell-empty-pad {
   visibility: hidden;
@@ -558,126 +560,83 @@
   pointer-events: none;
   background: linear-gradient(
     125deg,
-    rgba(255, 255, 255, 0) 18%,
-    rgba(255, 255, 255, 0.52) 40%,
-    rgba(255, 255, 255, 0.1) 54%,
-    rgba(255, 255, 255, 0.28) 74%,
-    rgba(255, 255, 255, 0) 92%
+    rgba(255, 255, 255, 0) 22%,
+    rgba(255, 255, 255, 0.36) 44%,
+    rgba(255, 255, 255, 0.06) 58%,
+    rgba(255, 255, 255, 0.18) 76%,
+    rgba(255, 255, 255, 0) 94%
   );
   background-size: 220% 220%;
   background-position: 0% 0%;
   transition: background-position 260ms ease;
 }
 
-.gh-cell:hover,
-.gh-cell:focus-visible {
-  transform: scale(1.18);
+.gh-cell:hover {
+  transform: scale(1.16);
   z-index: 2;
-  outline: none;
-  filter: brightness(1.06);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 55%, transparent);
+  filter: brightness(1.08);
+}
+.gh-cell:focus-visible {
+  transform: scale(1.16);
+  z-index: 2;
+  outline: 1.5px solid color-mix(in srgb, var(--text-primary) 50%, transparent);
+  outline-offset: 1px;
 }
 .gh-cell:hover::after,
 .gh-cell:focus-visible::after {
   background-position: 100% 100%;
 }
 
-/* Color-consistent selective/earned-foil palette (same hue meaning in dark & light):
-   0: Neutral Empty (flat)
-   penalty: Muted Rose-Crimson Missed (flat)
-   1: GateGrind Steel-Blue Partial (flat)
-   2: Crisp Emerald Baseline Met (flat)
-   3: Earned Iridescent Teal-Emerald Foil (+1 over)
-   4: Earned Liquid Champagne-Gold Foil (+2+ over) */
+/* GitHub-style smooth monochromatic green gradient ramp with earned foil on +1 / +2+:
+   Dark mode (same green hue family as light mode, zero hard borders) */
 .foil-lvl-0 {
   background: #161b22;
-  border-color: rgba(240, 246, 252, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(240, 246, 252, 0.05);
 }
 .foil-penalty {
-  background: #9c3135;
-  border-color: #c94a4d;
+  background: #7d2d30;
 }
 .foil-lvl-1 {
-  background: #264f82;
-  border-color: #3f73b5;
+  background: #0e4429;
 }
 .foil-lvl-2 {
-  background: #0f7a58;
-  border-color: #1ca376;
+  background: #006d32;
 }
 .foil-lvl-3 {
-  background: linear-gradient(135deg, #0d9488 0%, #10b981 34%, #a7f3d0 52%, #06b6d4 74%, #0f766e 100%);
-  border-color: rgba(167, 243, 208, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 6px rgba(45, 212, 191, 0.42);
+  background: linear-gradient(135deg, #1b7f37 0%, #26a641 48%, #56d364 100%);
 }
 .foil-lvl-4 {
-  background: linear-gradient(
-    130deg,
-    #d97706 0%,
-    #f59e0b 24%,
-    #fef08a 46%,
-    #fffbeb 54%,
-    #fbbf24 72%,
-    #b45309 100%
-  );
-  border-color: rgba(254, 240, 138, 0.92);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.82),
-    0 0 8px rgba(251, 191, 36, 0.48);
+  background: linear-gradient(135deg, #26a641 0%, #39d353 42%, #b4f8c8 72%, #39d353 100%);
 }
 .gh-today {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pop-yellow, #ffe066) 80%, transparent);
+  /* Intentionally no thick box outline; inspect via hover caption */
 }
 .gh-selected {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 55%, transparent);
+  /* Intentionally no persistent outline box */
 }
 
-/* Light mode exact hue parity — flat up through Baseline, earned foil on +1 / +2+ */
+/* Light mode — classic GitHub green monochromatic gradient with subtle earned foil on +1 / +2+ */
 [data-theme="light"] .foil-lvl-0 {
   background: #ebedf0;
-  border-color: rgba(27, 31, 36, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(27, 31, 36, 0.05);
 }
 [data-theme="light"] .foil-penalty {
-  background: #e5675f;
-  border-color: #c94a43;
+  background: #e99a98;
 }
 [data-theme="light"] .foil-lvl-1 {
-  background: #7db5ff;
-  border-color: #4a85d6;
+  background: #9be9a8;
 }
 [data-theme="light"] .foil-lvl-2 {
-  background: #10b981;
-  border-color: #059669;
+  background: #40c463;
 }
 [data-theme="light"] .foil-lvl-3 {
-  background: linear-gradient(135deg, #0d9488 0%, #10b981 34%, #a7f3d0 52%, #06b6d4 74%, #0f766e 100%);
-  border-color: rgba(15, 118, 110, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 4px rgba(13, 148, 136, 0.32);
+  background: linear-gradient(135deg, #2ea043 0%, #30a14e 48%, #5cd37a 100%);
 }
 [data-theme="light"] .foil-lvl-4 {
-  background: linear-gradient(
-    130deg,
-    #d97706 0%,
-    #f59e0b 24%,
-    #fef08a 46%,
-    #fffbeb 54%,
-    #fbbf24 72%,
-    #b45309 100%
-  );
-  border-color: rgba(180, 83, 9, 0.75);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.85),
-    0 1px 5px rgba(217, 119, 6, 0.38);
+  background: linear-gradient(135deg, #1a6332 0%, #216e39 40%, #44a35d 72%, #195e2f 100%);
 }
-[data-theme="light"] .gh-today {
-  box-shadow: 0 0 0 1px rgba(180, 83, 9, 0.65);
-}
-[data-theme="light"] .gh-selected {
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.42);
-}
-[data-theme="light"] .gh-cell:hover,
-[data-theme="light"] .gh-cell:focus-visible {
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.48);
+[data-theme="light"] .gh-cell:hover {
+  filter: brightness(0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {

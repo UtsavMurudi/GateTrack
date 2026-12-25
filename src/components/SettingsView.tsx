@@ -41,6 +41,7 @@ export interface SettingsViewProps {
   onLoadDemo: () => Promise<void>;
   onWipeDemo: () => Promise<void>;
   onOpenOnboarding: () => void;
+  onOpenWalkthroughs: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -53,6 +54,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onLoadDemo,
   onWipeDemo,
   onOpenOnboarding,
+  onOpenWalkthroughs,
   onNotify,
 }) => {
   const [examDate, setExamDate] = useState(settings.examDate);
@@ -285,7 +287,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </span>
       </div>
 
-      <section className="metal-card flex-between flex-wrap gap-4" style={{ padding: '20px' }}>
+      <section className="metal-card flex-between flex-wrap gap-4" data-tour="set-snapshot-card" style={{ padding: '20px' }}>
         <div className="flex-col gap-2" style={{ minWidth: '220px' }}>
           <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.85 }}>
             System Snapshot · Backup · Theme
@@ -304,6 +306,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <Play size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
             Setup Wizard
+          </button>
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            onClick={onOpenWalkthroughs}
+          >
+            Walkthroughs
           </button>
           <button
             type="button"
@@ -327,8 +336,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <div className="bento-grid">
         {/* Exam Target & Capacity */}
+        <div className="col-span-6" data-tour="set-target-card" style={{ display: 'flex', flexDirection: 'column' }}>
         <SurfaceCard
-          className="col-span-6"
+          className="flex-1"
           code="Settings"
           title="Exam Target & Capacity"
           status="cobalt"
@@ -415,10 +425,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             accentColor="olive"
           />
         </SurfaceCard>
+        </div>
 
         {/* Mastery Weights (40/20/40) & TickTick Token */}
+        <div className="col-span-6" data-tour="set-weights-card" style={{ display: 'flex', flexDirection: 'column' }}>
         <SurfaceCard
-          className="col-span-6"
+          className="flex-1"
           code="WEIGHTS & SECRETS"
           title="Mastery Weights & TickTick API"
           status={ticktickStatus.configured ? 'olive' : 'amber'}
@@ -511,9 +523,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
           </PanelFrame>
         </SurfaceCard>
+        </div>
       </div>
 
       {/* GATE Grind Direct Sync & Companion Userscript */}
+      <div data-tour="set-gg-sync-card">
       <SurfaceCard
         code="THE GATE GRIND // SYNC"
         title="Direct Sync & Auto-Sync Userscript"
@@ -667,22 +681,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </PanelFrame>
         )}
       </SurfaceCard>
+      </div>
 
       {/* Backups, Restore & Demo Workspace */}
+      <div data-tour="set-backups-card">
       <SurfaceCard
         code="BACKUPS & WORKSPACE"
         title="JSON Backup, Restore & Demo Toggle"
         status={meta.isDemo ? 'amber' : 'olive'}
       >
         <div className="flex-row gap-2 flex-wrap">
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            onClick={onOpenOnboarding}
-          >
-            <Play size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Setup Wizard
-          </button>
           <button
             type="button"
             className="btn-rect hit-expand"
@@ -856,6 +864,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </PanelFrame>
         )}
       </SurfaceCard>
+      </div>
       <ConfirmModal
         open={wipeConfirmOpen}
         onClose={() => setWipeConfirmOpen(false)}

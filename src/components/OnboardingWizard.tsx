@@ -36,6 +36,7 @@ export interface OnboardingWizardProps {
   onThemeChange: (mode: ThemeMode) => void;
   onComplete: (navigateTab?: string) => Promise<void>;
   onSkip: () => Promise<void>;
+  onOpenWalkthroughs?: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -75,6 +76,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onThemeChange,
   onComplete,
   onSkip,
+  onOpenWalkthroughs,
   onNotify,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -949,6 +951,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     ? 'Add your first subject in Curriculum & DPPs (or paste a syllabus list via Sync) to unlock adaptive daily scheduling.'
                     : 'Head to Timetable to pick 2–3 active subjects and build today’s whole-block study queue.'}
               </div>
+              {onOpenWalkthroughs && (
+                <div style={{ marginTop: '10px' }}>
+                  <ActionButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={onOpenWalkthroughs}
+                  >
+                    Browse Feature Walkthroughs (all 13 tours)
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </ActionButton>
+                </div>
+              )}
             </div>
           </div>
         )}

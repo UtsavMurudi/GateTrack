@@ -434,7 +434,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             Revision Queue
           </h2>
         </div>
-        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+        <div className="flex-row gap-2 flex-wrap" data-tour="rev-header-controls" style={{ alignItems: 'center' }}>
           <span className={`badge ${dueCount > 0 ? 'badge-red' : 'badge-olive'}`}>
             {dueCount} DUE / {rows.length} TOTAL
           </span>
@@ -472,7 +472,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         </div>
       </div>
 
-      <div className="feedback-callout flex-between flex-wrap gap-3" style={{ padding: '14px 18px' }}>
+      <div className="feedback-callout flex-between flex-wrap gap-3" data-tour="rev-insights" style={{ padding: '14px 18px' }}>
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'inherit' }}>
             Retention Insights
@@ -512,7 +512,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       )}
 
       {nextDueRow && (
-        <div className="stem-box flex-col gap-3">
+        <div className="stem-box flex-col gap-3" data-tour="rev-active-card">
           <div className="flex-between flex-wrap gap-2">
             <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
               <StatusDot color={nextDueRow.daysOverdue > 0 ? 'red' : 'amber'} pulse={nextDueRow.daysOverdue > 0} />
@@ -627,6 +627,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         </div>
       )}
 
+      <div data-tour="rev-queue-list">
       <SurfaceCard
         code="REVISION METHOD GUIDE"
         title={`Scheduled Chapters (${rows.length})`}
@@ -651,7 +652,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           </div>
         }
       >
-        <form onSubmit={(e) => void handleAdd(e)} className="flex-col gap-2">
+        <form onSubmit={(e) => void handleAdd(e)} data-tour="rev-add-form" className="flex-col gap-2">
           <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
             <FieldInput
               label="Add Chapter Manually"
@@ -1161,6 +1162,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           )}
         </PanelFrame>
       </SurfaceCard>
+      </div>
     </div>
   );
 };

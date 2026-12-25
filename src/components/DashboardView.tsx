@@ -27,6 +27,7 @@ export interface DashboardViewProps {
   onLoadDemo: () => Promise<void>;
   onSeedTemplate: () => Promise<void>;
   onOpenOnboarding: () => void;
+  onOpenWalkthroughs: () => void;
   onDismissChecklist: () => Promise<void>;
   busyAction?: string | null;
 }
@@ -63,6 +64,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onLoadDemo,
   onSeedTemplate,
   onOpenOnboarding,
+  onOpenWalkthroughs,
   onDismissChecklist,
   busyAction,
 }) => {
@@ -174,6 +176,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return (
           <section
             className="blueprint-panel"
+            data-tour="dash-hero"
             style={{
               padding: '20px 22px',
               color: '#ffffff',
@@ -290,6 +293,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <Sparkles size={13} aria-hidden="true" />
                 {busyAction === 'demo' ? 'Loading Demo...' : 'Try Demo'}
               </ActionButton>
+              <ActionButton size="sm" variant="ghost" onClick={onOpenWalkthroughs}>
+                Browse Walkthroughs
+              </ActionButton>
               <ActionButton size="sm" variant="ghost" onClick={onOpenSyncModal}>
                 <Upload size={13} aria-hidden="true" />
                 Paste / JSON
@@ -402,6 +408,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           return (
             <div
               className="col-span-4"
+              data-tour="dash-today-ring"
               role="button"
               tabIndex={0}
               aria-label="Open Timetable for Today's Progress"
@@ -501,6 +508,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* TickTick Effort Ring */}
         <div
           className="col-span-4"
+          data-tour="dash-effort-ring"
           role="button"
           tabIndex={0}
           aria-label="Open Effort Telemetry"
@@ -587,6 +595,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Subject Mastery 40/20/40 */}
         <div
           className="col-span-4"
+          data-tour="dash-mastery-ring"
           style={{ display: 'flex', flexDirection: 'column' }}
         >
           <SurfaceCard
@@ -683,7 +692,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* CORKBOARD QUICK-ACTION LAUNCHER */}
-      <section className="corkboard-panel" aria-label="Quick Sprint Launchers" style={{ padding: '18px' }}>
+      <section className="corkboard-panel" data-tour="dash-corkboard" aria-label="Quick Sprint Launchers" style={{ padding: '18px' }}>
         <div
           style={{
             display: 'grid',
@@ -754,12 +763,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* CONSISTENCY HEATMAP, DONE TODAY & NEXT WINS */}
       {data.activityHeatmap && (
         <div className="bento-grid">
-          <ActivityHeatmapCard heatmap={data.activityHeatmap} />
-          <DoneListAndWinsCard
-            doneList={data.doneListToday ?? []}
-            nextWins={data.nextNearestWins ?? []}
-            onNavigate={onNavigate}
-          />
+          <div className="col-span-12" data-tour="dash-heatmap">
+            <ActivityHeatmapCard heatmap={data.activityHeatmap} />
+          </div>
+          <div className="col-span-12" data-tour="dash-wins">
+            <DoneListAndWinsCard
+              doneList={data.doneListToday ?? []}
+              nextWins={data.nextNearestWins ?? []}
+              onNavigate={onNavigate}
+            />
+          </div>
         </div>
       )}
 

@@ -217,7 +217,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             PYQ Mastery Tracker
           </h2>
         </div>
-        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+        <div className="flex-row gap-2 flex-wrap" data-tour="pyq-header-controls" style={{ alignItems: 'center' }}>
           <button
             type="button"
             className="declutter-chip"
@@ -264,6 +264,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         </div>
       </div>
 
+      <div data-tour="pyq-summary">
       <SurfaceCard
         code="SUMMARY"
         title="Overall PYQ Progress"
@@ -341,8 +342,10 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
           )}
         </div>
       </SurfaceCard>
+      </div>
 
       {gateGrindSnapshot?.aptitude ? (
+        <div data-tour="pyq-aptitude">
         <SurfaceCard
           code="THE GATE GRIND // APTITUDE READINESS"
           title="Aptitude"
@@ -385,6 +388,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             </PanelFrame>
           </div>
         </SurfaceCard>
+        </div>
       ) : (
         onOpenAutoSync && (
           <div className="flex-between flex-wrap gap-2" style={{ padding: '6px 2px' }}>
@@ -442,7 +446,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid-2" style={{ gap: '14px' }}>
+            <div className="grid-2" data-tour="pyq-subjects-grid" style={{ gap: '14px' }}>
               {visibleSubjects.map((subject) => {
                 const pct =
                   subject.pyqTarget > 0
@@ -592,6 +596,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
           )}
 
           {gateGrindSnapshot?.lists && gateGrindSnapshot.lists.length > 0 && (
+            <div data-tour="pyq-lists">
             <SurfaceCard
               code="THE GATE GRIND // SAVED LISTS MAPPING"
               title={`Saved Lists (${gateGrindSnapshot.lists.length})`}
@@ -676,13 +681,16 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                 </div>
               </PanelFrame>
             </SurfaceCard>
+            </div>
           )}
+          <div data-tour="pyq-analysis">
           <AnalysisWorkbench
             subjects={subjects}
             syncStamp={gateGrindSnapshot?.capturedAt}
             onRefresh={onRefresh}
             onNotify={onNotify}
           />
+          </div>
         </>
       )}
     </div>

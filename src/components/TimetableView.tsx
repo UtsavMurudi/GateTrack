@@ -51,6 +51,7 @@ export interface TimetableViewProps {
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
   openFocusBlockId?: string | null;
   onFocusRequestHandled?: () => void;
+  tourExpandGoalSeq?: number;
 }
 
 function formatDayHeading(iso: string, today: string): string {
@@ -111,6 +112,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   onNotify,
   openFocusBlockId,
   onFocusRequestHandled,
+  tourExpandGoalSeq = 0,
 }) => {
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [prereqInfo, setPrereqInfo] = useState<{
@@ -139,6 +141,10 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const [futureDaysRange, setFutureDaysRange] = useState<3 | 7 | 14>(7);
   const [collapsedFutureDates, setCollapsedFutureDates] = useState<Set<string>>(() => new Set());
   void countdown;
+
+  useEffect(() => {
+    if (tourExpandGoalSeq > 0) setGoalExpanded(true);
+  }, [tourExpandGoalSeq]);
 
   useEffect(() => {
     if (!openFocusBlockId) return;
@@ -344,6 +350,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         <div className="flex-row gap-2 flex-wrap">
           <span
             className="pace-timer-pill tabular-nums"
+            data-tour="tt-pace-pill"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -364,6 +371,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           <button
             type="button"
             className="btn-rect"
+            data-tour="tt-recalc-btn"
             disabled={recalcBusy}
             onClick={() => void handleRecalcFuture()}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: recalcBusy ? 'wait' : 'pointer' }}
@@ -371,6 +379,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             <RefreshCw size={12} />
             {recalcBusy ? 'Packing...' : 'Recalc Future Only'}
           </button>
+          <span data-tour="tt-close-day-btn" style={{ display: 'inline-flex' }}>
           <ActionButton
             size="sm"
             variant={isTodayClosed ? 'default' : 'primary'}
@@ -380,6 +389,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           >
             {isTodayClosed ? 'Day Closed · Re-close' : 'Close Day & Update Pace'}
           </ActionButton>
+          </span>
         </div>
       </div>
 
@@ -402,6 +412,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       {/* Collapsible Goal Summary Strip */}
       <div
         className="surface-card"
+        data-tour="tt-goal-strip"
         style={{
           padding: '12px 16px',
           display: 'flex',
@@ -453,7 +464,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       </div>
 
       {goalExpanded && (
-        <div className="view-transition-in">
+        <div className="view-transition-in" data-tour="tt-goal-panel">
           <GoalPlannerPanel
             today={today}
             subjects={subjects}
@@ -469,6 +480,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       )}
 
       {/* Today's Study List Card */}
+      <div data-tour="tt-today-card">
       <SurfaceCard
         code="TODAY"
         title={todayPlan ? formatDayHeading(todayPlan.date, today) : 'Today'}
@@ -486,6 +498,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             <button
               type="button"
               className="btn-rect hit-expand"
+              data-tour="tt-add-item-btn"
               disabled={!todayPlan}
               title={
                 todayPlan?.closed
@@ -612,6 +625,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 <button
                   type="button"
                   className="btn-rect hit-expand"
+                  data-tour="tt-focus-btn"
                   onClick={() => setFocusTarget({ date: todayPlan.date, blockId: activeFocusBlock.id })}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 >
@@ -845,9 +859,10 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           )}
         </PanelFrame>
       </SurfaceCard>
+      </div>
 
       {/* Future Days Range Switcher + Grid */}
-      <div className="flex-between flex-wrap gap-2">
+      <div className="flex-between flex-wrap gap-2" data-tour="tt-future-section">
         <div className="section-label">UPCOMING DAYS ({Math.min(futureDaysRange, futurePlans.length)})</div>
         <div className="seg" role="tablist" aria-label="Upcoming days range">
           {([3, 7, 14] as const).map((days) => (
@@ -1004,7 +1019,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 
       {/* Recent Pace EWMA History */}
       {meta.paceHistory.length > 0 && (
-        <div id="closed-days-log" style={{ scrollMarginTop: '72px' }}>
+        <div id="closed-days-log" data-tour="tt-closed-log" style={{ scrollMarginTop: '72px' }}>
           <SurfaceCard code="PACE HISTORY" title="Closed Days Log" status="olive">
           {meta.paceHistory.length >= 2 && (
             <PanelFrame padding="sm" className="flex-col gap-1">

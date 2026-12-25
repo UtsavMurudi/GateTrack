@@ -43,9 +43,17 @@ import { SyncDiffModal } from '@/components/SyncDiffModal';
 import { PwAutoSyncModal } from '@/components/PwAutoSyncModal';
 import { CloseDayModal } from '@/components/CloseDayModal';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
+import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
+import { WalkthroughSpotlight } from '@/components/WalkthroughSpotlight';
+import {
+  readCompletedWalkthroughs,
+  writeCompletedWalkthroughs,
+  type WalkthroughItem,
+} from '@/data/walkthroughs';
 import {
   BookOpen,
   CalendarDays,
+  HelpCircle,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -189,6 +197,13 @@ export const App: React.FC = () => {
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingAutoShownRef = useRef(false);
+  const [walkthroughHubOpen, setWalkthroughHubOpen] = useState(false);
+  const [activeWalkthrough, setActiveWalkthrough] = useState<WalkthroughItem | null>(null);
+  const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
+  const [completedWalkthroughs, setCompletedWalkthroughs] = useState<Set<string>>(() =>
+    readCompletedWalkthroughs(),
+  );
+  const [tourExpandGoalSeq, setTourExpandGoalSeq] = useState(0);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastCounter = useRef(1);
@@ -427,6 +442,44 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleTourExpandGoal = useCallback(() => {
+    setTourExpandGoalSeq((n) => n + 1);
+  }, []);
+
+  const handleCloseWalkthrough = useCallback(() => {
+    setActiveWalkthrough(null);
+  }, []);
+
+  const handleBackToWalkthroughHub = useCallback(() => {
+    setActiveWalkthrough(null);
+    setWalkthroughHubOpen(true);
+  }, []);
+
+  const handleStartWalkthrough = useCallback((item: WalkthroughItem) => {
+    setWalkthroughHubOpen(false);
+    setActiveWalkthrough(item);
+    setWalkthroughStepIndex(0);
+    setActiveTab(item.tab);
+  }, [setActiveTab]);
+
+  const handleCompleteWalkthrough = useCallback((walkthroughId: string) => {
+    setCompletedWalkthroughs((prev) => {
+      const next = new Set(prev);
+      next.add(walkthroughId);
+      writeCompletedWalkthroughs(next);
+      return next;
+    });
+    setActiveWalkthrough(null);
+    notify('Walkthrough completed! Open Guide anytime to replay or explore more.', 'olive');
+  }, [notify]);
+
+  const handleResetWalkthroughs = useCallback(() => {
+    const empty = new Set<string>();
+    setCompletedWalkthroughs(empty);
+    writeCompletedWalkthroughs(empty);
+    notify('Walkthrough progress reset.', 'cobalt');
+  }, [notify]);
+
   const fetchPendingPreviews = useCallback(async () => {
     if (document.visibilityState === 'hidden') return;
     try {
@@ -567,6 +620,7 @@ export const App: React.FC = () => {
           </div>
 
           {!railCollapsed && (
+            <div data-tour="rail-countdown">
             <PanelFrame padding="sm" className="flex-between">
               <div>
                 <span
@@ -604,12 +658,13 @@ export const App: React.FC = () => {
                 </div>
               </div>
             </PanelFrame>
+            </div>
           )}
 
           {/* Navigation */}
           <div>
             {!railCollapsed && <div className="section-label rail-nav-label">Study</div>}
-            <nav className="rail-nav">
+            <nav className="rail-nav" data-tour="rail-nav">
               {NAV_ITEMS.map((item) => {
                 const isActive = item.key === activeTab;
                 return (
@@ -766,10 +821,25 @@ export const App: React.FC = () => {
                 )}
               </div>
             )}
-            <ThemeSwitch mode={mode} onChange={handleModeChange} />
+            <div data-tour="topbar-theme" style={{ display: 'inline-flex' }}>
+              <ThemeSwitch mode={mode} onChange={handleModeChange} />
+            </div>
             <button
               type="button"
               className="btn-rect"
+              data-tour="topbar-guide"
+              onClick={() => setWalkthroughHubOpen(true)}
+              aria-label="Open feature walkthroughs guide"
+              title="Feature Walkthroughs & Guide"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
+            >
+              <HelpCircle size={12} aria-hidden="true" />
+              Guide
+            </button>
+            <button
+              type="button"
+              className="btn-rect"
+              data-tour="topbar-sync"
               onClick={() => {
                 if (pendingPreviews.length > 0) {
                   void openPendingPreview(pendingPreviews[0].previewId);
@@ -814,6 +884,7 @@ export const App: React.FC = () => {
                 onLoadDemo={handleLoadDemo}
                 onSeedTemplate={handleSeedTemplate}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
+                onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
                 onDismissChecklist={handleDismissChecklist}
                 busyAction={busyAction}
               />
@@ -850,6 +921,7 @@ export const App: React.FC = () => {
                 onNotify={notify}
                 openFocusBlockId={focusRequestBlockId}
                 onFocusRequestHandled={() => setFocusRequestBlockId(null)}
+                tourExpandGoalSeq={tourExpandGoalSeq}
               />
             )}
 
@@ -898,6 +970,7 @@ export const App: React.FC = () => {
                 onLoadDemo={handleLoadDemo}
                 onWipeDemo={handleWipeDemo}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
+                onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
                 onNotify={notify}
               />
             )}
@@ -953,9 +1026,33 @@ export const App: React.FC = () => {
           onThemeChange={handleModeChange}
           onComplete={handleOnboardingComplete}
           onSkip={handleOnboardingSkip}
+          onOpenWalkthroughs={() => {
+            setOnboardingOpen(false);
+            setWalkthroughHubOpen(true);
+          }}
           onNotify={notify}
         />
       )}
+
+      <WalkthroughHubModal
+        open={walkthroughHubOpen}
+        completedIds={completedWalkthroughs}
+        onClose={() => setWalkthroughHubOpen(false)}
+        onStartWalkthrough={handleStartWalkthrough}
+        onResetProgress={handleResetWalkthroughs}
+        onOpenSetupWizard={() => setOnboardingOpen(true)}
+      />
+
+      <WalkthroughSpotlight
+        walkthrough={activeWalkthrough}
+        stepIndex={walkthroughStepIndex}
+        onStepChange={setWalkthroughStepIndex}
+        onNavigateTab={setActiveTab}
+        onExpandGoalPlanner={handleTourExpandGoal}
+        onComplete={handleCompleteWalkthrough}
+        onBackToHub={handleBackToWalkthroughHub}
+        onClose={handleCloseWalkthrough}
+      />
 
       {/* STICKY MOBILE BOTTOM NAV (<= 640px) */}
       <nav className="mobile-bottom-nav" aria-label="Quick navigation">

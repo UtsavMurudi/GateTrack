@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   SR_INTERVALS,
+  applyFsrsRevisionReview,
   applyRevisionReview,
   createRevisionRow,
   sortRevisionsByUrgency,
@@ -94,4 +95,38 @@ test('auto-rise urgency sorting places overdue low-confidence chapters first', (
   assert.equal(sorted[0].isDue, true);
   assert.equal(sorted[0].daysOverdue, 8);
   assert.equal(sorted[2].isDue, false);
+});
+
+test('completedDate defaults to date, stays preserved across reviews, and backfills legacy rows', () => {
+  const row = createRevisionRow({
+    id: 'c1',
+    subjectId: 'os',
+    subjectName: 'Operating Systems',
+    chapterTitle: 'Deadlocks',
+    date: '2026-11-10',
+    completedDate: '2026-11-01',
+    stageIndex: 0,
+  });
+  assert.equal(row.completedDate, '2026-11-01');
+  assert.equal(row.lastRevisedDate, '2026-11-10');
+  assert.equal(row.nextDueDate, '2026-11-13');
+
+  const afterFsrs = applyFsrsRevisionReview(row, 'high', '2026-11-13');
+  assert.equal(afterFsrs.completedDate, '2026-11-01');
+  assert.equal(afterFsrs.lastRevisedDate, '2026-11-13');
+
+  const defaulted = createRevisionRow({
+    id: 'c2',
+    subjectId: 'os',
+    subjectName: 'Operating Systems',
+    chapterTitle: 'Threads',
+    date: '2026-11-05',
+  });
+  assert.equal(defaulted.completedDate, '2026-11-05');
+
+  // Legacy row missing completedDate should backfill from its original lastRevisedDate
+  const legacy = { ...defaulted, completedDate: undefined };
+  const afterLegacyReview = applyRevisionReview(legacy, 'medium', '2026-11-20');
+  assert.equal(afterLegacyReview.completedDate, '2026-11-05');
+  assert.equal(afterLegacyReview.lastRevisedDate, '2026-11-20');
 });

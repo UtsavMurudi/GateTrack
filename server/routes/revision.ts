@@ -3,8 +3,11 @@ import { Router } from 'express';
 import type { ConfidenceLevel } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import {
+  addDays,
   applyFsrsRevisionReview,
   createRevisionRow,
+  enrichRevisionRow,
+  intervalForStage,
   sortRevisionsByUrgency,
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
@@ -44,24 +47,45 @@ revisionRouter.get('/interleaved-drill', (req, res) => {
 });
 
 revisionRouter.post('/', (req, res) => {
-  const { subjectId, subjectName, chapterId, chapterTitle, confidence, stageIndex, notes } =
-    req.body as {
-      subjectId?: string;
-      subjectName?: string;
-      chapterId?: string;
-      chapterTitle?: string;
-      confidence?: ConfidenceLevel;
-      stageIndex?: number;
-      notes?: string;
-    };
+  const {
+    subjectId,
+    subjectName,
+    chapterId,
+    chapterTitle,
+    confidence,
+    stageIndex,
+    notes,
+    date,
+    completedDate,
+  } = req.body as {
+    subjectId?: string;
+    subjectName?: string;
+    chapterId?: string;
+    chapterTitle?: string;
+    confidence?: ConfidenceLevel;
+    stageIndex?: number;
+    notes?: string;
+    date?: string;
+    completedDate?: string;
+  };
 
   if (!chapterTitle || !chapterTitle.trim()) {
     res.status(400).json({ error: 'Chapter title is required.' });
     return;
   }
+  if (date !== undefined && date !== '' && !isValidIsoDate(date)) {
+    res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
+    return;
+  }
+  if (completedDate !== undefined && completedDate !== '' && !isValidIsoDate(completedDate)) {
+    res.status(400).json({ error: 'completedDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
 
   const created = mutateDatabase((db) => {
-    const today = getTodayLocal(db.settings.timezoneOffset);
+    const localToday = getTodayLocal(db.settings.timezoneOffset);
+    const effectiveDate = date || completedDate || localToday;
+    const effectiveCompletedDate = completedDate || effectiveDate;
     const subj = subjectId ? db.subjects.find((s) => s.id === subjectId) : undefined;
     const row = createRevisionRow({
       id: `rev-${randomUUID().slice(0, 8)}`,
@@ -69,7 +93,8 @@ revisionRouter.post('/', (req, res) => {
       subjectName: subj?.name ?? subjectName?.trim() ?? 'General',
       chapterId,
       chapterTitle: chapterTitle.trim(),
-      date: today,
+      date: effectiveDate,
+      completedDate: effectiveCompletedDate,
       stageIndex: stageIndex ?? 0,
       confidence: confidence ?? 'medium',
       autoAdded: false,
@@ -78,7 +103,7 @@ revisionRouter.post('/', (req, res) => {
     db.revisions.push(row);
     return {
       row,
-      rows: sortRevisionsByUrgency(db.revisions, today),
+      rows: sortRevisionsByUrgency(db.revisions, localToday),
     };
   });
 
@@ -105,9 +130,10 @@ revisionRouter.post('/:id/review', (req, res) => {
     const idx = db.revisions.findIndex((r) => r.id === req.params.id);
     if (idx === -1) return null;
     const prev = db.revisions[idx];
-    const today = date || getTodayLocal(db.settings.timezoneOffset);
+    const localToday = getTodayLocal(db.settings.timezoneOffset);
+    const reviewDate = date || localToday;
     const dr = clampDesiredRetention(db.settings.srDesiredRetention);
-    const updated = applyFsrsRevisionReview(prev, confidence, today, note, dr, overrideStageIndex);
+    const updated = applyFsrsRevisionReview(prev, confidence, reviewDate, note, dr, overrideStageIndex);
     db.revisions[idx] = updated;
 
     const transitionSummary =
@@ -122,7 +148,7 @@ revisionRouter.post('/:id/review', (req, res) => {
     return {
       row: updated,
       transitionSummary,
-      rows: sortRevisionsByUrgency(db.revisions, today),
+      rows: sortRevisionsByUrgency(db.revisions, localToday),
     };
   });
 
@@ -134,10 +160,50 @@ revisionRouter.post('/:id/review', (req, res) => {
 });
 
 revisionRouter.patch('/:id', (req, res) => {
-  const updated = mutateDatabase((db) => {
+  const body = req.body as {
+    chapterTitle?: string;
+    subjectName?: string;
+    notes?: string;
+    completedDate?: string;
+    lastRevisedDate?: string;
+    historyDateUpdate?: { index: number; date: string };
+  };
+
+  if (body.completedDate !== undefined && !isValidIsoDate(body.completedDate)) {
+    res.status(400).json({ error: 'completedDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
+  if (body.lastRevisedDate !== undefined && !isValidIsoDate(body.lastRevisedDate)) {
+    res.status(400).json({ error: 'lastRevisedDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
+  if (body.historyDateUpdate !== undefined) {
+    const h = body.historyDateUpdate;
+    if (
+      !h ||
+      typeof h !== 'object' ||
+      !Number.isInteger(h.index) ||
+      h.index < 0 ||
+      !isValidIsoDate(h.date)
+    ) {
+      res
+        .status(400)
+        .json({ error: 'historyDateUpdate must include a non-negative integer index and valid YYYY-MM-DD date.' });
+      return;
+    }
+  }
+
+  const outcome = mutateDatabase((db) => {
     const row = db.revisions.find((r) => r.id === req.params.id);
-    if (!row) return null;
-    const body = req.body as { chapterTitle?: string; subjectName?: string; notes?: string };
+    if (!row) return { errorStatus: 404 as const, error: 'Revision row not found.' };
+
+    if (body.historyDateUpdate !== undefined) {
+      if (body.historyDateUpdate.index >= (row.history?.length ?? 0)) {
+        return { errorStatus: 400 as const, error: 'historyDateUpdate.index is out of range.' };
+      }
+      row.history[body.historyDateUpdate.index].date = body.historyDateUpdate.date;
+    }
+
     if (body.chapterTitle !== undefined && body.chapterTitle.trim()) {
       row.chapterTitle = body.chapterTitle.trim();
     }
@@ -145,13 +211,36 @@ revisionRouter.patch('/:id', (req, res) => {
       row.subjectName = body.subjectName.trim();
     }
     if (body.notes !== undefined) row.notes = body.notes;
-    return row;
+
+    let recalcDue = false;
+    if (body.completedDate !== undefined) {
+      row.completedDate = body.completedDate;
+      if ((row.totalRevisions || 0) === 0 && body.lastRevisedDate === undefined) {
+        row.lastRevisedDate = body.completedDate;
+        recalcDue = true;
+      }
+    }
+    if (body.lastRevisedDate !== undefined) {
+      row.lastRevisedDate = body.lastRevisedDate;
+      recalcDue = true;
+    }
+    if (recalcDue) {
+      const interval = Math.max(1, row.intervalDays || intervalForStage(row.stageIndex));
+      row.nextDueDate = addDays(row.lastRevisedDate, interval);
+    }
+
+    const localToday = getTodayLocal(db.settings.timezoneOffset);
+    return {
+      row: enrichRevisionRow(row, localToday),
+      rows: sortRevisionsByUrgency(db.revisions, localToday),
+    };
   });
-  if (!updated) {
-    res.status(404).json({ error: 'Revision row not found.' });
+
+  if ('errorStatus' in outcome && outcome.errorStatus !== undefined) {
+    res.status(outcome.errorStatus).json({ error: outcome.error });
     return;
   }
-  res.json({ row: updated });
+  res.json(outcome);
 });
 
 revisionRouter.delete('/:id', (req, res) => {

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CloseDayResult, DayPlan } from '@shared/types';
 import { api } from '@/utils/api';
-import { clamp } from '@/utils/format';
+import { clamp, formatClosedTime } from '@/utils/format';
+import type { NotifyOptions } from '@/App';
 import { FieldInput, InfoTip, PanelFrame, StatusDot, ActionButton, Modal } from './ui';
 
 export interface CloseDayModalProps {
@@ -10,8 +11,9 @@ export interface CloseDayModalProps {
   todayPlan: DayPlan | null;
   currentPaceFactor: number;
   ewmaAlpha: number;
-  onClosed: (result: CloseDayResult) => void;
-  onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
+  onClosed: (result: CloseDayResult) => void | Promise<void>;
+  onViewLog?: () => void;
+  onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
 }
 
 export const CloseDayModal: React.FC<CloseDayModalProps> = ({
@@ -21,9 +23,12 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
   currentPaceFactor,
   ewmaAlpha,
   onClosed,
+  onViewLog,
   onNotify,
 }) => {
   const blocks = useMemo(() => todayPlan?.blocks ?? [], [todayPlan]);
+  const isAlreadyClosed = Boolean(todayPlan?.closed);
+  const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
   const [totalActual, setTotalActual] = useState('');
   const [showOverrides, setShowOverrides] = useState(false);
   const [blockMinutes, setBlockMinutes] = useState<Record<string, string>>({});
@@ -117,10 +122,13 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
         blockOverrides: overrides,
       });
 
-      onClosed(result);
+      await onClosed(result);
       onNotify(
         `Day closed · Pace ${result.previousEwma.toFixed(2)}× → ${result.newEwma.toFixed(2)}× · ${result.rolledOverBlocks} block(s) rolled smoothly into tomorrow+`,
-        'olive'
+        'olive',
+        onViewLog
+          ? { durationMs: 8000, action: { label: 'View Log', onClick: onViewLog } }
+          : { durationMs: 8000 },
       );
       onClose();
     } catch (err) {
@@ -154,13 +162,31 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
               disabled={busy || !todayPlan}
               onClick={() => void handleCloseDay()}
             >
-              {busy ? 'Closing Day...' : 'Close Day & Roll Forward'}
+              {busy
+                ? isAlreadyClosed
+                  ? 'Updating...'
+                  : 'Closing Day...'
+                : isAlreadyClosed
+                  ? 'Update Closed Day & Re-pack'
+                  : 'Close Day & Roll Forward'}
             </ActionButton>
           </div>
         </div>
       }
     >
       <div className="flex-col gap-3">
+        {isAlreadyClosed && (
+          <div className="ui-alert ui-alert-info" role="status">
+            <StatusDot color="olive" />
+            <span>
+              Today was already closed
+              {closedTimeLabel ? ` at ${closedTimeLabel}` : ''}
+              {todayPlan?.ewmaAfter !== undefined ? ` (EWMA ${todayPlan.ewmaAfter.toFixed(2)}×)` : ''}.
+              {' '}Submitting again updates today&apos;s pace and re-packs future days.
+            </span>
+          </div>
+        )}
+
         {error && (
           <div className="ui-alert ui-alert-danger">
             <StatusDot color="red" />

@@ -4,7 +4,7 @@ import type {
   BlockType,
   ScheduledBlock,
 } from '@shared/types';
-import { formatMinutes } from '@/utils/format';
+import { formatClosedTime, formatMinutes } from '@/utils/format';
 import {
   SurfaceCard,
   RangeSlider,
@@ -682,19 +682,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* LOWER INSTRUMENT GRID: M-02 Today's Timetable + M-05 Spaced Repetition */}
       <div className="bento-grid">
-        {/* M-02: Today's Frozen Timetable */}
+        {/* M-02: Today's Frozen / Closed Timetable */}
         <SurfaceCard
           className="col-span-5"
           title="Today's Timetable"
           titleBadge={
-            <span className="badge badge-cobalt">
-              <Lock size={10} />
-              {todayPlan?.frozen ? 'Frozen' : 'Active'}
-            </span>
+            todayPlan?.closed ? (
+              <span className="badge badge-olive">
+                <CheckCircle2 size={10} aria-hidden="true" />
+                Closed{formatClosedTime(todayPlan.closedAt) ? ` · ${formatClosedTime(todayPlan.closedAt)}` : ''}
+              </span>
+            ) : (
+              <span className="badge badge-cobalt">
+                <Lock size={10} aria-hidden="true" />
+                {todayPlan?.frozen ? 'Frozen' : 'Active'}
+              </span>
+            )
           }
           headerRight={
-            <ActionButton size="sm" onClick={onOpenCloseDay} disabled={!todayPlan}>
-              Close Day &amp; Update Pace
+            <ActionButton
+              size="sm"
+              status={todayPlan?.closed ? 'olive' : undefined}
+              onClick={onOpenCloseDay}
+              disabled={!todayPlan}
+            >
+              {todayPlan?.closed ? 'Day Closed · Re-close' : 'Close Day & Update Pace'}
             </ActionButton>
           }
         >

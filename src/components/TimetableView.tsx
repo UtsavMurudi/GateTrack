@@ -11,6 +11,7 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
+import { formatClosedTime } from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
   SurfaceCard,
@@ -21,7 +22,7 @@ import {
   StatusDot,
   ActionButton,
 } from './ui';
-import { ArrowRight, CalendarDays, Check, ChevronDown, Lock, Play, Plus, RefreshCw, SlidersHorizontal, Unlock, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Lock, Play, Plus, RefreshCw, SlidersHorizontal, Unlock, X } from 'lucide-react';
 import { FocusDrawer } from './FocusDrawer';
 import { GoalPlannerPanel, type GoalPatchPayload } from './GoalPlannerPanel';
 import { AddBlockModal } from './AddBlockModal';
@@ -281,6 +282,16 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const todayDonePct = todayPlannedMinutes > 0
     ? Math.min(100, Math.round((todayCompletedMinutes / todayPlannedMinutes) * 100))
     : 0;
+  const isTodayClosed = Boolean(todayPlan?.closed);
+  const sortedPaceHistory = [...meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
+  const todayHistoryIdx = todayPlan
+    ? sortedPaceHistory.findIndex((h) => h.date === todayPlan.date)
+    : -1;
+  const todayClosedEntry = todayHistoryIdx >= 0 ? sortedPaceHistory[todayHistoryIdx] : null;
+  const previousEwma = todayHistoryIdx > 0 ? sortedPaceHistory[todayHistoryIdx - 1].ewmaAfter : undefined;
+  const effectiveDailyFactor = todayPlan?.dailyPaceFactor ?? todayClosedEntry?.dailyFactor;
+  const effectiveEwmaAfter = todayPlan?.ewmaAfter ?? todayClosedEntry?.ewmaAfter;
+  const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
   const activeCount = settings.activeSubjectIds?.length ?? 0;
   const capHours = (settings.weekdayCapacityMinutes / 60).toFixed(1);
   const nextBlockAfterFocus = (() => {
@@ -336,12 +347,12 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           </button>
           <ActionButton
             size="sm"
-            variant="primary"
-            status="amber"
+            variant={isTodayClosed ? 'default' : 'primary'}
+            status={isTodayClosed ? 'olive' : 'amber'}
             disabled={!todayPlan}
             onClick={onOpenCloseDay}
           >
-            Close Day &amp; Update Pace
+            {isTodayClosed ? 'Day Closed · Re-close' : 'Close Day & Update Pace'}
           </ActionButton>
         </div>
       </div>
@@ -435,15 +446,28 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       <SurfaceCard
         code="TODAY"
         title={todayPlan ? formatDayHeading(todayPlan.date, today) : 'Today'}
-        status={todayPlan && todayPlan.blocks.length > 0 ? 'cobalt' : 'amber'}
+        titleBadge={
+          isTodayClosed ? (
+            <span className="badge badge-olive">
+              <CheckCircle2 size={11} aria-hidden="true" />
+              Closed{closedTimeLabel ? ` · ${closedTimeLabel}` : ''}
+            </span>
+          ) : undefined
+        }
+        status={isTodayClosed ? 'olive' : todayPlan && todayPlan.blocks.length > 0 ? 'cobalt' : 'amber'}
         headerRight={
           <div className="flex-row gap-2 flex-wrap">
             <button
               type="button"
               className="btn-rect hit-expand"
               disabled={!todayPlan || todayPlan.closed}
+              title={
+                todayPlan?.closed
+                  ? 'Today is closed — re-close to adjust today or add items to tomorrow.'
+                  : undefined
+              }
               onClick={() => setAddModalDate(todayPlan?.date ?? today)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: todayPlan?.closed ? 'not-allowed' : 'pointer' }}
             >
               <Plus size={12} />
               Add Item
@@ -465,6 +489,45 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           </div>
         }
       >
+        {isTodayClosed && (
+          <div
+            className="ui-alert ui-alert-success flex-between flex-wrap gap-2 tabular-nums"
+            role="status"
+            style={{ marginBottom: '12px' }}
+          >
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <StatusDot color="olive" />
+              <span className="font-mono-tech" style={{ fontSize: '12px' }}>
+                <strong>Day closed</strong>
+                {closedTimeLabel ? ` at ${closedTimeLabel}` : ''}
+                {effectiveDailyFactor !== undefined ? ` · Daily ${effectiveDailyFactor.toFixed(2)}×` : ''}
+                {effectiveEwmaAfter !== undefined
+                  ? previousEwma !== undefined
+                    ? ` · EWMA ${previousEwma.toFixed(2)}× → ${effectiveEwmaAfter.toFixed(2)}×`
+                    : ` · EWMA ${effectiveEwmaAfter.toFixed(2)}×`
+                  : ''}
+                {todayClosedEntry
+                  ? ` · ${todayClosedEntry.completedBlocks} completed, ${todayClosedEntry.rolledOverBlocks} rolled forward`
+                  : ''}
+              </span>
+            </div>
+            {meta.paceHistory.length > 0 && (
+              <ActionButton
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                  document
+                    .getElementById('closed-days-log')
+                    ?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+                }}
+              >
+                View Log ↓
+              </ActionButton>
+            )}
+          </div>
+        )}
+
         {activeFocusBlock && todayPlan && (
           <div className="stem-box" style={{ marginBottom: '12px' }}>
             <div className="flex-between flex-wrap gap-3">
@@ -823,7 +886,8 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 
       {/* Recent Pace EWMA History */}
       {meta.paceHistory.length > 0 && (
-        <SurfaceCard code="PACE HISTORY" title="Closed Days Log" status="olive">
+        <div id="closed-days-log" style={{ scrollMarginTop: '72px' }}>
+          <SurfaceCard code="PACE HISTORY" title="Closed Days Log" status="olive">
           {meta.paceHistory.length >= 2 && (
             <PanelFrame padding="sm" className="flex-col gap-1">
               <div className="flex-between font-mono-tech" style={{ fontSize: '11px' }}>
@@ -869,22 +933,31 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {[...meta.paceHistory].reverse().slice(0, 10).map((entry) => (
-                    <tr key={entry.date}>
-                      <td className="font-mono-tech text-bright">{entry.date}</td>
-                      <td className="font-mono-tech">{entry.plannedMinutes}m</td>
-                      <td className="font-mono-tech">{entry.actualMinutes}m</td>
-                      <td className="font-mono-tech text-cobalt">{entry.dailyFactor.toFixed(2)}×</td>
-                      <td className="font-mono-tech text-amber">{entry.ewmaAfter.toFixed(2)}×</td>
-                      <td className="font-mono-tech text-olive">{entry.completedBlocks}</td>
-                      <td className="font-mono-tech">{entry.rolledOverBlocks}</td>
-                    </tr>
-                  ))}
+                  {[...meta.paceHistory].reverse().slice(0, 10).map((entry) => {
+                    const isTodayRow = entry.date === today;
+                    return (
+                      <tr key={entry.date} className={isTodayRow ? 'row-focus-active' : undefined}>
+                        <td className="font-mono-tech text-bright">
+                          <span className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                            {entry.date}
+                            {isTodayRow && <span className="badge badge-olive">Today</span>}
+                          </span>
+                        </td>
+                        <td className="font-mono-tech">{entry.plannedMinutes}m</td>
+                        <td className="font-mono-tech">{entry.actualMinutes}m</td>
+                        <td className="font-mono-tech text-cobalt">{entry.dailyFactor.toFixed(2)}×</td>
+                        <td className="font-mono-tech text-amber">{entry.ewmaAfter.toFixed(2)}×</td>
+                        <td className="font-mono-tech text-olive">{entry.completedBlocks}</td>
+                        <td className="font-mono-tech">{entry.rolledOverBlocks}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </PanelFrame>
-        </SurfaceCard>
+          </SurfaceCard>
+        </div>
       )}
 
       <FocusDrawer

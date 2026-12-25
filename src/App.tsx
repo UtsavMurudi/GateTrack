@@ -422,6 +422,16 @@ export const App: React.FC = () => {
     setSyncModalOpen(true);
   };
 
+  const handleViewClosedLog = useCallback(() => {
+    setActiveTab('timetable');
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.setTimeout(() => {
+      document
+        .getElementById('closed-days-log')
+        ?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    }, 80);
+  }, [setActiveTab]);
+
   const activeNav = NAV_ITEMS.find((n) => n.key === activeTab) ?? NAV_ITEMS[0];
   const connTone = connection === 'online' ? 'olive' : connection === 'offline' ? 'amber' : 'cobalt';
   const connLabel = connection === 'online' ? 'Online' : connection === 'offline' ? 'Offline' : 'Link…';
@@ -821,9 +831,10 @@ export const App: React.FC = () => {
         todayPlan={data?.todayPlan ?? null}
         currentPaceFactor={data?.meta.currentPaceFactor ?? 1}
         ewmaAlpha={data?.settings.paceEwmaAlpha ?? 0.35}
-        onClosed={() => {
-          void loadBootstrap();
+        onClosed={async () => {
+          await loadBootstrap();
         }}
+        onViewLog={handleViewClosedLog}
         onNotify={notify}
       />
 

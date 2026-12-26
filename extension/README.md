@@ -45,5 +45,5 @@ Exported as `GATEGRIND_BOOKMARKLET_URL` from `extension/bookmarklets.js` and sur
 | `gategrind-api-core.js` | Source of truth for the authenticated GATE Grind API extractor core. |
 | `content/gategrind-api-core.js` | **Auto-generated** classic content script copy (`npm run build:extension`). Do not edit by hand. |
 | `gcc-gategrind-autosync.user.js` | **Auto-generated** Violentmonkey/Tampermonkey userscript (`npm run build:extension`). Do not edit by hand. |
-| `content/gategrind-tracker.js` | Extension message bridge + 5-min throttled auto-sync on visible tab load/refocus. |
+| `content/gategrind-tracker.js` | **Auto-generated** extension message bridge + 5-min throttled auto-sync on visible tab load/refocus (`npm run build:extension`). Do not edit by hand. |
 | `bookmarklets.js` | ES module exporting `GATEGRIND_BOOKMARKLET_URL`. |

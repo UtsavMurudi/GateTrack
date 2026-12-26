@@ -130,7 +130,9 @@ npm run dev              # Concurrent Vite UI (:5173) + tsx API (:3001)
 npm run check            # typecheck + unit/integration tests + extension drift check
 npm run build            # Build client (dist/) + server (dist-server/)
 npm run build:extension  # Regenerate extension content script & userscript from core
-node scripts/verify-ui.mjs  # Isolated API + headless CDP smoke check (temp db.json)
+npm run verify:ui        # Isolated API + headless CDP smoke check (temp db.json)
+npm run check:server     # Confirm detached :3001 matches current HEAD
+npm run sync:local       # Fast-forward main, rebuild, and restart detached server
 ```
 
 ---

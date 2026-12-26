@@ -47,6 +47,17 @@ test('mechanical coding standards: no removed themes, Pomodoro UI labels, pw.liv
     }
   }
 
+  for (const file of serverFiles) {
+    const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+    const content = fs.readFileSync(file, 'utf8');
+    if (
+      rel !== 'server/services/fsUtils.ts' &&
+      /\bfs\.(?:writeFileSync|renameSync|fsyncSync)\s*\(/.test(content)
+    ) {
+      violations.push(`${rel}: calls fs write/rename/fsync directly instead of server/services/fsUtils.ts`);
+    }
+  }
+
   for (const file of srcFiles) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     const content = fs.readFileSync(file, 'utf8');
@@ -55,14 +66,35 @@ test('mechanical coding standards: no removed themes, Pomodoro UI labels, pw.liv
     }
     if (
       !rel.startsWith('src/utils/') &&
-      /window\.localStorage|\blocalStorage\.(?:getItem|setItem|removeItem|clear|key|length)\b/.test(content)
+      /window\.(?:localStorage|sessionStorage)|\b(?:localStorage|sessionStorage)\.(?:getItem|setItem|removeItem|clear|key|length)\b/.test(content)
     ) {
-      violations.push(`${rel}: accesses localStorage directly instead of reusing src/utils helpers`);
+      violations.push(`${rel}: accesses browser storage directly instead of reusing src/utils helpers`);
     }
-    if (rel !== 'src/utils/format.ts' && /\.toLocaleDateString\s*\(/.test(content)) {
-      violations.push(`${rel}: calls toLocaleDateString() directly instead of reusing src/utils/format.ts`);
+    if (rel !== 'src/utils/format.ts' && /\.toLocale(?:Date|Time)?String\s*\(/.test(content)) {
+      violations.push(`${rel}: calls toLocale*String() directly instead of reusing src/utils/format.ts`);
     }
   }
 
   assert.deepEqual(violations, []);
+});
+
+test('version parity across package.json, extension manifest, and userscript generator', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string };
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8')) as { version: string };
+  const generator = fs.readFileSync(path.join(ROOT, 'scripts/build-extension-core.mjs'), 'utf8');
+  const match = /@version\s+(\d+\.\d+\.\d+)/.exec(generator);
+  assert.ok(match, 'Missing @version in scripts/build-extension-core.mjs');
+  assert.equal(manifest.version, pkg.version, 'extension/manifest.json version mismatch');
+  assert.equal(match[1], pkg.version, 'userscript @version mismatch');
+});
+
+test('verify-ui.mjs NAV_KEYS stays in sync with src/App.tsx NAV_KEYS', () => {
+  const extractKeys = (source: string): string[] => {
+    const match = /const NAV_KEYS(?::\s*NavKey\[\])?\s*=\s*\[([\s\S]*?)\]/.exec(source);
+    assert.ok(match, 'Could not locate NAV_KEYS array');
+    return [...match[1].matchAll(/['"]([a-z0-9_-]+)['"]/g)].map((m) => m[1]).sort();
+  };
+  const appSource = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const verifierSource = fs.readFileSync(path.join(ROOT, 'scripts/verify-ui.mjs'), 'utf8');
+  assert.deepEqual(extractKeys(verifierSource), extractKeys(appSource));
 });

@@ -1,9 +1,9 @@
 ## Repo conventions
 
 - **Design system:** Read `DESIGN.md` when adding or restyling UI; read `.impeccable/design.json` only when picking tokens or adding a new surface/component.
-- **Shared helpers:** Reuse `src/utils/{format,gategrind,theme}.ts` and `server/services/validation.ts` before adding date, timer, confidence, list-matching, or `localStorage` helpers.
-- **Generated extension files:** Edit `extension/gategrind-api-core.js` only; run `npm run build:extension` to regenerate `extension/content/gategrind-api-core.js` and `extension/gcc-gategrind-autosync.user.js`. Verify with `npm run check:extension`.
-- **Live server & data safety:** Port `3001` runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1` (shell child processes die on exit). Leave `server/data/db.json` untouched in tests/verifiers; isolate with `GCC_DATA_DIR` / `GCC_DIST_DIR` (see `npm run verify:ui`).
+- **Shared helpers:** Reuse `src/utils/{format,gategrind,stopwatch,theme}.ts` and `server/services/{dateUtils,fsUtils,validation}.ts` before adding date, timer, file-write, confidence, list-matching, or `localStorage` helpers.
+- **Generated extension files:** Edit `extension/gategrind-api-core.js` only; run `npm run build:extension` to regenerate `extension/content/gategrind-api-core.js`, `extension/content/gategrind-tracker.js`, and `extension/gcc-gategrind-autosync.user.js`. Verify with `npm run check:extension`.
+- **Live server & data safety:** Port `3001` runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1` (shell child processes die on exit); logs live in `server/data/{server.err,autostart,sync-local}.log`. Leave `server/data/db.json` untouched in tests/verifiers; isolate with `GCC_DATA_DIR` / `GCC_DIST_DIR` (see `npm run verify:ui`).
 - **Two-folder setup & auto-sync:** Keep `PW Timetable` clean on `main` (live `:3001` app + `server/data/db.json` + `server/.env`, auto-synced by `scripts/sync-local.ps1` / `GateTrack Auto-Sync` scheduled task). Do feature/fix branch work in the sibling `GateTrack-Dev` worktree. Run `npm run sync:local` to sync/rebuild/restart manually.
 - **Stale-build check:** After rebuilding `dist-server/`, restart the detached server and run `npm run check:server` (verifies `/api/health` matches `HEAD`).
 - **Verification gate:** `.githooks/pre-commit` runs `npm run check` automatically, so skip re-running it manually right before committing. Run `npm run build` separately to verify `dist/` and `dist-server/`.

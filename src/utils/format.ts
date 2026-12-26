@@ -1,3 +1,8 @@
+import { diffDays, offsetToMinutes } from '@shared/services/dateUtils';
+import { isValidIsoDate } from '@shared/services/validation';
+
+export { diffDays };
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -17,9 +22,7 @@ export function getLocalTodayIso(): string {
 }
 
 export function isIsoDateInput(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const dt = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
+  return isValidIsoDate(value);
 }
 
 export function formatDateShort(iso: string): string {
@@ -55,12 +58,6 @@ export function normalizeMatchText(value: string | undefined): string {
   return (value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-export function diffDays(fromYmd: string, toYmd: string): number {
-  const [y1, m1, d1] = fromYmd.split('-').map(Number);
-  const [y2, m2, d2] = toYmd.split('-').map(Number);
-  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
-}
-
 export function confidenceBadgeClass(conf: 'low' | 'medium' | 'high' | undefined): string {
   if (conf === 'high') return 'badge-olive';
   if (conf === 'medium') return 'badge-amber';
@@ -94,16 +91,7 @@ export function formatClosedTime(iso?: string): string | null {
 export function formatTimeInOffset(iso: string, tzOffset = '+0530'): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return iso.slice(11, 16);
-  const clean = tzOffset.replace(':', '').trim();
-  let offsetMin = 330;
-  if (/^[+-]\d{4}$/.test(clean)) {
-    const sign = clean[0] === '-' ? -1 : 1;
-    const h = Number(clean.slice(1, 3));
-    const m = Number(clean.slice(3, 5));
-    const total = sign * (h * 60 + m);
-    if (m < 60 && total >= -12 * 60 && total <= 14 * 60) offsetMin = total;
-  }
-  const shifted = new Date(ms + offsetMin * 60_000);
+  const shifted = new Date(ms + offsetToMinutes(tzOffset) * 60_000);
   return `${String(shifted.getUTCHours()).padStart(2, '0')}:${String(shifted.getUTCMinutes()).padStart(2, '0')}`;
 }
 

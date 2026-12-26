@@ -31,5 +31,5 @@ Thanks for helping improve **GATE Command Center**!
 
 - Read `DESIGN.md` when adding or restyling UI; read `.impeccable/design.json` only when picking tokens or adding a new surface/component.
 - Read `CODING_STANDARDS.md` for judgement-call review rules.
-- Edit `extension/gategrind-api-core.js` only — regenerate the content script & userscript with `npm run build:extension`.
+- Edit `extension/gategrind-api-core.js` only — regenerate `extension/content/gategrind-api-core.js`, `extension/content/gategrind-tracker.js`, and `extension/gcc-gategrind-autosync.user.js` with `npm run build:extension`.
 - Never commit `server/.env`, `server/data/db.json`, or personal backups.

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API_ONLY = process.argv.includes('--api-only');
-const NAV_KEYS = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'ticktick', 'settings'];
+const NAV_KEYS = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'reports', 'ticktick', 'settings'];
 
 function findBrowser() {
   const candidates = [

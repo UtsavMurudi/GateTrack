@@ -1454,5 +1454,42 @@ describe('HTTP routes & store security/integrity integration', () => {
     };
     assert.equal(ttAfterDelete.todayPlan.blocks.some((b) => b.testId === testId), false);
   });
+
+  it('serves highlights wrapped, poster, and on-this-day endpoints with fallback defaults', async () => {
+    const wrappedRes = await req('/api/highlights/wrapped?period=month');
+    assert.equal(wrappedRes.status, 200);
+    const wrapped = wrappedRes.json() as {
+      period: string;
+      periodLabel: string;
+      totalMinutes: number;
+    };
+    assert.equal(wrapped.period, 'month');
+    assert.ok(wrapped.periodLabel.length > 0);
+    assert.ok(Number.isFinite(wrapped.totalMinutes));
+
+    const wrappedFallback = await req('/api/highlights/wrapped?period=invalid');
+    assert.equal(wrappedFallback.status, 200);
+    assert.equal((wrappedFallback.json() as { period: string }).period, 'month');
+
+    const posterRes = await req('/api/highlights/poster?scope=all');
+    assert.equal(posterRes.status, 200);
+    const poster = posterRes.json() as {
+      scope: string;
+      periodLabel: string;
+      totals: { hours: number; minutes: number };
+      byWeekday: unknown[];
+    };
+    assert.equal(poster.scope, 'all');
+    assert.ok(poster.periodLabel.length > 0);
+    assert.ok(Number.isFinite(poster.totals.minutes));
+    assert.equal(poster.byWeekday.length, 7);
+
+    const otdRes = await req('/api/highlights/on-this-day');
+    assert.equal(otdRes.status, 200);
+    const otd = otdRes.json() as { today: string; daysTracked: number; echoes: unknown[] };
+    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(otd.today));
+    assert.ok(Number.isFinite(otd.daysTracked));
+    assert.ok(Array.isArray(otd.echoes));
+  });
 });
 

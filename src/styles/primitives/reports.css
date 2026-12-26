@@ -416,6 +416,11 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.rpt-divider-section-compact {
+  padding-top: 4px;
+  border-top: 0;
+}
+
 .rpt-skel {
   background: color-mix(in srgb, var(--surface-line) 14%, var(--bg-canvas));
   border-radius: 6px;

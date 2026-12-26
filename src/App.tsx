@@ -60,7 +60,6 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
-  HelpCircle,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -897,38 +896,8 @@ export const App: React.FC = () => {
               </div>
             )}
             <div data-tour="topbar-theme" style={{ display: 'inline-flex' }}>
-              <ThemeSwitch mode={mode} onChange={handleModeChange} />
+              <ThemeSwitch mode={mode} onChange={handleModeChange} variant="dropdown" />
             </div>
-            <button
-              type="button"
-              className="btn-rect"
-              data-tour="topbar-guide"
-              onClick={() => setWalkthroughHubOpen(true)}
-              aria-label="Open feature walkthroughs guide"
-              title="Feature Walkthroughs & Guide"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
-            >
-              <HelpCircle size={12} aria-hidden="true" />
-              Guide
-            </button>
-            <button
-              type="button"
-              className="btn-rect"
-              data-tour="topbar-sync"
-              onClick={() => {
-                if (pendingPreviews.length > 0) {
-                  void openPendingPreview(pendingPreviews[0].previewId);
-                } else {
-                  openSyncModal('paste');
-                }
-              }}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
-            >
-              {pendingPreviews.length > 0 && <StatusDot color="amber" pulse />}
-              {pendingPreviews.length > 0
-                ? `Sync (${pendingPreviews[0].counts.added + pendingPreviews[0].counts.updated})`
-                : 'Sync'}
-            </button>
           </div>
         </header>
 

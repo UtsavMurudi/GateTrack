@@ -679,13 +679,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   onFocus={() => setHoveredRidge({ week: w, hour: Math.max(startH, w.peakHour ?? 14) })}
                   onBlur={() => setHoveredRidge(null)}
                 >
+                  {/* Silent fill polygon occludes weeks behind without drawing a bottom return baseline */}
                   <path
                     d={buildRidgeClosed(w, baseY)}
                     fill="var(--bg-canvas)"
+                    stroke="none"
+                  />
+                  {/* Open ridge crest line only — pure floating contour */}
+                  <path
+                    d={buildRidgePolyline(w, baseY)}
+                    fill="none"
                     stroke="var(--text-primary)"
                     strokeOpacity={hasHover ? 0.28 : w.totalMinutes > 0 ? 0.62 : 0.22}
                     strokeWidth={1.0}
                     strokeLinejoin="round"
+                    strokeLinecap="round"
                   />
                   <rect
                     x={padL}

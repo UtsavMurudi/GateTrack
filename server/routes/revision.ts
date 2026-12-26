@@ -23,7 +23,7 @@ revisionRouter.get('/', (_req, res) => {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
   const byId = new Map(db.subjects.map((s) => [s.id, s]));
-  const rows = sortRevisionsByUrgency(db.revisions, today).map((row) => {
+  const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention).map((row) => {
     const subj = byId.get(row.subjectId);
     const prereqCodes = subj
       ? resolvePrerequisiteIds(subj, db.subjects)
@@ -116,7 +116,7 @@ revisionRouter.post('/', (req, res) => {
     db.revisions.push(row);
     return {
       row,
-      rows: sortRevisionsByUrgency(db.revisions, localToday),
+      rows: sortRevisionsByUrgency(db.revisions, localToday, db.settings.srDesiredRetention),
     };
   });
 
@@ -186,7 +186,7 @@ revisionRouter.post('/:id/review', (req, res) => {
     return {
       row: updated,
       transitionSummary,
-      rows: sortRevisionsByUrgency(db.revisions, localToday),
+      rows: sortRevisionsByUrgency(db.revisions, localToday, dr),
     };
   });
 
@@ -271,8 +271,8 @@ revisionRouter.patch('/:id', (req, res) => {
 
     const localToday = getTodayLocal(db.settings.timezoneOffset);
     return {
-      row: enrichRevisionRow(row, localToday),
-      rows: sortRevisionsByUrgency(db.revisions, localToday),
+      row: enrichRevisionRow(row, localToday, db.settings.srDesiredRetention),
+      rows: sortRevisionsByUrgency(db.revisions, localToday, db.settings.srDesiredRetention),
     };
   });
 
@@ -293,7 +293,7 @@ revisionRouter.post('/restore', (req, res) => {
   const restored = mutateDatabase((db) => {
     if (db.revisions.some((r) => r.id === raw.id)) {
       const localToday = getTodayLocal(db.settings.timezoneOffset);
-      return { row: db.revisions.find((r) => r.id === raw.id)!, rows: sortRevisionsByUrgency(db.revisions, localToday) };
+      return { row: db.revisions.find((r) => r.id === raw.id)!, rows: sortRevisionsByUrgency(db.revisions, localToday, db.settings.srDesiredRetention) };
     }
     const localToday = getTodayLocal(db.settings.timezoneOffset);
     const row: RevisionRow = {
@@ -331,7 +331,7 @@ revisionRouter.post('/restore', (req, res) => {
       const ch = db.subjects.find((s) => s.id === row.subjectId)?.chapters.find((c) => c.id === row.chapterId);
       if (ch) ch.autoAddedToRevision = true;
     }
-    return { row, rows: sortRevisionsByUrgency(db.revisions, localToday) };
+    return { row, rows: sortRevisionsByUrgency(db.revisions, localToday, db.settings.srDesiredRetention) };
   });
   res.status(201).json(restored);
 });

@@ -2,6 +2,29 @@
 
 All notable changes to **GATE Command Center** are documented here.
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Study Reports tab (`#reports`) & stopwatch telemetry (#28, #30):** Last.fm-style Study Reports view with 24-hour polar Study Clock, Weekly/Monthly period comparison bar charts, Quick Facts tiles (including selected day vs same weekday last week from #29), a 52-week hourly ridgeline plot, and built-in GateTrack stopwatch session capture.
+- **Highlights suite (#32):** Added GATE Wrapped (5-slide keyboard-navigable deck with PNG share export), Letterboxd-style Stats Poster (Month/Year/All-Time with print styling), and On This Day echoes with weighted 60s Recall Roulette, backed by read-only `/api/highlights/{wrapped,poster,on-this-day}` endpoints.
+- **Shared day timeline & compact shell (#31):** Extracted `FullDayTimeline` and mounted it below a compact single-row Dashboard hero banner; simplified the top bar with an icon-only theme dropdown.
+- **FSRS-6 live interval previews & tooltips (#27):** Added `previewIntervals` (`low`/`medium`/`high`) on enriched revision rows, consistent `Low / Med / High` grading labels, and accessible `InfoTip` tooltips across Revision and Settings.
+- **Planned tests in Timetable & Goal Planner (#34):** Added `type: 'test'` blocks (`testId`, `includeTests`, default durations 180m/90m/60m) with manual pinning, auto-scheduling, and goal tracking.
+- **App version & build metadata in Settings (#24, #36):** Displayed app version, git SHA, and build time; stamped `dist-server/.build-sha` during `npm run build:server` so `/api/health` and `check:server` accurately report the built commit.
+
+### Changed
+- **Tooling, CI & standards (#26, #36):** Streamlined PR template (`Summary` / `Evidence` / `Merge Danger`), added `'reports'` tab to `scripts/verify-ui.mjs` and ran `--api-only` in CI, expanded `tests/standards.test.ts` (version parity, `NAV_KEYS` parity, `sessionStorage`/`toLocale*`, `fsUtils`), documented `extension/content/gategrind-tracker.js` as auto-generated, deduplicated date helpers into `server/services/dateUtils.ts`, added highlights integration tests, and split `StudyClockWheel.tsx` and `StudyRidgelineChart.tsx` out of `ReportsView.tsx`.
+- **Stricter API validation (#35):** Out-of-range settings bounds, revision `stageIndex`, and invalid planned-test durations now return HTTP `400` instead of silently clamping or ignoring bad inputs.
+
+### Fixed
+- **Closed-day rollover (#25):** Added shared `assignedKeysForDay(plan)` helper so same-day recalculations and future-day backfills preserve unfinished `pending` blocks rolled forward from a closed day.
+- **Audit & reliability fixes (#33, #35):** Synced checked/unchecked revision blocks in `closeDay`, fixed EWMA backfill initialization, persisted offline stopwatch segments in `localStorage`, surfaced built-in stopwatch minutes in heatmap tooltips and Done Today, fixed All-Time Stats Poster lecture-hour fallback to sum all completed lectures per subject, propagated `srDesiredRetention` to all `sortRevisionsByUrgency()` calls, and deduplicated sync/mirroring/delta helpers.
+- **Bug-hunter audit fixes (#37):** Gated `FocusDrawer` completion confirmation and stopwatch pause on server `PATCH` success, added atomic `POST /api/timetable/days/:date/blocks/:blockId/defer`, seeded `activeSubjectIds` in Demo Workspace, added prototype-key/ISO-date guard on block `PATCH`, validated numeric/date/`masteryWeights` settings in `normalizeLoadedDb`, included undated `pyqLogs` in All-Time Stats Poster, and aligned `TargetHoursPanel`'s empty-`chapterIds` fallback with `plannerImport.ts`.
+
+### Removed
+- Removed the `cors` / `@types/cors` dependencies in favor of direct headers inside the existing `isAllowedOrigin` middleware (#35).
+- Removed unused `countdown` prop from `TimetableView` (#35).
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

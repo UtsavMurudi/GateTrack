@@ -10,7 +10,9 @@ import { api } from '@/utils/api';
 import { formatDateShort, formatMinutes, formatTimeInOffset } from '@/utils/format';
 import { ActionButton, FieldInput, InfoTip, StatusDot } from './ui';
 import { FullDayTimeline } from './FullDayTimeline';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { StatsPosterCard } from './highlights/StatsPosterCard';
+import { WrappedDeckModal } from './highlights/WrappedDeckModal';
 
 export interface ReportsViewProps {
   today: string;
@@ -126,6 +128,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
 
   const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange) => {
     setLoading(true);
@@ -558,6 +561,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <RefreshCw size={12} aria-hidden="true" />
               Reload
             </ActionButton>
+            <button
+              type="button"
+              className="wrap-btn-pop poster-print-hide"
+              onClick={() => setWrappedOpen(true)}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              GATE Wrapped
+            </button>
           </div>
         </div>
 
@@ -956,6 +967,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Letterboxd-inspired Stats Poster (No Diary) */}
+      <StatsPosterCard refreshStamp={`${date}:${report?.clockTotalMinutes ?? 0}`} />
+
+      <WrappedDeckModal
+        open={wrappedOpen}
+        onClose={() => setWrappedOpen(false)}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

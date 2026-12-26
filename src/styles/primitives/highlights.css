@@ -1,0 +1,460 @@
+/* Highlights: GATE Wrapped (#5), Letterboxd Stats Poster (#16), Wikipedia On This Day (#40) */
+
+/* --- GATE Wrapped Modal --- */
+.wrap-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.wrap-shell {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--surface-line);
+  background: var(--surface);
+  color: var(--text-h);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+}
+
+.wrap-progress-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.wrap-progress-seg {
+  height: 3px;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--surface-line) 55%, transparent);
+  transition: background-color 150ms ease;
+}
+
+.wrap-progress-seg.is-done,
+.wrap-progress-seg.is-active {
+  background: #ffe066;
+}
+
+.wrap-slide {
+  min-height: 290px;
+  padding: 26px 24px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background-color 220ms ease, transform 220ms ease;
+}
+
+.wrap-slide--yellow {
+  background: #ffe066;
+  color: #090909;
+  border-color: #000000;
+}
+
+.wrap-slide--steel {
+  background: #21569f;
+  color: #ffffff;
+  border-color: #a2c8fa;
+}
+
+.wrap-slide--emerald {
+  background-color: #0f5c48;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18) 1px, transparent 1px);
+  background-size: 12px 12px, 12px 12px, 48px 48px, 48px 48px;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.wrap-slide--ice {
+  background: #193442;
+  color: #c3dfef;
+  border-color: #507185;
+}
+
+.wrap-slide--metal {
+  background: linear-gradient(
+    125deg,
+    #3b4853,
+    #788892 16%,
+    #374852 32%,
+    #1f2f3b 45%,
+    #62747f 60%,
+    #94a5b0 72%,
+    #344753 88%,
+    #566b79
+  );
+  color: #ffffff;
+  border-color: #667580;
+}
+
+.wrap-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.wrap-hero {
+  font-family: 'Jersey 10', var(--font-mono);
+  font-size: clamp(2.1rem, 5vw, 3.1rem);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+
+.wrap-stat-big {
+  font-family: var(--font-mono);
+  font-size: clamp(1.75rem, 4vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrap-body {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  opacity: 0.92;
+}
+
+.wrap-kv-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid currentColor;
+  border-top-color: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.wrap-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+}
+
+.wrap-kv-num {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrap-kv-lbl {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+.wrap-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wrap-btn-pop {
+  border-radius: 0;
+  border: 1px solid #000000;
+  background: #ffe066;
+  color: #000000;
+  padding: 7px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 3px 3px 0 var(--text-h);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.wrap-btn-pop:hover {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 var(--text-h);
+}
+
+.wrap-btn-pop:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--text-h);
+}
+
+/* --- Letterboxd-Inspired Stats Poster (NO Diary) --- */
+.poster-shell {
+  border: 1px solid var(--surface-line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.poster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--surface-line);
+}
+
+.poster-totals {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.poster-stat-tile {
+  padding: 12px 10px;
+  border: 1px solid var(--rpt-tile-border, var(--surface-line));
+  background: var(--rpt-tile-bg, var(--bg-subtle));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.poster-stat-num {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+  line-height: 1.1;
+}
+
+.poster-stat-lbl {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.poster-fav-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.poster-fav {
+  padding: 14px 12px;
+  border: 1px solid var(--surface-line);
+  border-top-width: 3px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.poster-fav--yellow { border-top-color: #ffe066; }
+.poster-fav--sky { border-top-color: #60a5fa; }
+.poster-fav--crimson { border-top-color: #e5484d; }
+.poster-fav--emerald { border-top-color: #0f5c48; }
+
+.poster-fav-slot {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.poster-fav-title {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poster-fav-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+}
+
+.poster-charts-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.poster-bar-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 48px;
+  gap: 10px;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.poster-bar-track {
+  height: 12px;
+  border-radius: 3px;
+  background: var(--control-fill);
+  overflow: hidden;
+}
+
+.poster-bar-fill {
+  height: 100%;
+  background: var(--weightage-bar, #53728b);
+  transition: width 240ms ease;
+}
+
+.poster-bar-fill--top {
+  background: var(--weightage-top-bar, #7db5ff);
+}
+
+.poster-weekday-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  height: 136px;
+  padding-top: 12px;
+}
+
+.poster-wk-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.poster-wk-bar {
+  width: 100%;
+  max-width: 28px;
+  min-height: 4px;
+  border-radius: 2px 2px 0 0;
+  background: var(--weightage-bar, #53728b);
+}
+
+.poster-wk-bar.is-peak {
+  background: #ffe066;
+}
+
+.poster-wk-lbl {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* --- Wikipedia "On This Day" & Recall Roulette --- */
+.otd-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.otd-echo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.otd-echo-item {
+  padding: 10px 12px;
+  border: 1px solid var(--surface-line);
+  border-left: 3px solid #60a5fa;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.otd-echo-item--90 { border-left-color: #ffe066; }
+.otd-echo-item--180 { border-left-color: #0f5c48; }
+.otd-echo-item--365 { border-left-color: #e5675f; }
+
+.otd-roulette {
+  padding: 14px;
+  border: 1px solid #507185;
+  border-radius: 12px;
+  background: var(--paper-feedback, #193442);
+  color: var(--paper-feedback-accent, #c3dfef);
+  box-shadow: 4px 4px 0 rgba(9, 26, 36, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-theme="light"] .otd-roulette {
+  background: #d5eaf4;
+  color: #1a3340;
+  border-color: #233c49;
+  box-shadow: 4px 4px 0 #233c49;
+}
+
+.otd-reveal-box {
+  padding: 9px 10px;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .poster-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .poster-fav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .poster-charts-grid,
+  .otd-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 520px) {
+  .poster-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .poster-fav-grid { grid-template-columns: 1fr; }
+  .wrap-slide { padding: 20px 16px; min-height: 260px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrap-slide,
+  .wrap-progress-seg,
+  .wrap-btn-pop,
+  .poster-bar-fill {
+    transition: none !important;
+  }
+}
+
+@media print {
+  .poster-print-hide { display: none !important; }
+  .poster-shell {
+    border: 1px solid #000000;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}

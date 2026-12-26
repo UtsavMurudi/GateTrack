@@ -1133,7 +1133,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   {report?.chronotype && (
                     <div className="rpt-side-stat">
                       <span className="rpt-side-label">Pattern</span>
-                      <span className="rpt-side-value" style={{ fontSize: '20px' }}>
+                      <span
+                        className="rpt-side-value"
+                        style={{ fontSize: '18px', whiteSpace: 'normal', lineHeight: 1.2 }}
+                      >
                         {report.chronotype.toUpperCase()}
                       </span>
                       {report.chronotypeNote && (

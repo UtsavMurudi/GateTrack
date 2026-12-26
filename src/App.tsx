@@ -7,6 +7,8 @@ import type {
   ScheduledBlock,
   SyncPreviewResult,
   UpdateCheckStatus,
+  UpdateJobState,
+  UpdateJobStatus,
 } from '@shared/types';
 import { formatDateShort, formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
@@ -63,6 +65,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  Download,
   ExternalLink,
   LayoutDashboard,
   Menu,
@@ -70,6 +73,7 @@ import {
   PanelLeftOpen,
   Pause,
   Play,
+  RefreshCw,
   Repeat,
   Settings as SettingsIcon,
   Target,
@@ -108,6 +112,18 @@ interface ToastItem {
 
 const ACTIVE_TAB_KEY = 'gcc-active-tab';
 const DISMISSED_UPDATE_KEY = 'gcc-dismissed-update-version';
+const UPDATING_TARGET_KEY = 'gcc-updating-target-version';
+const ACTIVE_UPDATE_STATES = new Set<UpdateJobState>([
+  'starting',
+  'waiting_exit',
+  'downloading',
+  'verifying',
+  'extracting',
+  'pulling',
+  'installing',
+  'building',
+  'restarting',
+]);
 const NAV_KEYS: NavKey[] = [
   'dashboard',
   'curriculum',
@@ -196,7 +212,12 @@ export const App: React.FC = () => {
   const [connection, setConnection] = useState<ConnectionStatus>('connecting');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus | null>(null);
+  const [updateJob, setUpdateJob] = useState<UpdateJobStatus>({ state: 'idle' });
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updatingTarget, setUpdatingTarget] = useState<string | null>(() => {
+    const saved = readStringPref(UPDATING_TARGET_KEY);
+    return saved && saved.trim() ? saved.trim() : null;
+  });
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() =>
     readStringPref(DISMISSED_UPDATE_KEY),
   );
@@ -309,6 +330,126 @@ export const App: React.FC = () => {
     },
     [notify],
   );
+
+  const handleApplyUpdate = useCallback(async () => {
+    if (!updateStatus?.latestVersion || updatingTarget) return;
+    const target = updateStatus.latestVersion;
+    setDismissedUpdateVersion(null);
+    setUpdatingTarget(target);
+    writeStringPref(UPDATING_TARGET_KEY, target);
+    setUpdateJob({
+      state: 'starting',
+      mode: updateStatus.installMode,
+      currentVersion: updateStatus.currentVersion,
+      targetVersion: target,
+      message: `Starting update to v${target}…`,
+      startedAt: new Date().toISOString(),
+    });
+    try {
+      const res = await api.post<{
+        started?: boolean;
+        status?: UpdateJobStatus;
+        error?: string;
+      }>('/settings/update/apply', {});
+      if (res.status) setUpdateJob(res.status);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to start update.';
+      setUpdatingTarget(null);
+      writeStringPref(UPDATING_TARGET_KEY, '');
+      setUpdateJob({
+        state: 'error',
+        targetVersion: target,
+        error: msg,
+        message: `Update failed: ${msg}`,
+      });
+      notify(msg, 'red');
+    }
+  }, [updateStatus, updatingTarget, notify]);
+
+  // Poll updater status whenever an update is actively running (including after page refresh).
+  useEffect(() => {
+    if (!updatingTarget) return;
+    let cancelled = false;
+    let sawRestartGap = false;
+    let reloadTimer: number | null = null;
+
+    const poll = async () => {
+      try {
+        const res = await fetch('/api/settings/update/status', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!res.ok) return;
+        const job = (await res.json()) as UpdateJobStatus;
+        if (cancelled) return;
+        setUpdateJob(job);
+
+        if (job.state === 'done') {
+          writeStringPref(UPDATING_TARGET_KEY, '');
+          setUpdatingTarget(null);
+          notify(`Updated to v${job.targetVersion ?? updatingTarget}! Reloading…`, 'olive');
+          reloadTimer = window.setTimeout(() => {
+            window.location.reload();
+          }, 900);
+          return;
+        }
+        if (job.state === 'error') {
+          writeStringPref(UPDATING_TARGET_KEY, '');
+          setUpdatingTarget(null);
+          notify(job.error ?? job.message ?? 'Update failed.', 'red');
+          return;
+        }
+        if (sawRestartGap && job.state === 'idle') {
+          writeStringPref(UPDATING_TARGET_KEY, '');
+          setUpdatingTarget(null);
+          window.location.reload();
+        }
+      } catch {
+        sawRestartGap = true;
+        if (!cancelled) {
+          setUpdateJob((prev) => ({
+            ...prev,
+            state: 'restarting',
+            message: `Installing v${updatingTarget} and restarting server…`,
+          }));
+        }
+      }
+    };
+
+    void poll();
+    const interval = window.setInterval(() => {
+      void poll();
+    }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+    };
+  }, [updatingTarget, notify]);
+
+  // Resume tracking if the server is already mid-update when the app opens.
+  useEffect(() => {
+    if (updatingTarget) return;
+    let active = true;
+    void api
+      .get<UpdateJobStatus>('/settings/update/status')
+      .then((job) => {
+        if (!active) return;
+        if (ACTIVE_UPDATE_STATES.has(job.state) && job.targetVersion) {
+          setUpdateJob(job);
+          setUpdatingTarget(job.targetVersion);
+          writeStringPref(UPDATING_TARGET_KEY, job.targetVersion);
+        } else if (job.state === 'error') {
+          setUpdateJob(job);
+        }
+      })
+      .catch(() => {
+        // Ignore status check failures on initial boot
+      });
+    return () => {
+      active = false;
+    };
+  }, [updatingTarget]);
 
   useEffect(() => {
     const unsub = api.subscribeConnectionStatus((status) => {
@@ -952,7 +1093,63 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {updateStatus?.updateAvailable &&
+        {updatingTarget ? (
+          <div
+            className="ui-alert ui-alert-info flex-between flex-wrap gap-3"
+            role="status"
+            aria-live="polite"
+            data-testid="update-progress-banner"
+            style={{ marginBottom: '12px', alignItems: 'center' }}
+          >
+            <div className="flex-row gap-2" style={{ alignItems: 'center', flex: '1 1 280px' }}>
+              <RefreshCw size={15} className="spin" aria-hidden="true" style={{ flexShrink: 0 }} />
+              <div style={{ fontSize: '12px', lineHeight: 1.45 }}>
+                <strong>Updating to v{updatingTarget}…</strong>{' '}
+                <span style={{ opacity: 0.9 }}>
+                  {updateJob.message ?? 'Downloading and installing latest version.'}
+                </span>
+              </div>
+            </div>
+            <span className="badge badge-neutral" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
+              {updateJob.state.replace('_', ' ')}
+            </span>
+          </div>
+        ) : updateJob.state === 'error' ? (
+          <div
+            className="ui-alert ui-alert-danger flex-between flex-wrap gap-3"
+            role="alert"
+            data-testid="update-error-banner"
+            style={{ marginBottom: '12px', alignItems: 'center' }}
+          >
+            <div style={{ fontSize: '12px', lineHeight: 1.45, flex: '1 1 280px' }}>
+              <strong>Update failed</strong>
+              <div style={{ marginTop: '2px' }}>
+                {updateJob.error ?? updateJob.message ?? 'Something went wrong during the update.'}
+              </div>
+            </div>
+            <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
+              {updateStatus?.releaseUrl && (
+                <a
+                  className="action-btn action-btn-sm action-btn-ghost"
+                  href={updateStatus.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Release page</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              )}
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                onClick={() => setUpdateJob({ state: 'idle' })}
+              >
+                Dismiss
+              </ActionButton>
+            </div>
+          </div>
+        ) : (
+          updateStatus?.updateAvailable &&
           updateStatus.latestVersion &&
           dismissedUpdateVersion !== updateStatus.latestVersion && (
             <div
@@ -968,19 +1165,34 @@ export const App: React.FC = () => {
                   <strong>Update available: v{updateStatus.latestVersion}</strong>{' '}
                   <span style={{ opacity: 0.85 }}>(running v{updateStatus.currentVersion})</span>
                   <div style={{ opacity: 0.9, marginTop: '2px' }}>
-                    Re-run <code>install.ps1</code>, download the new portable zip, or run{' '}
-                    <code>git pull</code> — your <code>server/data</code> and <code>.env</code> stay intact.
+                    {updateStatus.autoUpdateSupported
+                      ? 'Click Update Now to install and restart automatically — your server/data and .env stay intact.'
+                      : 'Re-run install.ps1, download the new portable zip, or run git pull — your server/data and .env stay intact.'}
                   </div>
                 </div>
               </div>
               <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
+                {updateStatus.autoUpdateSupported && (
+                  <ActionButton
+                    size="sm"
+                    variant="primary"
+                    onClick={() => void handleApplyUpdate()}
+                  >
+                    <Download size={12} aria-hidden="true" />
+                    <span>Update Now</span>
+                  </ActionButton>
+                )}
                 <a
-                  className="action-btn action-btn-primary action-btn-sm"
+                  className={
+                    updateStatus.autoUpdateSupported
+                      ? 'action-btn action-btn-ghost action-btn-sm'
+                      : 'action-btn action-btn-primary action-btn-sm'
+                  }
                   href={updateStatus.releaseUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <span>View release</span>
+                  <span>Release notes</span>
                   <ExternalLink size={12} aria-hidden="true" />
                 </a>
                 <ActionButton
@@ -997,7 +1209,8 @@ export const App: React.FC = () => {
                 </ActionButton>
               </div>
             </div>
-          )}
+          )
+        )}
 
         {/* Active View Content */}
         {loading || !data ? (
@@ -1115,8 +1328,11 @@ export const App: React.FC = () => {
                 meta={data.meta}
                 ticktickStatus={data.ticktickStatus}
                 updateStatus={updateStatus}
+                updateJob={updateJob}
+                updatingTarget={updatingTarget}
                 checkingUpdates={checkingUpdates}
                 onCheckForUpdates={() => checkForUpdates(true)}
+                onApplyUpdate={handleApplyUpdate}
                 onUpdateSettings={handleUpdateSettings}
                 onRefresh={loadBootstrap}
                 onLoadDemo={handleLoadDemo}

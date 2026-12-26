@@ -202,6 +202,16 @@
 .ui-alert-danger { background: var(--status-negative-soft); border-color: var(--status-negative-border); color: var(--status-negative); }
 .ui-alert-success { background: var(--status-positive-soft); border-color: var(--status-positive-border); color: var(--text-primary); }
 
+@keyframes gcc-spin {
+  to { transform: rotate(360deg); }
+}
+.spin {
+  animation: gcc-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+
 /* Progress bars */
 .ui-meter-bar {
   width: 100%;

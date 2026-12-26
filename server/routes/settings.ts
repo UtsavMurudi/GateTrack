@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { AppSettings } from '../types.js';
 import {
+  DATA_DIR,
   computeIntegrityDiagnostics,
   getDatabase,
   getTodayLocal,
@@ -11,7 +12,11 @@ import {
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
 import { normalizeOffset } from '../services/ticktick.js';
-import { checkForUpdates } from '../services/updateCheck.js';
+import {
+  checkForUpdates,
+  readUpdateJobStatus,
+  triggerSelfUpdate,
+} from '../services/updateCheck.js';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
 
 export const settingsRouter = Router();
@@ -136,6 +141,26 @@ settingsRouter.get('/update-check', async (req, res) => {
   const force = req.query.force === '1' || req.query.force === 'true';
   const status = await checkForUpdates({ force });
   res.json(status);
+});
+
+settingsRouter.get('/update/status', (_req, res) => {
+  res.json(readUpdateJobStatus(DATA_DIR));
+});
+
+settingsRouter.post('/update/apply', async (_req, res) => {
+  const port = Number(process.env.PORT || 3001);
+  const result = await triggerSelfUpdate({
+    dataDir: DATA_DIR,
+    port,
+  });
+  res.status(result.httpStatus).json(result.body);
+  if (result.shouldExitServer) {
+    // Allow HTTP 202 response to flush, then exit cleanly (code 0 stops the
+    // run-server-hidden.ps1 supervisor so it won't restart the old version).
+    setTimeout(() => {
+      process.exit(0);
+    }, 300);
+  }
 });
 
 settingsRouter.patch('/onboarding', (req, res) => {

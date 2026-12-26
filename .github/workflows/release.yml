@@ -34,7 +34,7 @@ jobs:
           New-Item -ItemType Directory -Path "$stage/server/fixtures" -Force | Out-Null
           Copy-Item "server/fixtures/subjectsTemplate.json" "$stage/server/fixtures/subjectsTemplate.json"
           New-Item -ItemType Directory -Path "$stage/scripts" -Force | Out-Null
-          Copy-Item "scripts/launch-hidden.vbs","scripts/run-server-hidden.ps1","scripts/install-autostart.ps1","scripts/uninstall-autostart.ps1" "$stage/scripts/"
+          Copy-Item "scripts/launch-hidden.vbs","scripts/run-server-hidden.ps1","scripts/install-autostart.ps1","scripts/uninstall-autostart.ps1","scripts/apply-update.mjs" "$stage/scripts/"
           Copy-Item "package.json","package-lock.json","start.bat","README.md","LICENSE" "$stage/"
 
           # Install production-only dependencies so users only need Node.js installed

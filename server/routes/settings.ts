@@ -14,7 +14,8 @@ import { recalculateFutureOnly } from '../services/scheduler.js';
 import { normalizeOffset } from '../services/ticktick.js';
 import {
   checkForUpdates,
-  readUpdateJobStatus,
+  dismissUpdateJobStatus,
+  readEffectiveUpdateJobStatus,
   triggerSelfUpdate,
 } from '../services/updateCheck.js';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
@@ -144,7 +145,12 @@ settingsRouter.get('/update-check', async (req, res) => {
 });
 
 settingsRouter.get('/update/status', (_req, res) => {
-  res.json(readUpdateJobStatus(DATA_DIR));
+  res.json(readEffectiveUpdateJobStatus(DATA_DIR));
+});
+
+settingsRouter.post('/update/dismiss', (_req, res) => {
+  const result = dismissUpdateJobStatus(DATA_DIR);
+  res.status(result.httpStatus).json(result.ok ? result.status : { error: result.error, status: result.status });
 });
 
 settingsRouter.post('/update/apply', async (_req, res) => {

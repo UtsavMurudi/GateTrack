@@ -417,6 +417,63 @@ export function isUpdateJobActive(status: UpdateJobStatus, nowMs = Date.now()): 
   return nowMs - ts < ACTIVE_JOB_STALE_MS;
 }
 
+/**
+ * Returns the update job status, converting stale active states (e.g. crashed
+ * or killed updater worker) into an explicit error so the UI never hangs forever.
+ */
+export function readEffectiveUpdateJobStatus(
+  dataDir: string,
+  nowMs = Date.now(),
+): UpdateJobStatus {
+  const raw = readUpdateJobStatus(dataDir);
+  if (ACTIVE_STATES.has(raw.state) && !isUpdateJobActive(raw, nowMs)) {
+    const message = 'Previous update timed out or was interrupted before finishing.';
+    return {
+      ...raw,
+      state: 'error',
+      updatedAt: new Date(nowMs).toISOString(),
+      error: message,
+      message,
+    };
+  }
+  return raw;
+}
+
+export interface DismissUpdateStatusResult {
+  ok: boolean;
+  httpStatus: number;
+  status: UpdateJobStatus;
+  error?: string;
+}
+
+export function dismissUpdateJobStatus(
+  dataDir: string,
+  nowMs = Date.now(),
+): DismissUpdateStatusResult {
+  const current = readUpdateJobStatus(dataDir);
+  if (isUpdateJobActive(current, nowMs)) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      status: current,
+      error: 'Cannot dismiss update status while an update is actively running.',
+    };
+  }
+  const statusPath = getUpdateStatusPath(dataDir);
+  try {
+    fs.rmSync(statusPath, { force: true });
+  } catch {
+    // Best-effort clear; if file couldn't be removed, report failure cleanly.
+    return {
+      ok: false,
+      httpStatus: 500,
+      status: current,
+      error: 'Failed to clear update status file.',
+    };
+  }
+  return { ok: true, httpStatus: 200, status: { state: 'idle' } };
+}
+
 export interface PreflightGitResult {
   ok: boolean;
   error?: string;
@@ -462,6 +519,8 @@ export interface TriggerUpdateOptions {
   dataDir: string;
   port: number;
   repoRoot?: string;
+  gccDataDir?: string | null;
+  gccEnvFile?: string | null;
   checkOptions?: CheckForUpdatesOptions;
   spawnWorker?: (tempScriptPath: string, jobFilePath: string) => void;
 }
@@ -554,6 +613,19 @@ export async function triggerSelfUpdate(
     updatedAt: nowIso,
   };
 
+  const resolvedDataDirOverride =
+    options.gccDataDir !== undefined
+      ? options.gccDataDir
+      : process.env.GCC_DATA_DIR
+        ? path.resolve(process.env.GCC_DATA_DIR)
+        : null;
+  const resolvedEnvFileOverride =
+    options.gccEnvFile !== undefined
+      ? options.gccEnvFile
+      : process.env.GCC_ENV_FILE
+        ? path.resolve(process.env.GCC_ENV_FILE)
+        : null;
+
   const jobPayload = {
     appRoot: repoRoot,
     dataDir: options.dataDir,
@@ -561,6 +633,8 @@ export async function triggerSelfUpdate(
     logPath: path.join(options.dataDir, 'update.log'),
     parentPid: process.pid,
     port: options.port,
+    gccDataDir: resolvedDataDirOverride,
+    gccEnvFile: resolvedEnvFileOverride,
     mode: check.installMode,
     currentVersion: check.currentVersion,
     targetVersion: check.latestVersion,

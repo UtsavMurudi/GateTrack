@@ -8,16 +8,19 @@ import { after, before, describe, it } from 'node:test';
 import {
   checkForUpdates,
   clearUpdateCheckCache,
+  dismissUpdateJobStatus,
+  getUpdateStatusPath,
   isNewerVersion,
   isUpdateJobActive,
   normalizeVersionTag,
   parseSemver,
+  readEffectiveUpdateJobStatus,
   readUpdateJobStatus,
   RELEASES_PAGE_URL,
   triggerSelfUpdate,
 } from '../server/services/updateCheck.js';
 // @ts-expect-error ESM helper script has no .d.ts declaration
-import { replacePortableTree, validateStagedPortableDir, verifyFileSha256 } from '../scripts/apply-update.mjs';
+import { buildRelaunchEnv, replacePortableTree, shouldUseHiddenLauncher, validateStagedPortableDir, verifyFileSha256, waitForHealth } from '../scripts/apply-update.mjs';
 
 function makeTempPortableApp(version: string, marker: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-portable-test-'));
@@ -246,6 +249,13 @@ describe('updateCheck service', () => {
       assert.ok(fs.existsSync(spawnedJob));
       assert.ok(!spawnedScript.startsWith(appDir), 'updater script must run outside appRoot');
 
+      const jobPayload = JSON.parse(fs.readFileSync(spawnedJob, 'utf8')) as {
+        gccDataDir?: string | null;
+        gccEnvFile?: string | null;
+      };
+      assert.equal('gccDataDir' in jobPayload, true);
+      assert.equal('gccEnvFile' in jobPayload, true);
+
       const status = readUpdateJobStatus(dataDir);
       assert.equal(status.state, 'starting');
       assert.equal(status.targetVersion, '1.5.0');
@@ -265,9 +275,134 @@ describe('updateCheck service', () => {
       fs.rmSync(appDir, { recursive: true, force: true });
     }
   });
+
+  it('converts stale active update states into error and supports dismissing terminal states', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-stale-update-'));
+    try {
+      const statusPath = getUpdateStatusPath(tmpDir);
+      const staleIso = new Date(Date.parse('2026-12-26T10:00:00Z')).toISOString();
+      const nowMs = Date.parse('2026-12-26T10:20:00Z'); // 20 min later (> 10 min stale cutoff)
+
+      fs.writeFileSync(
+        statusPath,
+        JSON.stringify({
+          state: 'downloading',
+          targetVersion: '1.5.0',
+          startedAt: staleIso,
+          updatedAt: staleIso,
+        }),
+        'utf8',
+      );
+
+      const effective = readEffectiveUpdateJobStatus(tmpDir, nowMs);
+      assert.equal(effective.state, 'error');
+      assert.match(effective.error ?? '', /timed out|interrupted/i);
+
+      // Fresh active state must NOT be dismissible (409)
+      const freshMs = Date.parse('2026-12-26T10:02:00Z');
+      const blockedDismiss = dismissUpdateJobStatus(tmpDir, freshMs);
+      assert.equal(blockedDismiss.ok, false);
+      assert.equal(blockedDismiss.httpStatus, 409);
+      assert.equal(fs.existsSync(statusPath), true);
+
+      // Stale active state or error state CAN be dismissed cleanly
+      const okDismiss = dismissUpdateJobStatus(tmpDir, nowMs);
+      assert.equal(okDismiss.ok, true);
+      assert.equal(okDismiss.httpStatus, 200);
+      assert.equal(okDismiss.status.state, 'idle');
+      assert.equal(fs.existsSync(statusPath), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('apply-update helpers', () => {
+  it('waitForHealth rejects mismatched version instead of reporting false success', async () => {
+    const result = await waitForHealth(3001, '1.5.0', 2000, {
+      pollIntervalMs: 10,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'gate-command-center',
+            version: '1.2.0',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.versionMismatch, true);
+    assert.equal(result.version, '1.2.0');
+  });
+
+  it('waitForHealth retries relaunch when server is initially unreachable', async () => {
+    let clock = 0;
+    let retries = 0;
+    let up = false;
+    const result = await waitForHealth(3001, '1.5.0', 25_000, {
+      nowImpl: () => clock,
+      sleepImpl: async (ms: number) => {
+        clock += ms;
+      },
+      pollIntervalMs: 2000,
+      retryAfterMs: 6000,
+      retryIntervalMs: 6000,
+      onRetryRelaunch: () => {
+        retries += 1;
+        up = true;
+      },
+      fetchImpl: async () => {
+        if (!up) throw new TypeError('connection refused');
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'gate-command-center',
+            version: 'v1.5.0',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+    assert.equal(retries, 1);
+    assert.equal(result.ok, true);
+    assert.equal(result.version, 'v1.5.0');
+  });
+
+  it('skips hidden launcher and preserves env overrides for custom PORT / GCC_DATA_DIR / GCC_ENV_FILE', () => {
+    const appDir = makeTempPortableApp('1.2.0', 'OLD');
+    try {
+      fs.writeFileSync(path.join(appDir, 'scripts', 'launch-hidden.vbs'), '// vbs stub', 'utf8');
+      assert.equal(
+        shouldUseHiddenLauncher({ appRoot: appDir, port: 3001, gccDataDir: null, gccEnvFile: null }, 'win32'),
+        true,
+      );
+      assert.equal(
+        shouldUseHiddenLauncher({ appRoot: appDir, port: 4000, gccDataDir: null, gccEnvFile: null }, 'win32'),
+        false,
+      );
+      assert.equal(
+        shouldUseHiddenLauncher({ appRoot: appDir, port: 3001, gccDataDir: 'C:\\temp\\data', gccEnvFile: null }, 'win32'),
+        false,
+      );
+      assert.equal(
+        shouldUseHiddenLauncher({ appRoot: appDir, port: 3001, gccDataDir: null, gccEnvFile: 'C:\\temp\\.env' }, 'win32'),
+        false,
+      );
+
+      const env = buildRelaunchEnv(
+        { port: 4123, gccDataDir: 'C:\\custom\\data', gccEnvFile: 'C:\\custom\\.env' },
+        { PATH: 'C:\\Windows' },
+      );
+      assert.equal(env.HOST, '127.0.0.1');
+      assert.equal(env.PORT, '4123');
+      assert.equal(env.NODE_ENV, 'production');
+      assert.equal(env.GCC_DATA_DIR, 'C:\\custom\\data');
+      assert.equal(env.GCC_ENV_FILE, 'C:\\custom\\.env');
+    } finally {
+      fs.rmSync(appDir, { recursive: true, force: true });
+    }
+  });
   it('verifies SHA-256 checksums accurately', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-sha-test-'));
     try {
@@ -388,5 +523,63 @@ describe('update HTTP routes', () => {
     assert.equal(res.status, 503);
     const body = (await res.json()) as { error: string };
     assert.match(body.error, /disabled/i);
+  });
+
+  it('POST /api/settings/update/dismiss clears persisted error state and rejects active updates', async () => {
+    const statusPath = getUpdateStatusPath(tempDir);
+    fs.writeFileSync(
+      statusPath,
+      JSON.stringify({
+        state: 'error',
+        targetVersion: '1.5.0',
+        error: 'Simulated failure',
+        updatedAt: new Date().toISOString(),
+      }),
+      'utf8',
+    );
+
+    const beforeDismiss = await (await fetch(`${baseUrl}/api/settings/update/status`)).json() as { state: string };
+    assert.equal(beforeDismiss.state, 'error');
+
+    const dismissed = await fetch(`${baseUrl}/api/settings/update/dismiss`, { method: 'POST' });
+    assert.equal(dismissed.status, 200);
+    const dismissedBody = (await dismissed.json()) as { state: string };
+    assert.equal(dismissedBody.state, 'idle');
+
+    const afterDismiss = await (await fetch(`${baseUrl}/api/settings/update/status`)).json() as { state: string };
+    assert.equal(afterDismiss.state, 'idle');
+
+    // Stale active job is reported as error on GET /update/status
+    const staleIso = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+    fs.writeFileSync(
+      statusPath,
+      JSON.stringify({
+        state: 'downloading',
+        targetVersion: '1.6.0',
+        startedAt: staleIso,
+        updatedAt: staleIso,
+      }),
+      'utf8',
+    );
+    const staleRes = await (await fetch(`${baseUrl}/api/settings/update/status`)).json() as { state: string };
+    assert.equal(staleRes.state, 'error');
+    const clearStale = await fetch(`${baseUrl}/api/settings/update/dismiss`, { method: 'POST' });
+    assert.equal(clearStale.status, 200);
+
+    // Fresh active job cannot be dismissed
+    const freshIso = new Date().toISOString();
+    fs.writeFileSync(
+      statusPath,
+      JSON.stringify({
+        state: 'downloading',
+        targetVersion: '1.6.0',
+        startedAt: freshIso,
+        updatedAt: freshIso,
+      }),
+      'utf8',
+    );
+    const blocked = await fetch(`${baseUrl}/api/settings/update/dismiss`, { method: 'POST' });
+    assert.equal(blocked.status, 409);
+    fs.rmSync(statusPath, { force: true });
   });
 });

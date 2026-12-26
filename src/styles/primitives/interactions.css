@@ -220,14 +220,22 @@
 .info-tip-trigger:focus-visible {
   opacity: 1;
   color: var(--accent-ink, var(--accent-primary));
-  outline: 2px solid var(--control-selected-line);
-  outline-offset: 2px;
+  outline: 1.5px solid var(--control-selected-line);
+  outline-offset: 1px;
+}
+.badge .info-tip {
+  margin-left: 2px;
+  margin-right: -2px;
+}
+.badge .info-tip-trigger {
+  padding: 1px;
+  margin: 0;
 }
 .info-tip-bubble {
   position: absolute;
   width: max-content;
-  max-width: 260px;
-  padding: 8px 10px;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 10px 12px;
   border-radius: var(--radius-panel);
   background: var(--feedback-ice);
   border: 1px solid var(--feedback-line);
@@ -236,11 +244,11 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.55;
   letter-spacing: 0;
   text-transform: none;
   text-align: left;
-  white-space: normal;
+  white-space: pre-line;
   pointer-events: none;
   opacity: 0;
   transform: translateY(4px);

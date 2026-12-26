@@ -50,6 +50,9 @@ export interface RevisionViewProps {
 
 const DECAY_THRESHOLDS = [90, 80, 70, 50] as const;
 
+const RSD_TOOLTIP_TEXT =
+  'R (Retrievability): chance you still recall this chapter today.\nS (Stability): days for R to drop from 100% → 90%.\nD (Difficulty): 1–10 score (lower = easier).';
+
 function formatDecayDays(days: number): string {
   if (days <= 0) return '0d';
   if (days < 10) return `${(Math.round(days * 10) / 10).toFixed(1).replace(/\.0$/, '')}d`;
@@ -495,7 +498,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
               label="About FSRS-6 Retention Insights"
               align="start"
               placement="below"
-              text="FSRS-6 adapts each chapter's interval from your recall history and Desired Retention setting (0.85–0.94 in Settings). Queue order uses urgency: due/overdue days, stored confidence, recent lapse boost, and days elapsed."
+              text={'FSRS-6 adapts intervals from your recall history and Desired Retention (0.85–0.94 in Settings).\n\nQueue order uses urgency:\ndue/overdue days, stored confidence, recent lapse boost, and elapsed days.'}
             />
           </span>
           <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit', opacity: 0.92 }}>
@@ -512,7 +515,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             label="About queue summary counts"
             align="end"
             placement="below"
-            text="due: scheduled for today or earlier. overdue: past its next due date (1+ day late). high: chapters whose last saved rating is High (Good), whether due or not."
+            text={'due: scheduled for today or earlier.\noverdue: 1+ day past its next due date.\nhigh: last saved rating is High (Good), whether due or not.'}
           />
         </div>
       </div>
@@ -557,7 +560,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                     label="About R, S, and D memory metrics"
                     align="end"
                     placement="below"
-                    text="R (Retrievability): estimated chance you still recall this chapter today. S (Stability): days until R drops from 100% to 90%. D (Difficulty): 1–10 hardness score (lower = easier)."
+                    text={RSD_TOOLTIP_TEXT}
                   />
                 </span>
               )}
@@ -570,7 +573,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   label="About stage badge and elapsed days"
                   align="end"
                   placement="below"
-                  text="S1–S8 snaps the FSRS interval to the nearest benchmark (3, 7, 14, 30, 60, 120, 180, 240d) only for the badge and study method. FSRS-6 sets the actual next interval adaptively."
+                  text={'S1–S8 snaps the FSRS interval to the nearest benchmark (3–240d) for the badge and study method.\nFSRS-6 sets the actual next interval adaptively.'}
                 />
               </span>
             </div>
@@ -630,7 +633,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 label="About grading buttons and checkmark"
                 align="end"
                 placement="above"
-                text="Each button shows the live next interval if you grade today. Low = Again (1–3d lapse repair), Med = Hard, High = Good. The ✓ checkmark marks your previous saved confidence — not a queued selection."
+                text={'Buttons show the live next interval if graded today.\nLow = Again (1–3d lapse repair)\nMed = Hard\nHigh = Good\n\n✓ marks your previous saved confidence — not a queued selection.'}
               />
               {CONF_OPTIONS.filter((opt) => opt.level !== 'high').map((opt) => {
                 const isSelected = nextDueRow.confidence === opt.level;
@@ -695,7 +698,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           data-tour="rev-active-card"
           style={{ padding: '12px 16px', alignItems: 'center' }}
         >
-          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
+          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0, flex: '1 1 280px' }}>
             <StatusDot color="olive" />
             <span className="font-mono-tech text-bright" style={{ fontSize: '12.5px', fontWeight: 700 }}>
               All caught up
@@ -705,7 +708,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
               {Math.max(0, diffDays(effectiveToday, nextUpcomingRow.nextDueDate))}d ({nextUpcomingRow.nextDueDate})
             </span>
           </div>
-          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', flexShrink: 0 }}>
             {nextUpcomingRow.retrievabilityPct !== undefined && (
               <span className="badge badge-cobalt tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <span>
@@ -715,7 +718,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   label="About R, S, and D memory metrics"
                   align="end"
                   placement="below"
-                  text="R (Retrievability): estimated chance you still recall this chapter today. S (Stability): days until R drops from 100% to 90%. D (Difficulty): 1–10 hardness score (lower = easier)."
+                  text={RSD_TOOLTIP_TEXT}
                 />
               </span>
             )}

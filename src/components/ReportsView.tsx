@@ -3,6 +3,7 @@ import type {
   ComparisonBucket,
   DaySessionLogItem,
   PeriodComparison,
+  RidgelineWeekRow,
   StudyClockGap,
   StudyClockInterval,
   StudyClockMarker,
@@ -142,6 +143,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
+  const [hoveredWeek, setHoveredWeek] = useState<RidgelineWeekRow | null>(null);
   const [tapeHover, setTapeHover] = useState<TapeSelection | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -543,6 +545,148 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           18
         </text>
       </svg>
+    );
+  };
+
+  // Last.fm Playback / Unknown Pleasures 52-week ridgeline SVG
+  const renderRidgeline = (data: StudyClockResponse) => {
+    const weeks = data.ridgelineWeeks ?? [];
+    if (weeks.length === 0) return null;
+
+    const svgW = 720;
+    const padL = 78; // room for Week label on left
+    const padR = 24;
+    const padT = 38; // room for tallest Week 1 peak
+    const rowStep = 7.4;
+    const peakAmp = 34;
+    const padB = 34; // room for 24h axis ticks + AM/PM labels
+    const plotW = svgW - padL - padR;
+    const plotBottom = padT + (weeks.length - 1) * rowStep;
+    const svgH = plotBottom + padB;
+
+    const maxHour = Math.max(
+      ...weeks.flatMap((w) => w.hourlyMinutes),
+      60,
+    );
+    const xForHour = (h: number) => padL + (h / 23) * plotW;
+
+    const buildRidgePath = (w: RidgelineWeekRow, baseY: number): string => {
+      const pts = w.hourlyMinutes.map((mins, h) => {
+        const x = xForHour(h);
+        const y = baseY - (mins > 0 ? Math.max(2, (mins / maxHour) * peakAmp) : 0);
+        return { x, y };
+      });
+      const line = pts
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ');
+      return `${line} L ${xForHour(23).toFixed(1)} ${baseY.toFixed(1)} L ${xForHour(0).toFixed(1)} ${baseY.toFixed(1)} Z`;
+    };
+
+    const axisLabels = [
+      { h: 0, text: '12 AM', anchor: 'start' as const },
+      { h: 6, text: '6 AM', anchor: 'middle' as const },
+      { h: 12, text: '12 PM', anchor: 'middle' as const },
+      { h: 18, text: '6 PM', anchor: 'middle' as const },
+      { h: 23, text: '12 AM', anchor: 'end' as const },
+    ];
+
+    return (
+      <div className="rpt-tape-scroll" style={{ width: '100%' }}>
+        <div className="rpt-tape-inner">
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            width="100%"
+            style={{ display: 'block', maxWidth: '820px', margin: '0 auto' }}
+            role="img"
+            aria-label="52-week hourly study ridgeline chart across 12 AM to 12 AM"
+          >
+            {weeks.map((w, idx) => {
+              const baseY = padT + idx * rowStep;
+              const isHovered = hoveredWeek?.weekNumber === w.weekNumber;
+              const isLatest = idx === weeks.length - 1;
+              const dimmed = hoveredWeek !== null && !isHovered;
+              const stroke = isHovered
+                ? 'var(--rpt-bar-cur)'
+                : 'var(--text-primary)';
+              const strokeOpacity = isHovered
+                ? 1
+                : w.totalMinutes > 0
+                  ? 0.92
+                  : 0.28;
+
+              return (
+                <g
+                  key={w.weekStart}
+                  className="rpt-ridge-row"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${w.label} (${w.rangeLabel}): ${formatMinutes(w.totalMinutes)}`}
+                  style={{ opacity: dimmed ? 0.45 : 1 }}
+                  onMouseEnter={() => setHoveredWeek(w)}
+                  onMouseLeave={() => setHoveredWeek(null)}
+                  onFocus={() => setHoveredWeek(w)}
+                  onBlur={() => setHoveredWeek(null)}
+                >
+                  <path
+                    className="rpt-ridge-line"
+                    d={buildRidgePath(w, baseY)}
+                    fill="var(--bg-canvas)"
+                    stroke={stroke}
+                    strokeOpacity={strokeOpacity}
+                    strokeWidth={isHovered ? 1.8 : 1.05}
+                    strokeLinejoin="round"
+                  />
+                  {(isHovered || (hoveredWeek === null && isLatest)) && (
+                    <text
+                      x={padL - 12}
+                      y={baseY + 2}
+                      textAnchor="end"
+                      fontFamily="var(--font-mono)"
+                      fontSize={10}
+                      fontWeight={isHovered ? 700 : 500}
+                      fill={isHovered ? 'var(--rpt-bar-cur)' : 'var(--text-tertiary)'}
+                    >
+                      {w.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* 24 hourly ticks + easy-to-read 12 AM / 6 AM / 12 PM / 6 PM / 12 AM landmarks */}
+            {Array.from({ length: 24 }, (_, h) => {
+              const x = xForHour(h);
+              const isMajor = h === 0 || h === 6 || h === 12 || h === 18 || h === 23;
+              return (
+                <line
+                  key={`rtick-${h}`}
+                  x1={x}
+                  y1={plotBottom + 8}
+                  x2={x}
+                  y2={plotBottom + (isMajor ? 15 : 12)}
+                  stroke="var(--surface-line)"
+                  strokeOpacity={isMajor ? 0.85 : 0.4}
+                  strokeWidth={1}
+                />
+              );
+            })}
+            {axisLabels.map(({ h, text, anchor }) => (
+              <text
+                key={`rlbl-${h}`}
+                x={xForHour(h)}
+                y={plotBottom + 29}
+                textAnchor={anchor}
+                fontFamily="var(--font-mono)"
+                fontSize={10.5}
+                fontWeight={500}
+                fill="var(--text-tertiary)"
+              >
+                {text}
+              </text>
+            ))}
+          </svg>
+        </div>
+      </div>
     );
   };
 
@@ -1119,6 +1263,48 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Last.fm Playback / 52-Week Hourly Ridgeline */}
+      <section className="rpt-divider-section" aria-label="Yearly study ridgeline">
+        <div className="rpt-section-head">
+          <h3 className="rpt-section-title">Playback · 52-Week Ridgeline</h3>
+          {report && (
+            <span className="font-mono-tech text-secondary tabular-nums" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+              {formatMinutes(report.ridgelineYearTotalMinutes)} studied ·{' '}
+              <strong className="text-bright">{report.ridgelineActiveWeeks} / 52</strong> weeks active
+            </span>
+          )}
+        </div>
+
+        {loading && !report ? (
+          <div className="rpt-skel" style={{ height: '320px' }} />
+        ) : report ? (
+          <div className="rpt-playback-wrap">
+            <p className="rpt-ridge-headline">
+              {report.ridgelinePeakHour !== null ? (
+                <>
+                  Your favourite time to study was{' '}
+                  <strong>{formatHourStart(report.ridgelinePeakHour)}</strong>
+                </>
+              ) : (
+                'Start a stopwatch run to shape your year'
+              )}
+            </p>
+            {renderRidgeline(report)}
+            <div className="rpt-inline-readout" style={{ textAlign: 'center' }}>
+              {hoveredWeek ? (
+                <>
+                  <strong>{hoveredWeek.label}</strong> ({hoveredWeek.rangeLabel}) ·{' '}
+                  <strong>{formatMinutes(hoveredWeek.totalMinutes)}</strong>
+                  {hoveredWeek.peakHour !== null ? ` · Peak ${formatHourStart(hoveredWeek.peakHour)}` : ''}
+                </>
+              ) : (
+                'Each line is one week from 12 AM (left) to 12 AM (right). Hover any ridge to inspect.'
+              )}
+            </div>
+          </div>
+        ) : null}
+      </section>
 
       {/* Full 12:00 AM -> 12:00 AM Timing Tape */}
       <section className="rpt-divider-section" aria-label="Full day timing tape">

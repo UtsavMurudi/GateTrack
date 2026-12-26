@@ -236,6 +236,12 @@ test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges ov
   assert.equal(res.dayLog.length, 2);
   assert.equal(res.dayLog[0].deletable, true);
   assert.equal(res.dayLog[1].deletable, true);
+  // 52-week Playback ridgeline checks
+  assert.equal(res.ridgelineWeeks.length, 52);
+  assert.equal(res.ridgelineWeeks[51].totalMinutes, 90);
+  assert.equal(res.ridgelineActiveWeeks, 1);
+  assert.equal(res.ridgelineYearTotalMinutes, 90);
+  assert.equal(res.ridgelinePeakHour, 9); // 09:00-10:00 has 60m vs 10:00-11:00 has 30m
 });
 
 test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and flag >6h', async () => {

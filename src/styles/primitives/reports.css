@@ -447,6 +447,40 @@
   line-height: 1.6;
 }
 
+/* Last.fm Playback / Unknown Pleasures 52-week ridgeline */
+.rpt-playback-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 4px;
+}
+
+.rpt-ridge-headline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.rpt-ridge-headline strong {
+  font-weight: 700;
+  color: var(--rpt-bar-cur);
+}
+
+.rpt-ridge-row {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 150ms var(--spring);
+}
+
+.rpt-ridge-row:focus-visible path.rpt-ridge-line {
+  stroke: var(--rpt-bar-cur);
+  stroke-width: 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rpt-seg-btn,
   .rpt-clock-vane {

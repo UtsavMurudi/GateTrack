@@ -982,6 +982,19 @@ export interface DiagnosticsReport {
   };
 }
 
+export interface UpdateCheckStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  releaseName?: string | null;
+  publishedAt?: string | null;
+  releaseNotes?: string | null;
+  checkedAt: string;
+  source: 'live' | 'cache' | 'error';
+  error?: string;
+}
+
 export interface ActivityHeatmapDay {
   date: string; // YYYY-MM-DD
   level: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;

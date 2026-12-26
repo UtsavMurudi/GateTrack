@@ -6,6 +6,7 @@ import type {
   PendingPreviewSummary,
   ScheduledBlock,
   SyncPreviewResult,
+  UpdateCheckStatus,
 } from '@shared/types';
 import { formatDateShort, formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
@@ -58,9 +59,11 @@ import {
   type WalkthroughItem,
 } from '@/data/walkthroughs';
 import {
+  ArrowUpCircle,
   BarChart3,
   BookOpen,
   CalendarDays,
+  ExternalLink,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -104,6 +107,7 @@ interface ToastItem {
 }
 
 const ACTIVE_TAB_KEY = 'gcc-active-tab';
+const DISMISSED_UPDATE_KEY = 'gcc-dismissed-update-version';
 const NAV_KEYS: NavKey[] = [
   'dashboard',
   'curriculum',
@@ -191,6 +195,11 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [connection, setConnection] = useState<ConnectionStatus>('connecting');
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() =>
+    readStringPref(DISMISSED_UPDATE_KEY),
+  );
 
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncModalTab, setSyncModalTab] = useState<'preview' | 'paste' | 'json'>('paste');
@@ -269,13 +278,46 @@ export const App: React.FC = () => {
     }
   }, [notify]);
 
+  const checkForUpdates = useCallback(
+    async (force = false) => {
+      setCheckingUpdates(true);
+      try {
+        const res = await api.get<UpdateCheckStatus>(
+          force ? '/settings/update-check?force=1' : '/settings/update-check',
+        );
+        setUpdateStatus(res);
+        if (force) {
+          if (res.source === 'error') {
+            notify(res.error ?? 'Could not check for updates.', 'amber');
+          } else if (res.updateAvailable && res.latestVersion) {
+            setDismissedUpdateVersion(null);
+            notify(`Update available: v${res.latestVersion} (running v${res.currentVersion}).`, 'cobalt');
+          } else {
+            notify(`You're up to date on v${res.currentVersion}.`, 'olive');
+          }
+        }
+      } catch (err) {
+        if (force) {
+          notify(
+            err instanceof Error ? err.message : 'Unable to check for updates.',
+            'amber',
+          );
+        }
+      } finally {
+        setCheckingUpdates(false);
+      }
+    },
+    [notify],
+  );
+
   useEffect(() => {
     const unsub = api.subscribeConnectionStatus((status) => {
       setConnection(status);
     });
     void loadBootstrap();
+    void checkForUpdates(false);
     return unsub;
-  }, [loadBootstrap]);
+  }, [loadBootstrap, checkForUpdates]);
 
   // Re-sync when transitioning back online
   const prevConn = useRef<ConnectionStatus>('connecting');
@@ -910,6 +952,53 @@ export const App: React.FC = () => {
           </div>
         </header>
 
+        {updateStatus?.updateAvailable &&
+          updateStatus.latestVersion &&
+          dismissedUpdateVersion !== updateStatus.latestVersion && (
+            <div
+              className="ui-alert ui-alert-info flex-between flex-wrap gap-3"
+              role="status"
+              aria-live="polite"
+              data-testid="update-available-banner"
+              style={{ marginBottom: '12px', alignItems: 'center' }}
+            >
+              <div className="flex-row gap-2" style={{ alignItems: 'flex-start', flex: '1 1 280px' }}>
+                <ArrowUpCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ fontSize: '12px', lineHeight: 1.45 }}>
+                  <strong>Update available: v{updateStatus.latestVersion}</strong>{' '}
+                  <span style={{ opacity: 0.85 }}>(running v{updateStatus.currentVersion})</span>
+                  <div style={{ opacity: 0.9, marginTop: '2px' }}>
+                    Re-run <code>install.ps1</code>, download the new portable zip, or run{' '}
+                    <code>git pull</code> — your <code>server/data</code> and <code>.env</code> stay intact.
+                  </div>
+                </div>
+              </div>
+              <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
+                <a
+                  className="action-btn action-btn-primary action-btn-sm"
+                  href={updateStatus.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>View release</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+                <ActionButton
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Dismiss update banner"
+                  onClick={() => {
+                    const ver = updateStatus.latestVersion!;
+                    writeStringPref(DISMISSED_UPDATE_KEY, ver);
+                    setDismissedUpdateVersion(ver);
+                  }}
+                >
+                  Dismiss
+                </ActionButton>
+              </div>
+            </div>
+          )}
+
         {/* Active View Content */}
         {loading || !data ? (
           <SurfaceCard code="LOADING" title="Booting Command Center" status="cobalt">
@@ -1025,6 +1114,9 @@ export const App: React.FC = () => {
                 settings={data.settings}
                 meta={data.meta}
                 ticktickStatus={data.ticktickStatus}
+                updateStatus={updateStatus}
+                checkingUpdates={checkingUpdates}
+                onCheckForUpdates={() => checkForUpdates(true)}
                 onUpdateSettings={handleUpdateSettings}
                 onRefresh={loadBootstrap}
                 onLoadDemo={handleLoadDemo}

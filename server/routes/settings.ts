@@ -11,6 +11,7 @@ import {
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
 import { normalizeOffset } from '../services/ticktick.js';
+import { checkForUpdates } from '../services/updateCheck.js';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
 
 export const settingsRouter = Router();
@@ -129,6 +130,12 @@ settingsRouter.patch('/', (req, res) => {
 settingsRouter.get('/diagnostics', (_req, res) => {
   const report = computeIntegrityDiagnostics(getDatabase());
   res.json(report);
+});
+
+settingsRouter.get('/update-check', async (req, res) => {
+  const force = req.query.force === '1' || req.query.force === 'true';
+  const status = await checkForUpdates({ force });
+  res.json(status);
 });
 
 settingsRouter.patch('/onboarding', (req, res) => {

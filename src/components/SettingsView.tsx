@@ -7,6 +7,7 @@ import type {
   DiagnosticsReport,
   GateGrindDirectStatus,
   TickTickStatus,
+  UpdateCheckStatus,
 } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatLocalDateTime, getLocalTodayIso, triggerTextDownload } from '@/utils/format';
@@ -21,12 +22,15 @@ import {
   StatusDot,
   ActionButton,
 } from './ui';
-import { Database, Download, KeyRound, Play, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Database, Download, ExternalLink, KeyRound, Play, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 
 export interface SettingsViewProps {
   settings: AppSettings;
   meta: AppMeta;
   ticktickStatus: TickTickStatus;
+  updateStatus: UpdateCheckStatus | null;
+  checkingUpdates: boolean;
+  onCheckForUpdates: () => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onRefresh: () => Promise<void>;
   onLoadDemo: () => Promise<void>;
@@ -40,6 +44,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   meta,
   ticktickStatus,
+  updateStatus,
+  checkingUpdates,
+  onCheckForUpdates,
   onUpdateSettings,
   onRefresh,
   onLoadDemo,
@@ -844,13 +851,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
               </div>
               {healthInfo && (
-                <div className="ui-list-item" style={{ padding: '8px 10px', gridColumn: '1 / -1' }}>
-                  <span className="text-muted">Running Build</span>
-                  <span className="text-bright">
-                    v{healthInfo.version ?? '—'}
-                    {healthInfo.gitSha ? ` · ${healthInfo.gitSha}` : ''}
-                    {healthInfo.distServerMtime ? ` · built ${formatLocalDateTime(healthInfo.distServerMtime)}` : ''}
-                  </span>
+                <div className="ui-list-item flex-between flex-wrap gap-2" style={{ padding: '8px 10px', gridColumn: '1 / -1', alignItems: 'center' }}>
+                  <div className="flex-col" style={{ gap: '2px' }}>
+                    <span className="text-muted">Running Build</span>
+                    <span className="text-bright">
+                      v{healthInfo.version ?? '—'}
+                      {healthInfo.gitSha ? ` · ${healthInfo.gitSha}` : ''}
+                      {healthInfo.distServerMtime ? ` · built ${formatLocalDateTime(healthInfo.distServerMtime)}` : ''}
+                    </span>
+                    {updateStatus && (
+                      <span
+                        className={
+                          updateStatus.source === 'error'
+                            ? 'text-amber'
+                            : updateStatus.updateAvailable
+                              ? 'text-cobalt'
+                              : 'text-olive'
+                        }
+                        style={{ fontSize: '10.5px' }}
+                      >
+                        {updateStatus.source === 'error'
+                          ? updateStatus.error ?? 'Could not check GitHub Releases.'
+                          : updateStatus.updateAvailable && updateStatus.latestVersion
+                            ? `Update available: v${updateStatus.latestVersion} (checked ${formatLocalDateTime(updateStatus.checkedAt)})`
+                            : `Up to date · checked ${formatLocalDateTime(updateStatus.checkedAt)}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                    {updateStatus?.updateAvailable && (
+                      <a
+                        className="action-btn action-btn-primary action-btn-sm"
+                        href={updateStatus.releaseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span>View Release</span>
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    )}
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      disabled={checkingUpdates}
+                      onClick={() => void onCheckForUpdates()}
+                    >
+                      <RefreshCw size={12} aria-hidden="true" />
+                      <span>{checkingUpdates ? 'Checking…' : 'Check for Updates'}</span>
+                    </ActionButton>
+                  </div>
                 </div>
               )}
             </div>

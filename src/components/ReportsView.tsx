@@ -560,7 +560,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const padR = 32;
     const padT = 56; // room for floating 2-line hover label above Week 1
     const rowStep = 7.8;
-    const peakAmp = 24;
+    const peakAmp = 28;
     const padB = 34;
     const plotW = svgW - padL - padR;
     const plotBottom = padT + (weeks.length - 1) * rowStep;
@@ -683,8 +683,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     d={buildRidgeClosed(w, baseY)}
                     fill="var(--bg-canvas)"
                     stroke="var(--text-primary)"
-                    strokeOpacity={hasHover ? 0.16 : w.totalMinutes > 0 ? 0.42 : 0.14}
-                    strokeWidth={0.9}
+                    strokeOpacity={hasHover ? 0.28 : w.totalMinutes > 0 ? 0.62 : 0.22}
+                    strokeWidth={1.0}
                     strokeLinejoin="round"
                   />
                   <rect

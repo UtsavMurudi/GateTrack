@@ -8,6 +8,7 @@
 - **Stale-build check:** After rebuilding `dist-server/`, restart the detached server and run `npm run check:server` (verifies `/api/health` matches `HEAD`).
 - **Verification gate:** `.githooks/pre-commit` runs `npm run check` automatically, so skip re-running it manually right before committing. Run `npm run build` separately to verify `dist/` and `dist-server/`.
 - **Review rules:** Read `CODING_STANDARDS.md` during review.
+- **Release notes & screenshots:** When curating a new GitHub Release, capture Demo Workspace screenshots (isolated via `GCC_DATA_DIR`, never personal `server/data/db.json`) for new or updated visual features, upload them as release assets (`gh release upload <tag> <files> --clobber`), and embed them in the release notes wherever available.
 - **PowerShell 5.1 shell:** Use `;` instead of `&&`/`||`, use `git ls-files` to list source files without hitting runtime backups, and pipe `Get-ChildItem -Recurse -File` into `Select-String` instead of `"src\**\*"`.
 
 ## Git workflow

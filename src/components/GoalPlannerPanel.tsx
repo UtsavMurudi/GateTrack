@@ -25,6 +25,7 @@ export interface GoalPatchPayload {
   includeDpps?: boolean;
   includePyqs?: boolean;
   includeRevisions?: boolean;
+  includeTests?: boolean;
   activeSubjectIds?: string[];
   subjectTargetDates?: Record<string, string | null>;
 }
@@ -87,6 +88,7 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
     includeDpps: true,
     includePyqs: false,
     includeRevisions: true,
+    includeTests: false,
   };
   const activeIds = settings.activeSubjectIds ?? [];
   const activeSet = useMemo(() => new Set(activeIds), [activeIds]);
@@ -232,6 +234,15 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
                 onChange={(e) => void onPatchGoal({ includeRevisions: e.target.checked })}
               />
               <span>Due revisions</span>
+            </label>
+            <label className="flex-row gap-1" style={{ cursor: 'pointer', alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(goal.includeTests)}
+                disabled={busy}
+                onChange={(e) => void onPatchGoal({ includeTests: e.target.checked })}
+              />
+              <span>Tests</span>
             </label>
           </div>
         </div>
@@ -505,6 +516,9 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
                         {st.remainingLectures} lec
                         {goal.includeDpps ? ` · ${st.remainingDpps} DPP` : ''}
                         {goal.includePyqs && st.remainingPyqs > 0 ? ` · ${st.remainingPyqs} PYQ` : ''}
+                        {goal.includeTests && (st.remainingTests ?? 0) > 0
+                          ? ` · ${st.remainingTests} ${st.remainingTests === 1 ? 'test' : 'tests'}`
+                          : ''}
                         {' · '}
                         {formatHoursWithPace(st.remainingMinutes, st.remainingAdjustedMinutes, pace)} left
                         {st.requiredMinutesPerDay !== undefined && !st.isComplete

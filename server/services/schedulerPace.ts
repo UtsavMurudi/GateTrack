@@ -3,6 +3,7 @@ import type {
   AppSettings,
   CountdownInfo,
   DayPlan,
+  PlannedTest,
   PrepPhase,
   ScheduledBlock,
   TimetableGoal,
@@ -41,11 +42,18 @@ export function getCapacityForDate(dateStr: string, settings: AppSettings): numb
     : Math.max(30, settings.weekdayCapacityMinutes);
 }
 
+export function getDefaultTestMinutes(kind?: PlannedTest['kind']): number {
+  if (kind === 'full_syllabus') return 180;
+  if (kind === 'weekly') return 90;
+  return 60;
+}
+
 export const DEFAULT_TIMETABLE_GOAL: TimetableGoal = {
   mode: 'hours_per_day',
   includeDpps: true,
   includePyqs: false,
   includeRevisions: true,
+  includeTests: false,
 };
 
 export function getEffectiveGoal(settings: AppSettings): TimetableGoal {
@@ -59,6 +67,7 @@ export function getEffectiveGoal(settings: AppSettings): TimetableGoal {
     includeDpps: g?.includeDpps !== false,
     includePyqs: Boolean(g?.includePyqs),
     includeRevisions: g?.includeRevisions !== false,
+    includeTests: Boolean(g?.includeTests),
   };
 }
 

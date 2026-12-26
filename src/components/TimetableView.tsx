@@ -218,7 +218,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     try {
       await api.delete(`/timetable/days/${date}/blocks/${block.id}`);
       await onRefresh();
-      const canReAdd = block.type === 'lecture' || block.type === 'dpp' || block.type === 'revision';
+      const canReAdd =
+        block.type === 'lecture' ||
+        block.type === 'dpp' ||
+        block.type === 'revision' ||
+        block.type === 'test';
       onNotify(
         `Removed "${block.title}" from ${date}.`,
         'cobalt',
@@ -236,6 +240,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                       lectureId: block.lectureId,
                       dppId: block.dppId,
                       revisionId: block.revisionId,
+                      testId: block.testId,
                     });
                     await onRefresh();
                     onNotify(`Restored "${block.title}" to ${date}.`, 'olive');
@@ -266,6 +271,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         lectureId: block.lectureId,
         dppId: block.dppId,
         revisionId: block.revisionId,
+        testId: block.testId,
       });
       await api.delete(`/timetable/days/${fromDate}/blocks/${block.id}`);
       await onRefresh();
@@ -757,7 +763,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                             icon: block.locked ? <Unlock size={12} /> : <Lock size={12} />,
                             onSelect: () => void onToggleLock(todayPlan.date, block),
                           },
-                          ...(!done && !todayPlan.closed && (block.type === 'lecture' || block.type === 'dpp' || block.type === 'revision')
+                          ...(!done && !todayPlan.closed && (block.type === 'lecture' || block.type === 'dpp' || block.type === 'revision' || block.type === 'test')
                             ? [
                                 {
                                   label: 'Defer → Tomorrow',

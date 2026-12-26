@@ -22,6 +22,7 @@ import {
   DEFAULT_EWMA_ALPHA,
   DEFAULT_TIMETABLE_GOAL,
   getCapacityForDate,
+  getDefaultTestMinutes,
   getEffectiveGoal,
   getEffectiveSubjectTargetDate,
   isWeekend,
@@ -40,6 +41,7 @@ export {
   DEFAULT_EWMA_ALPHA,
   DEFAULT_TIMETABLE_GOAL,
   getCapacityForDate,
+  getDefaultTestMinutes,
   getEffectiveGoal,
   isWeekend,
   MAX_PACE_FACTOR,
@@ -55,10 +57,15 @@ interface CandidateTask {
   seq: number;
 }
 
+function formatPlannedTestMeta(test: { kind: 'weekly' | 'full_syllabus' | 'other'; plannedDate?: string }): string {
+  const label = test.kind === 'full_syllabus' ? 'Full Syllabus' : test.kind === 'weekly' ? 'Weekly' : 'Test';
+  return test.plannedDate ? `${label} · ${test.plannedDate}` : label;
+}
+
 /**
  * Builds the ordered task stream for one subject:
  *   Chapter 1 lectures -> Chapter 1 linked DPPs -> Chapter 2 lectures -> ...
- *   -> unlinked DPPs -> PYQ sets (only when includePyqs is enabled).
+ *   -> unlinked DPPs -> PYQ sets (when includePyqs) -> planned tests (when includeTests).
  */
 function buildSubjectTaskStream(
   subject: Subject,
@@ -67,11 +74,12 @@ function buildSubjectTaskStream(
   paceFactor: number,
   excludeKeys: Set<string>,
   seqStart: number,
-): { items: CandidateTask[]; nextSeq: number; remainingLectures: number; remainingDpps: number; remainingPyqs: number; remainingMinutes: number; remainingAdjustedMinutes: number } {
+): { items: CandidateTask[]; nextSeq: number; remainingLectures: number; remainingDpps: number; remainingPyqs: number; remainingTests: number; remainingMinutes: number; remainingAdjustedMinutes: number } {
   const items: CandidateTask[] = [];
   let seq = seqStart;
   let remainingLectures = 0;
   let remainingDpps = 0;
+  let remainingTests = 0;
   let remainingMinutes = 0;
   let remainingAdjustedMinutes = 0;
 
@@ -211,12 +219,44 @@ function buildSubjectTaskStream(
     }
   }
 
+  // Planned tests follow when includeTests is enabled.
+  if (goal.includeTests && Array.isArray(subject.plannedTests)) {
+    const pendingTests = subject.plannedTests
+      .filter((t) => !t.completed)
+      .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate) || a.title.localeCompare(b.title));
+    for (const test of pendingTests) {
+      remainingTests += 1;
+      const planned = Math.max(15, test.estimatedMinutes || getDefaultTestMinutes(test.kind));
+      remainingMinutes += planned;
+      remainingAdjustedMinutes += planned;
+      const key = `test:${test.id}`;
+      if (excludeKeys.has(key)) continue;
+      items.push({
+        key,
+        block: {
+          type: 'test',
+          subjectId: subject.id,
+          subjectCode: subject.code,
+          subjectName: subject.name,
+          testId: test.id,
+          title: test.title,
+          plannedMinutes: planned,
+          meta: formatPlannedTestMeta(test),
+        },
+        adjustedMinutes: planned,
+        priority: 4,
+        seq: seq++,
+      });
+    }
+  }
+
   return {
     items,
     nextSeq: seq,
     remainingLectures,
     remainingDpps,
     remainingPyqs,
+    remainingTests,
     remainingMinutes,
     remainingAdjustedMinutes,
   };
@@ -285,6 +325,7 @@ export function computeGoalSummary(db: AppDatabase, today: string): GoalSummary 
       remainingLectures: stats.remainingLectures,
       remainingDpps: stats.remainingDpps,
       remainingPyqs: stats.remainingPyqs,
+      remainingTests: stats.remainingTests,
       remainingMinutes: stats.remainingMinutes,
       remainingAdjustedMinutes: stats.remainingAdjustedMinutes,
       targetDate,
@@ -504,6 +545,7 @@ function buildPendingQueue(
 function blockIdentityKey(block: ScheduledBlock): string {
   if (block.lectureId) return `lecture:${block.lectureId}`;
   if (block.dppId) return `dpp:${block.dppId}`;
+  if (block.testId) return `test:${block.testId}`;
   if (block.revisionId) return `revision:${block.revisionId}`;
   return `pyq:${block.subjectId}:${block.title}`;
 }
@@ -564,7 +606,7 @@ function deduplicatePlanBlockIds(plan: DayPlan): boolean {
  */
 export function syncBlocksForEntity(
   db: AppDatabase,
-  match: { lectureId?: string; dppId?: string },
+  match: { lectureId?: string; dppId?: string; testId?: string },
   updates: {
     status?: ScheduledBlock['status'];
     completedAt?: string | undefined;
@@ -572,7 +614,7 @@ export function syncBlocksForEntity(
     plannedMinutes?: number;
   },
 ): DayPlan[] {
-  if (!match.lectureId && !match.dppId) return [];
+  if (!match.lectureId && !match.dppId && !match.testId) return [];
   const paceFactor = clampPaceFactor(db.meta.currentPaceFactor || 1.0);
   const touched: DayPlan[] = [];
 
@@ -582,7 +624,8 @@ export function syncBlocksForEntity(
     for (const blk of plan.blocks) {
       const isMatch =
         (match.lectureId && blk.lectureId === match.lectureId) ||
-        (match.dppId && blk.dppId === match.dppId);
+        (match.dppId && blk.dppId === match.dppId) ||
+        (match.testId && blk.testId === match.testId);
       if (!isMatch) continue;
 
       if (updates.plannedMinutes !== undefined) {
@@ -656,12 +699,16 @@ export function buildScheduleFromDate(
     db.subjects.flatMap((s) => s.chapters.flatMap((c) => c.lectures.map((l) => l.id))),
   );
   const validDppIds = new Set(db.subjects.flatMap((s) => s.dpps.map((d) => d.id)));
+  const validTestIds = new Set(
+    db.subjects.flatMap((s) => (s.plannedTests ?? []).map((t) => t.id)),
+  );
   const validRevisionIds = new Set(db.revisions.map((r) => r.id));
 
   const isBlockStillValid = (b: ScheduledBlock): boolean => {
     if (!validSubjectIds.has(b.subjectId) && b.type !== 'revision') return false;
     if (b.lectureId && !validLectureIds.has(b.lectureId)) return false;
     if (b.dppId && !validDppIds.has(b.dppId)) return false;
+    if (b.testId && !validTestIds.has(b.testId)) return false;
     if (b.revisionId && !validRevisionIds.has(b.revisionId)) return false;
     return true;
   };
@@ -925,12 +972,13 @@ export function rebuildTodayPlan(
 }
 
 export interface ManualBlockInput {
-  type: Extract<BlockType, 'lecture' | 'dpp' | 'revision'>;
+  type: Extract<BlockType, 'lecture' | 'dpp' | 'revision' | 'test'>;
   subjectId: string;
   chapterId?: string;
   lectureId?: string;
   dppId?: string;
   revisionId?: string;
+  testId?: string;
 }
 
 export function addManualBlockToDate(
@@ -991,6 +1039,25 @@ export function addManualBlockToDate(
       plannedMinutes: planned,
       adjustedMinutes: planned,
       meta: dpp.chapterTag || (dpp.questionCount ? `${dpp.questionCount} Qs` : 'DPP'),
+    };
+  } else if (input.type === 'test') {
+    const subj = db.subjects.find((s) => s.id === input.subjectId);
+    const test = subj?.plannedTests?.find((t) => t.id === input.testId);
+    if (!subj || !test) throw new Error('Planned test not found.');
+    if (plan.blocks.some((b) => b.testId === test.id)) {
+      throw new Error('That test is already on this day.');
+    }
+    const planned = Math.max(15, test.estimatedMinutes || getDefaultTestMinutes(test.kind));
+    newBlock = {
+      type: 'test',
+      subjectId: subj.id,
+      subjectCode: subj.code,
+      subjectName: subj.name,
+      testId: test.id,
+      title: test.title,
+      plannedMinutes: planned,
+      adjustedMinutes: planned,
+      meta: formatPlannedTestMeta(test),
     };
   } else {
     const rev = db.revisions.find((r) => r.id === input.revisionId);

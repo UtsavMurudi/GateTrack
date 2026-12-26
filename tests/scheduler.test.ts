@@ -1074,3 +1074,87 @@ test('closing an earlier unclosed day uses prior EWMA instead of double-counting
   assert.equal(h2.ewmaAfter, 1.5);
   assert.equal(db.meta.currentPaceFactor, 1.5);
 });
+
+test('planned tests can be pinned manually and scheduled when includeTests is enabled', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 300;
+  db.settings.weekendCapacityMinutes = 300;
+  const subj = makeSubject('s1', 'OS', 'Operating Systems', 1, [60]);
+  subj.dpps = [];
+  subj.plannedTests = [
+    {
+      id: 'pt-weekly-1',
+      subjectId: 's1',
+      title: 'Weekly Test 1',
+      kind: 'weekly',
+      plannedDate: '2026-12-28',
+      syllabus: 'Processes & Scheduling',
+      completed: false,
+    },
+    {
+      id: 'pt-full-1',
+      subjectId: 's1',
+      title: 'Full Syllabus Mock',
+      kind: 'full_syllabus',
+      plannedDate: '2027-01-10',
+      syllabus: 'All chapters',
+      completed: false,
+    },
+  ];
+  db.subjects = [subj];
+  db.settings.activeSubjectIds = ['s1'];
+
+  // Opt-in: excluded from goal summary & auto-schedule when includeTests is false (default)
+  const summaryOff = computeGoalSummary(db, '2026-12-26');
+  assert.equal(summaryOff.subjectStatuses[0].remainingTests, 0);
+  assert.equal(summaryOff.activeRemainingMinutes, 60);
+
+  const plansOff = buildScheduleFromDate(db, '2026-12-26', 3);
+  assert.equal(plansOff.flatMap((p) => p.blocks).filter((b) => b.type === 'test').length, 0);
+
+  // Manual pinning works regardless of includeTests
+  const added = addManualBlockToDate(db, '2026-12-26', {
+    type: 'test',
+    subjectId: 's1',
+    testId: 'pt-weekly-1',
+  });
+  assert.equal(added.block.type, 'test');
+  assert.equal(added.block.testId, 'pt-weekly-1');
+  assert.equal(added.block.plannedMinutes, 90);
+  assert.equal(added.block.locked, true);
+  assert.throws(
+    () => addManualBlockToDate(db, '2026-12-26', { type: 'test', subjectId: 's1', testId: 'pt-weekly-1' }),
+    /already on this day/i,
+  );
+
+  // Enabling includeTests adds remaining tests to summary and schedule
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    includeDpps: false,
+    includePyqs: false,
+    includeRevisions: false,
+    includeTests: true,
+  };
+  const summaryOn = computeGoalSummary(db, '2026-12-26');
+  assert.equal(summaryOn.subjectStatuses[0].remainingTests, 2);
+  assert.equal(summaryOn.activeRemainingMinutes, 60 + 90 + 180);
+
+  const plansOn = buildScheduleFromDate(db, '2026-12-26', 3);
+  const testBlocks = plansOn.flatMap((p) => p.blocks).filter((b) => b.type === 'test');
+  assert.equal(testBlocks.length, 2);
+  assert.ok(testBlocks.some((b) => b.testId === 'pt-full-1' && b.plannedMinutes === 180));
+
+  // closeDay mirrors test completion and actualMinutes onto plannedTests
+  closeDay(
+    db,
+    {
+      date: '2026-12-26',
+      blockOverrides: [{ blockId: added.block.id, completed: true, actualMinutes: 82 }],
+    },
+    '2026-12-26',
+    5,
+  );
+  assert.equal(subj.plannedTests[0].completed, true);
+  assert.equal(subj.plannedTests[0].actualMinutes, 82);
+});
+

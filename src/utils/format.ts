@@ -135,15 +135,15 @@ export function confidenceBadgeMeta(conf: 'low' | 'medium' | 'high') {
   return { cls, led: 'olive' as const, label: 'High', text: 'High' };
 }
 
-export function blockBadgeClass(type: 'lecture' | 'dpp' | 'pyq' | 'revision'): string {
+export function blockBadgeClass(type: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'test'): string {
   if (type === 'dpp') return 'badge badge-amber';
   if (type === 'revision') return 'badge badge-red';
-  if (type === 'pyq') return 'badge badge-cobalt';
+  if (type === 'pyq' || type === 'test') return 'badge badge-cobalt';
   return 'badge badge-neutral';
 }
 
 export function blockStatusTone(
-  type: 'lecture' | 'dpp' | 'pyq' | 'revision',
+  type: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'test',
   done: boolean,
 ): 'olive' | 'amber' | 'cobalt' | 'red' {
   if (done) return 'olive';

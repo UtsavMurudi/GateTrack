@@ -146,6 +146,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const hatchId = useId();
+  const clockGradPrefix = useId();
 
   const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange) => {
     setLoading(true);
@@ -449,7 +450,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Iconic Last.fm full 24-slice solid circular clock wheel
+  // Iconic Last.fm full 24-slice solid circular clock wheel with smooth per-slice + radial gradation
   const renderListeningClock = () => {
     const size = 256;
     const cx = size / 2;
@@ -457,6 +458,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const innerR = 46;
     const outerMaxR = 122;
     const hourly = report?.hourlyMinutes ?? Array.from({ length: 24 }, () => 0);
+
+    // Smooth continuous blue ramp from pale ice-blue (lowest active hour) -> vibrant cobalt (peak).
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    const activeHours = hourly.filter((m) => m > 0);
+    const minActive = activeHours.length > 0 ? Math.min(...activeHours) : 0;
+    const span = Math.max(1, clockMax - minActive);
+
+    const sliceStops = (ratio: number) => {
+      // ratio in [0, 1] normalized between minActive and clockMax
+      const t = Math.max(0, Math.min(1, ratio));
+      const hue = lerp(212, 220, t);
+      const sat = lerp(92, 100, t);
+      // Outer tip matches exact Last.fm intensity; inner edge sits slightly deeper/softer for silky gradation.
+      const outerLight = lerp(84, 52, t);
+      const innerLight = lerp(70, 38, t);
+      return {
+        inner: `hsl(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${innerLight.toFixed(1)}%)`,
+        outer: `hsl(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${outerLight.toFixed(1)}%)`,
+      };
+    };
 
     return (
       <svg
@@ -466,7 +487,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         role="img"
         aria-label="24-hour radial study clock showing minutes studied in each hour"
       >
-        {/* 24 full dark sector background slices (gives the crisp Last.fm wheel silhouette) */}
+        <defs>
+          {hourly.map((mins, h) => {
+            if (mins <= 0) return null;
+            const norm = activeHours.length <= 1 ? 1 : (mins - minActive) / span;
+            const { inner, outer } = sliceStops(norm);
+            return (
+              <radialGradient
+                key={`grad-${h}`}
+                id={`${clockGradPrefix}-h-${h}`}
+                gradientUnits="userSpaceOnUse"
+                cx={cx}
+                cy={cy}
+                r={outerMaxR}
+              >
+                <stop offset={(innerR / outerMaxR).toFixed(3)} stopColor={inner} />
+                <stop offset="1" stopColor={outer} />
+              </radialGradient>
+            );
+          })}
+        </defs>
+
+        {/* 24 full dark sector background slices */}
         {Array.from({ length: 24 }, (_, h) => {
           const startDeg = h * 15;
           const endDeg = (h + 1) * 15;
@@ -481,20 +523,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           );
         })}
 
-        {/* Active blue radial slices */}
+        {/* Active blue radial slices with continuous per-slice + radial gradation */}
         {hourly.map((mins, h) => {
           const startDeg = h * 15;
           const endDeg = (h + 1) * 15;
           const ratio = mins > 0 ? mins / clockMax : 0;
-          const outerR = mins > 0 ? innerR + Math.max(8, ratio * (outerMaxR - innerR)) : innerR;
-          const isPeak = report?.peakHour === h && mins > 0;
-          const fill = isPeak
-            ? 'var(--rpt-wheel-peak)'
-            : ratio > 0.66
-              ? 'var(--rpt-wheel-step-3)'
-              : ratio > 0.33
-                ? 'var(--rpt-wheel-step-2)'
-                : 'var(--rpt-wheel-step-1)';
+          const outerR = mins > 0 ? innerR + Math.max(10, ratio * (outerMaxR - innerR)) : innerR;
           const dimmed = hoveredHour !== null && hoveredHour !== h;
 
           return (
@@ -504,7 +538,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               tabIndex={0}
               role="button"
               aria-label={`${formatHourRange(h)}: ${formatMinutes(mins)}`}
-              style={{ opacity: dimmed ? 0.42 : 1 }}
+              style={{ opacity: dimmed ? 0.38 : 1 }}
               onMouseEnter={() => setHoveredHour(h)}
               onMouseLeave={() => setHoveredHour(null)}
               onFocus={() => setHoveredHour(h)}
@@ -518,7 +552,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               {mins > 0 && (
                 <path
                   d={annularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg)}
-                  fill={fill}
+                  fill={`url(#${clockGradPrefix}-h-${h})`}
                   stroke="var(--rpt-wheel-gap)"
                   strokeWidth={1.4}
                 />
@@ -1079,16 +1113,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           <div className="rpt-legend">
             <span className="rpt-legend-item">
-              <span className="rpt-swatch" style={{ background: 'var(--rpt-wheel-step-1)' }} />
-              Light
-            </span>
-            <span className="rpt-legend-item">
-              <span className="rpt-swatch" style={{ background: 'var(--rpt-wheel-step-3)' }} />
-              Heavy
-            </span>
-            <span className="rpt-legend-item">
-              <span className="rpt-swatch" style={{ background: 'var(--rpt-wheel-peak)' }} />
-              Peak
+              <span>Low</span>
+              <span
+                style={{
+                  display: 'inline-block',
+                  width: '56px',
+                  height: '7px',
+                  background: 'linear-gradient(90deg, hsl(212, 92%, 84%), hsl(216, 96%, 68%), hsl(220, 100%, 52%))',
+                }}
+              />
+              <span>Peak</span>
             </span>
           </div>
 

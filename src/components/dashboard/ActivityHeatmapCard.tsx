@@ -133,7 +133,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
               <div className="gh-day-spacer" />
               <div
                 className="gh-months-track"
-                style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, 12px)` }}
+                style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, minmax(12px, 1fr))` }}
               >
                 {weeks.map((_, colIdx) => (
                   <span key={colIdx} className="gh-month-label">
@@ -159,7 +159,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                 className="gh-grid"
                 role="grid"
                 aria-label="Study activity calendar grid"
-                style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, 12px)` }}
+                style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, minmax(12px, 1fr))` }}
               >
                 {weeks.map((week, wIdx) => (
                   <div key={wIdx} className="gh-col" role="row">

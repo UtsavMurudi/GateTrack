@@ -184,7 +184,7 @@
 }
 .note-title {
   margin: 0;
-  font-family: var(--font-hand, 'Caveat', cursive);
+  font-family: var(--font-hand, 'Caveat', var(--font-sans));
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.15;

@@ -11,9 +11,10 @@ import type {
   WrappedSummary,
 } from '../types.js';
 import { buildActivityHeatmap } from './activity.js';
+import { MISTAKE_BUCKET_LABELS } from './analysis.js';
+import { daysInMonth, isoDay, offsetToMinutes } from './dateUtils.js';
 import { computeOverallMastery } from './mastery.js';
-import { addDays, sortRevisionsByUrgency } from './spacedRepetition.js';
-import { toLocalDateString } from './ticktick.js';
+import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
 
 const MONTH_LONG = [
   'JANUARY',
@@ -32,43 +33,20 @@ const MONTH_LONG = [
 
 const WEEKDAYS_MON_FIRST = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const BUCKET_LABELS: Record<MistakeBucket, string> = {
-  F: 'Formula',
-  C: 'Concept',
-  S: 'Silly',
-  T: 'Time-Trap',
-};
-
 const CONFIDENCE_SCORE: Record<ConfidenceLevel, number> = {
   low: 33,
   medium: 66,
   high: 100,
 };
 
-function isoDay(raw: string | undefined, tzOffset: string): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return toLocalDateString(trimmed, tzOffset);
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  return m ? m[1] : null;
-}
-
 function diffDaysIso(later: string, earlier: string): number {
-  const [y1, m1, d1] = later.split('-').map(Number);
-  const [y2, m2, d2] = earlier.split('-').map(Number);
-  const t1 = Date.UTC(y1 || 2026, (m1 || 1) - 1, d1 || 1);
-  const t2 = Date.UTC(y2 || 2026, (m2 || 1) - 1, d2 || 1);
-  return Math.round((t1 - t2) / 86_400_000);
+  return diffDays(earlier, later);
 }
 
 function parseLocalHourMinute(isoUtc: string, tzOffset: string): { hour: number; minute: number } {
   const ms = Date.parse(isoUtc);
   if (!Number.isFinite(ms)) return { hour: 12, minute: 0 };
-  const match = /^([+-])(\d{2}):?(\d{2})$/.exec(tzOffset.trim());
-  const sign = match && match[1] === '-' ? -1 : 1;
-  const offMins = match ? (Number(match[2]) * 60 + Number(match[3])) * sign : 330;
-  const shifted = new Date(ms + offMins * 60_000);
+  const shifted = new Date(ms + offsetToMinutes(tzOffset) * 60_000);
   return { hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes() };
 }
 
@@ -76,10 +54,6 @@ function mondayFirstWeekdayIndex(iso: string): number {
   const [y, m, d] = iso.split('-').map(Number);
   const utcDay = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1)).getUTCDay(); // 0=Sun..6=Sat
   return (utcDay + 6) % 7; // 0=Mon..6=Sun
-}
-
-function daysInMonth(year: number, month1Based: number): number {
-  return new Date(Date.UTC(year, month1Based, 0)).getUTCDate();
 }
 
 function periodKeyForDate(iso: string, period: WrappedPeriod): string {
@@ -308,7 +282,7 @@ export function buildWrappedSummary(
         const a = ensureAgg(subj.id);
         if (a) {
           a.lecturesDone += 1;
-          if (totalMinutes === 0 || !sessions.some((s) => s.subjectId === subj.id)) {
+          if (totalMinutes === 0) {
             a.minutes += lec.actualMinutes ?? lec.durationMinutes ?? 0;
           }
         }
@@ -418,7 +392,7 @@ export function buildWrappedSummary(
     const [bucket, info] = sorted[0];
     signatureTrap = {
       bucket,
-      label: BUCKET_LABELS[bucket],
+      label: MISTAKE_BUCKET_LABELS[bucket],
       count: info.count,
       resolvedCount: info.resolved,
       topFixRule: info.fixRule,
@@ -862,7 +836,7 @@ export function buildOnThisDay(
       id: `mistake:${m.id}`,
       subjectCode: m.subjectCode ?? 'ERR',
       subjectName: (m.subjectId && subjMap.get(m.subjectId)?.name) || 'Error Notebook',
-      title: `[${m.bucket}] ${BUCKET_LABELS[m.bucket]} Trap`,
+      title: `[${m.bucket}] ${MISTAKE_BUCKET_LABELS[m.bucket]} Trap`,
       prompt: m.prompt,
       answerReveal: m.fixRule?.trim() || 'Add a pre-submit fix rule in Analysis Workbench.',
       daysSinceTouched: daysSince,

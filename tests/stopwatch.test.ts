@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   dismissStopwatchFromBar,
+  flushPendingStudySessions,
   listActiveStopwatches,
   pauseStopwatch,
   readStopwatch,
+  recordStudySegment,
   startStopwatch,
 } from '../src/utils/stopwatch.js';
 
@@ -61,4 +63,68 @@ test('manual pause keeps stopwatch visible in top bar even when previously seede
   dismissStopwatchFromBar('blk-1');
   assert.equal(listActiveStopwatches().length, 0);
   assert.equal(readStopwatch('blk-1').elapsedSeconds, 185);
+});
+
+test('recordStudySegment queues offline segments and flushes them on reconnect', async () => {
+  const storage = installMockLocalStorage();
+  const prevFetch = globalThis.fetch;
+  const win = globalThis.window as unknown as Record<string, unknown>;
+  const prevSetTimeout = win.setTimeout;
+  const prevClearTimeout = win.clearTimeout;
+  win.setTimeout = setTimeout;
+  win.clearTimeout = clearTimeout;
+  win.setInterval = setInterval;
+  win.clearInterval = clearInterval;
+  win.document = { visibilityState: 'visible' };
+
+  const posted: unknown[] = [];
+  let online = false;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (!online) {
+      throw new TypeError('fetch failed');
+    }
+    if (url.endsWith('/ticktick/study-sessions')) {
+      posted.push(JSON.parse(String(init?.body ?? '{}')));
+      return new Response(
+        JSON.stringify({
+          session: {
+            id: `sw-${posted.length}`,
+            source: 'stopwatch',
+            kind: 'lecture',
+            title: 'OS Study',
+            startTime: '2026-12-26T09:00:00.000Z',
+            endTime: '2026-12-26T09:10:00.000Z',
+            durationMinutes: 10,
+            date: '2026-12-26',
+          },
+          exceedsSixHours: false,
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    await recordStudySegment(
+      { id: 'blk-offline', subjectId: 's1', subjectCode: 'OS', type: 'lecture', title: 'OS Study' },
+      { startTime: '2026-12-26T09:00:00.000Z', endTime: '2026-12-26T09:10:00.000Z', durationSeconds: 600 },
+    );
+    assert.equal(posted.length, 0);
+    assert.ok(storage.getItem('gcc-pending-study-sessions'));
+
+    online = true;
+    const flushed = await flushPendingStudySessions();
+    assert.equal(flushed, 1);
+    assert.equal(posted.length, 1);
+    assert.equal(storage.getItem('gcc-pending-study-sessions'), null);
+  } finally {
+    globalThis.fetch = prevFetch;
+    (globalThis.window as unknown as Record<string, unknown>).setTimeout = prevSetTimeout;
+    (globalThis.window as unknown as Record<string, unknown>).clearTimeout = prevClearTimeout;
+  }
 });

@@ -4,10 +4,8 @@ import type {
   BlockType,
   CloseDayRequest,
   CloseDayResult,
-  CountdownInfo,
   DayPlan,
   GoalSummary,
-  PrepPhase,
   ReopenDayResult,
   ScheduledBlock,
   Subject,
@@ -15,73 +13,39 @@ import type {
   TimetableGoal,
 } from '../types.js';
 import { normalizeText } from './subjectMatch.js';
-import { addDays, diffDays, maybeAutoAddChapterToRevision, sortRevisionsByUrgency } from './spacedRepetition.js';
+import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
+import {
+  clampPaceFactor,
+  computeBlockEffectiveAdjustedMinutes,
+  computeCountdown,
+  computeEwma,
+  DEFAULT_EWMA_ALPHA,
+  DEFAULT_TIMETABLE_GOAL,
+  getCapacityForDate,
+  getEffectiveGoal,
+  getEffectiveSubjectTargetDate,
+  isWeekend,
+  MAX_PACE_FACTOR,
+  MIN_PACE_FACTOR,
+  recomputeDayTotals,
+  sumPlanMinutes,
+} from './schedulerPace.js';
+import { runCloseDay, runReopenDay } from './schedulerCloseDay.js';
 
-export const MIN_PACE_FACTOR = 0.4;
-export const MAX_PACE_FACTOR = 2.5;
-export const DEFAULT_EWMA_ALPHA = 0.35;
-
-export function clampPaceFactor(factor: number): number {
-  if (!Number.isFinite(factor)) return 1.0;
-  return Math.round(Math.max(MIN_PACE_FACTOR, Math.min(MAX_PACE_FACTOR, factor)) * 1000) / 1000;
-}
-
-export function computeEwma(
-  prevEwma: number,
-  dailyFactor: number,
-  alpha: number = DEFAULT_EWMA_ALPHA,
-): number {
-  const safeAlpha = Math.max(0.05, Math.min(0.95, alpha));
-  const clampedDaily = clampPaceFactor(dailyFactor);
-  const clampedPrev = clampPaceFactor(prevEwma);
-  return clampPaceFactor((1 - safeAlpha) * clampedPrev + safeAlpha * clampedDaily);
-}
-
-export function isWeekend(dateStr: string): boolean {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const day = new Date(Date.UTC(y, (m || 1) - 1, d || 1)).getUTCDay();
-  return day === 0 || day === 6;
-}
-
-export function getCapacityForDate(dateStr: string, settings: AppSettings): number {
-  return isWeekend(dateStr)
-    ? Math.max(30, settings.weekendCapacityMinutes)
-    : Math.max(30, settings.weekdayCapacityMinutes);
-}
-
-export const DEFAULT_TIMETABLE_GOAL: TimetableGoal = {
-  mode: 'hours_per_day',
-  includeDpps: true,
-  includePyqs: false,
-  includeRevisions: true,
+export {
+  clampPaceFactor,
+  computeBlockEffectiveAdjustedMinutes,
+  computeCountdown,
+  computeEwma,
+  DEFAULT_EWMA_ALPHA,
+  DEFAULT_TIMETABLE_GOAL,
+  getCapacityForDate,
+  getEffectiveGoal,
+  isWeekend,
+  MAX_PACE_FACTOR,
+  MIN_PACE_FACTOR,
+  recomputeDayTotals,
 };
-
-export function getEffectiveGoal(settings: AppSettings): TimetableGoal {
-  const g = settings.timetableGoal;
-  return {
-    mode:
-      g?.mode === 'active_in_days' || g?.mode === 'syllabus_in_days'
-        ? g.mode
-        : 'hours_per_day',
-    targetDate: g?.targetDate,
-    includeDpps: g?.includeDpps !== false,
-    includePyqs: Boolean(g?.includePyqs),
-    includeRevisions: g?.includeRevisions !== false,
-  };
-}
-
-function getEffectiveSubjectTargetDate(
-  subjectId: string,
-  settings: AppSettings,
-  goal: TimetableGoal,
-): string | undefined {
-  const perSubject = settings.subjectTargetDates?.[subjectId];
-  if (perSubject && /^\d{4}-\d{2}-\d{2}$/.test(perSubject)) return perSubject;
-  if (goal.mode === 'active_in_days' && goal.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(goal.targetDate)) {
-    return goal.targetDate;
-  }
-  return undefined;
-}
 
 interface CandidateTask {
   key: string;
@@ -592,35 +556,6 @@ function deduplicatePlanBlockIds(plan: DayPlan): boolean {
     changed = true;
   }
   return changed;
-}
-
-function sumPlanMinutes(blocks: ScheduledBlock[]): { planned: number; adjusted: number } {
-  let planned = 0;
-  let adjusted = 0;
-  for (const b of blocks) {
-    planned += b.plannedMinutes;
-    adjusted += b.adjustedMinutes;
-  }
-  return { planned, adjusted };
-}
-
-export function recomputeDayTotals(plan: DayPlan): void {
-  const totals = sumPlanMinutes(plan.blocks);
-  plan.plannedMinutes = totals.planned;
-  plan.adjustedMinutes = totals.adjusted;
-}
-
-export function computeBlockEffectiveAdjustedMinutes(
-  block: Pick<ScheduledBlock, 'type' | 'plannedMinutes' | 'status' | 'actualMinutes'>,
-  paceFactor: number,
-): number {
-  if (block.status === 'completed' && block.actualMinutes !== undefined) {
-    return Math.max(1, Math.round(block.actualMinutes));
-  }
-  if (block.type === 'lecture') {
-    return Math.max(5, Math.round(block.plannedMinutes * clampPaceFactor(paceFactor)));
-  }
-  return Math.max(1, Math.round(block.plannedMinutes));
 }
 
 /**
@@ -1134,323 +1069,27 @@ export function recalculateFutureOnly(
   });
 }
 
-function replayPaceHistory(
-  entries: AppDatabase['meta']['paceHistory'],
-  startIdx: number,
-  initialEwma: number,
-  alpha: number,
-): { paceHistory: AppDatabase['meta']['paceHistory']; finalEwma: number } {
-  let running = clampPaceFactor(initialEwma);
-  const before = entries.slice(0, startIdx);
-  const after = entries.slice(startIdx).map((entry) => {
-    const prev = running;
-    running = computeEwma(prev, entry.dailyFactor, alpha);
-    return { ...entry, prevEwma: prev, ewmaAfter: running };
-  });
-  return { paceHistory: [...before, ...after], finalEwma: running };
-}
-
-/**
- * End-of-Day Close Day flow:
- * 1. Applies optional per-lecture actualMinutes / completion overrides on `targetDate`.
- * 2. Computes aggregate `dailyFactor = clamp(sumActual / sumPlanned, 0.4, 2.5)`.
- * 3. Updates rolling EWMA (`alpha = 0.35` default).
- * 4. Marks `targetDate` closed and freezes it permanently.
- * 5. Smoothly rolls unfinished blocks forward and recalculates ONLY `date > targetDate` within capacity.
- */
 export function closeDay(
   db: AppDatabase,
   req: CloseDayRequest,
   defaultToday: string,
   horizonDays = 14,
 ): CloseDayResult {
-  const targetDate = req.date || defaultToday;
-  const plan = db.timetable[targetDate] ?? ensureTimetableInitialized(db, targetDate, horizonDays).todayPlan;
-
-  const overrideMap = new Map(
-    (req.blockOverrides ?? []).map((o) => [o.blockId, o]),
-  );
-
-  let completedBlocks = 0;
-  let rolledOverBlocks = 0;
-  let sumPlannedCompleted = 0;
-  let sumActualCompleted = 0;
-
-  for (const block of plan.blocks) {
-    const ov = overrideMap.get(block.id);
-    if (ov) {
-      if (ov.completed !== undefined) {
-        block.status = ov.completed ? 'completed' : 'pending';
-        if (ov.completed && !block.completedAt) {
-          block.completedAt = new Date().toISOString();
-        } else if (!ov.completed) {
-          block.completedAt = undefined;
-        }
-      }
-      const isBlockCompleted = block.status === 'completed';
-      const hasValidActual =
-        ov.actualMinutes !== undefined && Number.isFinite(ov.actualMinutes) && ov.actualMinutes > 0;
-      if (isBlockCompleted && hasValidActual) {
-        block.actualMinutes = Math.max(1, Math.round(ov.actualMinutes!));
-      }
-      // Mirror onto underlying lecture or DPP (and any duplicate unclosed blocks) if linked
-      if (block.lectureId) {
-        for (const s of db.subjects) {
-          for (const ch of s.chapters) {
-            const lec = ch.lectures.find((l) => l.id === block.lectureId);
-            if (lec) {
-              if (isBlockCompleted && hasValidActual) {
-                lec.actualMinutes = block.actualMinutes;
-              }
-              if (ov.completed !== undefined) {
-                lec.completed = ov.completed;
-                lec.completedAt = ov.completed ? block.completedAt : undefined;
-                if (ov.completed) {
-                  maybeAutoAddChapterToRevision(db, s, ch, targetDate);
-                }
-              }
-              syncBlocksForEntity(
-                db,
-                { lectureId: lec.id },
-                {
-                  ...(ov.completed !== undefined
-                    ? { status: lec.completed ? 'completed' : 'pending', completedAt: lec.completedAt }
-                    : {}),
-                  ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
-                },
-              );
-            }
-          }
-        }
-      }
-      if (block.dppId) {
-        for (const s of db.subjects) {
-          const dpp = s.dpps.find((d) => d.id === block.dppId);
-          if (dpp) {
-            if (isBlockCompleted && hasValidActual) {
-              dpp.actualMinutes = block.actualMinutes;
-            }
-            if (ov.completed !== undefined) {
-              dpp.completed = ov.completed;
-              dpp.completedAt = ov.completed ? block.completedAt : undefined;
-            }
-            syncBlocksForEntity(
-              db,
-              { dppId: dpp.id },
-              {
-                ...(ov.completed !== undefined
-                  ? { status: dpp.completed ? 'completed' : 'pending', completedAt: dpp.completedAt }
-                  : {}),
-                ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
-              },
-            );
-          }
-        }
-      }
-      block.adjustedMinutes = computeBlockEffectiveAdjustedMinutes(
-        block,
-        db.meta.currentPaceFactor || 1.0,
-      );
-    }
-
-    if (block.status === 'completed') {
-      completedBlocks += 1;
-      sumPlannedCompleted += block.plannedMinutes;
-      sumActualCompleted += block.actualMinutes ?? block.adjustedMinutes ?? block.plannedMinutes;
-    } else if (block.status === 'pending') {
-      rolledOverBlocks += 1;
-    }
-  }
-
-  // Total actual override takes precedence for aggregate daily pace calculation
-  const plannedForPace =
-    sumPlannedCompleted > 0
-      ? sumPlannedCompleted
-      : Math.max(1, plan.plannedMinutes);
-  const actualForPace =
-    req.totalActualMinutes !== undefined && req.totalActualMinutes > 0
-      ? Math.round(req.totalActualMinutes)
-      : sumActualCompleted > 0
-        ? sumActualCompleted
-        : plannedForPace;
-
-  const dailyPaceFactor = clampPaceFactor(actualForPace / plannedForPace);
-  const alpha = db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA;
-  const sortedBefore = [...db.meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
-  const existingIdx = sortedBefore.findIndex((h) => h.date === targetDate);
-  const existingEntry = existingIdx !== -1 ? sortedBefore[existingIdx] : undefined;
-  const previousEwma = existingEntry?.prevEwma !== undefined
-    ? clampPaceFactor(existingEntry.prevEwma)
-    : clampPaceFactor(db.meta.currentPaceFactor || 1.0);
-  const newEwma = computeEwma(previousEwma, dailyPaceFactor, alpha);
-
-  plan.closed = true;
-  plan.frozen = true;
-  recomputeDayTotals(plan);
-  plan.dailyPaceFactor = dailyPaceFactor;
-  plan.ewmaAfter = newEwma;
-  plan.closedAt = new Date().toISOString();
-  if (req.note) plan.note = req.note;
-
-  const updatedHistory = [
-    ...sortedBefore.filter((h) => h.date !== targetDate),
-    {
-      date: targetDate,
-      plannedMinutes: plannedForPace,
-      actualMinutes: actualForPace,
-      dailyFactor: dailyPaceFactor,
-      prevEwma: previousEwma,
-      ewmaAfter: newEwma,
-      completedBlocks,
-      rolledOverBlocks,
-    },
-  ].sort((a, b) => a.date.localeCompare(b.date));
-  const targetIdx = updatedHistory.findIndex((h) => h.date === targetDate);
-  const replayed = replayPaceHistory(updatedHistory, targetIdx + 1, newEwma, alpha);
-  db.meta.paceHistory = replayed.paceHistory;
-  db.meta.currentPaceFactor = replayed.finalEwma;
-
-  // Only completed blocks are excluded from future scheduling; unfinished pending blocks roll smoothly forward.
-  const completedKeys = assignedKeysForDay(plan);
-
-  const nextToday = addDays(targetDate, 1);
-  const futurePlans = buildScheduleFromDate(db, nextToday, horizonDays, {
-    paceFactor: db.meta.currentPaceFactor,
-    preserveExistingLocked: true,
-    alreadyAssignedKeys: completedKeys,
+  return runCloseDay(db, req, defaultToday, horizonDays, {
+    ensureTimetableInitialized,
+    buildScheduleFromDate,
+    syncBlocksForEntity,
+    assignedKeysForDay,
   });
-
-  return {
-    closedDate: targetDate,
-    nextToday,
-    plannedMinutes: plannedForPace,
-    actualMinutes: actualForPace,
-    dailyPaceFactor,
-    previousEwma,
-    newEwma,
-    completedBlocks,
-    rolledOverBlocks,
-    recalculatedDates: futurePlans.map((p) => p.date),
-    timetable: [plan, ...futurePlans],
-  };
 }
 
-/**
- * Reopens a previously closed day so the user is never locked out:
- * 1. Marks the day open (`closed = false`) while keeping it `frozen = true` so today's blocks stay intact.
- * 2. Removes its `paceHistory` entry, replays any subsequent entries, and restores `currentPaceFactor`.
- * 3. Re-packs strictly future days (`date > targetDate`) so pending blocks on `targetDate` aren't duplicated.
- */
 export function reopenDay(
   db: AppDatabase,
   targetDate: string,
   horizonDays = 14,
 ): ReopenDayResult {
-  const plan = db.timetable[targetDate];
-  if (!plan || !plan.closed) {
-    throw new Error('Day is not closed.');
-  }
-
-  const previousEwma = clampPaceFactor(db.meta.currentPaceFactor || 1.0);
-  const sorted = [...db.meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
-  const idx = sorted.findIndex((h) => h.date === targetDate);
-  const alpha = db.settings.paceEwmaAlpha ?? DEFAULT_EWMA_ALPHA;
-
-  let restoredEwma = 1.0;
-  let nextHistory = sorted;
-
-  if (idx !== -1) {
-    const removed = sorted[idx];
-    const prior = idx > 0 ? sorted[idx - 1] : undefined;
-    const initialEwma =
-      removed.prevEwma !== undefined
-        ? clampPaceFactor(removed.prevEwma)
-        : prior
-          ? clampPaceFactor(prior.ewmaAfter)
-          : 1.0;
-    const withoutTarget = [...sorted.slice(0, idx), ...sorted.slice(idx + 1)];
-    const replayed = replayPaceHistory(withoutTarget, idx, initialEwma, alpha);
-    nextHistory = replayed.paceHistory;
-    restoredEwma = replayed.finalEwma;
-  } else if (sorted.length > 0) {
-    restoredEwma = clampPaceFactor(sorted[sorted.length - 1].ewmaAfter);
-  }
-
-  db.meta.paceHistory = nextHistory;
-  db.meta.currentPaceFactor = restoredEwma;
-
-  plan.closed = false;
-  plan.frozen = true;
-  plan.closedAt = undefined;
-  plan.dailyPaceFactor = undefined;
-  plan.ewmaAfter = undefined;
-  recomputeDayTotals(plan);
-
-  const todayKeys = assignedKeysForDay(plan);
-  const futurePlans = buildScheduleFromDate(db, addDays(targetDate, 1), Math.max(1, horizonDays - 1), {
-    paceFactor: restoredEwma,
-    preserveExistingLocked: true,
-    alreadyAssignedKeys: todayKeys,
+  return runReopenDay(db, targetDate, horizonDays, {
+    assignedKeysForDay,
+    buildScheduleFromDate,
   });
-
-  return {
-    reopenedDate: targetDate,
-    previousEwma,
-    restoredEwma,
-    recalculatedDates: futurePlans.map((p) => p.date),
-    timetable: [plan, ...futurePlans],
-  };
-}
-
-export function computeCountdown(db: AppDatabase, today: string): CountdownInfo {
-  const examDate = db.settings.examDate || '2028-02-05';
-  const daysRemaining = Math.max(0, diffDays(today, examDate));
-  // Anchor progress bar to persisted prepStartDate (or earliest pace record / today).
-  const earliestPaceDate = db.meta.paceHistory.length > 0 ? db.meta.paceHistory[0].date : undefined;
-  const startAnchor = db.meta.prepStartDate || earliestPaceDate || today;
-  const baselineWindow = Math.max(daysRemaining, diffDays(startAnchor, examDate), 1);
-  const elapsed = Math.max(0, baselineWindow - daysRemaining);
-  const progressPct = Math.round(Math.min(100, Math.max(0, (elapsed / baselineWindow) * 100)) * 10) / 10;
-
-  let phase: PrepPhase = 'Foundation';
-  if (daysRemaining <= 45) phase = 'Exam Sprint';
-  else if (daysRemaining <= 120) phase = 'Mock & Revision';
-  else if (daysRemaining <= 240) phase = 'Deep PYQ Grind';
-
-  let remainingLectureMinutes = 0;
-  for (const s of db.subjects) {
-    for (const ch of s.chapters) {
-      for (const lec of ch.lectures) {
-        if (!lec.completed) remainingLectureMinutes += lec.durationMinutes || 0;
-      }
-    }
-  }
-
-  const pace = clampPaceFactor(db.meta.currentPaceFactor || 1.0);
-  const remainingAdjustedMinutes = Math.round(remainingLectureMinutes * pace);
-  const avgDailyCap =
-    (db.settings.weekdayCapacityMinutes * 5 + db.settings.weekendCapacityMinutes * 2) / 7;
-  let projectedFinishDate: string | undefined;
-  let bufferDays: number | undefined;
-  if (remainingAdjustedMinutes > 0 && avgDailyCap > 0) {
-    const daysNeeded = Math.ceil(remainingAdjustedMinutes / avgDailyCap);
-    projectedFinishDate = addDays(today, daysNeeded);
-    bufferDays = diffDays(projectedFinishDate, examDate);
-  } else if (db.subjects.length > 0) {
-    projectedFinishDate = today;
-    bufferDays = daysRemaining;
-  }
-
-  return {
-    today,
-    examDate,
-    daysRemaining,
-    totalWindowDays: baselineWindow,
-    progressPct,
-    phase,
-    projectedFinishDate,
-    bufferDays,
-    remainingLectureMinutes,
-    remainingAdjustedMinutes,
-  };
 }

@@ -12,6 +12,7 @@ import { api, type ConnectionStatus } from '@/utils/api';
 import {
   dismissStopwatchFromBar,
   elapsedToActualMinutes,
+  flushPendingStudySessions,
   listActiveStopwatches,
   pauseStopwatch,
   readStopwatch,
@@ -280,8 +281,11 @@ export const App: React.FC = () => {
   const prevConn = useRef<ConnectionStatus>('connecting');
   useEffect(() => {
     if (prevConn.current === 'offline' && connection === 'online') {
+      void flushPendingStudySessions();
       void loadBootstrap();
       notify('Reconnected to local server (127.0.0.1:3001).', 'olive');
+    } else if (prevConn.current === 'connecting' && connection === 'online') {
+      void flushPendingStudySessions();
     }
     prevConn.current = connection;
   }, [connection, loadBootstrap, notify]);

@@ -401,3 +401,26 @@ test('completing a past day block today keeps the past day at baseline tier', ()
   assert.equal(yCell.tier, 'baseline');
   assert.equal(yCell.level, 2);
 });
+
+test('buildActivityHeatmap credits built-in GateTrack stopwatch studySessions without TickTick', () => {
+  const today = '2026-12-26';
+  const db = createEmptyDatabase('+0530');
+  db.studySessions = [
+    {
+      id: 'sw-1',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'OS Paging',
+      startTime: '2026-12-25T20:00:00.000Z', // 2026-12-26 01:30 IST
+      endTime: '2026-12-25T21:00:00.000Z',
+      durationMinutes: 60,
+      date: '2026-12-26',
+    },
+  ];
+  const heatmap = buildActivityHeatmap(db, today, 7, '+0530');
+  const tCell = heatmap.find((d) => d.date === today)!;
+  assert.equal(tCell.isActive, true);
+  assert.equal(tCell.ticktickMinutes, 0);
+  assert.ok(tCell.score >= 2);
+  assert.equal(heatmap.find((d) => d.date === '2026-12-25')?.isActive, false);
+});

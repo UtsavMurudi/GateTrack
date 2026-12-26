@@ -13,7 +13,7 @@ import type {
   StudyChronotype,
 } from '../types.js';
 import { addDays } from './spacedRepetition.js';
-import { normalizeOffset, offsetToMinutes, toLocalDateString } from './ticktick.js';
+import { daysInMonth, normalizeOffset, offsetToMinutes, toLocalDateString } from './dateUtils.js';
 
 const DAY_MINUTES = 1440;
 const DAY_MS = DAY_MINUTES * 60_000;
@@ -46,10 +46,6 @@ function dayIndexFromYmd(ymd: string): number {
 function formatShortDate(ymd: string): string {
   const [, m, d] = ymd.split('-').map(Number);
   return `${MONTH_SHORT[(m || 1) - 1]} ${d}`;
-}
-
-function daysInMonth(year: number, month1Based: number): number {
-  return new Date(Date.UTC(year, month1Based, 0)).getUTCDate();
 }
 
 function pad2(n: number): string {

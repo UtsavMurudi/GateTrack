@@ -413,7 +413,7 @@ export function isGateGrindSyncNoOp(
 
   if (Array.isArray(payload.tests)) {
     const normTest = (t: GateGrindTestAttempt) => ({
-      attemptId: t.attemptId,
+      attemptId: t.attemptId ?? '',
       kind: t.kind,
       title: t.title.trim(),
       score: t.score,
@@ -421,9 +421,27 @@ export function isGateGrindSyncNoOp(
       accuracyPercent: t.accuracyPercent,
       status: t.status,
       dateHint: t.dateHint,
-      questionDetails: t.questionDetails,
+      questionDetails: Array.isArray(t.questionDetails)
+        ? [...t.questionDetails]
+            .map((q) => ({
+              questionRef: q.questionRef,
+              topic: q.topic,
+              status: q.status,
+              marks: q.marks,
+              timeSeconds: q.timeSeconds,
+            }))
+            .sort((a, b) => a.questionRef.localeCompare(b.questionRef))
+        : undefined,
     });
-    if (apiMode && !same(payload.tests.map(normTest), prev.tests.map(normTest))) return false;
+    const sortTests = (list: GateGrindTestAttempt[]) =>
+      list
+        .map(normTest)
+        .sort((a, b) =>
+          (a.attemptId || `${a.kind}:${a.title}`).localeCompare(
+            b.attemptId || `${b.kind}:${b.title}`,
+          ),
+        );
+    if (apiMode && !same(sortTests(payload.tests), sortTests(prev.tests))) return false;
     if (!apiMode) {
       const prevKeys = new Set(prev.tests.map((t) => JSON.stringify(normTest(t))));
       if (payload.tests.some((t) => !prevKeys.has(JSON.stringify(normTest(t))))) return false;

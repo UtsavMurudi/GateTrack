@@ -295,7 +295,6 @@ test('supports 4+ active subjects without hidden 2-3 cap', () => {
   const db = createEmptyDatabase('+0530');
   db.settings.weekdayCapacityMinutes = 400;
   db.settings.weekendCapacityMinutes = 400;
-  db.settings.parallelSubjectsCap = 2; // legacy cap must NOT restrict active subjects
   db.subjects = [
     makeSubject('s1', 'S1', 'Subject 1', 1, [60]),
     makeSubject('s2', 'S2', 'Subject 2', 2, [60]),
@@ -995,4 +994,83 @@ test('rebuildTodayPlan when today is already closed preserves rolled-over pendin
   assert.equal(tomorrowKeys[0], 'rev-os-1');
   assert.equal(tomorrowKeys[1], 'lec-s1-2');
   assert.equal(tomorrowKeys.includes('lec-s1-1'), false);
+});
+
+test('closeDay mirrors completed and unchecked revision blocks to FSRS queue', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 240;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60])];
+  db.settings.activeSubjectIds = ['s1'];
+  db.revisions = [
+    {
+      id: 'rev-os-1',
+      subjectId: 's1',
+      subjectName: 'Operating Systems',
+      chapterTitle: 'Scheduling',
+      stageIndex: 0,
+      intervalDays: 3,
+      lastRevisedDate: '2026-12-20',
+      nextDueDate: '2026-12-23',
+      confidence: 'medium',
+      totalRevisions: 0,
+      autoAdded: false,
+      actionMethod: 'Recall',
+      history: [],
+    },
+  ];
+  ensureTimetableInitialized(db, '2026-12-25', 5);
+  const revBlk = db.timetable['2026-12-25'].blocks.find((b) => b.revisionId === 'rev-os-1');
+  assert.ok(revBlk);
+
+  closeDay(
+    db,
+    {
+      date: '2026-12-25',
+      blockOverrides: [{ blockId: revBlk.id, completed: true }],
+    },
+    '2026-12-25',
+    5,
+  );
+  assert.equal(db.revisions[0].totalRevisions, 1);
+  assert.equal(db.revisions[0].lastRevisedDate, '2026-12-25');
+  assert.ok(db.revisions[0].nextDueDate > '2026-12-25');
+
+  // Re-closing with completed: false reverts the review logged on 2026-12-25.
+  closeDay(
+    db,
+    {
+      date: '2026-12-25',
+      blockOverrides: [{ blockId: revBlk.id, completed: false }],
+    },
+    '2026-12-25',
+    5,
+  );
+  assert.equal(db.revisions[0].totalRevisions, 0);
+  assert.equal(db.revisions[0].lastRevisedDate, '2026-12-20');
+});
+
+test('closing an earlier unclosed day uses prior EWMA instead of double-counting later pace history', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 240;
+  db.settings.weekendCapacityMinutes = 240;
+  db.settings.paceEwmaAlpha = 0.5;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60, 60, 60])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  ensureTimetableInitialized(db, '2026-12-23', 14);
+  // Close Dec 24 first with factor 2.0 -> ewma = 0.5*1.0 + 0.5*2.0 = 1.5
+  const day2Planned = db.timetable['2026-12-24'].plannedMinutes || 60;
+  closeDay(db, { date: '2026-12-24', totalActualMinutes: day2Planned * 2 }, '2026-12-24', 14);
+  assert.equal(db.meta.currentPaceFactor, 1.5);
+
+  // Now close Dec 23 for the first time with factor 1.0 -> must start from 1.0, NOT 1.5.
+  const day1Planned = db.timetable['2026-12-23'].plannedMinutes || 60;
+  closeDay(db, { date: '2026-12-23', totalActualMinutes: day1Planned }, '2026-12-23', 14);
+  const h1 = db.meta.paceHistory.find((h) => h.date === '2026-12-23')!;
+  const h2 = db.meta.paceHistory.find((h) => h.date === '2026-12-24')!;
+  assert.equal(h1.prevEwma, 1.0);
+  assert.equal(h1.ewmaAfter, 1.0);
+  assert.equal(h2.prevEwma, 1.0);
+  assert.equal(h2.ewmaAfter, 1.5);
+  assert.equal(db.meta.currentPaceFactor, 1.5);
 });

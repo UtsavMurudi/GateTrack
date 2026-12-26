@@ -80,7 +80,7 @@
 /* Last.fm Quick Facts chamfered matte tiles */
 .rpt-facts-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -161,7 +161,13 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1200px) {
+  .rpt-facts-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
   .rpt-facts-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -227,7 +233,7 @@
 
 .rpt-clock-stats-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.95fr) minmax(0, 1.35fr);
   gap: 24px;
 }
 
@@ -450,6 +456,42 @@
   white-space: pre-line;
   text-align: left;
   line-height: 1.6;
+}
+
+/* Last.fm Playback / Unknown Pleasures 52-week ridgeline */
+.rpt-playback-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0 8px;
+  background: var(--bg-canvas);
+  border-radius: 8px;
+}
+
+.rpt-ridge-headline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.rpt-ridge-headline strong {
+  font-weight: 700;
+  color: var(--rpt-bar-cur);
+}
+
+.rpt-ridge-row {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 150ms var(--spring);
+}
+
+.rpt-ridge-row:focus-visible path.rpt-ridge-line {
+  stroke: var(--rpt-bar-cur);
+  stroke-width: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {

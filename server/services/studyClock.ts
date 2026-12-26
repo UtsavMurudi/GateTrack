@@ -4,6 +4,7 @@ import type {
   ComparisonBucket,
   DaySessionLogItem,
   PeriodComparison,
+  RidgelineWeekRow,
   StudyClockGap,
   StudyClockInterval,
   StudyClockMarker,
@@ -694,6 +695,56 @@ export function buildStudyClockResponse(
 
   const markers = collectCompletionMarkers(db, date, tzOffset);
 
+  // Trailing 52 Mon-Sun weeks ending on the selected week (Week 1 oldest top -> Week 52 bottom)
+  const ridgelineWeeks: RidgelineWeekRow[] = [];
+  const yearHourlyRaw = Array.from({ length: 24 }, () => 0);
+  let ridgelineActiveWeeks = 0;
+  let ridgelineYearTotalMinutes = 0;
+  for (let w = 0; w < 52; w += 1) {
+    const wStart = addDays(weekStart, (w - 51) * 7);
+    const wEnd = addDays(wStart, 6);
+    const wHourlyRaw = Array.from({ length: 24 }, () => 0);
+    for (let dOffset = 0; dOffset < 7; dOffset += 1) {
+      const dStr = addDays(wStart, dOffset);
+      const merged = mergedByDay.get(dStr);
+      if (!merged) continue;
+      for (const seg of merged) {
+        distributeIntoHourlyBuckets(seg.start, seg.end, wHourlyRaw);
+      }
+    }
+    const wHourly = wHourlyRaw.map((m) => Math.round(m));
+    const wTotal = Math.round(wHourlyRaw.reduce((acc, v) => acc + v, 0));
+    let wPeakHour: number | null = null;
+    let wPeakMins = 0;
+    for (let h = 0; h < 24; h += 1) {
+      yearHourlyRaw[h] += wHourlyRaw[h];
+      if (wHourly[h] > wPeakMins) {
+        wPeakMins = wHourly[h];
+        wPeakHour = h;
+      }
+    }
+    if (wTotal > 0) ridgelineActiveWeeks += 1;
+    ridgelineYearTotalMinutes += wTotal;
+    ridgelineWeeks.push({
+      weekNumber: w + 1,
+      weekStart: wStart,
+      weekEnd: wEnd,
+      label: `Week ${w + 1}`,
+      rangeLabel: `${formatShortDate(wStart)} – ${formatShortDate(wEnd)}`,
+      hourlyMinutes: wHourly,
+      totalMinutes: wTotal,
+      peakHour: wPeakHour,
+    });
+  }
+  let ridgelinePeakHour: number | null = null;
+  let yearPeakMins = 0;
+  for (let h = 0; h < 24; h += 1) {
+    if (yearHourlyRaw[h] > yearPeakMins) {
+      yearPeakMins = yearHourlyRaw[h];
+      ridgelinePeakHour = h;
+    }
+  }
+
   return {
     date,
     today,
@@ -722,5 +773,9 @@ export function buildStudyClockResponse(
     gaps,
     markers,
     dayLog,
+    ridgelineWeeks,
+    ridgelinePeakHour,
+    ridgelineYearTotalMinutes,
+    ridgelineActiveWeeks,
   };
 }

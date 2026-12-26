@@ -625,6 +625,17 @@ export type StudyChronotype =
   | 'Split-Shift'
   | 'All-Day Engine';
 
+export interface RidgelineWeekRow {
+  weekNumber: number; // 1..52 (oldest top -> selected week bottom)
+  weekStart: string; // YYYY-MM-DD (Monday)
+  weekEnd: string; // YYYY-MM-DD (Sunday)
+  label: string; // 'Week 1'..'Week 52'
+  rangeLabel: string; // 'Dec 21 – Dec 27'
+  hourlyMinutes: number[]; // length 24 (0..23)
+  totalMinutes: number;
+  peakHour: number | null;
+}
+
 export interface StudyClockResponse {
   date: string;
   today: string;
@@ -655,6 +666,11 @@ export interface StudyClockResponse {
   gaps: StudyClockGap[];
   markers: StudyClockMarker[];
   dayLog: DaySessionLogItem[];
+  // Trailing 52-week Last.fm Playback ridgeline (Week 1 top -> Week 52 selected week bottom)
+  ridgelineWeeks: RidgelineWeekRow[];
+  ridgelinePeakHour: number | null;
+  ridgelineYearTotalMinutes: number;
+  ridgelineActiveWeeks: number;
 }
 
 export interface MasteryBreakdown {

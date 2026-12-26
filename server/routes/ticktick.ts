@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import type { TickTickStatus } from '../types.js';
+import type { BlockType, StudyClockRange, StudySession, TickTickStatus } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import { addDays } from '../services/spacedRepetition.js';
-import { isValidIsoDate } from '../services/validation.js';
+import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
+import { buildStudyClockResponse } from '../services/studyClock.js';
 import {
   buildTickTickFocusResponse,
   fetchTickTickFocusRecords,
@@ -10,8 +12,12 @@ import {
   mergeTickTickSessions,
   normalizeOffset,
   readTickTickToken,
+  toLocalDateString,
   writeTickTickToken,
 } from '../services/ticktick.js';
+
+const VALID_CLOCK_RANGES: StudyClockRange[] = ['week', '30d', 'all'];
+const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision'];
 
 export const ticktickRouter = Router();
 
@@ -74,19 +80,31 @@ ticktickRouter.get('/focus', async (req, res) => {
   }
 
   try {
-    const fromDate = addDays(date, -6);
-    const live = await fetchTickTickFocusRecords(
-      token,
-      fromDate,
-      date,
-      db.settings.timezoneOffset,
-      db.ticktickCache.taskTitles,
-    );
+    const days = parseFiniteInt(req.query.days, 1, 90) ?? 7;
+    const fromDate = addDays(date, -(days - 1));
+    // Chunk requests > 30 days so APIs with per-call range caps still return full history.
+    const mergedFetched: Awaited<ReturnType<typeof fetchTickTickFocusRecords>>['sessions'] = [];
+    let taskTitles: Record<string, string> = { ...db.ticktickCache.taskTitles };
+    let cursor = fromDate;
+    while (cursor <= date) {
+      const chunkEnd = addDays(cursor, 29);
+      const end = chunkEnd < date ? chunkEnd : date;
+      const chunk = await fetchTickTickFocusRecords(
+        token,
+        cursor,
+        end,
+        db.settings.timezoneOffset,
+        taskTitles,
+      );
+      taskTitles = chunk.taskTitles;
+      mergedFetched.push(...chunk.sessions);
+      cursor = addDays(end, 1);
+    }
     const payload = mutateDatabase((mut) => {
-      mut.ticktickCache.taskTitles = live.taskTitles;
+      mut.ticktickCache.taskTitles = taskTitles;
       mut.ticktickCache.sessions = mergeTickTickSessions(
         mut.ticktickCache.sessions,
-        live.sessions,
+        mergedFetched,
         mut.subjects,
       );
       const nowIso = new Date().toISOString();
@@ -148,4 +166,108 @@ ticktickRouter.post('/assign', (req, res) => {
     return;
   }
   res.json(updated);
+});
+
+ticktickRouter.get('/clock', (req, res) => {
+  const db = getDatabase();
+  const date =
+    typeof req.query.date === 'string' && isValidIsoDate(req.query.date)
+      ? req.query.date
+      : getTodayLocal(db.settings.timezoneOffset);
+  const rawRange = typeof req.query.clockRange === 'string' ? req.query.clockRange : 'week';
+  const clockRange: StudyClockRange = VALID_CLOCK_RANGES.includes(rawRange as StudyClockRange)
+    ? (rawRange as StudyClockRange)
+    : 'week';
+  res.json(buildStudyClockResponse(db, date, clockRange));
+});
+
+ticktickRouter.post('/study-sessions', (req, res) => {
+  const body = (req.body ?? {}) as {
+    startTime?: unknown;
+    endTime?: unknown;
+    blockId?: unknown;
+    subjectId?: unknown;
+    subjectCode?: unknown;
+    kind?: unknown;
+    title?: unknown;
+  };
+  if (typeof body.startTime !== 'string' || typeof body.endTime !== 'string') {
+    res.status(400).json({ error: 'startTime and endTime ISO strings are required.' });
+    return;
+  }
+  const startMs = Date.parse(body.startTime);
+  const endMs = Date.parse(body.endTime);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    res.status(400).json({ error: 'endTime must be a valid timestamp after startTime.' });
+    return;
+  }
+  const durationSeconds = Math.floor((endMs - startMs) / 1000);
+  if (durationSeconds < 60) {
+    res.status(400).json({ error: 'Stopwatch segments under 60 seconds are not recorded.' });
+    return;
+  }
+  const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
+  const kind: BlockType =
+    typeof body.kind === 'string' && VALID_BLOCK_TYPES.includes(body.kind as BlockType)
+      ? (body.kind as BlockType)
+      : 'lecture';
+  const blockId =
+    typeof body.blockId === 'string' && body.blockId.trim() ? body.blockId.trim() : undefined;
+  const subjectId =
+    typeof body.subjectId === 'string' && body.subjectId.trim() ? body.subjectId.trim() : undefined;
+  const subjectCode =
+    typeof body.subjectCode === 'string' && body.subjectCode.trim()
+      ? body.subjectCode.trim()
+      : undefined;
+  const title =
+    typeof body.title === 'string' && body.title.trim()
+      ? body.title.trim().slice(0, 160)
+      : 'Study Session';
+  const startIso = new Date(startMs).toISOString();
+  const endIso = new Date(endMs).toISOString();
+
+  const saved = mutateDatabase((db) => {
+    const list = db.studySessions ?? (db.studySessions = []);
+    const duplicate = list.find(
+      (s) => s.blockId === blockId && Math.abs(Date.parse(s.startTime) - startMs) < 1000,
+    );
+    if (duplicate) return duplicate;
+    const session: StudySession = {
+      id: `sw-${randomUUID().slice(0, 12)}`,
+      source: 'stopwatch',
+      blockId,
+      subjectId,
+      subjectCode,
+      kind,
+      title,
+      startTime: startIso,
+      endTime: endIso,
+      durationMinutes,
+      date: toLocalDateString(startIso, db.settings.timezoneOffset),
+    };
+    list.push(session);
+    return session;
+  });
+
+  res.status(201).json({ session: saved, exceedsSixHours: saved.durationMinutes > 360 });
+});
+
+ticktickRouter.delete('/study-sessions/:id', (req, res) => {
+  const id = req.params.id?.trim();
+  if (!id) {
+    res.status(400).json({ error: 'Session id is required.' });
+    return;
+  }
+  const removed = mutateDatabase((db) => {
+    const list = db.studySessions ?? [];
+    const idx = list.findIndex((s) => s.id === id);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    return true;
+  });
+  if (!removed) {
+    res.status(404).json({ error: 'Study session not found.' });
+    return;
+  }
+  res.json({ ok: true, id });
 });

@@ -15,8 +15,10 @@ import {
   listActiveStopwatches,
   pauseStopwatch,
   readStopwatch,
+  recordStudySegment,
   startStopwatch,
   STOPWATCH_EVENT,
+  STUDY_SESSION_EVENT,
   type ActiveStopwatch,
 } from '@/utils/stopwatch';
 import {
@@ -40,6 +42,7 @@ import { TimetableView } from '@/components/TimetableView';
 import { PyqTrackerView } from '@/components/PyqTrackerView';
 import { RevisionView } from '@/components/RevisionView';
 import { TickTickView } from '@/components/TickTickView';
+import { ReportsView } from '@/components/ReportsView';
 import { SettingsView } from '@/components/SettingsView';
 import { SyncDiffModal } from '@/components/SyncDiffModal';
 import { PwAutoSyncModal } from '@/components/PwAutoSyncModal';
@@ -54,6 +57,7 @@ import {
   type WalkthroughItem,
 } from '@/data/walkthroughs';
 import {
+  BarChart3,
   BookOpen,
   CalendarDays,
   HelpCircle,
@@ -77,6 +81,7 @@ type NavKey =
   | 'pyq'
   | 'revision'
   | 'ticktick'
+  | 'reports'
   | 'settings';
 
 export interface ToastAction {
@@ -106,6 +111,7 @@ const NAV_KEYS: NavKey[] = [
   'pyq',
   'revision',
   'ticktick',
+  'reports',
   'settings',
 ];
 
@@ -132,6 +138,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel
   { key: 'pyq', label: 'PYQ Grind', shortLabel: 'PYQ', channel: 'PYQ Grind', icon: <Target size={15} aria-hidden="true" /> },
   { key: 'revision', label: 'Revision Queue', shortLabel: 'Revise', channel: 'Revision Queue', icon: <Repeat size={15} aria-hidden="true" /> },
   { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
+  { key: 'reports', label: 'Study Reports', shortLabel: 'Reports', channel: 'Study Reports', icon: <BarChart3 size={15} aria-hidden="true" /> },
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
 
@@ -298,6 +305,20 @@ export const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const onRecorded = (event: Event) => {
+      const detail = (event as CustomEvent<{ exceedsSixHours?: boolean }>).detail;
+      if (detail?.exceedsSixHours) {
+        notify(
+          'Stopwatch run exceeded 6 hours — saved as-is. Delete it in Study Reports if accidental.',
+          'amber',
+        );
+      }
+    };
+    window.addEventListener(STUDY_SESSION_EVENT, onRecorded);
+    return () => window.removeEventListener(STUDY_SESSION_EVENT, onRecorded);
+  }, [notify]);
+
   const handleToggleBlock = async (
     date: string,
     block: ScheduledBlock,
@@ -324,7 +345,8 @@ export const App: React.FC = () => {
         })();
       if (effectiveMinutes !== undefined) {
         body.actualMinutes = effectiveMinutes;
-        pauseStopwatch(block.id, effectiveMinutes * 60, effectiveMinutes);
+        const segment = pauseStopwatch(block.id, effectiveMinutes * 60, effectiveMinutes);
+        if (segment) void recordStudySegment(block, segment);
       }
     }
     try {
@@ -836,7 +858,17 @@ export const App: React.FC = () => {
                   onClick={(e) => {
                     e.stopPropagation();
                     if (activeTimer.running) {
-                      pauseStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
+                      const segment = pauseStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
+                      if (segment) {
+                        const allPlans = data ? [data.todayPlan, ...data.futurePlans] : [];
+                        const match = allPlans
+                          .flatMap((p) => p?.blocks ?? [])
+                          .find((b) => b.id === activeTimer.blockId);
+                        void recordStudySegment(
+                          match ?? { id: activeTimer.blockId, title: 'Study Session', type: 'lecture' },
+                          segment,
+                        );
+                      }
                     } else {
                       startStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
                     }
@@ -997,6 +1029,17 @@ export const App: React.FC = () => {
                 subjects={data.subjects}
                 settings={data.settings}
                 onUpdateSettings={handleUpdateSettings}
+                onRefreshBootstrap={loadBootstrap}
+                onOpenSettings={() => setActiveTab('settings')}
+                onNotify={notify}
+              />
+            )}
+
+            {activeTab === 'reports' && (
+              <ReportsView
+                today={data.today}
+                timezoneOffset={data.settings.timezoneOffset}
+                ticktickConfigured={data.ticktickStatus.configured}
                 onRefreshBootstrap={loadBootstrap}
                 onOpenSettings={() => setActiveTab('settings')}
                 onNotify={notify}

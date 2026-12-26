@@ -1,0 +1,328 @@
+/* Study Reports ("The Session Logbook") — scoped GateGrind chart & layout tokens */
+
+:root,
+[data-theme="dark"] {
+  --rpt-tt: #60a5fa;
+  --rpt-tt-mid: #7db5ff;
+  --rpt-tt-low: #53728b;
+  --rpt-sw: #4ade80;
+  --rpt-best-line: #ffe066;
+  --rpt-best-fill: #ffe066;
+  --rpt-best-ink: #181203;
+  --rpt-avg-line: #4ade80;
+  --rpt-avg-fill: #173a2b;
+  --rpt-avg-ink: #c4f5c8;
+  --rpt-prior-fill: #243347;
+  --rpt-prior-stroke: #8a9db4;
+  --rpt-hatch: rgba(138, 157, 180, 0.22);
+  --rpt-dot-grid: rgba(96, 124, 153, 0.34);
+  --rpt-delta-up-bg: #173a2b;
+  --rpt-delta-up-ink: #c4f5c8;
+  --rpt-delta-down-bg: rgba(229, 72, 77, 0.2);
+  --rpt-delta-down-ink: #fecaca;
+}
+
+[data-theme="light"] {
+  --rpt-tt: #21569f;
+  --rpt-tt-mid: #3b82f6;
+  --rpt-tt-low: #94aec9;
+  --rpt-sw: #15803d;
+  --rpt-best-line: #b45309;
+  --rpt-best-fill: #ffe066;
+  --rpt-best-ink: #181203;
+  --rpt-avg-line: #15803d;
+  --rpt-avg-fill: #dcfce7;
+  --rpt-avg-ink: #14532d;
+  --rpt-prior-fill: #e4edf7;
+  --rpt-prior-stroke: #6e8095;
+  --rpt-hatch: rgba(110, 128, 149, 0.22);
+  --rpt-dot-grid: rgba(110, 128, 149, 0.28);
+  --rpt-delta-up-bg: #dcfce7;
+  --rpt-delta-up-ink: #14532d;
+  --rpt-delta-down-bg: #fee2e2;
+  --rpt-delta-down-ink: #991b1b;
+}
+
+.rpt-masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.rpt-masthead-stat {
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+[data-theme="light"] .rpt-masthead-stat {
+  border-left-color: rgba(15, 23, 42, 0.18);
+}
+
+.rpt-delta-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.rpt-delta-up {
+  background: var(--rpt-delta-up-bg);
+  color: var(--rpt-delta-up-ink);
+  border-color: color-mix(in srgb, var(--rpt-avg-line) 45%, transparent);
+}
+
+.rpt-delta-down {
+  background: var(--rpt-delta-down-bg);
+  color: var(--rpt-delta-down-ink);
+  border-color: color-mix(in srgb, var(--status-negative) 45%, transparent);
+}
+
+.rpt-delta-flat {
+  background: var(--control-fill);
+  color: var(--text-primary);
+  border-color: var(--surface-line);
+}
+
+/* Sharp 0px GateGrind segmented toggle */
+.rpt-seg {
+  display: inline-flex;
+  border: 1px solid var(--surface-line);
+  background: var(--bg-canvas);
+  border-radius: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.rpt-seg-btn {
+  appearance: none;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition: background-color 150ms var(--spring), color 150ms var(--spring);
+}
+
+.rpt-seg-btn:last-child {
+  border-right: 0;
+}
+
+.rpt-seg-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.rpt-seg-btn[aria-pressed="true"] {
+  background: var(--text-primary);
+  color: var(--bg-canvas);
+}
+
+.rpt-seg-btn:focus-visible {
+  outline: 2px solid var(--control-selected-line);
+  outline-offset: -2px;
+}
+
+/* Polar Study Clock recessed dot-grid instrument well */
+.rpt-clock-well {
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--rpt-dot-grid) 1px, transparent 1px);
+  background-size: 22px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  min-height: 292px;
+}
+
+.rpt-clock-vane {
+  cursor: pointer;
+  transition: opacity 150ms var(--spring), transform 150ms var(--spring);
+  outline: none;
+}
+
+.rpt-clock-vane:focus-visible path {
+  stroke: var(--control-selected-line);
+  stroke-width: 1.5;
+}
+
+/* Comparison KPI strip above bar chart */
+.rpt-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rpt-kpi-cell {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  padding: 9px 11px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rpt-kpi-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.rpt-kpi-val {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rpt-kpi-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Timing tape scroll wrapper for narrow viewports */
+.rpt-tape-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.rpt-tape-inner {
+  min-width: 640px;
+}
+
+.rpt-bar-hit {
+  cursor: pointer;
+  outline: none;
+}
+
+.rpt-bar-hit:focus-visible rect.rpt-hit-bg {
+  stroke: var(--control-selected-line);
+  stroke-width: 1.5;
+  fill: var(--bg-hover);
+}
+
+/* Recessed steel-ice readout bar (no floating clipped tooltips) */
+.rpt-inspector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--feedback-line, #507185);
+  background: var(--feedback-ice, #193442);
+  color: var(--feedback-accent, #c3dfef);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 4px 4px 0 #091a24;
+  min-height: 36px;
+}
+
+[data-theme="light"] .rpt-inspector {
+  background: #edf4fa;
+  border-color: #6e8aa3;
+  color: #132f47;
+  box-shadow: 4px 4px 0 #cbd8e6;
+}
+
+.rpt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.rpt-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rpt-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.rpt-swatch-diamond {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+/* Flat skeleton loading bars matching chart footprints */
+.rpt-skel {
+  background: color-mix(in srgb, var(--surface-line) 18%, var(--bg-canvas));
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+@media (max-width: 1024px) {
+  .rpt-masthead {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .rpt-masthead-stat {
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.24);
+    padding-left: 0;
+    padding-top: 12px;
+  }
+
+  [data-theme="light"] .rpt-masthead-stat {
+    border-top-color: rgba(15, 23, 42, 0.18);
+  }
+
+  .rpt-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpt-seg-btn,
+  .rpt-clock-vane {
+    transition: none;
+  }
+}

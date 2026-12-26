@@ -6,6 +6,7 @@ import {
   elapsedToActualMinutes,
   pauseStopwatch,
   readStopwatch,
+  recordStudySegment,
   resetStopwatch,
   startStopwatch,
 } from '@/utils/stopwatch';
@@ -95,7 +96,8 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   const handleToggleRun = () => {
     if (running) {
       const latest = readStopwatch(activeBlock.id).elapsedSeconds;
-      pauseStopwatch(activeBlock.id, latest);
+      const segment = pauseStopwatch(activeBlock.id, latest);
+      if (segment) void recordStudySegment(activeBlock, segment);
       setElapsedSeconds(latest);
       setRunning(false);
     } else {
@@ -118,11 +120,12 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
         : elapsedSeconds;
       if (!done) {
         const loggedMinutes = elapsedToActualMinutes(latestSeconds);
-        pauseStopwatch(
+        const segment = pauseStopwatch(
           activeBlock.id,
           loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds,
           loggedMinutes,
         );
+        if (segment) void recordStudySegment(activeBlock, segment);
         setRunning(false);
         setElapsedSeconds(loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds);
         await onToggleComplete(

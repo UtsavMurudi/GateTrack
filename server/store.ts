@@ -177,6 +177,7 @@ export function createEmptyDatabase(tzOffset = '+0530'): AppDatabase {
       sessions: [],
       taskTitles: {},
     },
+    studySessions: [],
   };
 }
 
@@ -323,6 +324,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     mistakes: Array.isArray(raw.mistakes) ? raw.mistakes : [],
     mockPostMortems: Array.isArray(raw.mockPostMortems) ? raw.mockPostMortems : [],
     syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
+    studySessions: Array.isArray(raw.studySessions) ? raw.studySessions : [],
   };
 }
 

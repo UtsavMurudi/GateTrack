@@ -94,6 +94,7 @@ ticktickRouter.get('/focus', async (req, res) => {
         mut.ticktickCache.sessions,
         live.sessions,
         mut.subjects,
+        { fromDate, toDate: date },
       );
       const nowIso = new Date().toISOString();
       mut.ticktickCache.lastSyncedAt = nowIso;

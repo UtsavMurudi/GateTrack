@@ -115,6 +115,15 @@ export function formatTickTickTimestamp(
   return `${dateStr}T${timePart}${normalizeOffset(tzOffset)}`;
 }
 
+interface RawTickTickFocusTask {
+  taskId?: string;
+  title?: string;
+  projectName?: string;
+  tags?: string[];
+  startTime?: string;
+  endTime?: string;
+}
+
 interface RawTickTickFocusItem {
   id?: string;
   taskId?: string;
@@ -125,6 +134,7 @@ interface RawTickTickFocusItem {
   duration?: number; // seconds or minutes depending on API payload
   type?: number; // 0 = pomodoro (legacy/ignored), 1 = stopwatch
   tags?: string[];
+  tasks?: RawTickTickFocusTask[];
 }
 
 export interface TickTickFetchDeps {
@@ -272,21 +282,70 @@ export async function fetchTickTickFocusRecords(
     items.push(item);
   }
 
-  const uniqueTaskIds = [...new Set(items.map((i) => i.taskId).filter((v): v is string => Boolean(v)))];
+  const getItemTaskIds = (item: RawTickTickFocusItem): string[] => {
+    const ids: string[] = [];
+    if (item.taskId) ids.push(item.taskId);
+    if (Array.isArray(item.tasks)) {
+      for (const task of item.tasks) {
+        if (task?.taskId) ids.push(task.taskId);
+      }
+    }
+    return ids;
+  };
+
+  const uniqueTaskIds = [...new Set(items.flatMap(getItemTaskIds))];
   const taskTitles = await resolveTaskTitles(token, uniqueTaskIds, existingTaskTitles, fetchFn);
 
   const sessions = items.map((item, idx) => {
     const startTime = item.startTime || from;
     const endTime = item.endTime || startTime;
-    const taskTitle = item.taskId ? taskTitles[item.taskId] : undefined;
-    const title = item.title || taskTitle || item.note || 'Stopwatch Session';
-    const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+    const rawTasks = Array.isArray(item.tasks) ? item.tasks : [];
+
+    // Live TickTick type=1 records nest taskId, title, and tags inside tasks[].
+    const taskId = item.taskId || rawTasks.find((t) => Boolean(t?.taskId))?.taskId;
+
+    const seenTitles = new Set<string>();
+    const nestedTitles: string[] = [];
+    for (const task of rawTasks) {
+      const candidate = task?.title?.trim() || (task?.taskId ? taskTitles[task.taskId]?.trim() : '');
+      if (!candidate) continue;
+      const key = candidate.toLowerCase();
+      if (seenTitles.has(key)) continue;
+      seenTitles.add(key);
+      nestedTitles.push(candidate);
+    }
+
+    const resolvedTopTaskTitle = item.taskId ? taskTitles[item.taskId]?.trim() : undefined;
+    const taskTitle =
+      resolvedTopTaskTitle ||
+      (nestedTitles.length > 0 ? nestedTitles.join(' · ') : undefined);
+    const title = item.title?.trim() || taskTitle || item.note?.trim() || 'Stopwatch Session';
+
+    const seenTags = new Set<string>();
+    const tags: string[] = [];
+    const pushTag = (rawTag: unknown) => {
+      const cleaned = String(rawTag).trim();
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (seenTags.has(key)) return;
+      seenTags.add(key);
+      tags.push(cleaned);
+    };
+    if (Array.isArray(item.tags)) {
+      for (const t of item.tags) pushTag(t);
+    }
+    for (const task of rawTasks) {
+      if (Array.isArray(task?.tags)) {
+        for (const t of task.tags) pushTag(t);
+      }
+    }
+
     const id = item.id || `tt-${startTime}-${idx}`;
     return {
       id,
       type: 1 as const,
       title,
-      taskId: item.taskId,
+      taskId,
       taskTitle,
       tags,
       startTime,
@@ -302,14 +361,25 @@ export async function fetchTickTickFocusRecords(
 /**
  * Merges incoming sessions into db.ticktickCache while preserving existing
  * manual subject assignments and auto-matching unassigned items by subject name/code.
+ * When fetchedRange is provided, cached sessions inside that range that are absent
+ * from incoming (deleted in TickTick) are pruned.
  */
 export function mergeTickTickSessions(
   existing: TickTickSession[],
   incoming: Array<Omit<TickTickSession, 'subjectId' | 'autoMatchedBy' | 'manualAssignment' | 'cachedAt'>>,
   subjects: Subject[],
+  fetchedRange?: { fromDate: string; toDate: string },
 ): TickTickSession[] {
+  const incomingIds = new Set(incoming.filter((s) => s.type === 1).map((s) => s.id));
   const byId = new Map<string, TickTickSession>(
-    existing.filter((s) => s.type === 1).map((s) => [s.id, s]),
+    existing
+      .filter((s) => {
+        if (s.type !== 1) return false;
+        if (!fetchedRange) return true;
+        const inRange = s.date >= fetchedRange.fromDate && s.date <= fetchedRange.toDate;
+        return !inRange || incomingIds.has(s.id);
+      })
+      .map((s) => [s.id, s]),
   );
   const nowIso = new Date().toISOString();
 

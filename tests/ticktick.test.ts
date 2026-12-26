@@ -247,6 +247,171 @@ test('fetchTickTickFocusRecords aborts stalled requests via timeout', async () =
   );
 });
 
+test('extracts nested tasks[] metadata, deduplicates titles/tags, and resolves missing nested taskId titles', async () => {
+  const mockFetch = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.includes('/open/v1/focus')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'nested-multi-seg',
+            type: 1,
+            note: '',
+            startTime: '2026-12-26T12:15:33.000+0000',
+            endTime: '2026-12-26T15:31:30.000+0000',
+            tasks: [
+              {
+                taskId: 't-os-1',
+                title: 'OS · Process Synchronization — Lecture 2',
+                projectName: 'Inbox',
+                tags: ['os', 'OS'],
+              },
+              {
+                taskId: 't-os-1',
+                title: 'OS · Process Synchronization — Lecture 2',
+                projectName: 'Inbox',
+                tags: ['os', 'gate'],
+              },
+            ],
+          },
+          {
+            id: 'nested-lookup',
+            type: 1,
+            startTime: '2026-12-26T09:00:00.000+0000',
+            endTime: '2026-12-26T09:30:00.000+0000',
+            tasks: [{ taskId: 't-lookup', tags: [] }],
+          },
+          {
+            id: 'nested-empty',
+            type: 1,
+            startTime: '2026-12-26T07:00:00.000+0000',
+            endTime: '2026-12-26T07:20:00.000+0000',
+            tasks: [{ tags: [] }],
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/open/v1/project')) {
+      return new Response(JSON.stringify([{ id: 'p1' }]), { status: 200 });
+    }
+    if (url.includes('/open/v1/project/p1/data')) {
+      return new Response(
+        JSON.stringify({ tasks: [{ id: 't-lookup', title: 'DBMS Indexing' }] }),
+        { status: 200 },
+      );
+    }
+    return new Response('[]', { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const live = await fetchTickTickFocusRecords(
+    'fake-token',
+    '2026-12-26',
+    '2026-12-26',
+    '+0530',
+    {},
+    { fetchFn: mockFetch },
+  );
+
+  const multiSeg = live.sessions.find((s) => s.id === 'nested-multi-seg')!;
+  assert.equal(multiSeg.taskId, 't-os-1');
+  assert.equal(multiSeg.title, 'OS · Process Synchronization — Lecture 2');
+  assert.equal(multiSeg.taskTitle, 'OS · Process Synchronization — Lecture 2');
+  assert.deepEqual(multiSeg.tags, ['os', 'gate']);
+
+  const lookup = live.sessions.find((s) => s.id === 'nested-lookup')!;
+  assert.equal(lookup.taskId, 't-lookup');
+  assert.equal(lookup.title, 'DBMS Indexing');
+  assert.equal(lookup.taskTitle, 'DBMS Indexing');
+
+  const empty = live.sessions.find((s) => s.id === 'nested-empty')!;
+  assert.equal(empty.taskId, undefined);
+  assert.equal(empty.title, 'Stopwatch Session');
+  assert.deepEqual(empty.tags, []);
+});
+
+test('mergeTickTickSessions prunes deleted sessions only within fetchedRange and auto-matches nested OS tag', () => {
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      chapters: [],
+      dpps: [],
+      pyqTarget: 100,
+      pyqSolved: 0,
+      pyqLogs: [],
+    },
+  ];
+
+  const existing = [
+    {
+      id: 'outside-window',
+      type: 1 as const,
+      title: 'Old Session',
+      tags: [],
+      startTime: '2026-12-10T08:00:00+0530',
+      endTime: '2026-12-10T09:00:00+0530',
+      durationMinutes: 60,
+      date: '2026-12-10',
+      cachedAt: '2026-12-10T10:00:00Z',
+    },
+    {
+      id: 'deleted-in-window',
+      type: 1 as const,
+      title: 'Deleted Session',
+      tags: [],
+      startTime: '2026-12-24T04:23:57+0000',
+      endTime: '2026-12-24T04:31:00+0000',
+      durationMinutes: 7,
+      date: '2026-12-24',
+      subjectId: 'subj-os',
+      manualAssignment: true,
+      cachedAt: '2026-12-24T05:00:00Z',
+    },
+    {
+      id: 'kept-in-window',
+      type: 1 as const,
+      title: 'Stopwatch Session',
+      tags: [],
+      startTime: '2026-12-26T15:39:58+0000',
+      endTime: '2026-12-26T16:03:39+0000',
+      durationMinutes: 23,
+      date: '2026-12-26',
+      cachedAt: '2026-12-26T16:04:00Z',
+    },
+  ];
+
+  const incoming = [
+    {
+      id: 'kept-in-window',
+      type: 1 as const,
+      title: 'OS · Revise: Basics of OS',
+      taskId: 't1',
+      taskTitle: 'OS · Revise: Basics of OS',
+      tags: ['os'],
+      startTime: '2026-12-26T15:39:58+0000',
+      endTime: '2026-12-26T16:03:39+0000',
+      durationMinutes: 23,
+      date: '2026-12-26',
+    },
+  ];
+
+  const merged = mergeTickTickSessions(existing, incoming, db.subjects, {
+    fromDate: '2026-12-20',
+    toDate: '2026-12-26',
+  });
+
+  assert.deepEqual(
+    merged.map((s) => s.id),
+    ['kept-in-window', 'outside-window'],
+  );
+  assert.equal(merged[0].subjectId, 'subj-os');
+  assert.equal(merged[0].autoMatchedBy, 'subject_code');
+});
+
 test('writeEnvValue does not append extra blank lines on repeated saves', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-env-test-'));
   const prev = process.env.GCC_TEST_ENV_KEY;

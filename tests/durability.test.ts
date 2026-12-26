@@ -58,6 +58,23 @@ test('selectGfsBackupsToKeep retains recent, daily, weekly, and monthly tiers', 
   const istKeep = selectGfsBackupsToKeep(sameIstDay, '+0530');
   assert.equal(istKeep.keep.has('ist-late.json'), true);
   assert.equal(istKeep.keep.has('ist-early.json'), false);
+
+  // Local week grouping: Monday 2026-12-21 02:00 IST (2026-12-20 20:30Z, Sunday UTC)
+  // belongs to the week of Dec 21–27 IST, not the prior UTC week.
+  const istWeekBoundary = [
+    ...Array.from({ length: 7 }, (_, i) => ({
+      name: `d-${i}.json`,
+      mtime: Date.parse('2026-12-30T10:00:00Z') - i * dayMs,
+    })),
+    { name: 'ist-mon-early.json', mtime: Date.parse('2026-12-20T20:30:00Z') }, // Mon Dec 21 02:00 IST
+    { name: 'ist-sun-late.json', mtime: Date.parse('2026-12-20T17:30:00Z') },  // Sun Dec 20 23:00 IST
+    { name: 'ist-mon-noon.json', mtime: Date.parse('2026-12-21T06:30:00Z') },  // Mon Dec 21 12:00 IST
+  ];
+  const weekKeep = selectGfsBackupsToKeep(istWeekBoundary, '+0530');
+  // Dec 21 12:00 IST holds the weekly slot for Dec 21–27; Dec 21 02:00 IST shares that week
+  // and must NOT steal the Dec 14–20 weekly slot from Dec 20 23:00 IST.
+  assert.equal(weekKeep.keep.has('ist-sun-late.json'), true);
+  assert.equal(weekKeep.keep.has('ist-mon-early.json'), false);
 });
 
 test('computeIntegrityDiagnostics detects orphaned revisions, blocks, and ticktick sessions', () => {

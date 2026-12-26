@@ -136,3 +136,69 @@ test('isGateGrindSyncNoOp ignores aptitude topic key and array ordering', () => 
     true,
   );
 });
+
+test('isGateGrindSyncNoOp ignores test array and questionDetails ordering', () => {
+  const db = createEmptyDatabase('+0530');
+  db.gateGrindSnapshot = {
+    apiVersion: 1,
+    capturedAt: '2026-12-20T00:00:00.000Z',
+    routesScanned: [],
+    aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+    lists: [],
+    tests: [
+      {
+        attemptId: 'att-1',
+        kind: 'subject_test',
+        title: 'OS Test',
+        score: 40,
+        maxScore: 50,
+        status: 'completed',
+        questionDetails: [
+          { questionRef: 'Q1', status: 'correct', marks: 1 },
+          { questionRef: 'Q2', status: 'wrong', marks: 2 },
+        ],
+      },
+      {
+        attemptId: 'att-2',
+        kind: 'regular_mock',
+        title: 'Full Mock 1',
+        score: 60,
+        maxScore: 100,
+        status: 'completed',
+      },
+    ],
+  };
+
+  assert.equal(
+    isGateGrindSyncNoOp(db, {
+      strategy: 'api-v1',
+      apiVersion: 1,
+      subjects: [],
+      aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+      lists: [],
+      tests: [
+        {
+          attemptId: 'att-2',
+          kind: 'regular_mock',
+          title: 'Full Mock 1',
+          score: 60,
+          maxScore: 100,
+          status: 'completed',
+        },
+        {
+          attemptId: 'att-1',
+          kind: 'subject_test',
+          title: 'OS Test',
+          score: 40,
+          maxScore: 50,
+          status: 'completed',
+          questionDetails: [
+            { marks: 2, status: 'wrong', questionRef: 'Q2' },
+            { marks: 1, status: 'correct', questionRef: 'Q1' },
+          ],
+        },
+      ],
+    }),
+    true,
+  );
+});

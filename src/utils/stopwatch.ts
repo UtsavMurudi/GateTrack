@@ -19,9 +19,112 @@ interface StoredStopwatch {
 }
 
 const PREFIX = 'gcc-stopwatch:';
+const PENDING_SESSIONS_KEY = 'gcc-pending-study-sessions';
+const MAX_PENDING_SESSIONS = 100;
 export const STOPWATCH_EVENT = 'gcc-stopwatch-change';
 export const STUDY_SESSION_EVENT = 'gcc-study-session-recorded';
 const MIN_RECORD_SECONDS = 60;
+
+interface PendingStudySessionPayload {
+  blockId?: string;
+  subjectId?: string;
+  subjectCode?: string;
+  kind: BlockType;
+  title: string;
+  startTime: string;
+  endTime: string;
+}
+
+function readPendingSessions(): PendingStudySessionPayload[] {
+  try {
+    const raw = window.localStorage.getItem(PENDING_SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PendingStudySessionPayload[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingSessions(items: PendingStudySessionPayload[]): void {
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(PENDING_SESSIONS_KEY);
+    } else {
+      window.localStorage.setItem(
+        PENDING_SESSIONS_KEY,
+        JSON.stringify(items.slice(-MAX_PENDING_SESSIONS)),
+      );
+    }
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+}
+
+function enqueuePendingSession(payload: PendingStudySessionPayload): void {
+  const items = readPendingSessions();
+  const isDup = items.some(
+    (item) =>
+      item.startTime === payload.startTime &&
+      item.endTime === payload.endTime &&
+      item.blockId === payload.blockId &&
+      item.title === payload.title,
+  );
+  if (!isDup) {
+    items.push(payload);
+    writePendingSessions(items);
+  }
+}
+
+function emitStudySessionRecorded(session: StudySession, exceedsSixHours: boolean): void {
+  try {
+    window.dispatchEvent(
+      new CustomEvent(STUDY_SESSION_EVENT, {
+        detail: { session, exceedsSixHours },
+      }),
+    );
+  } catch {
+    // Ignore in non-DOM environments
+  }
+}
+
+let flushInFlight = false;
+
+export async function flushPendingStudySessions(): Promise<number> {
+  if (flushInFlight) return 0;
+  const pending = readPendingSessions();
+  if (pending.length === 0) return 0;
+
+  flushInFlight = true;
+  let flushed = 0;
+  try {
+    const remaining: PendingStudySessionPayload[] = [];
+    for (let i = 0; i < pending.length; i += 1) {
+      const payload = pending[i];
+      try {
+        const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
+          '/ticktick/study-sessions',
+          payload,
+        );
+        flushed += 1;
+        emitStudySessionRecorded(res.session, res.exceedsSixHours);
+      } catch (err) {
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status?: unknown }).status)
+            : 0;
+        // Drop invalid 4xx payloads so they cannot block the queue forever; retry network/5xx later.
+        if (status >= 400 && status < 500) continue;
+        remaining.push(...pending.slice(i));
+        break;
+      }
+    }
+    writePendingSessions(remaining);
+    return flushed;
+  } finally {
+    flushInFlight = false;
+  }
+}
 
 function notifyStopwatchChange(): void {
   try {
@@ -222,33 +325,31 @@ export async function recordStudySegment(
   segment: StopwatchSegment,
 ): Promise<void> {
   if (segment.durationSeconds < MIN_RECORD_SECONDS) return;
+  const payload: PendingStudySessionPayload = {
+    blockId: block.id,
+    subjectId: block.subjectId,
+    subjectCode: block.subjectCode,
+    kind: block.type ?? 'lecture',
+    title: block.title ?? 'Study Session',
+    startTime: segment.startTime,
+    endTime: segment.endTime,
+  };
   try {
     const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
       '/ticktick/study-sessions',
-      {
-        blockId: block.id,
-        subjectId: block.subjectId,
-        subjectCode: block.subjectCode,
-        kind: block.type ?? 'lecture',
-        title: block.title ?? 'Study Session',
-        startTime: segment.startTime,
-        endTime: segment.endTime,
-      },
+      payload,
     );
-    try {
-      window.dispatchEvent(
-        new CustomEvent(STUDY_SESSION_EVENT, {
-          detail: {
-            session: res.session,
-            exceedsSixHours: res.exceedsSixHours,
-          },
-        }),
-      );
-    } catch {
-      // Ignore in non-DOM environments
+    emitStudySessionRecorded(res.session, res.exceedsSixHours);
+    void flushPendingStudySessions();
+  } catch (err) {
+    const status =
+      err && typeof err === 'object' && 'status' in err
+        ? Number((err as { status?: unknown }).status)
+        : 0;
+    // Queue network/5xx failures so offline or restarting-server pauses are never lost.
+    if (status === 0 || status >= 500) {
+      enqueuePendingSession(payload);
     }
-  } catch {
-    // Best-effort recording: never interrupt study timer or block completion offline.
   }
 }
 

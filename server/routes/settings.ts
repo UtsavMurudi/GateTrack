@@ -31,7 +31,6 @@ settingsRouter.patch('/', (req, res) => {
   const intFields: Array<[keyof AppSettings, number, number]> = [
     ['weekdayCapacityMinutes', 60, 720],
     ['weekendCapacityMinutes', 60, 840],
-    ['parallelSubjectsCap', 2, 3],
     ['dppDefaultMinutes', 15, 180],
     ['pyqBlockMinutes', 20, 180],
     ['revisionBlockMinutes', 15, 120],

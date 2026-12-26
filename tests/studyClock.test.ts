@@ -313,6 +313,34 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
     const clockAfter = await fetch(`${baseUrl}/api/ticktick/clock?date=2026-12-26&clockRange=week`);
     const clockAfterBody = (await clockAfter.json()) as { dayLog: Array<{ id: string }> };
     assert.equal(clockAfterBody.dayLog.length, 0);
+
+    // Distinct unlinked sessions (no blockId) starting at the same second must not collapse.
+    const unlinkedA = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'OS Notes',
+        subjectId: 'sub-os',
+        startTime: '2026-12-26T11:00:00.000Z',
+        endTime: '2026-12-26T11:05:00.000Z',
+      }),
+    });
+    const unlinkedB = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'DBMS Notes',
+        subjectId: 'sub-dbms',
+        startTime: '2026-12-26T11:00:00.000Z',
+        endTime: '2026-12-26T11:05:00.000Z',
+      }),
+    });
+    const aBody = (await unlinkedA.json()) as { session: { id: string } };
+    const bBody = (await unlinkedB.json()) as { session: { id: string } };
+    assert.notEqual(aBody.session.id, bBody.session.id);
+
+    await fetch(`${baseUrl}/api/ticktick/study-sessions/${aBody.session.id}`, { method: 'DELETE' });
+    await fetch(`${baseUrl}/api/ticktick/study-sessions/${bBody.session.id}`, { method: 'DELETE' });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

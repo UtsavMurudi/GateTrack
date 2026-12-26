@@ -93,7 +93,7 @@ try {
     } else {
         ''
     }
-    $BundlesStale = [bool]($HeadShort -and $RecordedSha -and ($RecordedSha -ne $HeadShort))
+    $BundlesStale = [bool]($HeadShort -and ($RecordedSha -ne $HeadShort))
 
     if ((-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'dist\index.html'))) -or $BundlesStale) {
         Write-LauncherLog "Rebuilding frontend bundle (stale=$BundlesStale, head=$HeadShort, recorded=$RecordedSha)..."

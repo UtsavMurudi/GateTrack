@@ -22,7 +22,6 @@ function createEmptyDb(): AppDatabase {
       timezoneOffset: '+0530',
       weekdayCapacityMinutes: 240,
       weekendCapacityMinutes: 300,
-      parallelSubjectsCap: 3,
       dppDefaultMinutes: 45,
       pyqBlockMinutes: 60,
       revisionBlockMinutes: 30,
@@ -282,4 +281,62 @@ test('buildOnThisDay handles empty database safely', () => {
   assert.equal(res.roulette, null);
   assert.equal(res.earliestActivityDate, null);
   assert.equal(res.daysTracked, 0);
+});
+
+test('buildWrappedSummary keeps per-subject minutes aligned with headline stopwatch total', () => {
+  const db = createEmptyDb();
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [],
+    },
+    {
+      id: 'subj-dbms',
+      code: 'DBMS',
+      name: 'DBMS',
+      order: 2,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-dbms',
+          title: 'Normalization',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'L1', order: 1, durationMinutes: 90, completed: true, completedAt: '2026-12-20' },
+          ],
+        },
+      ],
+    },
+  ];
+  db.studySessions = [
+    {
+      id: 'sw-1',
+      source: 'stopwatch',
+      subjectId: 'subj-os',
+      subjectCode: 'OS',
+      kind: 'lecture',
+      title: 'OS Study',
+      startTime: '2026-12-20T09:00:00+0530',
+      endTime: '2026-12-20T09:20:00+0530',
+      durationMinutes: 20,
+      date: '2026-12-20',
+    },
+  ];
+
+  const summary = buildWrappedSummary(db, '2026-12-26', 'month', '2026-12');
+  assert.equal(summary.totalMinutes, 20);
+  if (summary.topSubject) {
+    assert.ok(summary.topSubject.minutes <= summary.totalMinutes);
+  }
 });

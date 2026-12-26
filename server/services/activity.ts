@@ -5,16 +5,7 @@ import type {
   NextWinMilestone,
 } from '../types.js';
 import { addDays, sortRevisionsByUrgency } from './spacedRepetition.js';
-import { toLocalDateString } from './ticktick.js';
-
-function isoDay(raw?: string, tzOffset = '+0530'): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return toLocalDateString(trimmed, tzOffset);
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  return m ? m[1] : null;
-}
+import { isoDay } from './dateUtils.js';
 
 interface DayBucket {
   lecturesDone: number;
@@ -27,6 +18,7 @@ interface DayBucket {
   missedBlocks: number;
   dayClosed: boolean;
   ticktickMinutes: number;
+  stopwatchMinutes: number;
   scheduledLectureIds: Set<string>;
   scheduledDppIds: Set<string>;
   scheduledRevisionIds: Set<string>;
@@ -45,6 +37,7 @@ function emptyBucket(): DayBucket {
     missedBlocks: 0,
     dayClosed: false,
     ticktickMinutes: 0,
+    stopwatchMinutes: 0,
     scheduledLectureIds: new Set(),
     scheduledDppIds: new Set(),
     scheduledRevisionIds: new Set(),
@@ -144,6 +137,13 @@ function collectDailyBuckets(db: AppDatabase, tzOffset: string): Map<string, Day
     }
   }
 
+  for (const sess of db.studySessions ?? []) {
+    const d = isoDay(sess.date || sess.startTime, tzOffset);
+    if (d && sess.durationMinutes > 0) {
+      get(d).stopwatchMinutes += Math.round(sess.durationMinutes);
+    }
+  }
+
   return map;
 }
 
@@ -154,7 +154,7 @@ function dayActivityScore(b: DayBucket): number {
     b.revisionsDone * 2 +
     Math.min(4, Math.ceil(b.pyqsSolved / 5)) +
     b.blocksDone +
-    Math.floor(b.ticktickMinutes / 30)
+    Math.floor((b.ticktickMinutes + b.stopwatchMinutes) / 30)
   );
 }
 
@@ -214,7 +214,8 @@ export function buildActivityHeatmap(
       b.pyqsSolved > 0 ||
       b.revisionsDone > 0 ||
       b.blocksDone > 0 ||
-      b.ticktickMinutes >= minTt;
+      b.ticktickMinutes >= minTt ||
+      b.stopwatchMinutes >= minTt;
     const score = dayActivityScore(b);
     const isPastDay = date < today;
     // Mark penalty red when a past day OR a closed today still had incomplete scheduled blocks.
@@ -311,8 +312,10 @@ export function buildDoneList(
     }
   }
 
+  const subjById = new Map(db.subjects.map((s) => [s.id, s]));
+
   for (const rev of db.revisions) {
-    const subj = db.subjects.find((s) => s.id === rev.subjectId);
+    const subj = subjById.get(rev.subjectId);
     for (let i = 0; i < (rev.history ?? []).length; i += 1) {
       const h = rev.history[i];
       if (isoDay(h.date, tzOffset) !== date) continue;
@@ -328,7 +331,7 @@ export function buildDoneList(
 
   for (const sess of db.ticktickCache.sessions) {
     if (sess.type !== 1 || isoDay(sess.date, tzOffset) !== date || sess.durationMinutes <= 0) continue;
-    const subj = sess.subjectId ? db.subjects.find((s) => s.id === sess.subjectId) : undefined;
+    const subj = sess.subjectId ? subjById.get(sess.subjectId) : undefined;
     items.push({
       id: `tt-${sess.id}`,
       kind: 'ticktick',

@@ -380,7 +380,6 @@ export interface AppSettings {
   timezoneOffset: string; // e.g. '+0530'
   weekdayCapacityMinutes: number;
   weekendCapacityMinutes: number;
-  parallelSubjectsCap: number; // legacy field retained for settings compatibility
   dppDefaultMinutes: number;
   pyqBlockMinutes: number;
   revisionBlockMinutes: number;

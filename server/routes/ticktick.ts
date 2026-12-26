@@ -216,9 +216,11 @@ ticktickRouter.post('/study-sessions', (req, res) => {
 
   const saved = mutateDatabase((db) => {
     const list = db.studySessions ?? (db.studySessions = []);
-    const duplicate = list.find(
-      (s) => s.blockId === blockId && Math.abs(Date.parse(s.startTime) - startMs) < 1000,
-    );
+    const duplicate = list.find((s) => {
+      if (Math.abs(Date.parse(s.startTime) - startMs) >= 1000) return false;
+      if (blockId) return s.blockId === blockId;
+      return !s.blockId && s.title === title && s.subjectId === subjectId;
+    });
     if (duplicate) return duplicate;
     const session: StudySession = {
       id: `sw-${randomUUID().slice(0, 12)}`,

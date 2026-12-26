@@ -8,6 +8,10 @@ import type {
 } from '../types.js';
 import { resolveSubjectFromTagsOrTitle } from './subjectMatch.js';
 import { addDays } from './spacedRepetition.js';
+import { normalizeOffset, offsetToMinutes, toLocalDateString } from './dateUtils.js';
+import { writeFileDurable } from './fsUtils.js';
+
+export { normalizeOffset, offsetToMinutes, toLocalDateString };
 
 export const TICKTICK_API_BASE = 'https://api.ticktick.com/open/v1';
 
@@ -69,7 +73,7 @@ export function writeEnvValue(key: string, value: string, rootDir?: string): str
   if (!updated) {
     out.push(`${key}=${clean}`);
   }
-  fs.writeFileSync(envPath, `${out.join('\n')}\n`, { encoding: 'utf-8', mode: 0o600 });
+  writeFileDurable(envPath, `${out.join('\n')}\n`, { mode: 0o600 });
   process.env[key] = clean;
   return envPath;
 }
@@ -86,8 +90,7 @@ export function deleteEnvValue(key: string, rootDir?: string): void {
     .readFileSync(envPath, 'utf-8')
     .split(/\r?\n/)
     .filter((line) => line.trim().length > 0 && !re.test(line));
-  fs.writeFileSync(envPath, lines.length > 0 ? `${lines.join('\n')}\n` : '', {
-    encoding: 'utf-8',
+  writeFileDurable(envPath, lines.length > 0 ? `${lines.join('\n')}\n` : '', {
     mode: 0o600,
   });
 }
@@ -100,21 +103,6 @@ export function writeTickTickToken(token: string, rootDir?: string): string {
   return writeEnvValue('TICKTICK_TOKEN', token, rootDir);
 }
 
-export function normalizeOffset(offset: string | undefined): string {
-  if (!offset) return '+0530';
-  const clean = offset.replace(':', '').trim();
-  if (/^[+-]\d{4}$/.test(clean)) {
-    const sign = clean[0] === '-' ? -1 : 1;
-    const hours = Number(clean.slice(1, 3));
-    const mins = Number(clean.slice(3, 5));
-    const total = sign * (hours * 60 + mins);
-    if (mins < 60 && total >= -12 * 60 && total <= 14 * 60) {
-      return clean;
-    }
-  }
-  return '+0530';
-}
-
 /**
  * Formats an explicit local date + time string with timezone offset for TickTick Open API,
  * e.g. 2026-12-23T00:00:00+0530.
@@ -125,24 +113,6 @@ export function formatTickTickTimestamp(
   tzOffset = '+0530',
 ): string {
   return `${dateStr}T${timePart}${normalizeOffset(tzOffset)}`;
-}
-
-/**
- * Parses an offset string like '+0530' into minutes east of UTC (e.g. +330 for IST).
- */
-export function offsetToMinutes(tzOffset: string): number {
-  const norm = normalizeOffset(tzOffset);
-  const sign = norm[0] === '-' ? -1 : 1;
-  const hours = Number(norm.slice(1, 3));
-  const mins = Number(norm.slice(3, 5));
-  return sign * (hours * 60 + mins);
-}
-
-export function toLocalDateString(isoStr: string, tzOffset = '+0530'): string {
-  const ms = Date.parse(isoStr);
-  if (!Number.isFinite(ms)) return isoStr.slice(0, 10);
-  const shifted = new Date(ms + offsetToMinutes(tzOffset) * 60_000);
-  return shifted.toISOString().slice(0, 10);
 }
 
 interface RawTickTickFocusItem {

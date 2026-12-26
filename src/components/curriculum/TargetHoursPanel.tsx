@@ -48,9 +48,13 @@ export const TargetHoursPanel: React.FC<TargetHoursPanelProps> = ({
     >
       <PanelFrame padding="sm" className="flex-col gap-2">
         {sections.map((section) => {
-          const lectures = section.chapterIds.flatMap(
-            (chapterId) => chapterById.get(chapterId)?.lectures ?? [],
-          );
+          let sectionChapters = section.chapterIds
+            .map((chapterId) => chapterById.get(chapterId))
+            .filter((chapter): chapter is NonNullable<typeof chapter> => Boolean(chapter));
+          if (sections.length === 1 && sectionChapters.length === 0 && subject.chapters.length > 0) {
+            sectionChapters = subject.chapters;
+          }
+          const lectures = sectionChapters.flatMap((chapter) => chapter.lectures);
           const allocated = lectures.reduce((sum, lec) => sum + lec.durationMinutes, 0);
           const targetMinutes = Math.round(Number(section.targetHours || 0) * 60);
           const done = lectures.filter((lec) => lec.completed).length;

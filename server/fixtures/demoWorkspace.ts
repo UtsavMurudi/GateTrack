@@ -291,6 +291,7 @@ export function buildDemoWorkspace(
     ],
   };
 
+  db.settings.activeSubjectIds = ['subj-os', 'subj-dbms', 'subj-algo'];
   ensureTimetableInitialized(db, today, 14);
   saveDatabase(db);
   return db;

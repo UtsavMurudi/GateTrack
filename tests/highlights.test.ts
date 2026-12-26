@@ -372,3 +372,46 @@ test('buildWrappedSummary keeps per-subject minutes aligned with headline stopwa
     assert.ok(summary.topSubject.minutes <= summary.totalMinutes);
   }
 });
+
+test('buildStatsPoster scope=all includes undated pyqLogs consistently with lectures and DPPs', () => {
+  const db = createEmptyDb();
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 50,
+      pyqSolved: 15,
+      pyqLogs: [
+        { id: 'p1', subjectId: 'subj-os', date: '2026-12-20', count: 10, source: 'manual' },
+        { id: 'p2', subjectId: 'subj-os', date: '', count: 5, source: 'manual' },
+      ],
+      dpps: [
+        {
+          id: 'd1',
+          subjectId: 'subj-os',
+          title: 'DPP 1',
+          estimatedMinutes: 30,
+          completed: true,
+        },
+      ],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'Processes',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'L1', order: 1, durationMinutes: 60, completed: true },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const poster = buildStatsPoster(db, '2026-12-26', 'all');
+  assert.equal(poster.totals.lectures, 1);
+  assert.equal(poster.totals.dpps, 1);
+  assert.equal(poster.totals.pyqs, 15);
+});

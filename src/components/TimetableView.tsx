@@ -45,7 +45,7 @@ export interface TimetableViewProps {
     block: ScheduledBlock,
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onToggleLock: (date: string, block: ScheduledBlock) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onOpenCloseDay: () => void;
@@ -260,20 +260,14 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       return;
     }
     try {
-      await api.post(`/timetable/days/${nextDay.date}/blocks`, {
-        type: block.type,
-        subjectId: block.subjectId,
-        chapterId: block.chapterId,
-        lectureId: block.lectureId,
-        dppId: block.dppId,
-        revisionId: block.revisionId,
-        testId: block.testId,
+      await api.post(`/timetable/days/${fromDate}/blocks/${block.id}/defer`, {
+        toDate: nextDay.date,
       });
-      await api.delete(`/timetable/days/${fromDate}/blocks/${block.id}`);
       await onRefresh();
       onNotify(`Deferred "${block.title}" → ${nextDay.date}.`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to defer block.', 'red');
+      await onRefresh();
     }
   };
 

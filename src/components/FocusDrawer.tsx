@@ -24,7 +24,7 @@ export interface FocusDrawerProps {
     block: ScheduledBlock,
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 export const FocusDrawer: React.FC<FocusDrawerProps> = ({
@@ -120,24 +120,20 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
         : elapsedSeconds;
       if (!done) {
         const loggedMinutes = elapsedToActualMinutes(latestSeconds);
-        const segment = pauseStopwatch(
-          activeBlock.id,
-          loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds,
-          loggedMinutes,
-        );
-        if (segment) void recordStudySegment(activeBlock, segment);
-        setRunning(false);
-        setElapsedSeconds(loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds);
-        await onToggleComplete(
+        const ok = await onToggleComplete(
           date,
           activeBlock,
           loggedMinutes,
           activeBlock.type === 'revision' ? confidence : undefined,
         );
+        if (!ok) return;
+        setRunning(false);
+        setElapsedSeconds(loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds);
         setJustCompleted(loggedMinutes ?? activeBlock.plannedMinutes);
       } else {
+        const ok = await onToggleComplete(date, activeBlock);
+        if (!ok) return;
         setJustCompleted(null);
-        await onToggleComplete(date, activeBlock);
       }
     } finally {
       setBusy(false);

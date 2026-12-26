@@ -993,6 +993,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       : activeComparison.bestLabel
     : '—';
 
+  const selectedDayBucket = report?.weekComparison.buckets.find((b) => b.date === report.date) ?? null;
+  const selectedDayCur = selectedDayBucket?.currentMinutes ?? report?.dayStudiedMinutes ?? 0;
+  const selectedDayPrev = selectedDayBucket?.previousMinutes ?? 0;
+  const selectedDayDeltaPct =
+    selectedDayPrev > 0 ? Math.round(((selectedDayCur - selectedDayPrev) / selectedDayPrev) * 100) : null;
+  const selectedDayLabel = report
+    ? report.date === report.today
+      ? 'Today'
+      : selectedDayBucket
+        ? selectedDayBucket.label
+        : formatDateShort(report.date)
+    : 'Today';
+
   const defaultTapeSummary = report
     ? [
         `Studied ${formatMinutes(report.dayStudiedMinutes)} (${Math.round((report.dayStudiedMinutes / 1440) * 100)}%)`,
@@ -1036,6 +1049,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
 
         <div className="rpt-facts-grid">
+          <div className="rpt-fact-tile">
+            <span className="rpt-fact-label">{selectedDayLabel}</span>
+            <div className="rpt-fact-main">
+              <span className="rpt-fact-value">
+                {report ? formatMinutes(selectedDayCur) : '—'}
+              </span>
+              {report && (
+                <span className={inlineDeltaClass(selectedDayCur, selectedDayPrev, selectedDayDeltaPct)}>
+                  {inlineDeltaText(selectedDayCur, selectedDayPrev, selectedDayDeltaPct)}
+                </span>
+              )}
+            </div>
+            <span className="rpt-fact-vs">
+              {report
+                ? `vs. ${formatMinutes(selectedDayPrev)} (last ${selectedDayBucket?.key ?? 'wk'})`
+                : 'Loading...'}
+            </span>
+          </div>
+
           <div className="rpt-fact-tile">
             <span className="rpt-fact-label">This week</span>
             <div className="rpt-fact-main">
@@ -1342,7 +1374,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   {report?.chronotype && (
                     <div className="rpt-side-stat">
                       <span className="rpt-side-label">Pattern</span>
-                      <span className="rpt-side-value" style={{ fontSize: '20px' }}>
+                      <span
+                        className="rpt-side-value"
+                        style={{ fontSize: '18px', whiteSpace: 'normal', lineHeight: 1.2 }}
+                      >
                         {report.chronotype.toUpperCase()}
                       </span>
                       {report.chronotypeNote && (

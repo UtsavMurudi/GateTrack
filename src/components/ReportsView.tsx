@@ -244,14 +244,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [report]);
 
-  // Last.fm-style clean paired bar chart sized to match the Study Clock height
+  // Full-width Last.fm-style paired bar chart (previous left, current right)
   const renderComparisonChart = (comp: PeriodComparison) => {
-    const svgW = 380;
+    const svgW = 820;
     const svgH = 264;
-    const padL = 4;
-    const padR = 72;
-    const padT = 16;
-    const padB = 28;
+    const padL = 8;
+    const padR = 88;
+    const padT = 18;
+    const padB = 30;
     const plotW = svgW - padL - padR;
     const plotH = svgH - padT - padB;
     const maxVal = Math.max(
@@ -262,8 +262,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const yFor = (mins: number) => padT + plotH - (mins / maxVal) * plotH;
     const count = comp.buckets.length || 1;
     const groupW = plotW / count;
-    const barW = Math.min(20, Math.max(11, groupW * 0.36));
-    const pairGap = 2;
+    const barW = Math.min(34, Math.max(16, groupW * 0.34));
+    const pairGap = 4;
 
     const yBest = comp.bestMinutes > 0 ? yFor(comp.bestMinutes) : null;
     const yAvg = comp.avgMinutes > 0 ? yFor(comp.avgMinutes) : null;
@@ -295,14 +295,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           );
         })}
 
-        {/* Paired vertical bars: Current (left, bright), Previous (right, muted same hue) */}
+        {/* Paired vertical bars: Previous (left, muted maroon), Current (right, bright coral-red) */}
         {comp.buckets.map((b, i) => {
           const gx = padL + i * groupW;
           const cx = gx + groupW / 2;
           const curH = b.currentMinutes > 0 ? Math.max(3, (b.currentMinutes / maxVal) * plotH) : 0;
           const prevH = b.previousMinutes > 0 ? Math.max(3, (b.previousMinutes / maxVal) * plotH) : 0;
-          const curX = cx - barW - pairGap / 2;
-          const prevX = cx + pairGap / 2;
+          const prevX = cx - barW - pairGap / 2;
+          const curX = cx + pairGap / 2;
           const isSelectedDay = compMode === 'week' && b.date === date;
           const isHovered = hoveredBucket?.key === b.key;
 
@@ -465,7 +465,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <svg
         viewBox={`0 0 ${size} ${size}`}
         width="100%"
-        style={{ maxWidth: '276px', display: 'block' }}
+        style={{ maxWidth: '308px', display: 'block' }}
         role="img"
         aria-label="24-hour radial study clock showing minutes studied in each hour"
       >
@@ -986,12 +986,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           <div className="rpt-legend">
             <span className="rpt-legend-item">
-              <span className="rpt-swatch" style={{ background: 'var(--rpt-bar-cur)' }} />
-              {compMode === 'week' ? 'This week' : 'This month'}
-            </span>
-            <span className="rpt-legend-item">
               <span className="rpt-swatch" style={{ background: 'var(--rpt-bar-prev)' }} />
               {compMode === 'week' ? 'Last week' : 'Last month'}
+            </span>
+            <span className="rpt-legend-item">
+              <span className="rpt-swatch" style={{ background: 'var(--rpt-bar-cur)' }} />
+              {compMode === 'week' ? 'This week' : 'This month'}
             </span>
           </div>
 
@@ -1106,14 +1106,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="rpt-skel" style={{ height: '240px' }} />
           ) : (
             <>
-              <div className="rpt-chart-body">
+              <div className="rpt-clock-body">
                 <div className="rpt-clock-wrap">{renderListeningClock()}</div>
-                <div className="rpt-side-stats">
+                <div className="rpt-clock-stats-row">
                   <div className="rpt-side-stat">
                     <span className="rpt-side-label">
                       {hoveredHour !== null ? 'Selected hour' : 'Busiest hour'}
                     </span>
-                    <span className="rpt-side-value">
+                    <span className="rpt-side-value" style={{ fontSize: '24px' }}>
                       {focusedHour !== null ? formatHourStart(focusedHour) : '—'}
                     </span>
                     {focusedHour !== null && (
@@ -1124,7 +1124,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="rpt-side-label">
                       {hoveredHour !== null ? 'Time in hour' : 'Time in busiest hour'}
                     </span>
-                    <span className="rpt-side-value">
+                    <span className="rpt-side-value" style={{ fontSize: '24px' }}>
                       {focusedHour !== null ? formatMinutes(focusedHourMinutes) : '—'}
                     </span>
                     {focusedHour !== null && (
@@ -1136,7 +1136,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   {report?.chronotype && (
                     <div className="rpt-side-stat">
                       <span className="rpt-side-label">Pattern</span>
-                      <span className="rpt-side-value" style={{ fontSize: '15px' }}>
+                      <span className="rpt-side-value" style={{ fontSize: '20px' }}>
                         {report.chronotype.toUpperCase()}
                       </span>
                     </div>

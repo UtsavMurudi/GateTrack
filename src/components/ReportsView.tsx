@@ -67,17 +67,31 @@ function formatSignedMinutes(mins: number): string {
   return mins > 0 ? `+${formatMinutes(mins)}` : `−${formatMinutes(Math.abs(mins))}`;
 }
 
-function deltaBadgeText(p: PeriodComparison): string {
-  if (p.currentTotalMinutes === 0 && p.previousTotalMinutes === 0) return '—';
-  if (p.deltaPct === null) return 'NEW';
-  return `${p.deltaPct > 0 ? '+' : p.deltaPct < 0 ? '−' : ''}${Math.abs(p.deltaPct)}%`;
+function inlineDeltaText(current: number, previous: number, deltaPct: number | null): string {
+  if (current === 0 && previous === 0) return '0';
+  if (deltaPct === null) return 'NEW';
+  if (deltaPct > 0) return `↑ ${deltaPct}%`;
+  if (deltaPct < 0) return `↓ ${Math.abs(deltaPct)}%`;
+  return '0%';
 }
 
-function deltaBadgeClass(p: PeriodComparison): string {
-  if (p.deltaPct === null) return 'rpt-delta-tag rpt-delta-flat';
-  if (p.deltaPct > 0) return 'rpt-delta-tag rpt-delta-up';
-  if (p.deltaPct < 0) return 'rpt-delta-tag rpt-delta-down';
-  return 'rpt-delta-tag rpt-delta-flat';
+function inlineDeltaClass(current: number, previous: number, deltaPct: number | null): string {
+  if (current === 0 && previous === 0) return 'rpt-fact-delta rpt-fact-delta-flat';
+  if (deltaPct === null) return 'rpt-fact-delta rpt-fact-delta-flat';
+  if (deltaPct > 0) return 'rpt-fact-delta rpt-fact-delta-up';
+  if (deltaPct < 0) return 'rpt-fact-delta rpt-fact-delta-down';
+  return 'rpt-fact-delta rpt-fact-delta-flat';
+}
+
+function inlineMinuteDeltaText(diff: number): string {
+  if (diff === 0) return '0';
+  return diff > 0 ? `↑ ${formatMinutes(diff)}` : `↓ ${formatMinutes(Math.abs(diff))}`;
+}
+
+function inlineMinuteDeltaClass(diff: number): string {
+  if (diff > 0) return 'rpt-fact-delta rpt-fact-delta-up';
+  if (diff < 0) return 'rpt-fact-delta rpt-fact-delta-down';
+  return 'rpt-fact-delta rpt-fact-delta-flat';
 }
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -774,12 +788,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     : '';
 
   return (
-    <div className="flex-col gap-4" style={{ gap: '28px' }}>
-      {/* Clean Editorial Header (Last.fm Charts rhythm) */}
-      <header className="rpt-page-head" aria-label="Study charts header">
-        <div className="rpt-title-block">
-          <h2 className="rpt-title-underline">Charts</h2>
-          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', marginTop: '4px' }}>
+    <div className="flex-col" style={{ gap: '26px' }}>
+      {/* Clean Quick Facts header + date/refresh controls */}
+      <section className="flex-col" style={{ gap: '16px' }} aria-label="Quick facts">
+        <div className="rpt-page-head">
+          <h2 className="rpt-title-underline">Quick Facts</h2>
+          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
             <div style={{ width: '144px' }}>
               <FieldInput
                 type="date"
@@ -802,39 +816,114 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        <div className="rpt-head-summary">
-          <div className="rpt-head-metric">
-            <span className="rpt-head-metric-label">
-              This Week{report ? ` · ${report.weekComparison.label}` : ''}
-            </span>
-            <div className="rpt-head-metric-row">
-              <span className="rpt-head-metric-val">
+        <div className="rpt-facts-grid">
+          <div className="rpt-fact-tile">
+            <span className="rpt-fact-label">This week</span>
+            <div className="rpt-fact-main">
+              <span className="rpt-fact-value">
                 {report ? formatMinutes(report.weekComparison.currentTotalMinutes) : '—'}
               </span>
               {report && (
-                <span className={deltaBadgeClass(report.weekComparison)}>
-                  {deltaBadgeText(report.weekComparison)}
+                <span
+                  className={inlineDeltaClass(
+                    report.weekComparison.currentTotalMinutes,
+                    report.weekComparison.previousTotalMinutes,
+                    report.weekComparison.deltaPct,
+                  )}
+                >
+                  {inlineDeltaText(
+                    report.weekComparison.currentTotalMinutes,
+                    report.weekComparison.previousTotalMinutes,
+                    report.weekComparison.deltaPct,
+                  )}
                 </span>
               )}
             </div>
-          </div>
-          <div className="rpt-head-metric">
-            <span className="rpt-head-metric-label">
-              This Month{report ? ` · ${report.monthComparison.label}` : ''}
+            <span className="rpt-fact-vs">
+              {report ? `vs. ${formatMinutes(report.weekComparison.previousTotalMinutes)} (last week)` : 'Loading...'}
             </span>
-            <div className="rpt-head-metric-row">
-              <span className="rpt-head-metric-val">
+          </div>
+
+          <div className="rpt-fact-tile">
+            <span className="rpt-fact-label">This month</span>
+            <div className="rpt-fact-main">
+              <span className="rpt-fact-value">
                 {report ? formatMinutes(report.monthComparison.currentTotalMinutes) : '—'}
               </span>
               {report && (
-                <span className={deltaBadgeClass(report.monthComparison)}>
-                  {deltaBadgeText(report.monthComparison)}
+                <span
+                  className={inlineDeltaClass(
+                    report.monthComparison.currentTotalMinutes,
+                    report.monthComparison.previousTotalMinutes,
+                    report.monthComparison.deltaPct,
+                  )}
+                >
+                  {inlineDeltaText(
+                    report.monthComparison.currentTotalMinutes,
+                    report.monthComparison.previousTotalMinutes,
+                    report.monthComparison.deltaPct,
+                  )}
                 </span>
               )}
             </div>
+            <span className="rpt-fact-vs">
+              {report ? `vs. ${formatMinutes(report.monthComparison.previousTotalMinutes)} (${report.monthComparison.prevLabel})` : 'Loading...'}
+            </span>
+          </div>
+
+          <div className="rpt-fact-tile">
+            <span className="rpt-fact-label">Daily average</span>
+            <div className="rpt-fact-main">
+              <span className="rpt-fact-value">
+                {report ? formatMinutes(report.weekComparison.avgMinutes) : '—'}
+              </span>
+              <span className="rpt-fact-unit">/day</span>
+              {report && (
+                <span
+                  className={inlineMinuteDeltaClass(
+                    report.weekComparison.avgMinutes - report.weekComparison.prevAvgMinutes,
+                  )}
+                >
+                  {inlineMinuteDeltaText(
+                    report.weekComparison.avgMinutes - report.weekComparison.prevAvgMinutes,
+                  )}
+                </span>
+              )}
+            </div>
+            <span className="rpt-fact-vs">
+              {report
+                ? `vs. ${formatMinutes(report.weekComparison.prevAvgMinutes)}/day · ${report.weekComparison.daysStudied}/7 active`
+                : 'Loading...'}
+            </span>
+          </div>
+
+          <div className="rpt-fact-tile">
+            <span className="rpt-fact-label">Most active day</span>
+            <div className="rpt-fact-main">
+              <span className="rpt-fact-value">
+                {report ? formatMinutes(report.weekComparison.bestMinutes) : '—'}
+              </span>
+              {report?.weekComparison.bestLabel && (
+                <span className="rpt-fact-unit">{report.weekComparison.bestLabel.toUpperCase()}</span>
+              )}
+              {report && (
+                <span
+                  className={inlineMinuteDeltaClass(
+                    report.weekComparison.bestMinutes - report.weekComparison.prevBestMinutes,
+                  )}
+                >
+                  {inlineMinuteDeltaText(
+                    report.weekComparison.bestMinutes - report.weekComparison.prevBestMinutes,
+                  )}
+                </span>
+              )}
+            </div>
+            <span className="rpt-fact-vs">
+              {report ? `vs. ${formatMinutes(report.weekComparison.prevBestMinutes)} (last week)` : 'Loading...'}
+            </span>
           </div>
         </div>
-      </header>
+      </section>
 
       {error && (
         <div className="feedback-callout flex-between flex-wrap gap-2" style={{ padding: '12px 14px' }}>
@@ -846,6 +935,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </ActionButton>
         </div>
       )}
+
+      <h2 className="rpt-title-underline" style={{ alignSelf: 'flex-start', marginBottom: '-10px' }}>
+        Charts
+      </h2>
 
       {/* Side-by-side Last.fm Charts Row (NO nested card soup) */}
       <div className="rpt-charts-grid">

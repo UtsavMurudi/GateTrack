@@ -20,9 +20,11 @@
   --rpt-pin: #ffe066;
   --rpt-pin-ink: #181203;
   --rpt-delta-up-bg: rgba(74, 222, 128, 0.14);
-  --rpt-delta-up-ink: #86efac;
+  --rpt-delta-up-ink: #4ade80;
   --rpt-delta-down-bg: rgba(248, 113, 113, 0.16);
-  --rpt-delta-down-ink: #fca5a5;
+  --rpt-delta-down-ink: #f87171;
+  --rpt-tile-bg: #121417;
+  --rpt-tile-border: rgba(83, 100, 119, 0.28);
 }
 
 [data-theme="light"] {
@@ -44,26 +46,20 @@
   --rpt-pin: #ffe066;
   --rpt-pin-ink: #181203;
   --rpt-delta-up-bg: #dcfce7;
-  --rpt-delta-up-ink: #14532d;
+  --rpt-delta-up-ink: #15803d;
   --rpt-delta-down-bg: #fee2e2;
-  --rpt-delta-down-ink: #991b1b;
+  --rpt-delta-down-ink: #b91c1c;
+  --rpt-tile-bg: #f3f6fa;
+  --rpt-tile-border: rgba(110, 128, 149, 0.22);
 }
 
 /* Streamlined top header bar (no heavy boxiness) */
 .rpt-page-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.rpt-title-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 14px;
 }
 
 .rpt-title-underline {
@@ -71,9 +67,9 @@
   display: inline-block;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-primary);
   padding-bottom: 8px;
@@ -89,67 +85,100 @@
   background: var(--text-primary);
 }
 
-.rpt-head-summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 24px;
+/* Last.fm Quick Facts chamfered matte tiles */
+.rpt-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.rpt-head-metric {
+.rpt-fact-tile {
+  background: var(--rpt-tile-bg);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.rpt-head-metric-label {
+.rpt-fact-label {
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.rpt-head-metric-row {
+.rpt-fact-main {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
-.rpt-head-metric-val {
+.rpt-fact-value {
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
-.rpt-delta-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 0;
+.rpt-fact-unit {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.rpt-fact-delta {
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.rpt-delta-up {
-  background: var(--rpt-delta-up-bg);
+.rpt-fact-delta-up {
   color: var(--rpt-delta-up-ink);
 }
 
-.rpt-delta-down {
-  background: var(--rpt-delta-down-bg);
+.rpt-fact-delta-down {
   color: var(--rpt-delta-down-ink);
 }
 
-.rpt-delta-flat {
-  background: var(--control-fill);
-  color: var(--text-secondary);
+.rpt-fact-delta-flat {
+  color: var(--text-tertiary);
+}
+
+.rpt-fact-vs {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1024px) {
+  .rpt-facts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .rpt-facts-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Primary Last.fm 2-column Charts row */

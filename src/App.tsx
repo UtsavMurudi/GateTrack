@@ -1039,9 +1039,6 @@ export const App: React.FC = () => {
               <ReportsView
                 today={data.today}
                 timezoneOffset={data.settings.timezoneOffset}
-                ticktickConfigured={data.ticktickStatus.configured}
-                onRefreshBootstrap={loadBootstrap}
-                onOpenSettings={() => setActiveTab('settings')}
                 onNotify={notify}
               />
             )}

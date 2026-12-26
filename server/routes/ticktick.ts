@@ -3,7 +3,7 @@ import { Router } from 'express';
 import type { BlockType, StudyClockRange, StudySession, TickTickStatus } from '../types.js';
 import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import { addDays } from '../services/spacedRepetition.js';
-import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
+import { isValidIsoDate } from '../services/validation.js';
 import { buildStudyClockResponse } from '../services/studyClock.js';
 import {
   buildTickTickFocusResponse,
@@ -80,31 +80,19 @@ ticktickRouter.get('/focus', async (req, res) => {
   }
 
   try {
-    const days = parseFiniteInt(req.query.days, 1, 90) ?? 7;
-    const fromDate = addDays(date, -(days - 1));
-    // Chunk requests > 30 days so APIs with per-call range caps still return full history.
-    const mergedFetched: Awaited<ReturnType<typeof fetchTickTickFocusRecords>>['sessions'] = [];
-    let taskTitles: Record<string, string> = { ...db.ticktickCache.taskTitles };
-    let cursor = fromDate;
-    while (cursor <= date) {
-      const chunkEnd = addDays(cursor, 29);
-      const end = chunkEnd < date ? chunkEnd : date;
-      const chunk = await fetchTickTickFocusRecords(
-        token,
-        cursor,
-        end,
-        db.settings.timezoneOffset,
-        taskTitles,
-      );
-      taskTitles = chunk.taskTitles;
-      mergedFetched.push(...chunk.sessions);
-      cursor = addDays(end, 1);
-    }
+    const fromDate = addDays(date, -6);
+    const live = await fetchTickTickFocusRecords(
+      token,
+      fromDate,
+      date,
+      db.settings.timezoneOffset,
+      db.ticktickCache.taskTitles,
+    );
     const payload = mutateDatabase((mut) => {
-      mut.ticktickCache.taskTitles = taskTitles;
+      mut.ticktickCache.taskTitles = live.taskTitles;
       mut.ticktickCache.sessions = mergeTickTickSessions(
         mut.ticktickCache.sessions,
-        mergedFetched,
+        live.sessions,
         mut.subjects,
       );
       const nowIso = new Date().toISOString();

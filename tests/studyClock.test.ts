@@ -117,7 +117,7 @@ test('classifyChronotype identifies morning, daytime, night, balanced, and empty
   assert.equal(classifyChronotype(balanced), 'Balanced');
 });
 
-test('buildStudyClockResponse merges overlapping TickTick + GateTrack, preserves 1440m total, and skips date-only markers', async () => {
+test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges overlaps, preserves 1440m total, and skips date-only markers', async () => {
   const { createEmptyDatabase } = await import('../server/store.js');
   const db = createEmptyDatabase('+0530');
   db.subjects = [
@@ -160,16 +160,16 @@ test('buildStudyClockResponse merges overlapping TickTick + GateTrack, preserves
   ];
   db.ticktickCache.sessions = [
     {
-      id: 'tt-1',
+      id: 'tt-ignored',
       type: 1,
-      title: 'OS Morning',
+      title: 'Ignored TickTick Session',
       tags: [],
-      startTime: '2026-12-26T09:00:00+05:30',
-      endTime: '2026-12-26T10:00:00+05:30',
-      durationMinutes: 60,
+      startTime: '2026-12-26T06:00:00+05:30',
+      endTime: '2026-12-26T08:00:00+05:30',
+      durationMinutes: 120,
       date: '2026-12-26',
       subjectId: 'sub-os',
-      cachedAt: '2026-12-26T10:00:00+05:30',
+      cachedAt: '2026-12-26T08:00:00+05:30',
     },
   ];
   db.studySessions = [
@@ -179,8 +179,20 @@ test('buildStudyClockResponse merges overlapping TickTick + GateTrack, preserves
       subjectId: 'sub-os',
       subjectCode: 'OS',
       kind: 'lecture',
+      title: 'OS Morning',
+      startTime: '2026-12-26T09:00:00+05:30',
+      endTime: '2026-12-26T10:00:00+05:30',
+      durationMinutes: 60,
+      date: '2026-12-26',
+    },
+    {
+      id: 'sw-2',
+      source: 'stopwatch',
+      subjectId: 'sub-os',
+      subjectCode: 'OS',
+      kind: 'dpp',
       title: 'OS Processes Block',
-      // Overlaps 09:30-10:00 with TickTick; unique union should be 09:00-10:30 = 90m
+      // Overlaps 09:30-10:00 with sw-1; unique union should be 09:00-10:30 = 90m
       startTime: '2026-12-26T09:30:00+05:30',
       endTime: '2026-12-26T10:30:00+05:30',
       durationMinutes: 60,
@@ -206,8 +218,8 @@ test('buildStudyClockResponse merges overlapping TickTick + GateTrack, preserves
   assert.equal(res.markers.length, 1); // date-only lec-2 skipped
   assert.equal(res.markers[0].title, 'OS Lec 1');
   assert.equal(res.dayLog.length, 2);
-  assert.equal(res.dayLog[0].deletable, false); // TickTick
-  assert.equal(res.dayLog[1].deletable, true);  // GateTrack stopwatch
+  assert.equal(res.dayLog[0].deletable, true);
+  assert.equal(res.dayLog[1].deletable, true);
 });
 
 test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and flag >6h', async () => {

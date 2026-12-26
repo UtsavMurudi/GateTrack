@@ -417,7 +417,7 @@ export function buildMonthComparison(
 
 interface UnifiedRawSession {
   id: string;
-  source: 'ticktick' | 'stopwatch';
+  source: 'stopwatch';
   title: string;
   subjectId?: string;
   subjectCode?: string;
@@ -510,26 +510,8 @@ export function buildStudyClockResponse(
   const today = toLocalDateString(nowIso, tzOffset);
   const subjCodeById = new Map(db.subjects.map((s) => [s.id, s.code]));
 
+  // Track GateTrack stopwatch sessions only (TickTick stays isolated in TickTick Effort).
   const rawSessions: UnifiedRawSession[] = [];
-  for (const s of db.ticktickCache.sessions) {
-    if (s.type !== 1) continue;
-    const startMs = Date.parse(s.startTime);
-    const endMs = Date.parse(s.endTime);
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
-    rawSessions.push({
-      id: s.id,
-      source: 'ticktick',
-      title: s.taskTitle ?? s.title,
-      subjectId: s.subjectId,
-      subjectCode: s.subjectId ? subjCodeById.get(s.subjectId) : undefined,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      startMs,
-      endMs,
-      durationMinutes: Math.max(1, Math.round((endMs - startMs) / 60_000)),
-    });
-  }
-
   for (const s of db.studySessions ?? []) {
     const startMs = Date.parse(s.startTime);
     const endMs = Date.parse(s.endTime);
@@ -593,7 +575,7 @@ export function buildStudyClockResponse(
           startMinute: startMin,
           endMinute: endMin,
           durationMinutes: s.durationMinutes,
-          deletable: s.source === 'stopwatch',
+          deletable: true,
         });
       }
     }

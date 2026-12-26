@@ -17,13 +17,17 @@ import { RefreshCw, Trash2 } from 'lucide-react';
 export interface ReportsViewProps {
   today: string;
   timezoneOffset: string;
-  ticktickConfigured: boolean;
-  onRefreshBootstrap: () => Promise<void>;
-  onOpenSettings: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
 type ComparisonMode = 'week' | 'month';
+
+const BLOCK_KIND_LABELS: Record<string, string> = {
+  lecture: 'Lecture',
+  dpp: 'DPP',
+  pyq: 'PYQ',
+  revision: 'Revision',
+};
 
 const WEEKDAY_FULL: Record<string, string> = {
   Mon: 'MONDAY',
@@ -128,9 +132,6 @@ interface TapeSelection {
 export const ReportsView: React.FC<ReportsViewProps> = ({
   today,
   timezoneOffset,
-  ticktickConfigured,
-  onRefreshBootstrap,
-  onOpenSettings,
   onNotify,
 }) => {
   const [date, setDate] = useState(today);
@@ -138,7 +139,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [compMode, setCompMode] = useState<ComparisonMode>('week');
   const [report, setReport] = useState<StudyClockResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
@@ -168,33 +168,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     void loadReport(date, clockRange);
   }, [date, clockRange, loadReport]);
 
-  const handleRefresh60d = async () => {
-    if (!ticktickConfigured) {
-      await loadReport(date, clockRange);
-      onNotify(
-        'Reloaded local study log. Configure TickTick token in Settings to pull 60-day stopwatch history.',
-        'cobalt',
-      );
-      return;
-    }
-    setRefreshing(true);
-    try {
-      const syncRes = await api.get<{ source: string; warning?: string }>(
-        `/ticktick/focus?date=${encodeURIComponent(date)}&refresh=1&days=60`,
-      );
-      await onRefreshBootstrap();
-      await loadReport(date, clockRange);
-      onNotify(
-        syncRes.source === 'live'
-          ? 'Synced last 60 days of TickTick stopwatch history.'
-          : syncRes.warning ?? 'Loaded cached TickTick sessions.',
-        syncRes.source === 'live' ? 'olive' : 'amber',
-      );
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to sync TickTick history.', 'red');
-    } finally {
-      setRefreshing(false);
-    }
+  const handleReload = async () => {
+    await loadReport(date, clockRange);
+    onNotify('Reloaded GateTrack study report.', 'cobalt');
   };
 
   const handleDeleteSession = async (session: DaySessionLogItem) => {
@@ -229,20 +205,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       ? Math.round((focusedHourMinutes / report.clockTotalMinutes) * 100)
       : 0;
 
-  // Timing tape overlap lanes (split height when TickTick + GateTrack overlap same minutes)
-  const tapeLanes = useMemo(() => {
-    if (!report) return [] as Array<{ iv: StudyClockInterval; y: number; h: number }>;
-    return report.intervals.map((iv) => {
-      const overlapsOtherSource = report.intervals.some(
-        (other) =>
-          other.source !== iv.source &&
-          other.startMinute < iv.endMinute &&
-          other.endMinute > iv.startMinute,
-      );
-      if (!overlapsOtherSource) return { iv, y: 24, h: 52 };
-      return iv.source === 'ticktick' ? { iv, y: 24, h: 25 } : { iv, y: 51, h: 25 };
-    });
-  }, [report]);
+  // Single GateTrack source — full-height crisp emerald bars on the 12a-12a tape.
 
   // Full-width Last.fm-style paired bar chart (previous left, current right)
   const renderComparisonChart = (comp: PeriodComparison) => {
@@ -601,7 +564,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
     const selectInterval = (iv: StudyClockInterval): TapeSelection => ({
       label: `${formatMinuteOfDay(iv.startMinute)} – ${formatMinuteOfDay(iv.endMinute)}`,
-      detail: `${formatMinutes(iv.durationMinutes)} · ${iv.subjectCode ? `${iv.subjectCode} · ` : ''}${iv.title} · ${iv.source === 'ticktick' ? 'TickTick' : 'GateTrack'}`,
+      detail: `${formatMinutes(iv.durationMinutes)} · ${iv.subjectCode ? `${iv.subjectCode} · ` : ''}${iv.title}`,
     });
     const selectMarker = (mk: StudyClockMarker): TapeSelection => ({
       label: formatMinuteOfDay(mk.minute),
@@ -685,17 +648,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               );
             })}
 
-            {tapeLanes.map(({ iv, y, h }) => {
+            {data.intervals.map((iv) => {
               const x = xForMin(iv.startMinute);
               const w = Math.max(3, xForMin(iv.endMinute) - x);
               return (
                 <rect
                   key={iv.id}
                   x={x}
-                  y={y}
+                  y={24}
                   width={w}
-                  height={h}
-                  fill={iv.source === 'ticktick' ? 'var(--rpt-tt)' : 'var(--rpt-sw)'}
+                  height={52}
+                  fill="var(--rpt-sw)"
+                  fillOpacity={0.92}
+                  stroke="var(--bg-canvas)"
+                  strokeWidth={0.75}
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   role="button"
@@ -816,12 +782,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
             <ActionButton
               size="sm"
-              status={refreshing ? 'amber' : 'cobalt'}
-              disabled={refreshing}
-              onClick={() => void handleRefresh60d()}
+              status="cobalt"
+              disabled={loading}
+              onClick={() => void handleReload()}
             >
               <RefreshCw size={12} aria-hidden="true" />
-              {refreshing ? 'Syncing 60d...' : ticktickConfigured ? 'Refresh 60d' : 'Reload'}
+              Reload
             </ActionButton>
           </div>
         </div>
@@ -1188,10 +1154,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
               <div className="rpt-legend">
                 <span className="rpt-legend-item">
-                  <span className="rpt-swatch" style={{ background: 'var(--rpt-tt)' }} />
-                  TickTick
-                </span>
-                <span className="rpt-legend-item">
                   <span className="rpt-swatch" style={{ background: 'var(--rpt-sw)' }} />
                   GateTrack
                 </span>
@@ -1231,13 +1193,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', padding: '8px 0' }}>
             <StatusDot color="off" />
             <span className="font-mono-tech text-secondary" style={{ fontSize: '12px' }}>
-              No stopwatch sessions on {formatDateShort(date)}. Start any block&apos;s stopwatch in Timetable (runs ≥ 60s save automatically) or sync TickTick.
+              No stopwatch sessions on {formatDateShort(date)}. Start any block&apos;s stopwatch in Timetable (runs ≥ 60s save automatically).
             </span>
-            {!ticktickConfigured && (
-              <ActionButton size="sm" variant="primary" onClick={onOpenSettings}>
-                Configure TickTick
-              </ActionButton>
-            )}
           </div>
         ) : (
           <div className="ui-table-wrap">
@@ -1247,14 +1204,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <th>Time</th>
                   <th>Title</th>
                   <th>Subject</th>
-                  <th>Source</th>
+                  <th>Type</th>
                   <th>Duration</th>
                   <th style={{ width: '90px' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {report.dayLog.map((item) => (
-                  <tr key={`${item.source}:${item.id}:${item.startMinute}`}>
+                  <tr key={`${item.id}:${item.startMinute}`}>
                     <td className="font-mono-tech tabular-nums" style={{ whiteSpace: 'nowrap' }}>
                       {formatTimeInOffset(item.startTime, timezoneOffset)} –{' '}
                       {formatTimeInOffset(item.endTime, timezoneOffset)}
@@ -1264,30 +1221,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </td>
                     <td className="font-mono-tech text-muted">{item.subjectCode ?? '—'}</td>
                     <td>
-                      <span className={`badge ${item.source === 'ticktick' ? 'badge-cobalt' : 'badge-olive'}`}>
-                        {item.source === 'ticktick' ? 'TickTick' : 'GateTrack'}
+                      <span className="badge badge-olive">
+                        {BLOCK_KIND_LABELS[item.kind ?? 'lecture'] ?? 'Lecture'}
                       </span>
                     </td>
                     <td className="font-mono-tech tabular-nums" style={{ fontWeight: 700 }}>
                       {formatMinutes(item.durationMinutes)}
                     </td>
                     <td>
-                      {item.deletable ? (
-                        <ActionButton
-                          size="sm"
-                          status="red"
-                          disabled={deletingId === item.id}
-                          aria-label={`Delete ${item.title} stopwatch session`}
-                          onClick={() => void handleDeleteSession(item)}
-                        >
-                          <Trash2 size={12} aria-hidden="true" />
-                          Delete
-                        </ActionButton>
-                      ) : (
-                        <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }} title="Managed in TickTick Effort">
-                          —
-                        </span>
-                      )}
+                      <ActionButton
+                        size="sm"
+                        status="red"
+                        disabled={deletingId === item.id}
+                        aria-label={`Delete ${item.title} stopwatch session`}
+                        onClick={() => void handleDeleteSession(item)}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        Delete
+                      </ActionButton>
                     </td>
                   </tr>
                 ))}

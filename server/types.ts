@@ -540,7 +540,7 @@ export interface StudySession {
 
 export interface StudyClockInterval {
   id: string;
-  source: 'ticktick' | 'stopwatch';
+  source: 'stopwatch';
   title: string;
   subjectId?: string;
   subjectCode?: string;
@@ -601,7 +601,7 @@ export interface PeriodComparison {
 
 export interface DaySessionLogItem {
   id: string;
-  source: 'ticktick' | 'stopwatch';
+  source: 'stopwatch';
   title: string;
   subjectId?: string;
   subjectCode?: string;

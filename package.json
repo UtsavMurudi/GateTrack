@@ -1,6 +1,6 @@
 {
   "name": "gate-command-center",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Local-first GATE 2028 preparation hub with dark-first GateGrind workbench UI, adaptive timetable, spaced repetition, GATE Grind sync, and TickTick effort telemetry.",

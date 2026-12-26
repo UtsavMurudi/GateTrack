@@ -9,7 +9,7 @@
 :root {
   --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
   --font-sans: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-hand: 'Caveat', cursive;
+  --font-hand: 'Caveat', var(--font-sans);
   --font-pixel: 'Jersey 10', 'JetBrains Mono', monospace;
 
   --radius-card: 16px;

@@ -8,6 +8,7 @@ export interface RangeSliderProps {
   value: number;
   onChange: (value: number) => void;
   label?: string;
+  labelEnd?: React.ReactNode;
   valueDisplay?: string;
   footerLeft?: string;
   footerRight?: string;
@@ -36,6 +37,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   value,
   onChange,
   label,
+  labelEnd,
   valueDisplay,
   footerLeft,
   footerRight,
@@ -51,12 +53,17 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
 
   return (
     <div className={`slider-wrap ${className}`.trim()}>
-      {(label || valueDisplay) && (
+      {(label || labelEnd || valueDisplay) && (
         <div className="slider-top">
-          {label ? (
-            <label htmlFor={inputId} className="slider-label">
-              {label}
-            </label>
+          {label || labelEnd ? (
+            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+              {label && (
+                <label htmlFor={inputId} className="slider-label">
+                  {label}
+                </label>
+              )}
+              {labelEnd}
+            </span>
           ) : (
             <span />
           )}

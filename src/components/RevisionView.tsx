@@ -20,6 +20,7 @@ import {
   SurfaceCard,
   FieldInput,
   FieldSelect,
+  InfoTip,
   PanelFrame,
   StatusDot,
   ActionButton,
@@ -41,10 +42,35 @@ const CONF_OPTIONS: ReadonlyArray<{
   fullLabel: string;
   title: string;
 }> = [
-  { level: 'low', label: 'Low', fullLabel: 'Low', title: 'Step back 1 stage' },
-  { level: 'medium', label: 'Med', fullLabel: 'Medium', title: 'Repeat current stage' },
-  { level: 'high', label: 'High', fullLabel: 'High', title: 'Advance 1 stage' },
+  {
+    level: 'low',
+    label: 'Low',
+    fullLabel: 'Low (Lapse Repair)',
+    title: 'FSRS Again (1): forgot it — lowers stability, caps next interval to 1–3d, triggers lapse repair',
+  },
+  {
+    level: 'medium',
+    label: 'Med',
+    fullLabel: 'Med (Hard)',
+    title: 'FSRS Hard (2): recalled with effort — conservative stability and interval growth',
+  },
+  {
+    level: 'high',
+    label: 'High',
+    fullLabel: 'High (Good)',
+    title: 'FSRS Good (3): recalled cleanly — standard FSRS stability growth (at least previous stability + 1d)',
+  },
 ];
+
+function previewDaysFor(row: EnrichedRevisionRow, level: ConfidenceLevel): number | undefined {
+  const val = row.previewIntervals?.[level];
+  return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
+}
+
+function gradeTooltip(row: EnrichedRevisionRow, opt: (typeof CONF_OPTIONS)[number]): string {
+  const days = previewDaysFor(row, opt.level);
+  return days !== undefined ? `${opt.title} · Next: ${days}d` : opt.title;
+}
 
 function formatStageBadge(stageIndex: number, stageLabel: string): string {
   const trimmed = stageLabel.trim();
@@ -400,6 +426,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             type="button"
             className="btn-rect"
             onClick={() => void handleExport('csv')}
+            title="Download your revision queue as a CSV file"
           >
             <Download size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
             Export CSV
@@ -408,6 +435,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             type="button"
             className="btn-rect"
             onClick={() => void handleExport('tsv')}
+            title="Download as tab-separated values for pasting into Google Sheets"
           >
             Export TSV (Sheets)
           </button>
@@ -416,6 +444,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             target="_blank"
             rel="noreferrer"
             className="btn-rect"
+            title="Open the printable Final War Sheet summary in a new tab"
             style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
           >
             Final War Sheet
@@ -424,6 +453,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             type="button"
             className="btn-rect"
             onClick={() => void loadInterleaved()}
+            title="Generate a 15-question mixed-subject drill prioritizing due and lapsed chapters"
           >
             Interleaved Drill
           </button>
@@ -432,11 +462,17 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
 
       <div className="feedback-callout flex-between flex-wrap gap-3" data-tour="rev-insights" style={{ padding: '14px 18px' }}>
         <div className="flex-col" style={{ gap: '2px' }}>
-          <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'inherit' }}>
+          <span className="font-mono-tech flex-row gap-1" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'inherit', alignItems: 'center' }}>
             Retention Insights
+            <InfoTip
+              label="About FSRS-6 Retention Insights"
+              align="start"
+              placement="below"
+              text="FSRS-6 adapts each chapter's interval from your recall history and Desired Retention setting (0.85–0.94 in Settings). Queue order uses urgency: due/overdue days, stored confidence, recent lapse boost, and days elapsed."
+            />
           </span>
           <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit', opacity: 0.92 }}>
-            FSRS-5/6 adaptive DSR scheduler · Low = Lapse Repair, Med = Hard, High = Good.
+            FSRS-6 adaptive DSR scheduler · Low = Lapse Repair (Again), Med = Hard, High = Good.
           </span>
         </div>
         <div className="flex-row gap-3 font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700, color: 'inherit', alignItems: 'center' }}>
@@ -445,6 +481,12 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           <span>{overdueCount} overdue</span>
           <span>·</span>
           <span>{highConfCount} high</span>
+          <InfoTip
+            label="About queue summary counts"
+            align="end"
+            placement="below"
+            text="due: scheduled for today or earlier. overdue: past its next due date (1+ day late). high: chapters whose last saved rating is High (Good), whether due or not."
+          />
         </div>
       </div>
 
@@ -480,13 +522,29 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
             </div>
             <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
               {nextDueRow.retrievabilityPct !== undefined && (
-                <span className="badge badge-cobalt tabular-nums">
-                  R {nextDueRow.retrievabilityPct}% · S {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · D {nextDueRow.fsrsDifficulty ?? 5}
+                <span className="badge badge-cobalt tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <span>
+                    R {nextDueRow.retrievabilityPct}% · S {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · D {nextDueRow.fsrsDifficulty ?? 5}
+                  </span>
+                  <InfoTip
+                    label="About R, S, and D memory metrics"
+                    align="end"
+                    placement="below"
+                    text="R (Retrievability): estimated chance you still recall this chapter today. S (Stability): days until R drops from 100% to 90%. D (Difficulty): 1–10 hardness score (lower = easier)."
+                  />
                 </span>
               )}
-              <span className="badge badge-neutral tabular-nums">
-                {formatStageBadge(nextDueRow.stageIndex, nextDueRow.stageLabel)} · {nextDueRow.daysSinceRevision}d elapsed
-                {nextDueRow.daysOverdue > 0 ? ` (+${nextDueRow.daysOverdue}d overdue)` : ''}
+              <span className="badge badge-neutral tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <span>
+                  {formatStageBadge(nextDueRow.stageIndex, nextDueRow.stageLabel)} · {nextDueRow.daysSinceRevision}d elapsed
+                  {nextDueRow.daysOverdue > 0 ? ` (+${nextDueRow.daysOverdue}d overdue)` : ''}
+                </span>
+                <InfoTip
+                  label="About stage badge and elapsed days"
+                  align="end"
+                  placement="below"
+                  text="S1–S8 snaps the FSRS interval to the nearest benchmark (3, 7, 14, 30, 60, 120, 180, 240d) only for the badge and study method. FSRS-6 sets the actual next interval adaptively."
+                />
               </span>
             </div>
           </div>
@@ -541,45 +599,64 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
               })()}
             </div>
             <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <InfoTip
+                label="About grading buttons and checkmark"
+                align="end"
+                placement="above"
+                text="Each button shows the live next interval if you grade today. Low = Again (1–3d lapse repair), Med = Hard, High = Good. The ✓ checkmark marks your previous saved confidence — not a queued selection."
+              />
               {CONF_OPTIONS.filter((opt) => opt.level !== 'high').map((opt) => {
                 const isSelected = nextDueRow.confidence === opt.level;
                 const isPending =
                   pendingReview?.id === nextDueRow.id &&
                   pendingReview.confidence === opt.level;
+                const previewDays = previewDaysFor(nextDueRow, opt.level);
                 return (
                   <button
                     key={opt.level}
                     type="button"
-                    className={`conf-btn conf-btn-${opt.level}${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
+                    className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
                     aria-pressed={isSelected}
                     disabled={busyId === nextDueRow.id}
                     onClick={() => void handleReview(nextDueRow, opt.level)}
-                    title={opt.title}
+                    title={gradeTooltip(nextDueRow, opt)}
                   >
                     {isSelected && <Check size={11} />}
-                    {isPending ? 'Saving…' : opt.label}
+                    {isPending
+                      ? 'Saving…'
+                      : previewDays !== undefined
+                        ? `${opt.label} · ${previewDays}d`
+                        : opt.label}
                   </button>
                 );
               })}
-              <button
-                type="button"
-                className="btn-pop"
-                aria-pressed={nextDueRow.confidence === 'high'}
-                disabled={busyId === nextDueRow.id}
-                onClick={() => void handleReview(nextDueRow, 'high')}
-                title="Grade Good (FSRS adaptive interval)"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                {pendingReview?.id === nextDueRow.id &&
-                pendingReview.confidence === 'high' ? (
-                  'Saving…'
-                ) : (
-                  <>
-                    {nextDueRow.confidence === 'high' && <Check size={13} />}
-                    Mark Good (FSRS)
-                  </>
-                )}
-              </button>
+              {(() => {
+                const highOpt = CONF_OPTIONS[2];
+                const highPreviewDays = previewDaysFor(nextDueRow, 'high');
+                return (
+                  <button
+                    type="button"
+                    className="btn-pop tabular-nums"
+                    aria-pressed={nextDueRow.confidence === 'high'}
+                    disabled={busyId === nextDueRow.id}
+                    onClick={() => void handleReview(nextDueRow, 'high')}
+                    title={gradeTooltip(nextDueRow, highOpt)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    {pendingReview?.id === nextDueRow.id &&
+                    pendingReview.confidence === 'high' ? (
+                      'Saving…'
+                    ) : (
+                      <>
+                        {nextDueRow.confidence === 'high' && <Check size={13} />}
+                        {highPreviewDays !== undefined
+                          ? `Mark High (Good) · ${highPreviewDays}d`
+                          : 'Mark High (Good)'}
+                      </>
+                    )}
+                  </button>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -605,8 +682,8 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         }
         footer={
           <div className="flex-between flex-wrap gap-2">
-            <span className="section-label-muted">INTERVALS: 3 → 7 → 14 → 30 → 60 → 120 → 180 → 240 DAYS</span>
-            <span className="section-label-muted">LOW: -1 STAGE · MED: REPEAT · HIGH: +1 STAGE</span>
+            <span className="section-label-muted">METHOD BENCHMARKS (S1–S8): 3 · 7 · 14 · 30 · 60 · 120 · 180 · 240 DAYS</span>
+            <span className="section-label-muted">FSRS-6: LOW = AGAIN (1–3D) · MED = HARD · HIGH = GOOD (ADAPTIVE)</span>
           </div>
         }
       >
@@ -763,11 +840,51 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 <thead>
                   <tr>
                     <th>Chapter</th>
-                    <th>Days</th>
-                    <th>Stage</th>
-                    <th>Confidence</th>
+                    <th>
+                      <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                        Days
+                        <InfoTip
+                          label="About Days column"
+                          placement="below"
+                          align="start"
+                          text="Days elapsed since the chapter was completed or last revised. Red (+Nd overdue) means it is past its FSRS due date."
+                        />
+                      </span>
+                    </th>
+                    <th>
+                      <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                        Stage
+                        <InfoTip
+                          label="About Stage column"
+                          placement="below"
+                          align="center"
+                          text="Nearest S1–S8 method benchmark and current FSRS-6 scheduled interval in days."
+                        />
+                      </span>
+                    </th>
+                    <th>
+                      <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                        Confidence
+                        <InfoTip
+                          label="About Confidence column"
+                          placement="below"
+                          align="center"
+                          text="Stored confidence from the most recent review (Low / Medium / High)."
+                        />
+                      </span>
+                    </th>
                     <th>Method</th>
-                    <th>Mark Revised</th>
+                    <th>
+                      <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                        Mark Revised
+                        <InfoTip
+                          label="About Mark Revised buttons"
+                          placement="below"
+                          align="end"
+                          text="Log today's review with FSRS-6. Numbers show the next scheduled interval; ✓ highlights your previous saved confidence."
+                        />
+                      </span>
+                    </th>
                     <th />
                   </tr>
                 </thead>
@@ -871,18 +988,20 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                                 const isPending =
                                   pendingReview?.id === row.id &&
                                   pendingReview.confidence === opt.level;
+                                const previewDays = previewDaysFor(row, opt.level);
                                 return (
                                   <button
                                     key={opt.level}
                                     type="button"
-                                    className={`conf-btn conf-btn-${opt.level}${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
+                                    className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
                                     aria-pressed={isSelected}
                                     disabled={busyId === row.id}
                                     onClick={() => void handleReview(row, opt.level)}
-                                    title={opt.title}
+                                    title={gradeTooltip(row, opt)}
+                                    style={{ padding: '0 7px', fontSize: '10.5px', gap: '3px' }}
                                   >
-                                    {isSelected && <Check size={11} />}
-                                    {opt.label}
+                                    {isSelected && <Check size={10} />}
+                                    {previewDays !== undefined ? `${opt.label} ${previewDays}d` : opt.label}
                                   </button>
                                 );
                               })}

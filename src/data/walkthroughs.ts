@@ -502,7 +502,7 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
   },
   {
     id: 'revision-queue',
-    title: 'Revision Queue (FSRS-5/6)',
+    title: 'Revision Queue (FSRS-6)',
     summary: 'Adaptive DSR ratings, date editing, history dates, interleaved drills, and Sheets export.',
     category: 'Practice & Revision',
     tab: 'revision',
@@ -520,16 +520,16 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         id: 'rev-insights',
         tab: 'revision',
         target: 'rev-insights',
-        title: 'FSRS-5/6 Retention Insights',
-        description: 'Displays live counts of due, overdue, and high-confidence chapters. Low triggers Lapse Repair (short interval + prereq reminder), Medium = Hard, High = Good.',
+        title: 'FSRS-6 Retention Insights',
+        description: 'Displays live counts of due, overdue, and high-confidence chapters. Low triggers Lapse Repair / Again (1–3d + prereq reminder), Med = Hard, High = Good (standard adaptive growth).',
       },
       {
         id: 'rev-active',
         tab: 'revision',
         target: 'rev-active-card',
         title: 'Active Revision Grading Card',
-        description: 'Shows the single highest-urgency due chapter with retrievability (R%), stability (S days), difficulty (D), recommended method, and matching saved lists for this pass.',
-        action: 'Grade Low, Med, or press the Pop Yellow High button to schedule the next optimal FSRS review.',
+        description: 'Shows the single highest-urgency due chapter with retrievability (R%), stability (S days), difficulty (D), recommended method, matching saved lists, and live next-interval previews on each grade button.',
+        action: 'Grade Low, Med, or press the Pop Yellow Mark High (Good) button. The ✓ checkmark marks your previously saved confidence.',
         emptyNote: 'Appears when at least one chapter in your Revision Queue is due.',
       },
       {
@@ -601,7 +601,7 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         tab: 'settings',
         target: 'set-target-card',
         title: 'Exam Date, Capacity & FSRS Retention',
-        description: 'Update exam date, local timezone offset, weekday/weekend capacity, independent daily effort quota, and FSRS-5/6 Desired Retention (85% fewer reviews → 94% dense sprint).',
+        description: 'Update exam date, local timezone offset, weekday/weekend capacity, independent daily effort quota, and FSRS-6 Desired Retention (85% fewer reviews → 94% dense sprint).',
       },
       {
         id: 'set-weights',

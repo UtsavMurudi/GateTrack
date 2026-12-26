@@ -196,7 +196,7 @@ export function createApp(): express.Express {
     const countdown = computeCountdown(db, today);
     const goalSummary = computeGoalSummary(db, today);
     const subjById = new Map(db.subjects.map((s) => [s.id, s]));
-    const revisions = sortRevisionsByUrgency(db.revisions, today).map((row) => {
+    const revisions = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention).map((row) => {
       const subj = subjById.get(row.subjectId);
       const prereqCodes = subj
         ? resolvePrerequisiteIds(subj, db.subjects)

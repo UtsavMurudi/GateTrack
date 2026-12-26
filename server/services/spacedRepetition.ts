@@ -122,7 +122,7 @@ export function createRevisionRow(input: {
 }
 
 /**
- * Transitions a chapter using the FSRS-5/6 DSR scheduler (default), while supporting
+ * Transitions a chapter using the FSRS-6 DSR scheduler (default), while supporting
  * manual stage override (`overrideStageIndex` in 0..7).
  */
 export function applyFsrsRevisionReview(
@@ -297,7 +297,11 @@ export function computeUrgencyScore(row: RevisionRow, today: string): number {
   return Math.round((dueBoost + confidenceBoost + stepBackBoost + daysSince * 0.5) * 10) / 10;
 }
 
-export function enrichRevisionRow(row: RevisionRow, today: string): EnrichedRevisionRow {
+export function enrichRevisionRow(
+  row: RevisionRow,
+  today: string,
+  desiredRetention = DEFAULT_DESIRED_RETENTION,
+): EnrichedRevisionRow {
   const daysSinceRevision = Math.max(0, diffDays(row.lastRevisedDate, today));
   const daysOverdue = diffDays(row.nextDueDate, today);
   const isDue = daysOverdue >= 0;
@@ -305,6 +309,12 @@ export function enrichRevisionRow(row: RevisionRow, today: string): EnrichedRevi
   const stageLabel = `FSRS · ${row.intervalDays}d`;
   const fsrs = row.fsrs ?? initFsrsStateFromLegacy(row.intervalDays, row.confidence, row.totalRevisions);
   const retrievabilityPct = Math.round(computeRetrievability(daysSinceRevision, fsrs.stability) * 100);
+  const dr = clampDesiredRetention(desiredRetention);
+  const previewIntervals: Record<ConfidenceLevel, number> = {
+    low: stepFsrs(fsrs, confidenceToRating('low'), daysSinceRevision, dr).intervalDays,
+    medium: stepFsrs(fsrs, confidenceToRating('medium'), daysSinceRevision, dr).intervalDays,
+    high: stepFsrs(fsrs, confidenceToRating('high'), daysSinceRevision, dr).intervalDays,
+  };
 
   return {
     ...row,
@@ -317,15 +327,17 @@ export function enrichRevisionRow(row: RevisionRow, today: string): EnrichedRevi
     retrievabilityPct,
     fsrsStabilityDays: Math.round(fsrs.stability * 10) / 10,
     fsrsDifficulty: Math.round(fsrs.difficulty * 10) / 10,
+    previewIntervals,
   };
 }
 
 export function sortRevisionsByUrgency(
   rows: RevisionRow[],
   today: string,
+  desiredRetention = DEFAULT_DESIRED_RETENTION,
 ): EnrichedRevisionRow[] {
   return rows
-    .map((r) => enrichRevisionRow(r, today))
+    .map((r) => enrichRevisionRow(r, today, desiredRetention))
     .sort((a, b) => {
       if (b.urgencyScore !== a.urgencyScore) return b.urgencyScore - a.urgencyScore;
       if (a.nextDueDate !== b.nextDueDate) return a.nextDueDate.localeCompare(b.nextDueDate);

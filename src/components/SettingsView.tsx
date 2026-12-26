@@ -15,6 +15,7 @@ import {
   SurfaceCard,
   RangeSlider,
   FieldInput,
+  InfoTip,
   PanelFrame,
   StatusDot,
   ActionButton,
@@ -416,7 +417,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             step={0.01}
             value={settings.srDesiredRetention ?? 0.9}
             onChange={(v) => void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) })}
-            label="FSRS-5/6 Desired Retention"
+            label="FSRS-6 Desired Retention"
+            labelEnd={
+              <InfoTip
+                label="About FSRS-6 Desired Retention"
+                align="start"
+                placement="above"
+                text="Target recall probability when a chapter becomes due. Higher values (e.g. 94%) schedule shorter, more frequent intervals for exam sprints; lower values (e.g. 85%) space reviews further apart."
+              />
+            }
             valueDisplay={`${Math.round((settings.srDesiredRetention ?? 0.9) * 100)}%`}
             footerLeft="0.85 = fewer reviews · 0.90 sweet spot"
             footerRight="0.94 = dense exam sprint"

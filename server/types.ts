@@ -260,6 +260,7 @@ export interface EnrichedRevisionRow extends RevisionRow {
   retrievabilityPct?: number;
   fsrsStabilityDays?: number;
   fsrsDifficulty?: number;
+  previewIntervals?: Record<ConfidenceLevel, number>;
 }
 
 export interface ScheduledBlock {
@@ -392,7 +393,7 @@ export interface AppSettings {
   activeSubjectIds?: string[];
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
-  srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-5/6
+  srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-6
 }
 
 export interface PaceHistoryEntry {

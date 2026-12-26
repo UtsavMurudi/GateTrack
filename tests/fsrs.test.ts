@@ -57,3 +57,36 @@ test('applyFsrsRevisionReview migrates legacy rows and supports manual stage ove
   assert.equal(overridden.stageIndex, 5);
   assert.equal(overridden.intervalDays, 120);
 });
+
+test('enrichRevisionRow includes live previewIntervals honoring desiredRetention', () => {
+  const row = createRevisionRow({
+    id: 'r2',
+    subjectId: 'os',
+    subjectName: 'OS',
+    chapterTitle: 'Basics of OS',
+    date: '2026-12-01',
+    stageIndex: 0, // 3d
+    confidence: 'medium',
+  });
+  const e90 = enrichRevisionRow(row, '2026-12-05', 0.9);
+  const e94 = enrichRevisionRow(row, '2026-12-05', 0.94);
+
+  assert.ok(e90.previewIntervals);
+  assert.ok(e94.previewIntervals);
+  assert.ok(e90.previewIntervals.low <= 3);
+  assert.ok(e90.previewIntervals.medium > e90.previewIntervals.low);
+  assert.ok(e90.previewIntervals.high > e90.previewIntervals.medium);
+  assert.ok(e94.previewIntervals.high <= e90.previewIntervals.high);
+  assert.equal(
+    e90.previewIntervals.high,
+    applyFsrsRevisionReview(row, 'high', '2026-12-05', undefined, 0.9).intervalDays,
+  );
+  assert.equal(
+    e90.previewIntervals.medium,
+    applyFsrsRevisionReview(row, 'medium', '2026-12-05', undefined, 0.9).intervalDays,
+  );
+  assert.equal(
+    e90.previewIntervals.low,
+    applyFsrsRevisionReview(row, 'low', '2026-12-05', undefined, 0.9).intervalDays,
+  );
+});

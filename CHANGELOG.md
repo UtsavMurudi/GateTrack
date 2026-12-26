@@ -2,6 +2,24 @@
 
 All notable changes to **GATE Command Center** are documented here.
 
+## [2.0.0] - 2026-12-26
+
+### Added
+- **Release update checker & one-click self-updater (#43):** Checks GitHub's latest release API (cached, zero telemetry, respects `GCC_DISABLE_UPDATE_CHECK=1`), displays a dismissible update banner and Settings update controls, and runs a detached updater worker (`scripts/apply-update.mjs`) for both portable zip and git-source installs with pre-flight safety checks, SHA-256 verification, atomic swap, restart, and Windows lock/mutex/polling-race hardening.
+- **Retention decay forecast & forgetting curve (#44, #48):** Surfaces `R % · S d` recall sublines in the Revision Queue `Stage` column, adds a compact **All caught up · Next up** strip when 0 chapters are due, and adds a plain-English **Retention Outlook** panel in each chapter's drawer featuring an auto-zoomed, labeled `<ForgettingCurve />` SVG (goal line, Today marker, crossing ring, inline legend) and humanized whole-day milestone cards (`Your goal`, `80% · Fading`, `70% · Fuzzy`, `50% · Half-forgotten`).
+- **Timetable & Focus Drawer confidence sync (#44):** Added optional `ScheduledBlock.confidence` persisted on completion, editable inline in Timetable's Today details and Focus Drawer without reverting completion, and synced with `POST /api/revision/:id/review` with backward-compatible fallback to revision history.
+
+### Changed
+- **Release packaging & docs (#39, #40, #41):** Bundled `scripts/apply-update.mjs` into the portable Windows release workflow, updated `README.md` with inline Demo Workspace screenshots beside each feature section, and documented the release-note screenshot convention in `AGENTS.md`.
+- **Single-source retention goal (#48):** Removed the redundant custom target-retention slider from the Revision chapter drawer so **Settings → Desired Retention** remains the single source of truth.
+
+### Fixed
+- **TickTick active focus duration (#45):** Disambiguates live `/open/v1/focus?type=1` payloads (`duration` in ms, `pauseDuration` in s) from docs-spec seconds so paused time is excluded and per-session totals match TickTick's displayed duration.
+- **TickTick nested task metadata & pruning (#46):** Extracts `taskId`, titles, and tags from nested `tasks[]` arrays when top-level fields are omitted and prunes sessions deleted in TickTick within the fetched date range on successful HTTP 200 syncs.
+- **InfoTip formatting & badge spacing (#47):** Enabled `white-space: pre-line`, wider readable bubbles, cleaner focus-ring offsets, and deduplicated R/S/D tooltip lines.
+- **Dashboard heatmap & corkboard typography (#42):** Stretched the activity heatmap full-width and dropped the Comic Sans fallback font on the corkboard.
+- **All caught up strip layout (#49):** Fixed `.surface-card` flex direction so the **All caught up** strip lays out as a horizontal row.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

@@ -548,17 +548,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Last.fm Playback / Unknown Pleasures 52-week ridgeline SVG with exact point + hour hover
+  // Serene Last.fm Playback 52-week ridgeline SVG:
+  // Whisper-thin muted resting strokes, calmer peaks (no wireframe pileup),
+  // subtle visual smoothing (hover dot + readout stay 100% exact raw minutes).
   const renderRidgeline = (data: StudyClockResponse) => {
     const weeks = data.ridgelineWeeks ?? [];
     if (weeks.length === 0) return null;
 
     const svgW = 460;
-    const padL = 62;
-    const padR = 24;
-    const padT = 62; // room for floating 2-line hover label above Week 1
-    const rowStep = 7.2;
-    const peakAmp = 42;
+    const padL = 32;
+    const padR = 32;
+    const padT = 56; // room for floating 2-line hover label above Week 1
+    const rowStep = 7.8;
+    const peakAmp = 24;
     const padB = 34;
     const plotW = svgW - padL - padR;
     const plotBottom = padT + (weeks.length - 1) * rowStep;
@@ -577,15 +579,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
     const xForHour = (h: number) => padL + ((h - startH) / Math.max(1, hourCount - 1)) * plotW;
     const yForPoint = (baseY: number, mins: number) =>
-      baseY - (mins > 0 ? Math.max(2, (mins / maxHour) * peakAmp) : 0);
+      baseY - (mins > 0 ? Math.max(1.5, (mins / maxHour) * peakAmp) : 0);
+
+    // Light 3-tap kernel strictly for serene visual contour; never alters raw displayed data.
+    const smoothValue = (arr: number[], h: number): number => {
+      const prev = h > startH ? (arr[h - 1] ?? 0) : 0;
+      const cur = arr[h] ?? 0;
+      const next = h < endH ? (arr[h + 1] ?? 0) : 0;
+      return prev * 0.18 + cur * 0.64 + next * 0.18;
+    };
 
     const buildRidgePolyline = (w: RidgelineWeekRow, baseY: number): string => {
-      const pts: string[] = [];
+      const pts: Array<{ x: number; y: number }> = [];
       for (let h = startH; h <= endH; h += 1) {
-        const mins = w.hourlyMinutes[h] ?? 0;
-        pts.push(`${h === startH ? 'M' : 'L'} ${xForHour(h).toFixed(1)} ${yForPoint(baseY, mins).toFixed(1)}`);
+        const val = w.totalMinutes > 0 ? smoothValue(w.hourlyMinutes, h) : 0;
+        const y = baseY - (val > 0.5 ? Math.max(1.2, (val / maxHour) * peakAmp) : 0);
+        pts.push({ x: xForHour(h), y });
       }
-      return pts.join(' ');
+      if (pts.length === 0) return '';
+      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 1; i < pts.length; i += 1) {
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const midX = (p0.x + p1.x) / 2;
+        d += ` C ${midX.toFixed(1)} ${p0.y.toFixed(1)}, ${midX.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+      }
+      return d;
     };
 
     const buildRidgeClosed = (w: RidgelineWeekRow, baseY: number): string =>
@@ -620,27 +639,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const activeIdx = activeRidge ? activeRidge.week.weekNumber - 1 : -1;
     const activeBaseY = activeIdx >= 0 ? padT + activeIdx * rowStep : 0;
     const activeMins = activeRidge ? activeRidge.week.hourlyMinutes[activeRidge.hour] ?? 0 : 0;
+    const activeSmooth = activeRidge && activeRidge.week.totalMinutes > 0
+      ? smoothValue(activeRidge.week.hourlyMinutes, activeRidge.hour)
+      : 0;
     const activeX = activeRidge ? xForHour(activeRidge.hour) : 0;
-    const activeY = activeRidge ? yForPoint(activeBaseY, activeMins) : 0;
-    // Clamp floating label horizontally so edges never clip.
-    const labelAnchorX = Math.max(padL + 38, Math.min(svgW - padR - 38, activeX));
+    const activeY = activeRidge
+      ? activeSmooth > 0.5
+        ? activeBaseY - Math.max(1.2, (activeSmooth / maxHour) * peakAmp)
+        : yForPoint(activeBaseY, 0)
+      : 0;
+    const labelAnchorX = Math.max(padL + 40, Math.min(svgW - padR - 40, activeX));
     const labelAnchorY = Math.max(30, activeY - 12);
 
     return (
       <div className="rpt-tape-scroll" style={{ width: '100%' }}>
-        <div style={{ minWidth: '360px' }}>
+        <div style={{ minWidth: '340px' }}>
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
             width="100%"
-            style={{ display: 'block', maxWidth: '480px', margin: '0 auto' }}
+            style={{ display: 'block', maxWidth: '460px', margin: '0 auto' }}
             role="img"
-            aria-label="52-week hourly study ridgeline chart across 12 AM to 11 PM"
+            aria-label="52-week hourly study ridgeline chart"
             onMouseLeave={() => setHoveredRidge(null)}
           >
-            {/* Base 52 occluded ridgelines */}
+            {/* Base 52 serene occluded ridgelines */}
             {weeks.map((w, idx) => {
               const baseY = padT + idx * rowStep;
-              const isLatest = idx === weeks.length - 1;
               const hasHover = activeRidge !== null;
 
               return (
@@ -659,11 +683,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     d={buildRidgeClosed(w, baseY)}
                     fill="var(--bg-canvas)"
                     stroke="var(--text-primary)"
-                    strokeOpacity={hasHover ? 0.28 : w.totalMinutes > 0 ? 0.85 : 0.25}
-                    strokeWidth={1}
+                    strokeOpacity={hasHover ? 0.16 : w.totalMinutes > 0 ? 0.42 : 0.14}
+                    strokeWidth={0.9}
                     strokeLinejoin="round"
                   />
-                  {/* Generous invisible hit strip along the baseline for effortless hovering */}
                   <rect
                     x={padL}
                     y={baseY - rowStep * 0.6}
@@ -671,19 +694,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     height={rowStep}
                     fill="transparent"
                   />
-                  {!hasHover && isLatest && (
-                    <text
-                      x={padL - 10}
-                      y={baseY + 2}
-                      textAnchor="end"
-                      fontFamily="var(--font-mono)"
-                      fontSize={10}
-                      fontWeight={500}
-                      fill="var(--text-tertiary)"
-                    >
-                      {w.label}
-                    </text>
-                  )}
                 </g>
               );
             })}
@@ -695,7 +705,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   d={buildRidgePolyline(activeRidge.week, activeBaseY)}
                   fill="none"
                   stroke="var(--text-primary)"
-                  strokeWidth={2}
+                  strokeWidth={1.9}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
@@ -707,7 +717,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   stroke="var(--text-primary)"
                   strokeWidth={1.6}
                 />
-                {/* Crisp floating 2-line Last.fm label right above the hovered hour */}
                 <text
                   x={labelAnchorX}
                   y={labelAnchorY - 14}
@@ -749,12 +758,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <line
                   key={`rtick-${h}`}
                   x1={x}
-                  y1={plotBottom + 8}
+                  y1={plotBottom + 10}
                   x2={x}
-                  y2={plotBottom + (isActiveTick ? 17 : isMajor ? 15 : 12)}
+                  y2={plotBottom + (isActiveTick ? 18 : isMajor ? 16 : 13)}
                   stroke={isActiveTick ? 'var(--text-primary)' : 'var(--surface-line)'}
-                  strokeOpacity={isActiveTick ? 1 : isMajor ? 0.85 : 0.42}
-                  strokeWidth={isActiveTick ? 1.6 : 1}
+                  strokeOpacity={isActiveTick ? 1 : isMajor ? 0.72 : 0.32}
+                  strokeWidth={isActiveTick ? 1.5 : 1}
                 />
               );
             })}
@@ -762,7 +771,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <text
                 key={`rlbl-${h}`}
                 x={xForHour(h)}
-                y={plotBottom + 29}
+                y={plotBottom + 30}
                 textAnchor={anchor}
                 fontFamily="var(--font-mono)"
                 fontSize={10}

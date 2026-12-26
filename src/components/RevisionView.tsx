@@ -959,7 +959,12 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         <div
           className="surface-card flex-between flex-wrap gap-3"
           data-tour="rev-active-card"
-          style={{ padding: '12px 16px', alignItems: 'center' }}
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '12px 16px',
+          }}
         >
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0, flex: '1 1 280px' }}>
             <StatusDot color="olive" />

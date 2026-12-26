@@ -6,6 +6,9 @@ import type {
   PendingPreviewSummary,
   ScheduledBlock,
   SyncPreviewResult,
+  UpdateCheckStatus,
+  UpdateJobState,
+  UpdateJobStatus,
 } from '@shared/types';
 import { formatDateShort, formatTimerShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
@@ -58,15 +61,19 @@ import {
   type WalkthroughItem,
 } from '@/data/walkthroughs';
 import {
+  ArrowUpCircle,
   BarChart3,
   BookOpen,
   CalendarDays,
+  Download,
+  ExternalLink,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
   Play,
+  RefreshCw,
   Repeat,
   Settings as SettingsIcon,
   Target,
@@ -104,6 +111,21 @@ interface ToastItem {
 }
 
 const ACTIVE_TAB_KEY = 'gcc-active-tab';
+const DISMISSED_UPDATE_KEY = 'gcc-dismissed-update-version';
+const UPDATING_TARGET_KEY = 'gcc-updating-target-version';
+const UPDATING_STARTED_AT_KEY = 'gcc-updating-started-at';
+const UPDATE_POLL_STUCK_MS = 90_000;
+const ACTIVE_UPDATE_STATES = new Set<UpdateJobState>([
+  'starting',
+  'waiting_exit',
+  'downloading',
+  'verifying',
+  'extracting',
+  'pulling',
+  'installing',
+  'building',
+  'restarting',
+]);
 const NAV_KEYS: NavKey[] = [
   'dashboard',
   'curriculum',
@@ -191,6 +213,20 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [connection, setConnection] = useState<ConnectionStatus>('connecting');
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus | null>(null);
+  const [updateJob, setUpdateJob] = useState<UpdateJobStatus>({ state: 'idle' });
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [startingUpdate, setStartingUpdate] = useState(false);
+  const [updatePollStuck, setUpdatePollStuck] = useState(false);
+  const [updatingTarget, setUpdatingTarget] = useState<string | null>(() => {
+    const saved = readStringPref(UPDATING_TARGET_KEY);
+    return saved && saved.trim() ? saved.trim() : null;
+  });
+  const updatingStartedAtRef = useRef<string | null>(readStringPref(UPDATING_STARTED_AT_KEY));
+  const hasCheckedUpdateResumeRef = useRef(false);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() =>
+    readStringPref(DISMISSED_UPDATE_KEY),
+  );
 
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncModalTab, setSyncModalTab] = useState<'preview' | 'paste' | 'json'>('paste');
@@ -269,13 +305,206 @@ export const App: React.FC = () => {
     }
   }, [notify]);
 
+  const checkForUpdates = useCallback(
+    async (force = false) => {
+      setCheckingUpdates(true);
+      try {
+        const res = await api.get<UpdateCheckStatus>(
+          force ? '/settings/update-check?force=1' : '/settings/update-check',
+        );
+        setUpdateStatus(res);
+        if (force) {
+          if (res.source === 'error') {
+            notify(res.error ?? 'Could not check for updates.', 'amber');
+          } else if (res.updateAvailable && res.latestVersion) {
+            setDismissedUpdateVersion(null);
+            notify(`Update available: v${res.latestVersion} (running v${res.currentVersion}).`, 'cobalt');
+          } else {
+            notify(`You're up to date on v${res.currentVersion}.`, 'olive');
+          }
+        }
+      } catch (err) {
+        if (force) {
+          notify(
+            err instanceof Error ? err.message : 'Unable to check for updates.',
+            'amber',
+          );
+        }
+      } finally {
+        setCheckingUpdates(false);
+      }
+    },
+    [notify],
+  );
+
+  const clearUpdatingTracking = useCallback(() => {
+    updatingStartedAtRef.current = null;
+    setStartingUpdate(false);
+    setUpdatePollStuck(false);
+    setUpdatingTarget(null);
+    writeStringPref(UPDATING_TARGET_KEY, '');
+    writeStringPref(UPDATING_STARTED_AT_KEY, '');
+  }, []);
+
+  const handleDismissUpdateError = useCallback(() => {
+    clearUpdatingTracking();
+    setUpdateJob({ state: 'idle' });
+    void api.post('/settings/update/dismiss', {}).catch(() => {
+      // Ignore dismiss failures when offline or if status was already cleared
+    });
+  }, [clearUpdatingTracking]);
+
+  const handleApplyUpdate = useCallback(async () => {
+    if (!updateStatus?.latestVersion || updatingTarget || startingUpdate) return;
+    const target = updateStatus.latestVersion;
+    setDismissedUpdateVersion(null);
+    setUpdatePollStuck(false);
+    // Do NOT start polling yet: wait until POST /update/apply returns 202 and
+    // persists the new 'starting' status so an earlier 'done'/'error' cannot
+    // prematurely abort or reload the page.
+    setStartingUpdate(true);
+    setUpdateJob({
+      state: 'starting',
+      mode: updateStatus.installMode,
+      currentVersion: updateStatus.currentVersion,
+      targetVersion: target,
+      message: `Preparing update to v${target}…`,
+      startedAt: new Date().toISOString(),
+    });
+    try {
+      const res = await api.post<{
+        started?: boolean;
+        status?: UpdateJobStatus;
+        error?: string;
+      }>('/settings/update/apply', {});
+      const nextStartedAt = res.status?.startedAt ?? new Date().toISOString();
+      updatingStartedAtRef.current = nextStartedAt;
+      writeStringPref(UPDATING_STARTED_AT_KEY, nextStartedAt);
+      writeStringPref(UPDATING_TARGET_KEY, target);
+      if (res.status) setUpdateJob(res.status);
+      setStartingUpdate(false);
+      setUpdatingTarget(target);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to start update.';
+      clearUpdatingTracking();
+      setUpdateJob({
+        state: 'error',
+        targetVersion: target,
+        error: msg,
+        message: `Update failed: ${msg}`,
+      });
+      notify(msg, 'red');
+    }
+  }, [updateStatus, updatingTarget, startingUpdate, clearUpdatingTracking, notify]);
+
+  // Poll updater status whenever an update is actively running (including after page refresh).
+  useEffect(() => {
+    if (!updatingTarget) return;
+    let cancelled = false;
+    let sawRestartGap = false;
+    let reloadTimer: number | null = null;
+    const pollBeganAt = Date.now();
+    const stuckTimer = window.setTimeout(() => {
+      if (!cancelled) setUpdatePollStuck(true);
+    }, UPDATE_POLL_STUCK_MS);
+
+    const poll = async () => {
+      try {
+        const res = await fetch('/api/settings/update/status', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!res.ok) return;
+        const job = (await res.json()) as UpdateJobStatus;
+        if (cancelled) return;
+
+        // Guard against a stale terminal status left over from a prior update run.
+        const expectedStartedAt = updatingStartedAtRef.current;
+        const isTerminal = job.state === 'done' || job.state === 'error';
+        if (isTerminal && expectedStartedAt && job.startedAt && job.startedAt !== expectedStartedAt) {
+          return;
+        }
+
+        setUpdateJob(job);
+
+        if (job.state === 'done') {
+          clearUpdatingTracking();
+          notify(`Updated to v${job.targetVersion ?? updatingTarget}! Reloading…`, 'olive');
+          reloadTimer = window.setTimeout(() => {
+            window.location.reload();
+          }, 900);
+          return;
+        }
+        if (job.state === 'error') {
+          clearUpdatingTracking();
+          notify(job.error ?? job.message ?? 'Update failed.', 'red');
+          return;
+        }
+        if (job.state === 'idle' && (sawRestartGap || Date.now() - pollBeganAt > 3000)) {
+          clearUpdatingTracking();
+          window.location.reload();
+        }
+      } catch {
+        sawRestartGap = true;
+        if (!cancelled) {
+          setUpdateJob((prev) => ({
+            ...prev,
+            state: 'restarting',
+            message: `Installing v${updatingTarget} and restarting server…`,
+          }));
+        }
+      }
+    };
+
+    void poll();
+    const interval = window.setInterval(() => {
+      void poll();
+    }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.clearTimeout(stuckTimer);
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+    };
+  }, [updatingTarget, clearUpdatingTracking, notify]);
+
+  // Resume tracking once on mount if the server is already mid-update or has a persisted error.
+  useEffect(() => {
+    if (hasCheckedUpdateResumeRef.current) return;
+    hasCheckedUpdateResumeRef.current = true;
+    if (updatingTarget) return;
+    let active = true;
+    void api
+      .get<UpdateJobStatus>('/settings/update/status')
+      .then((job) => {
+        if (!active) return;
+        if (ACTIVE_UPDATE_STATES.has(job.state) && job.targetVersion) {
+          updatingStartedAtRef.current = job.startedAt ?? null;
+          writeStringPref(UPDATING_STARTED_AT_KEY, job.startedAt ?? '');
+          setUpdateJob(job);
+          setUpdatingTarget(job.targetVersion);
+          writeStringPref(UPDATING_TARGET_KEY, job.targetVersion);
+        } else if (job.state === 'error') {
+          clearUpdatingTracking();
+          setUpdateJob(job);
+        }
+      })
+      .catch(() => {
+        // Ignore status check failures on initial boot
+      });
+    return () => {
+      active = false;
+    };
+  }, [updatingTarget, clearUpdatingTracking]);
+
   useEffect(() => {
     const unsub = api.subscribeConnectionStatus((status) => {
       setConnection(status);
     });
     void loadBootstrap();
+    void checkForUpdates(false);
     return unsub;
-  }, [loadBootstrap]);
+  }, [loadBootstrap, checkForUpdates]);
 
   // Re-sync when transitioning back online
   const prevConn = useRef<ConnectionStatus>('connecting');
@@ -910,6 +1139,136 @@ export const App: React.FC = () => {
           </div>
         </header>
 
+        {updatingTarget || startingUpdate ? (
+          <div
+            className="ui-alert ui-alert-info flex-between flex-wrap gap-3"
+            role="status"
+            aria-live="polite"
+            data-testid="update-progress-banner"
+            style={{ marginBottom: '12px', alignItems: 'center' }}
+          >
+            <div className="flex-row gap-2" style={{ alignItems: 'center', flex: '1 1 280px' }}>
+              <RefreshCw size={15} className="spin" aria-hidden="true" style={{ flexShrink: 0 }} />
+              <div style={{ fontSize: '12px', lineHeight: 1.45 }}>
+                <strong>Updating to v{updatingTarget ?? updateJob.targetVersion ?? updateStatus?.latestVersion}…</strong>{' '}
+                <span style={{ opacity: 0.9 }}>
+                  {updateJob.message ?? 'Downloading and installing latest version.'}
+                </span>
+              </div>
+            </div>
+            <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
+              <span className="badge badge-neutral" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
+                {updateJob.state.replace('_', ' ')}
+              </span>
+              {updatePollStuck && (
+                <ActionButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleDismissUpdateError}
+                >
+                  Stop waiting
+                </ActionButton>
+              )}
+            </div>
+          </div>
+        ) : updateJob.state === 'error' ? (
+          <div
+            className="ui-alert ui-alert-danger flex-between flex-wrap gap-3"
+            role="alert"
+            data-testid="update-error-banner"
+            style={{ marginBottom: '12px', alignItems: 'center' }}
+          >
+            <div style={{ fontSize: '12px', lineHeight: 1.45, flex: '1 1 280px' }}>
+              <strong>Update failed</strong>
+              <div style={{ marginTop: '2px' }}>
+                {updateJob.error ?? updateJob.message ?? 'Something went wrong during the update.'}
+              </div>
+            </div>
+            <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
+              {updateStatus?.releaseUrl && (
+                <a
+                  className="action-btn action-btn-sm action-btn-ghost"
+                  href={updateStatus.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Release page</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              )}
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                onClick={handleDismissUpdateError}
+              >
+                Dismiss
+              </ActionButton>
+            </div>
+          </div>
+        ) : (
+          updateStatus?.updateAvailable &&
+          updateStatus.latestVersion &&
+          dismissedUpdateVersion !== updateStatus.latestVersion && (
+            <div
+              className="ui-alert ui-alert-info flex-between flex-wrap gap-3"
+              role="status"
+              aria-live="polite"
+              data-testid="update-available-banner"
+              style={{ marginBottom: '12px', alignItems: 'center' }}
+            >
+              <div className="flex-row gap-2" style={{ alignItems: 'flex-start', flex: '1 1 280px' }}>
+                <ArrowUpCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ fontSize: '12px', lineHeight: 1.45 }}>
+                  <strong>Update available: v{updateStatus.latestVersion}</strong>{' '}
+                  <span style={{ opacity: 0.85 }}>(running v{updateStatus.currentVersion})</span>
+                  <div style={{ opacity: 0.9, marginTop: '2px' }}>
+                    {updateStatus.autoUpdateSupported
+                      ? 'Click Update Now to install and restart automatically — your server/data and .env stay intact.'
+                      : 'Re-run install.ps1, download the new portable zip, or run git pull — your server/data and .env stay intact.'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
+                {updateStatus.autoUpdateSupported && (
+                  <ActionButton
+                    size="sm"
+                    variant="primary"
+                    onClick={() => void handleApplyUpdate()}
+                  >
+                    <Download size={12} aria-hidden="true" />
+                    <span>Update Now</span>
+                  </ActionButton>
+                )}
+                <a
+                  className={
+                    updateStatus.autoUpdateSupported
+                      ? 'action-btn action-btn-ghost action-btn-sm'
+                      : 'action-btn action-btn-primary action-btn-sm'
+                  }
+                  href={updateStatus.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Release notes</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+                <ActionButton
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Dismiss update banner"
+                  onClick={() => {
+                    const ver = updateStatus.latestVersion!;
+                    writeStringPref(DISMISSED_UPDATE_KEY, ver);
+                    setDismissedUpdateVersion(ver);
+                  }}
+                >
+                  Dismiss
+                </ActionButton>
+              </div>
+            </div>
+          )
+        )}
+
         {/* Active View Content */}
         {loading || !data ? (
           <SurfaceCard code="LOADING" title="Booting Command Center" status="cobalt">
@@ -1025,6 +1384,12 @@ export const App: React.FC = () => {
                 settings={data.settings}
                 meta={data.meta}
                 ticktickStatus={data.ticktickStatus}
+                updateStatus={updateStatus}
+                updateJob={updateJob}
+                updatingTarget={updatingTarget ?? (startingUpdate ? updateJob.targetVersion ?? updateStatus?.latestVersion ?? null : null)}
+                checkingUpdates={checkingUpdates}
+                onCheckForUpdates={() => checkForUpdates(true)}
+                onApplyUpdate={handleApplyUpdate}
                 onUpdateSettings={handleUpdateSettings}
                 onRefresh={loadBootstrap}
                 onLoadDemo={handleLoadDemo}

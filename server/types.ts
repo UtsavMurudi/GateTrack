@@ -982,6 +982,53 @@ export interface DiagnosticsReport {
   };
 }
 
+export type UpdateInstallMode = 'portable' | 'git';
+
+export type UpdateJobState =
+  | 'idle'
+  | 'starting'
+  | 'waiting_exit'
+  | 'downloading'
+  | 'verifying'
+  | 'extracting'
+  | 'pulling'
+  | 'installing'
+  | 'building'
+  | 'restarting'
+  | 'done'
+  | 'error';
+
+export interface UpdateJobStatus {
+  state: UpdateJobState;
+  mode?: UpdateInstallMode;
+  currentVersion?: string;
+  targetVersion?: string;
+  message?: string;
+  error?: string;
+  startedAt?: string;
+  updatedAt?: string;
+  completedAt?: string;
+}
+
+export interface UpdateCheckStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  releaseName?: string | null;
+  publishedAt?: string | null;
+  releaseNotes?: string | null;
+  installMode: UpdateInstallMode;
+  autoUpdateSupported: boolean;
+  autoUpdateReason?: string;
+  assetName?: string | null;
+  assetUrl?: string | null;
+  assetDigest?: string | null;
+  checkedAt: string;
+  source: 'live' | 'cache' | 'error';
+  error?: string;
+}
+
 export interface ActivityHeatmapDay {
   date: string; // YYYY-MM-DD
   level: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;

@@ -143,7 +143,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
-  const [hoveredWeek, setHoveredWeek] = useState<RidgelineWeekRow | null>(null);
+  const [hoveredRidge, setHoveredRidge] = useState<{ week: RidgelineWeekRow; hour: number } | null>(null);
   const [tapeHover, setTapeHover] = useState<TapeSelection | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -548,46 +548,83 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Last.fm Playback / Unknown Pleasures 52-week ridgeline SVG (tight vertical monolith)
+  // Last.fm Playback / Unknown Pleasures 52-week ridgeline SVG with exact point + hour hover
   const renderRidgeline = (data: StudyClockResponse) => {
     const weeks = data.ridgelineWeeks ?? [];
     if (weeks.length === 0) return null;
 
     const svgW = 460;
-    const padL = 72; // room for Week label on left
+    const padL = 62;
     const padR = 24;
-    const padT = 46; // room for tallest top peak
+    const padT = 62; // room for floating 2-line hover label above Week 1
     const rowStep = 7.2;
     const peakAmp = 42;
-    const padB = 34; // room for 24h ticks + 2 AM / 8 AM / 2 PM / 8 PM labels
+    const padB = 34;
     const plotW = svgW - padL - padR;
     const plotBottom = padT + (weeks.length - 1) * rowStep;
     const svgH = plotBottom + padB;
 
+    const hasEarlyHours = weeks.some((w) =>
+      w.hourlyMinutes.slice(0, 6).some((m) => m > 0),
+    );
+    const startH = hasEarlyHours ? 0 : 6;
+    const endH = 23;
+    const hourCount = endH - startH + 1;
+
     const maxHour = Math.max(
-      ...weeks.flatMap((w) => w.hourlyMinutes),
+      ...weeks.flatMap((w) => w.hourlyMinutes.slice(startH, endH + 1)),
       60,
     );
-    const xForHour = (h: number) => padL + (h / 23) * plotW;
+    const xForHour = (h: number) => padL + ((h - startH) / Math.max(1, hourCount - 1)) * plotW;
+    const yForPoint = (baseY: number, mins: number) =>
+      baseY - (mins > 0 ? Math.max(2, (mins / maxHour) * peakAmp) : 0);
 
-    const buildRidgePath = (w: RidgelineWeekRow, baseY: number): string => {
-      const pts = w.hourlyMinutes.map((mins, h) => {
-        const x = xForHour(h);
-        const y = baseY - (mins > 0 ? Math.max(2, (mins / maxHour) * peakAmp) : 0);
-        return { x, y };
-      });
-      const line = pts
-        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-        .join(' ');
-      return `${line} L ${xForHour(23).toFixed(1)} ${baseY.toFixed(1)} L ${xForHour(0).toFixed(1)} ${baseY.toFixed(1)} Z`;
+    const buildRidgePolyline = (w: RidgelineWeekRow, baseY: number): string => {
+      const pts: string[] = [];
+      for (let h = startH; h <= endH; h += 1) {
+        const mins = w.hourlyMinutes[h] ?? 0;
+        pts.push(`${h === startH ? 'M' : 'L'} ${xForHour(h).toFixed(1)} ${yForPoint(baseY, mins).toFixed(1)}`);
+      }
+      return pts.join(' ');
     };
 
-    const axisLabels = [
-      { h: 2, text: '2 AM', anchor: 'middle' as const },
-      { h: 8, text: '8 AM', anchor: 'middle' as const },
-      { h: 14, text: '2 PM', anchor: 'middle' as const },
-      { h: 20, text: '8 PM', anchor: 'middle' as const },
-    ];
+    const buildRidgeClosed = (w: RidgelineWeekRow, baseY: number): string =>
+      `${buildRidgePolyline(w, baseY)} L ${xForHour(endH).toFixed(1)} ${baseY.toFixed(1)} L ${xForHour(startH).toFixed(1)} ${baseY.toFixed(1)} Z`;
+
+    const axisLabels = hasEarlyHours
+      ? [
+          { h: 2, text: '2 AM', anchor: 'middle' as const },
+          { h: 8, text: '8 AM', anchor: 'middle' as const },
+          { h: 14, text: '2 PM', anchor: 'middle' as const },
+          { h: 20, text: '8 PM', anchor: 'middle' as const },
+        ]
+      : [
+          { h: 6, text: '6 AM', anchor: 'start' as const },
+          { h: 10, text: '10 AM', anchor: 'middle' as const },
+          { h: 14, text: '2 PM', anchor: 'middle' as const },
+          { h: 18, text: '6 PM', anchor: 'middle' as const },
+          { h: 22, text: '10 PM', anchor: 'middle' as const },
+        ];
+
+    const handlePointerMove = (w: RidgelineWeekRow) => (e: React.MouseEvent<SVGGElement>) => {
+      const svg = e.currentTarget.ownerSVGElement;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const viewX = ((e.clientX - rect.left) / rect.width) * svgW;
+      const rawH = startH + Math.round(((viewX - padL) / plotW) * (hourCount - 1));
+      const hour = Math.max(startH, Math.min(endH, rawH));
+      setHoveredRidge({ week: w, hour });
+    };
+
+    const activeRidge = hoveredRidge;
+    const activeIdx = activeRidge ? activeRidge.week.weekNumber - 1 : -1;
+    const activeBaseY = activeIdx >= 0 ? padT + activeIdx * rowStep : 0;
+    const activeMins = activeRidge ? activeRidge.week.hourlyMinutes[activeRidge.hour] ?? 0 : 0;
+    const activeX = activeRidge ? xForHour(activeRidge.hour) : 0;
+    const activeY = activeRidge ? yForPoint(activeBaseY, activeMins) : 0;
+    // Clamp floating label horizontally so edges never clip.
+    const labelAnchorX = Math.max(padL + 38, Math.min(svgW - padR - 38, activeX));
+    const labelAnchorY = Math.max(30, activeY - 12);
 
     return (
       <div className="rpt-tape-scroll" style={{ width: '100%' }}>
@@ -598,20 +635,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             style={{ display: 'block', maxWidth: '480px', margin: '0 auto' }}
             role="img"
             aria-label="52-week hourly study ridgeline chart across 12 AM to 11 PM"
+            onMouseLeave={() => setHoveredRidge(null)}
           >
+            {/* Base 52 occluded ridgelines */}
             {weeks.map((w, idx) => {
               const baseY = padT + idx * rowStep;
-              const isHovered = hoveredWeek?.weekNumber === w.weekNumber;
               const isLatest = idx === weeks.length - 1;
-              const dimmed = hoveredWeek !== null && !isHovered;
-              const stroke = isHovered
-                ? 'var(--rpt-bar-cur)'
-                : 'var(--text-primary)';
-              const strokeOpacity = isHovered
-                ? 1
-                : w.totalMinutes > 0
-                  ? 0.92
-                  : 0.28;
+              const hasHover = activeRidge !== null;
 
               return (
                 <g
@@ -620,30 +650,36 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   tabIndex={0}
                   role="button"
                   aria-label={`${w.label} (${w.rangeLabel}): ${formatMinutes(w.totalMinutes)}`}
-                  style={{ opacity: dimmed ? 0.42 : 1 }}
-                  onMouseEnter={() => setHoveredWeek(w)}
-                  onMouseLeave={() => setHoveredWeek(null)}
-                  onFocus={() => setHoveredWeek(w)}
-                  onBlur={() => setHoveredWeek(null)}
+                  onMouseEnter={handlePointerMove(w)}
+                  onMouseMove={handlePointerMove(w)}
+                  onFocus={() => setHoveredRidge({ week: w, hour: Math.max(startH, w.peakHour ?? 14) })}
+                  onBlur={() => setHoveredRidge(null)}
                 >
                   <path
-                    className="rpt-ridge-line"
-                    d={buildRidgePath(w, baseY)}
+                    d={buildRidgeClosed(w, baseY)}
                     fill="var(--bg-canvas)"
-                    stroke={stroke}
-                    strokeOpacity={strokeOpacity}
-                    strokeWidth={isHovered ? 1.8 : 1.1}
+                    stroke="var(--text-primary)"
+                    strokeOpacity={hasHover ? 0.28 : w.totalMinutes > 0 ? 0.85 : 0.25}
+                    strokeWidth={1}
                     strokeLinejoin="round"
                   />
-                  {(isHovered || (hoveredWeek === null && isLatest)) && (
+                  {/* Generous invisible hit strip along the baseline for effortless hovering */}
+                  <rect
+                    x={padL}
+                    y={baseY - rowStep * 0.6}
+                    width={plotW}
+                    height={rowStep}
+                    fill="transparent"
+                  />
+                  {!hasHover && isLatest && (
                     <text
-                      x={padL - 12}
+                      x={padL - 10}
                       y={baseY + 2}
                       textAnchor="end"
                       fontFamily="var(--font-mono)"
                       fontSize={10}
-                      fontWeight={isHovered ? 700 : 500}
-                      fill={isHovered ? 'var(--rpt-bar-cur)' : 'var(--text-tertiary)'}
+                      fontWeight={500}
+                      fill="var(--text-tertiary)"
                     >
                       {w.label}
                     </text>
@@ -652,20 +688,73 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               );
             })}
 
-            {/* 24 hourly ticks + Last.fm 2 AM / 8 AM / 2 PM / 8 PM landmarks */}
-            {Array.from({ length: 24 }, (_, h) => {
+            {/* Unoccluded bold white highlight overlay for the hovered ridge + point circle + floating label */}
+            {activeRidge && (
+              <g pointerEvents="none">
+                <path
+                  d={buildRidgePolyline(activeRidge.week, activeBaseY)}
+                  fill="none"
+                  stroke="var(--text-primary)"
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={activeX}
+                  cy={activeY}
+                  r={4}
+                  fill="var(--bg-canvas)"
+                  stroke="var(--text-primary)"
+                  strokeWidth={1.6}
+                />
+                {/* Crisp floating 2-line Last.fm label right above the hovered hour */}
+                <text
+                  x={labelAnchorX}
+                  y={labelAnchorY - 14}
+                  textAnchor="middle"
+                  fontFamily="var(--font-mono)"
+                  fontSize={10.5}
+                  fontWeight={400}
+                  fill="var(--text-secondary)"
+                  stroke="var(--bg-canvas)"
+                  strokeWidth={4}
+                  paintOrder="stroke fill"
+                >
+                  {activeRidge.week.label}, {formatHourStart(activeRidge.hour)}
+                </text>
+                <text
+                  x={labelAnchorX}
+                  y={labelAnchorY}
+                  textAnchor="middle"
+                  fontFamily="var(--font-mono)"
+                  fontSize={11.5}
+                  fontWeight={700}
+                  fill="var(--text-primary)"
+                  stroke="var(--bg-canvas)"
+                  strokeWidth={4}
+                  paintOrder="stroke fill"
+                >
+                  {formatMinutes(activeMins)}
+                </text>
+              </g>
+            )}
+
+            {/* Hourly ticks across active window */}
+            {Array.from({ length: hourCount }, (_, idx) => {
+              const h = startH + idx;
               const x = xForHour(h);
-              const isMajor = h === 2 || h === 8 || h === 14 || h === 20;
+              const isMajor = axisLabels.some((lbl) => lbl.h === h);
+              const isActiveTick = activeRidge?.hour === h;
               return (
                 <line
                   key={`rtick-${h}`}
                   x1={x}
                   y1={plotBottom + 8}
                   x2={x}
-                  y2={plotBottom + (isMajor ? 15 : 12)}
-                  stroke="var(--surface-line)"
-                  strokeOpacity={isMajor ? 0.85 : 0.42}
-                  strokeWidth={1}
+                  y2={plotBottom + (isActiveTick ? 17 : isMajor ? 15 : 12)}
+                  stroke={isActiveTick ? 'var(--text-primary)' : 'var(--surface-line)'}
+                  strokeOpacity={isActiveTick ? 1 : isMajor ? 0.85 : 0.42}
+                  strokeWidth={isActiveTick ? 1.6 : 1}
                 />
               );
             })}
@@ -1273,7 +1362,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               align="start"
               placement="below"
               label="How to read the ridgeline"
-              text={'Each line = 1 week (Week 1 top → Week 52 bottom)\nLeft edge: 12 AM · Right edge: 11 PM\nEach tick = 1 hour (labels sit every 6h: 2 AM, 8 AM, 2 PM, 8 PM)'}
+              text={'Each line = 1 week (Week 1 top → Week 52 bottom)\nDefault window: 6 AM → 12 AM (18 waking hours)\nAuto-expands to 12 AM–12 AM if you study overnight'}
             />
           </div>
           {report && (
@@ -1300,14 +1389,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </p>
             {renderRidgeline(report)}
             <div className="rpt-inline-readout" style={{ textAlign: 'center' }}>
-              {hoveredWeek ? (
+              {hoveredRidge ? (
                 <>
-                  <strong>{hoveredWeek.label}</strong> ({hoveredWeek.rangeLabel}) ·{' '}
-                  <strong>{formatMinutes(hoveredWeek.totalMinutes)}</strong>
-                  {hoveredWeek.peakHour !== null ? ` · Peak ${formatHourStart(hoveredWeek.peakHour)}` : ''}
+                  <strong>{hoveredRidge.week.label}</strong> ({hoveredRidge.week.rangeLabel}) · Week total{' '}
+                  <strong>{formatMinutes(hoveredRidge.week.totalMinutes)}</strong>
                 </>
               ) : (
-                'Each line is one week from 12 AM (left) to 12 AM (right). Hover any ridge to inspect.'
+                'Hover along any week line to inspect each hour.'
               )}
             </div>
           </div>

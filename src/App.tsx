@@ -336,6 +336,7 @@ export const App: React.FC = () => {
     } = {
       status: nextStatus,
     };
+    let pausedSegment: ReturnType<typeof pauseStopwatch> = null;
     if (nextStatus === 'completed') {
       if (confidence !== undefined) {
         body.confidence = confidence;
@@ -348,8 +349,6 @@ export const App: React.FC = () => {
         })();
       if (effectiveMinutes !== undefined) {
         body.actualMinutes = effectiveMinutes;
-        const segment = pauseStopwatch(block.id, effectiveMinutes * 60, effectiveMinutes);
-        if (segment) void recordStudySegment(block, segment);
       }
     }
     try {
@@ -357,12 +356,18 @@ export const App: React.FC = () => {
         `/timetable/days/${date}/blocks/${block.id}`,
         body
       );
+      if (nextStatus === 'completed' && body.actualMinutes !== undefined) {
+        pausedSegment = pauseStopwatch(block.id, body.actualMinutes * 60, body.actualMinutes);
+        if (pausedSegment) void recordStudySegment(block, pausedSegment);
+      }
       await loadBootstrap();
       if (res.autoAddedRevision) {
         notify(`Chapter completed — auto-added to Spaced Repetition queue!`, 'olive');
       }
+      return true;
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to update block.', 'red');
+      return false;
     }
   };
 

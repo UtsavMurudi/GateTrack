@@ -1491,5 +1491,110 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.ok(Number.isFinite(otd.daysTracked));
     assert.ok(Array.isArray(otd.echoes));
   });
+
+  it('activates demo subjects so demo timetable schedules lectures and DPPs', async () => {
+    const loadRes = await req('/api/sync/demo/load', { method: 'POST' });
+    assert.equal(loadRes.status, 200);
+
+    const bootRes = await req('/api/bootstrap');
+    assert.equal(bootRes.status, 200);
+    const boot = bootRes.json() as {
+      settings: { activeSubjectIds: string[] };
+      goalSummary: { status: string };
+      todayPlan: { blocks: Array<{ type: string }> };
+    };
+    assert.ok(boot.settings.activeSubjectIds.length >= 2);
+    assert.notEqual(boot.goalSummary.status, 'no_active_subjects');
+    assert.ok(boot.todayPlan.blocks.some((b) => b.type === 'lecture' || b.type === 'dpp'));
+  });
+
+  it('atomically defers a block and rejects invalid prototype date keys on PATCH', async () => {
+    const protoRes = await req('/api/timetable/days/constructor/blocks/any', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed' }),
+    });
+    assert.equal(protoRes.status, 400);
+
+    const demoRes = await req('/api/sync/demo/load', { method: 'POST' });
+    assert.equal(demoRes.status, 200);
+
+    const ttBefore = (await req('/api/timetable')).json() as {
+      today: string;
+      todayPlan: { blocks: Array<{ id: string; type: string; status: string }> };
+      futurePlans: Array<{ date: string; blocks: Array<{ id: string; lectureId?: string }> }>;
+    };
+    const pendingBlock = ttBefore.todayPlan.blocks.find(
+      (b) => b.status === 'pending' && (b.type === 'lecture' || b.type === 'dpp' || b.type === 'revision'),
+    );
+    assert.ok(pendingBlock);
+    const tomorrow = ttBefore.futurePlans[0]?.date;
+    assert.ok(tomorrow);
+
+    // Reject defer to same/earlier date without mutating Today
+    const badDefer = await req(`/api/timetable/days/${ttBefore.today}/blocks/${pendingBlock.id}/defer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toDate: ttBefore.today }),
+    });
+    assert.equal(badDefer.status, 400);
+
+    const deferRes = await req(`/api/timetable/days/${ttBefore.today}/blocks/${pendingBlock.id}/defer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toDate: tomorrow }),
+    });
+    assert.equal(deferRes.status, 200, deferRes.text);
+    const deferred = deferRes.json() as {
+      fromPlan: { blocks: Array<{ id: string }> };
+      toPlan: { date: string; blocks: Array<{ id: string }> };
+      block: { id: string; locked: boolean };
+    };
+    assert.equal(deferred.fromPlan.blocks.some((b) => b.id === pendingBlock.id), false);
+    assert.equal(deferred.toPlan.date, tomorrow);
+    assert.equal(deferred.block.locked, true);
+    assert.equal(deferred.toPlan.blocks.some((b) => b.id === deferred.block.id), true);
+  });
+
+  it('rejects malformed settings values during strict backup restore', async () => {
+    const badCap = await req('/api/sync/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: {
+          subjects: [],
+          settings: { weekdayCapacityMinutes: 'not-a-number' },
+        },
+      }),
+    });
+    assert.equal(badCap.status, 400);
+    assert.match(badCap.text, /weekdayCapacityMinutes/);
+
+    const badDate = await req('/api/sync/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: {
+          subjects: [],
+          settings: { examDate: '2028-99-99' },
+        },
+      }),
+    });
+    assert.equal(badDate.status, 400);
+    assert.match(badDate.text, /examDate/);
+
+    const badWeights = await req('/api/sync/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: {
+          subjects: [],
+          settings: { masteryWeights: { lectures: 'bad', dpps: 20, pyqs: 40 } },
+        },
+      }),
+    });
+    assert.equal(badWeights.status, 400);
+    assert.match(badWeights.text, /masteryWeights/);
+  });
 });
 

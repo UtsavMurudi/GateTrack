@@ -14,7 +14,7 @@ import { toLocalDateString } from './services/ticktick.js';
 import { isoWeekKeyFromYmd } from './services/dateUtils.js';
 import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
-import { isValidIsoDate } from './services/validation.js';
+import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from './services/validation.js';
 
 export const DATA_DIR = process.env.GCC_DATA_DIR
   ? path.resolve(process.env.GCC_DATA_DIR)
@@ -204,11 +204,155 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       throw new Error('Invalid backup schema: missing "subjects" array.');
     }
   }
-  const restSettings = { ...(raw.settings ?? {}) } as Record<string, unknown>;
+  const rawSettings =
+    raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings)
+      ? (raw.settings as unknown as Record<string, unknown>)
+      : {};
+  const restSettings = { ...rawSettings };
   delete restSettings.showScrews;
   delete restSettings.ticktickPomodoroEnabled;
   delete restSettings.ticktickStopwatchEnabled;
   delete restSettings.parallelSubjectsCap;
+  delete restSettings.examDate;
+  delete restSettings.timezoneOffset;
+  delete restSettings.themeMode;
+  delete restSettings.masteryWeights;
+
+  const sanitizeSettingInt = (
+    key: keyof AppSettings,
+    min: number,
+    max: number,
+    fallback: number,
+  ): number => {
+    const rawVal = rawSettings[key];
+    delete restSettings[key];
+    if (rawVal === undefined) return fallback;
+    const parsed = parseFiniteInt(rawVal, min, max, false);
+    if (parsed === null) {
+      if (strict) {
+        throw new Error(`Invalid backup schema: settings.${key} must be an integer between ${min} and ${max}.`);
+      }
+      return fallback;
+    }
+    return parsed;
+  };
+  const sanitizeSettingFloat = (
+    key: keyof AppSettings,
+    min: number,
+    max: number,
+    fallback: number,
+  ): number => {
+    const rawVal = rawSettings[key];
+    delete restSettings[key];
+    if (rawVal === undefined) return fallback;
+    const parsed = parseFiniteFloat(rawVal, min, max, false);
+    if (parsed === null) {
+      if (strict) {
+        throw new Error(`Invalid backup schema: settings.${key} must be a finite number between ${min} and ${max}.`);
+      }
+      return fallback;
+    }
+    return parsed;
+  };
+
+  let examDate = base.settings.examDate;
+  if (rawSettings.examDate !== undefined) {
+    if (isValidIsoDate(rawSettings.examDate)) {
+      examDate = rawSettings.examDate;
+    } else if (strict) {
+      throw new Error('Invalid backup schema: settings.examDate must be a valid YYYY-MM-DD date.');
+    }
+  }
+  const timezoneOffset =
+    typeof rawSettings.timezoneOffset === 'string' && rawSettings.timezoneOffset.trim()
+      ? rawSettings.timezoneOffset.trim()
+      : base.settings.timezoneOffset;
+  const themeMode: AppSettings['themeMode'] =
+    rawSettings.themeMode === 'auto' ||
+    rawSettings.themeMode === 'light' ||
+    rawSettings.themeMode === 'dark'
+      ? rawSettings.themeMode
+      : base.settings.themeMode;
+
+  const weekdayCapacityMinutes = sanitizeSettingInt(
+    'weekdayCapacityMinutes',
+    60,
+    720,
+    base.settings.weekdayCapacityMinutes,
+  );
+  const weekendCapacityMinutes = sanitizeSettingInt(
+    'weekendCapacityMinutes',
+    60,
+    840,
+    base.settings.weekendCapacityMinutes,
+  );
+  const dppDefaultMinutes = sanitizeSettingInt(
+    'dppDefaultMinutes',
+    15,
+    180,
+    base.settings.dppDefaultMinutes,
+  );
+  const pyqBlockMinutes = sanitizeSettingInt(
+    'pyqBlockMinutes',
+    20,
+    180,
+    base.settings.pyqBlockMinutes,
+  );
+  const revisionBlockMinutes = sanitizeSettingInt(
+    'revisionBlockMinutes',
+    15,
+    120,
+    base.settings.revisionBlockMinutes,
+  );
+  const dailyEffortTargetMinutes = sanitizeSettingInt(
+    'dailyEffortTargetMinutes',
+    30,
+    720,
+    base.settings.dailyEffortTargetMinutes,
+  );
+  const weeklyEffortTargetMinutes = sanitizeSettingInt(
+    'weeklyEffortTargetMinutes',
+    60,
+    5040,
+    base.settings.weeklyEffortTargetMinutes,
+  );
+  const paceEwmaAlpha = sanitizeSettingFloat(
+    'paceEwmaAlpha',
+    0.05,
+    0.95,
+    base.settings.paceEwmaAlpha,
+  );
+
+  let masteryWeights = { ...base.settings.masteryWeights };
+  if (rawSettings.masteryWeights !== undefined) {
+    const rw = rawSettings.masteryWeights;
+    if (!rw || typeof rw !== 'object' || Array.isArray(rw)) {
+      if (strict) {
+        throw new Error('Invalid backup schema: settings.masteryWeights must be an object.');
+      }
+    } else {
+      const rwObj = rw as Record<string, unknown>;
+      const lectures =
+        rwObj.lectures === undefined
+          ? base.settings.masteryWeights.lectures
+          : parseFiniteFloat(rwObj.lectures, 0, 1000, false);
+      const dpps =
+        rwObj.dpps === undefined
+          ? base.settings.masteryWeights.dpps
+          : parseFiniteFloat(rwObj.dpps, 0, 1000, false);
+      const pyqs =
+        rwObj.pyqs === undefined
+          ? base.settings.masteryWeights.pyqs
+          : parseFiniteFloat(rwObj.pyqs, 0, 1000, false);
+      if (lectures === null || dpps === null || pyqs === null) {
+        if (strict) {
+          throw new Error('Invalid backup schema: settings.masteryWeights values must be between 0 and 1000.');
+        }
+      } else {
+        masteryWeights = { lectures, dpps, pyqs };
+      }
+    }
+  }
   const rawSubjects: Subject[] = Array.isArray(raw.subjects)
     ? raw.subjects.map((s) => ({
         ...s,
@@ -254,10 +398,18 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     settings: {
       ...base.settings,
       ...(restSettings as Partial<AppSettings>),
-      masteryWeights: {
-        ...base.settings.masteryWeights,
-        ...(raw.settings?.masteryWeights ?? {}),
-      },
+      examDate,
+      timezoneOffset,
+      themeMode,
+      weekdayCapacityMinutes,
+      weekendCapacityMinutes,
+      dppDefaultMinutes,
+      pyqBlockMinutes,
+      revisionBlockMinutes,
+      dailyEffortTargetMinutes,
+      weeklyEffortTargetMinutes,
+      paceEwmaAlpha,
+      masteryWeights,
       activeSubjectIds,
       subjectTargetDates,
       timetableGoal,

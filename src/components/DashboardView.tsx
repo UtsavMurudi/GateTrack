@@ -36,7 +36,7 @@ export interface DashboardViewProps {
     block: ScheduledBlock,
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onCapacityChange: (minutes: number) => Promise<void>;
   onOpenCloseDay: () => void;
   onOpenSyncModal: () => void;

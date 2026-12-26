@@ -1120,6 +1120,47 @@ export function removeBlockFromDate(
   return plan;
 }
 
+export function deferBlockToDate(
+  db: AppDatabase,
+  fromDate: string,
+  blockId: string,
+  toDate: string,
+): { fromPlan: DayPlan; toPlan: DayPlan; block: ScheduledBlock } {
+  if (!Object.hasOwn(db.timetable, fromDate)) {
+    throw new Error('Source day plan not found.');
+  }
+  const fromPlan = db.timetable[fromDate];
+  if (fromPlan.closed) throw new Error('Cannot defer blocks from a closed day.');
+  if (toDate <= fromDate) throw new Error('Target date must be after source date.');
+  if (Object.hasOwn(db.timetable, toDate) && db.timetable[toDate].closed) {
+    throw new Error('Cannot defer blocks to a closed day.');
+  }
+  const sourceBlock = fromPlan.blocks.find((b) => b.id === blockId);
+  if (!sourceBlock) throw new Error('Scheduled block not found.');
+  if (sourceBlock.status === 'completed') {
+    throw new Error('Uncheck a completed block before deferring it.');
+  }
+  if (
+    sourceBlock.type !== 'lecture' &&
+    sourceBlock.type !== 'dpp' &&
+    sourceBlock.type !== 'revision' &&
+    sourceBlock.type !== 'test'
+  ) {
+    throw new Error('Only lecture, DPP, revision, or test blocks can be deferred.');
+  }
+  const added = addManualBlockToDate(db, toDate, {
+    type: sourceBlock.type,
+    subjectId: sourceBlock.subjectId,
+    chapterId: sourceBlock.chapterId,
+    lectureId: sourceBlock.lectureId,
+    dppId: sourceBlock.dppId,
+    revisionId: sourceBlock.revisionId,
+    testId: sourceBlock.testId,
+  });
+  const updatedFromPlan = removeBlockFromDate(db, fromDate, blockId);
+  return { fromPlan: updatedFromPlan, toPlan: added.plan, block: added.block };
+}
+
 /**
  * Recalculates ONLY dates strictly greater than `today`. Leaves `today` untouched.
  */

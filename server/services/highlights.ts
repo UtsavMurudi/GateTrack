@@ -558,7 +558,7 @@ export function buildStatsPoster(
     }
     for (const log of subj.pyqLogs ?? []) {
       const d = isoDay(log.date, tzOffset);
-      if (within(d)) {
+      if (scope === 'all' || within(d)) {
         pyqs += Math.max(0, log.count || 0);
         if (d) {
           activeDates.add(d);

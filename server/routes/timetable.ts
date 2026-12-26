@@ -7,6 +7,7 @@ import {
   computeBlockEffectiveAdjustedMinutes,
   computeCountdown,
   computeGoalSummary,
+  deferBlockToDate,
   ensureTimetableInitialized,
   getEffectiveGoal,
   mirrorBlockToEntity,
@@ -210,6 +211,29 @@ timetableRouter.delete('/days/:date/blocks/:blockId', (req, res) => {
   }
 });
 
+timetableRouter.post('/days/:date/blocks/:blockId/defer', (req, res) => {
+  if (!isValidIsoDate(req.params.date)) {
+    res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
+    return;
+  }
+  const toDate = (req.body as { toDate?: unknown } | undefined)?.toDate;
+  if (!isValidIsoDate(toDate)) {
+    res.status(400).json({ error: 'toDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
+  try {
+    const result = mutateDatabase((db) => {
+      const deferred = deferBlockToDate(db, req.params.date, req.params.blockId, toDate);
+      const today = getTodayLocal(db.settings.timezoneOffset);
+      recalculateFutureOnly(db, today, 13);
+      return deferred;
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to defer block.' });
+  }
+});
+
 timetableRouter.post('/recalculate', (_req, res) => {
   const payload = mutateDatabase((db) => {
     const today = getTodayLocal(db.settings.timezoneOffset);
@@ -227,6 +251,10 @@ timetableRouter.post('/recalculate', (_req, res) => {
 });
 
 timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
+  if (!isValidIsoDate(req.params.date)) {
+    res.status(400).json({ error: 'Invalid date parameter (expected YYYY-MM-DD).' });
+    return;
+  }
   const { status, locked, actualMinutes, confidence } = req.body as {
     status?: BlockStatus;
     locked?: boolean;
@@ -248,6 +276,7 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
   }
 
   const result = mutateDatabase((db) => {
+    if (!Object.hasOwn(db.timetable, req.params.date)) return null;
     const plan = db.timetable[req.params.date];
     if (!plan) return null;
     const block = plan.blocks.find((b) => b.id === req.params.blockId);

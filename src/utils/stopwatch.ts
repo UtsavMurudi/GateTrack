@@ -1,5 +1,14 @@
+import type { BlockType, ScheduledBlock, StudySession } from '@shared/types';
+import { api } from './api';
+
 // Persistent per-block stopwatch state backed by localStorage.
 // Uses wall-clock timestamp deltas so running timers survive drawer close & page reload.
+
+export interface StopwatchSegment {
+  startTime: string;
+  endTime: string;
+  durationSeconds: number;
+}
 
 interface StoredStopwatch {
   accumulatedSeconds: number;
@@ -11,6 +20,8 @@ interface StoredStopwatch {
 
 const PREFIX = 'gcc-stopwatch:';
 export const STOPWATCH_EVENT = 'gcc-stopwatch-change';
+export const STUDY_SESSION_EVENT = 'gcc-study-session-recorded';
+const MIN_RECORD_SECONDS = 60;
 
 function notifyStopwatchChange(): void {
   try {
@@ -181,15 +192,64 @@ export function pauseStopwatch(
   blockId: string,
   currentElapsedSeconds: number,
   seededFromActualMinutes?: number,
-): void {
+): StopwatchSegment | null {
+  const existing = readRaw(blockId);
+  const now = Date.now();
+  let segment: StopwatchSegment | null = null;
+  if (existing?.startedAtMs !== null && existing?.startedAtMs !== undefined) {
+    const durationSeconds = Math.floor((now - existing.startedAtMs) / 1000);
+    if (durationSeconds >= MIN_RECORD_SECONDS) {
+      segment = {
+        startTime: new Date(existing.startedAtMs).toISOString(),
+        endTime: new Date(now).toISOString(),
+        durationSeconds,
+      };
+    }
+  }
   const isCompletedSeed = seededFromActualMinutes !== undefined;
   writeRaw(blockId, {
     accumulatedSeconds: Math.max(0, Math.floor(currentElapsedSeconds)),
     startedAtMs: null,
-    updatedAtMs: Date.now(),
+    updatedAtMs: now,
     dismissedFromBar: isCompletedSeed,
     seededFromActualMinutes: isCompletedSeed ? seededFromActualMinutes : undefined,
   });
+  return segment;
+}
+
+export async function recordStudySegment(
+  block: Pick<ScheduledBlock, 'id' | 'subjectId' | 'subjectCode' | 'type' | 'title'> | { id: string; subjectId?: string; subjectCode?: string; type?: BlockType; title?: string },
+  segment: StopwatchSegment,
+): Promise<void> {
+  if (segment.durationSeconds < MIN_RECORD_SECONDS) return;
+  try {
+    const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
+      '/ticktick/study-sessions',
+      {
+        blockId: block.id,
+        subjectId: block.subjectId,
+        subjectCode: block.subjectCode,
+        kind: block.type ?? 'lecture',
+        title: block.title ?? 'Study Session',
+        startTime: segment.startTime,
+        endTime: segment.endTime,
+      },
+    );
+    try {
+      window.dispatchEvent(
+        new CustomEvent(STUDY_SESSION_EVENT, {
+          detail: {
+            session: res.session,
+            exceedsSixHours: res.exceedsSixHours,
+          },
+        }),
+      );
+    } catch {
+      // Ignore in non-DOM environments
+    }
+  } catch {
+    // Best-effort recording: never interrupt study timer or block completion offline.
+  }
 }
 
 export function resetStopwatch(blockId: string, seededFromActualMinutes?: number): void {

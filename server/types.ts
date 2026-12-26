@@ -519,6 +519,142 @@ export interface AppDatabase {
   mistakes?: MistakeEntry[];
   mockPostMortems?: MockPostMortem[];
   syncAuditLog?: SyncAuditEntry[];
+  studySessions?: StudySession[];
+}
+
+export type StudyClockRange = 'week' | '30d' | 'all';
+
+export interface StudySession {
+  id: string;
+  source: 'stopwatch';
+  blockId?: string;
+  subjectId?: string;
+  subjectCode?: string;
+  kind: BlockType;
+  title: string;
+  startTime: string; // ISO UTC
+  endTime: string; // ISO UTC
+  durationMinutes: number;
+  date: string; // YYYY-MM-DD in local timezone
+}
+
+export interface StudyClockInterval {
+  id: string;
+  source: 'stopwatch';
+  title: string;
+  subjectId?: string;
+  subjectCode?: string;
+  kind?: BlockType;
+  startTime: string;
+  endTime: string;
+  startMinute: number; // 0..1440 local minute-of-day
+  endMinute: number; // 0..1440
+  durationMinutes: number;
+}
+
+export interface StudyClockGap {
+  startMinute: number; // 0..1440
+  endMinute: number; // 0..1440
+  durationMinutes: number;
+  isFuture?: boolean;
+}
+
+export interface StudyClockMarker {
+  id: string;
+  kind: 'lecture' | 'dpp' | 'block';
+  title: string;
+  subjectCode?: string;
+  minute: number; // 0..1440
+  at: string; // ISO timestamp
+}
+
+export interface ComparisonBucket {
+  key: string; // 'Mon'..'Sun' or 'W1'..'W5'
+  label: string; // e.g. 'Mon' or 'W5 (3d)'
+  detailLabel: string; // e.g. 'Dec 22' or 'Days 29–31'
+  daysInBucket: number;
+  currentMinutes: number;
+  previousMinutes: number;
+  deltaMinutes: number;
+  date?: string; // Present on week buckets for click-to-jump
+  isToday?: boolean;
+  isFuture: boolean;
+}
+
+export interface PeriodComparison {
+  buckets: ComparisonBucket[];
+  currentTotalMinutes: number;
+  previousTotalMinutes: number;
+  deltaMinutes: number;
+  deltaPct: number | null;
+  bestLabel: string | null;
+  bestMinutes: number;
+  prevBestMinutes: number;
+  avgMinutes: number; // across elapsed buckets (including 0m rest days/buckets)
+  prevAvgMinutes: number;
+  daysStudied: number;
+  periodDays: number;
+  elapsedDays: number;
+  label: string;
+  prevLabel: string;
+}
+
+export interface DaySessionLogItem {
+  id: string;
+  source: 'stopwatch';
+  title: string;
+  subjectId?: string;
+  subjectCode?: string;
+  kind?: BlockType;
+  startTime: string;
+  endTime: string;
+  startMinute: number;
+  endMinute: number;
+  durationMinutes: number;
+  deletable: boolean;
+}
+
+export type StudyChronotype =
+  | 'Dawn Chaser'
+  | 'Early Bird'
+  | 'Midday Grinder'
+  | 'Afternoon Sprinter'
+  | 'Evening Scholar'
+  | 'Night Owl'
+  | 'Midnight Marathon'
+  | 'Split-Shift'
+  | 'All-Day Engine';
+
+export interface StudyClockResponse {
+  date: string;
+  today: string;
+  timezoneOffset: string;
+  clockRange: StudyClockRange;
+  weekComparison: PeriodComparison;
+  monthComparison: PeriodComparison;
+  hourlyMinutes: number[]; // index 0..23 = 12 AM .. 11 PM
+  peakHour: number | null;
+  peakHourMinutes: number;
+  chronotype: StudyChronotype | null;
+  chronotypeNote: string | null;
+  clockTotalMinutes: number;
+  // Full 12:00 AM -> 12:00 AM (1,440 min) breakdown for `date`
+  dayTotalMinutes: 1440;
+  nowMinute: number | null;
+  dayStudiedMinutes: number;
+  dayUnstudiedElapsedMinutes: number;
+  dayRemainingMinutes: number;
+  longestUnstudiedGap: StudyClockGap | null;
+  // Secondary waking-hours window (6:00 AM -> 12:00 AM, 1,080 min)
+  daytimeWindowStartMinute: 360;
+  daytimeWindowEndMinute: 1440;
+  daytimeStudiedMinutes: number;
+  daytimeUnstudiedElapsedMinutes: number;
+  daytimeLongestGap: StudyClockGap | null;
+  intervals: StudyClockInterval[];
+  gaps: StudyClockGap[];
+  markers: StudyClockMarker[];
+  dayLog: DaySessionLogItem[];
 }
 
 export interface MasteryBreakdown {

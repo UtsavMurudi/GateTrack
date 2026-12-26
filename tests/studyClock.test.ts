@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  buildMonthComparison,
+  buildStudyClockResponse,
+  buildWeekComparison,
+  buildWindowGaps,
+  classifyChronotype,
+  distributeIntoHourlyBuckets,
+  mergeRanges,
+  sliceIntervalByLocalDay,
+} from '../server/services/studyClock.js';
+
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-study-clock-'));
+process.env.GCC_DATA_DIR = TMP_DIR;
+process.on('exit', () => {
+  try {
+    fs.rmSync(TMP_DIR, { recursive: true, force: true });
+  } catch {
+    // Ignore cleanup errors on exit
+  }
+});
+
+test('mergeRanges coalesces overlapping and adjacent intervals', () => {
+  const merged = mergeRanges([
+    { start: 600, end: 690 },
+    { start: 660, end: 720 },
+    { start: 720, end: 750 },
+    { start: 800, end: 820 },
+    { start: 900, end: 900 }, // zero-length ignored
+  ]);
+  assert.deepEqual(merged, [
+    { start: 600, end: 750 },
+    { start: 800, end: 820 },
+  ]);
+});
+
+test('sliceIntervalByLocalDay splits a session crossing 12:00 AM IST cleanly', () => {
+  // 2026-12-25 23:30 IST -> 2026-12-26 00:45 IST
+  const startMs = Date.parse('2026-12-25T23:30:00+05:30');
+  const endMs = Date.parse('2026-12-26T00:45:00+05:30');
+  const slices = sliceIntervalByLocalDay(startMs, endMs, '+0530');
+  assert.deepEqual(slices, [
+    { date: '2026-12-25', startMinute: 1410, endMinute: 1440 },
+    { date: '2026-12-26', startMinute: 0, endMinute: 45 },
+  ]);
+});
+
+test('distributeIntoHourlyBuckets splits cross-hour sessions accurately', () => {
+  const hourly = Array.from({ length: 24 }, () => 0);
+  distributeIntoHourlyBuckets(630, 705, hourly); // 10:30 - 11:45
+  assert.equal(hourly[10], 30);
+  assert.equal(hourly[11], 45);
+  assert.equal(hourly.reduce((a, b) => a + b, 0), 75);
+});
+
+test('buildWindowGaps splits elapsed vs future cleanly at nowMinute', () => {
+  const gaps = buildWindowGaps([{ start: 540, end: 600 }], 0, 1440, 720);
+  assert.deepEqual(gaps, [
+    { startMinute: 0, endMinute: 540, durationMinutes: 540, isFuture: false },
+    { startMinute: 600, endMinute: 720, durationMinutes: 120, isFuture: false },
+    { startMinute: 720, endMinute: 1440, durationMinutes: 720, isFuture: true },
+  ]);
+});
+
+test('weekComparison computes elapsed-day average including 0m rest days and deltas', () => {
+  const daily = new Map<string, number>([
+    ['2026-12-21', 120], // Mon this week
+    ['2026-12-23', 180], // Wed this week (Tue was 0m rest day!)
+    ['2026-12-14', 60],  // Mon last week
+    ['2026-12-16', 140], // Wed last week
+  ]);
+  // Anchor on Wed 2026-12-23, today is Thu 2026-12-24 (4 elapsed days: Mon..Thu)
+  const wk = buildWeekComparison(daily, '2026-12-23', '2026-12-24');
+  assert.equal(wk.currentTotalMinutes, 300);
+  assert.equal(wk.previousTotalMinutes, 200);
+  assert.equal(wk.deltaMinutes, 100);
+  assert.equal(wk.deltaPct, 50);
+  assert.equal(wk.daysStudied, 2);
+  assert.equal(wk.elapsedDays, 4);
+  assert.equal(wk.avgMinutes, 75); // 300 / 4 elapsed days (includes 0m Tue & Thu)
+  assert.equal(wk.bestLabel, 'Wed');
+  assert.equal(wk.bestMinutes, 180);
+  assert.equal(wk.prevBestMinutes, 140);
+  assert.equal(wk.prevAvgMinutes, Math.round(200 / 7));
+});
+
+test('monthComparison labels partial Week 5 cleanly with daysInBucket metadata', () => {
+  const daily = new Map<string, number>([
+    ['2026-12-02', 90],
+    ['2026-12-30', 120],
+  ]);
+  const mo = buildMonthComparison(daily, '2026-12-30', '2026-12-30');
+  assert.equal(mo.buckets.length, 5);
+  assert.equal(mo.buckets[4].key, 'Week 5');
+  assert.equal(mo.buckets[4].daysInBucket, 3);
+  assert.equal(mo.buckets[4].label, 'Week 5');
+  assert.equal(mo.buckets[4].detailLabel, 'Days 29–31 (3d)');
+  assert.equal(mo.buckets[4].currentMinutes, 120);
+  assert.equal(mo.deltaPct, null); // previous month is 0
+  assert.equal(mo.avgMinutes, Math.round(210 / 5)); // all 5 weeks elapsed by Dec 30
+});
+
+test('classifyChronotype identifies dawn, morning, midday, evening, night, midnight, split-shift, and all-day', () => {
+  const empty = Array.from({ length: 24 }, () => 0);
+  assert.equal(classifyChronotype(empty), null);
+
+  const dawn = Array.from({ length: 24 }, (_, h) => (h === 5 ? 120 : h === 10 ? 20 : 0));
+  assert.equal(classifyChronotype(dawn), 'Dawn Chaser');
+
+  const morning = Array.from({ length: 24 }, (_, h) => (h === 9 ? 120 : h === 14 ? 20 : 0));
+  assert.equal(classifyChronotype(morning), 'Early Bird');
+
+  const midday = Array.from({ length: 24 }, (_, h) => (h === 12 ? 120 : h === 20 ? 20 : 0));
+  assert.equal(classifyChronotype(midday), 'Midday Grinder');
+
+  const evening = Array.from({ length: 24 }, (_, h) => (h === 19 ? 120 : h === 10 ? 20 : 0));
+  assert.equal(classifyChronotype(evening), 'Evening Scholar');
+
+  const night = Array.from({ length: 24 }, (_, h) => (h === 22 ? 180 : h === 13 ? 30 : 0));
+  assert.equal(classifyChronotype(night), 'Night Owl');
+
+  const midnight = Array.from({ length: 24 }, (_, h) => (h === 2 ? 120 : h === 15 ? 20 : 0));
+  assert.equal(classifyChronotype(midnight), 'Midnight Marathon');
+
+  const split = Array.from({ length: 24 }, (_, h) => (h === 8 || h === 20 ? 90 : h === 14 ? 10 : 0));
+  assert.equal(classifyChronotype(split), 'Split-Shift');
+
+  const allDay = Array.from({ length: 24 }, (_, h) => (h === 9 || h === 14 || h === 19 ? 60 : 0));
+  assert.equal(classifyChronotype(allDay), 'All-Day Engine');
+});
+
+test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges overlaps, preserves 1440m total, and skips date-only markers', async () => {
+  const { createEmptyDatabase } = await import('../server/store.js');
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'sub-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 0,
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'sub-os',
+          title: 'Processes',
+          order: 0,
+          lectures: [
+            {
+              id: 'lec-1',
+              title: 'OS Lec 1',
+              order: 0,
+              durationMinutes: 60,
+              completed: true,
+              completedAt: '2026-12-26T10:15:00+05:30',
+            },
+            {
+              id: 'lec-2',
+              title: 'OS Lec 2',
+              order: 1,
+              durationMinutes: 60,
+              completed: true,
+              completedAt: '2026-12-26', // date-only should be skipped
+            },
+          ],
+        },
+      ],
+      dpps: [],
+      pyqSolved: 0,
+      pyqTarget: 50,
+      pyqLogs: [],
+    },
+  ];
+  db.ticktickCache.sessions = [
+    {
+      id: 'tt-ignored',
+      type: 1,
+      title: 'Ignored TickTick Session',
+      tags: [],
+      startTime: '2026-12-26T06:00:00+05:30',
+      endTime: '2026-12-26T08:00:00+05:30',
+      durationMinutes: 120,
+      date: '2026-12-26',
+      subjectId: 'sub-os',
+      cachedAt: '2026-12-26T08:00:00+05:30',
+    },
+  ];
+  db.studySessions = [
+    {
+      id: 'sw-1',
+      source: 'stopwatch',
+      subjectId: 'sub-os',
+      subjectCode: 'OS',
+      kind: 'lecture',
+      title: 'OS Morning',
+      startTime: '2026-12-26T09:00:00+05:30',
+      endTime: '2026-12-26T10:00:00+05:30',
+      durationMinutes: 60,
+      date: '2026-12-26',
+    },
+    {
+      id: 'sw-2',
+      source: 'stopwatch',
+      subjectId: 'sub-os',
+      subjectCode: 'OS',
+      kind: 'dpp',
+      title: 'OS Processes Block',
+      // Overlaps 09:30-10:00 with sw-1; unique union should be 09:00-10:30 = 90m
+      startTime: '2026-12-26T09:30:00+05:30',
+      endTime: '2026-12-26T10:30:00+05:30',
+      durationMinutes: 60,
+      date: '2026-12-26',
+    },
+  ];
+
+  // Now = 15:00 IST (900m)
+  const res = buildStudyClockResponse(db, '2026-12-26', 'week', '2026-12-26T15:00:00+05:30');
+  assert.equal(res.dayStudiedMinutes, 90);
+  assert.equal(res.dayUnstudiedElapsedMinutes, 810); // 900 - 90
+  assert.equal(res.dayRemainingMinutes, 540); // 1440 - 900
+  assert.equal(
+    res.dayStudiedMinutes + res.dayUnstudiedElapsedMinutes + res.dayRemainingMinutes,
+    1440,
+  );
+  // 24h longest elapsed gap = 00:00 -> 09:00 (540m)
+  assert.equal(res.longestUnstudiedGap?.durationMinutes, 540);
+  // Secondary daytime 6 AM -> 12 AM elapsed = 900 - 360 = 540m; studied = 90m; unstudied = 450m
+  assert.equal(res.daytimeStudiedMinutes, 90);
+  assert.equal(res.daytimeUnstudiedElapsedMinutes, 450);
+  assert.equal(res.daytimeLongestGap?.durationMinutes, 270); // 10:30 -> 15:00
+  assert.equal(res.markers.length, 1); // date-only lec-2 skipped
+  assert.equal(res.markers[0].title, 'OS Lec 1');
+  assert.equal(res.dayLog.length, 2);
+  assert.equal(res.dayLog[0].deletable, true);
+  assert.equal(res.dayLog[1].deletable, true);
+});
+
+test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and flag >6h', async () => {
+  const { createApp } = await import('../server/index.js');
+  const app = createApp();
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Under 60s rejected
+    const tooShort = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        blockId: 'blk-1',
+        title: 'Quick Click',
+        startTime: '2026-12-26T10:00:00.000Z',
+        endTime: '2026-12-26T10:00:45.000Z',
+      }),
+    });
+    assert.equal(tooShort.status, 400);
+
+    // Valid 7h run saves as-is and flags exceedsSixHours
+    const payload = {
+      blockId: 'blk-long',
+      subjectCode: 'OS',
+      kind: 'lecture',
+      title: 'Overnight Timer',
+      startTime: '2026-12-26T02:00:00.000Z',
+      endTime: '2026-12-26T09:00:00.000Z',
+    };
+    const created1 = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(created1.status, 201);
+    const body1 = (await created1.json()) as {
+      session: { id: string; durationMinutes: number };
+      exceedsSixHours: boolean;
+    };
+    assert.equal(body1.exceedsSixHours, true);
+    assert.equal(body1.session.durationMinutes, 420);
+
+    // Retry deduplicates
+    const created2 = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body2 = (await created2.json()) as { session: { id: string } };
+    assert.equal(body2.session.id, body1.session.id);
+
+    // Clock endpoint returns the recorded session
+    const clockRes = await fetch(`${baseUrl}/api/ticktick/clock?date=2026-12-26&clockRange=all`);
+    assert.equal(clockRes.status, 200);
+    const clockBody = (await clockRes.json()) as { dayLog: Array<{ id: string }> };
+    assert.equal(clockBody.dayLog.length, 1);
+
+    // Delete removes it cleanly
+    const delRes = await fetch(`${baseUrl}/api/ticktick/study-sessions/${body1.session.id}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+
+    const clockAfter = await fetch(`${baseUrl}/api/ticktick/clock?date=2026-12-26&clockRange=week`);
+    const clockAfterBody = (await clockAfter.json()) as { dayLog: Array<{ id: string }> };
+    assert.equal(clockAfterBody.dayLog.length, 0);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

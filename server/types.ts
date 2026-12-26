@@ -1063,3 +1063,120 @@ export interface AppBootstrapResponse {
     hasRevisions: boolean;
   };
 }
+
+// --- Highlights: GATE Wrapped, Stats Poster & On This Day ---
+
+export type WrappedPeriod = 'month' | 'quarter' | 'year';
+
+export interface WrappedPersona {
+  title: string;
+  subtitle: string;
+  statLine: string;
+}
+
+export interface WrappedSummary {
+  period: WrappedPeriod;
+  periodKey: string; // e.g. '2026-12', '2026-Q4', '2026'
+  periodLabel: string; // e.g. 'DECEMBER 2026'
+  startDate: string;
+  endDate: string;
+  availableKeys: Array<{ key: string; label: string }>;
+  hasData: boolean;
+  totalMinutes: number;
+  totalSessions: number;
+  totalLectures: number;
+  totalDpps: number;
+  totalPyqs: number;
+  totalRevisions: number;
+  bestStreakDays: number;
+  persona: WrappedPersona;
+  topSubject: {
+    subjectId: string;
+    code: string;
+    name: string;
+    minutes: number;
+    sharePct: number;
+    lecturesDone: number;
+    dppsDone: number;
+    pyqsSolved: number;
+    lapsesRepaired: number;
+  } | null;
+  comebackChapter: {
+    subjectCode: string;
+    subjectName: string;
+    chapterTitle: string;
+    prevStabilityDays: number;
+    currentStabilityDays: number;
+    revisionsCount: number;
+  } | null;
+  signatureTrap: {
+    bucket: MistakeBucket;
+    label: string;
+    count: number;
+    resolvedCount: number;
+    topFixRule?: string;
+  } | null;
+  shareLine: string;
+}
+
+export type StatsPosterScope = 'month' | 'year' | 'all';
+
+export interface StatsPosterResponse {
+  scope: StatsPosterScope;
+  periodLabel: string;
+  totals: {
+    hours: number;
+    minutes: number;
+    lectures: number;
+    dpps: number;
+    pyqs: number;
+    revisions: number;
+    mocksCompleted: number;
+    longestStreak: number;
+  };
+  bySubject: Array<{
+    subjectId: string;
+    code: string;
+    name: string;
+    masteryPct: number;
+    confidenceScore: number; // 0..100
+    pyqAccuracyPct: number;
+    hours: number;
+  }>;
+  byWeekday: Array<{ label: string; minutes: number; actions: number }>;
+  favorites: Array<{
+    slot: 'Top Subject' | 'Biggest Win' | 'Best Mock' | 'Deepest Memory';
+    title: string;
+    meta: string;
+    accent: 'yellow' | 'sky' | 'emerald' | 'crimson';
+  }>;
+}
+
+export interface OnThisDayEcho {
+  offsetDays: 30 | 90 | 180 | 365;
+  date: string;
+  headline: string;
+  thenSummary: string;
+  nowSummary: string;
+  subjectCode?: string;
+}
+
+export interface RecallRouletteItem {
+  kind: 'chapter' | 'mistake';
+  id: string;
+  subjectCode: string;
+  subjectName: string;
+  title: string;
+  prompt: string;
+  answerReveal: string;
+  daysSinceTouched: number;
+  targetTab: 'revision' | 'pyq' | 'curriculum';
+}
+
+export interface OnThisDayResponse {
+  today: string;
+  earliestActivityDate: string | null;
+  daysTracked: number;
+  echoes: OnThisDayEcho[];
+  roulette: RecallRouletteItem | null;
+}

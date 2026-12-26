@@ -1,5 +1,5 @@
-import React from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Monitor, Moon, Sun } from 'lucide-react';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 
@@ -7,22 +7,89 @@ export interface ThemeSwitchProps {
   mode: ThemeMode;
   onChange: (mode: ThemeMode) => void;
   label?: string;
+  variant?: 'pills' | 'dropdown';
 }
+
+const OPTIONS: Array<{ value: ThemeMode; text: string; icon: React.ReactNode }> = [
+  { value: 'auto', text: 'Auto', icon: <Monitor size={13} aria-hidden="true" /> },
+  { value: 'light', text: 'Day', icon: <Sun size={13} aria-hidden="true" /> },
+  { value: 'dark', text: 'Night', icon: <Moon size={13} aria-hidden="true" /> },
+];
 
 export const ThemeSwitch: React.FC<ThemeSwitchProps> = ({
   mode,
   onChange,
   label = 'Theme mode',
+  variant = 'pills',
 }) => {
-  const options: Array<{ value: ThemeMode; text: string; icon: React.ReactNode }> = [
-    { value: 'auto', text: 'Auto', icon: <Monitor size={12} /> },
-    { value: 'light', text: 'Day', icon: <Sun size={12} /> },
-    { value: 'dark', text: 'Night', icon: <Moon size={12} /> },
-  ];
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (variant !== 'dropdown' || !open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [variant, open]);
+
+  if (variant === 'dropdown') {
+    const current = OPTIONS.find((opt) => opt.value === mode) ?? OPTIONS[0];
+    return (
+      <div ref={wrapRef} className="row-overflow-wrap">
+        <button
+          type="button"
+          className="mode-dropdown-trigger"
+          aria-label={`${label}: ${current.text}`}
+          title={`Theme: ${current.text}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {current.icon}
+          <ChevronDown size={11} aria-hidden="true" className="mode-dropdown-chevron" />
+        </button>
+        {open && (
+          <div role="menu" aria-label={label} className="row-overflow-menu mode-dropdown-menu">
+            {OPTIONS.map((opt) => {
+              const active = mode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  className={`row-overflow-item${active ? ' is-active' : ''}`}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                >
+                  {opt.icon}
+                  <span style={{ flex: 1 }}>{opt.text}</span>
+                  {active && <Check size={12} aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mode-switch" role="group" aria-label={label}>
-      {options.map((opt) => {
+      {OPTIONS.map((opt) => {
         const active = mode === opt.value;
         return (
           <button

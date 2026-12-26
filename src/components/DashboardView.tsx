@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type {
   AppBootstrapResponse,
   ConfidenceLevel,
   ScheduledBlock,
+  StudyClockResponse,
 } from '@shared/types';
+import { api } from '@/utils/api';
+import { STUDY_SESSION_EVENT } from '@/utils/stopwatch';
 import {
   blockStatusTone,
   confidenceBadgeMeta as confidenceBadge,
@@ -22,6 +25,8 @@ import {
 import { ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Lock, Play, Sparkles, Upload, X } from 'lucide-react';
 import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
 import { DoneListAndWinsCard } from './dashboard/DoneListAndWinsCard';
+import { FullDayTimeline } from './FullDayTimeline';
+import { OnThisDayCard } from './highlights/OnThisDayCard';
 
 export interface DashboardViewProps {
   data: AppBootstrapResponse;
@@ -62,6 +67,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const [expandedRevIds, setExpandedRevIds] = useState<Set<string>>(() => new Set());
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
+  const [dayClock, setDayClock] = useState<StudyClockResponse | null>(null);
+  const [dayClockLoading, setDayClockLoading] = useState(true);
+  const [dayClockError, setDayClockError] = useState<string | null>(null);
+
+  const todayCompletedCount = todayPlan
+    ? todayPlan.blocks.filter((b) => b.status === 'completed').length
+    : 0;
+
+  const loadDayClock = useCallback(async (targetDate: string) => {
+    setDayClockLoading(true);
+    setDayClockError(null);
+    try {
+      const res = await api.get<StudyClockResponse>(
+        `/ticktick/clock?date=${encodeURIComponent(targetDate)}&clockRange=week`,
+        { snapshotKey: `reports:${targetDate}:week`, useSnapshotOnOffline: true },
+      );
+      setDayClock(res);
+    } catch (err) {
+      setDayClockError(err instanceof Error ? err.message : 'Failed to load day timeline.');
+    } finally {
+      setDayClockLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDayClock(data.today);
+  }, [data.today, todayCompletedCount, effortSummary.dailyTotalMinutes, loadDayClock]);
+
+  useEffect(() => {
+    const onSession = () => {
+      void loadDayClock(data.today);
+    };
+    window.addEventListener(STUDY_SESSION_EVENT, onSession);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadDayClock(data.today);
+      }
+    }, 60_000);
+    return () => {
+      window.removeEventListener(STUDY_SESSION_EVENT, onSession);
+      window.clearInterval(timer);
+    };
+  }, [data.today, loadDayClock]);
+
   const toggleRevExpanded = (id: string) => {
     setExpandedRevIds((prev) => {
       const next = new Set(prev);
@@ -153,96 +202,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="flex-col gap-4">
-      {/* HERO BLUEPRINT PANEL: Heading, Readiness Snapshot & Single Pop CTA */}
+      {/* COMPACT BLUEPRINT STRIP: Heading, Readiness Snapshot & Single Pop CTA */}
       {(() => {
-        const phaseMeta: Record<typeof countdown.phase, { tip: string; ctaLabel: string; ctaTab: string }> = {
-          Foundation: {
-            tip: 'Focus: lectures, DPPs, active recall & flex-streak consistency.',
-            ctaLabel: "Open Today's Plan",
-            ctaTab: 'timetable',
-          },
-          'Deep PYQ Grind': {
-            tip: 'Focus: 3-pass PYQs, mistake notebook & confidence calibration.',
-            ctaLabel: 'Open PYQ Grind',
-            ctaTab: 'pyq',
-          },
-          'Mock & Revision': {
-            tip: 'Focus: mock post-mortems, FSRS queue & interleaved drills.',
-            ctaLabel: 'Open Revision Queue',
-            ctaTab: 'revision',
-          },
-          'Exam Sprint': {
-            tip: 'Focus: Final War Sheet, S+T rules & rapid formula recall.',
-            ctaLabel: 'Open PYQ & War Sheet',
-            ctaTab: 'pyq',
-          },
+        const phaseMeta: Record<typeof countdown.phase, { ctaLabel: string; ctaTab: string }> = {
+          Foundation: { ctaLabel: "Open Today's Plan", ctaTab: 'timetable' },
+          'Deep PYQ Grind': { ctaLabel: 'Open PYQ Grind', ctaTab: 'pyq' },
+          'Mock & Revision': { ctaLabel: 'Open Revision Queue', ctaTab: 'revision' },
+          'Exam Sprint': { ctaLabel: 'Open PYQ & War Sheet', ctaTab: 'pyq' },
         };
         const pm = phaseMeta[countdown.phase];
         return (
           <section
-            className="blueprint-panel"
+            className="blueprint-panel blueprint-panel-compact"
             data-tour="dash-hero"
             style={{
-              padding: '20px 22px',
               color: '#ffffff',
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '16px',
+              gap: '8px 16px',
             }}
           >
-            <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-              <div
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  opacity: 0.88,
-                  marginBottom: '6px',
-                }}
-              >
-                GATE Command // Engineer&apos;s Workbench · {countdown.phase}
-              </div>
+            <div
+              className="flex-row flex-wrap"
+              style={{ minWidth: 0, flex: '1 1 260px', alignItems: 'baseline', gap: '4px 12px' }}
+            >
               <h1
-                className="page-title-mono"
-                style={{ margin: 0, color: '#ffffff', lineHeight: 1.15 }}
+                style={{
+                  margin: 0,
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#ffffff',
+                  lineHeight: 1.2,
+                  whiteSpace: 'nowrap',
+                }}
               >
                 Dashboard
               </h1>
-              <div
-                className="flex-row gap-3 flex-wrap tabular-nums"
+              <span
+                className="tabular-nums"
                 style={{
-                  marginTop: '10px',
                   fontFamily: 'var(--font-mono)',
                   fontSize: '12px',
-                  color: 'rgba(255,255,255,0.92)',
+                  color: 'rgba(255,255,255,0.9)',
+                  lineHeight: 1.3,
                 }}
               >
-                <span>
-                  <strong>{Math.round(mastery.overallPct)}%</strong> overall mastery
-                </span>
-                <span>·</span>
-                <span>
-                  <strong>{todayPendingCount}</strong>/{todayTotalCount} blocks left today
-                </span>
-                <span>·</span>
-                <span>
-                  <strong>{dueCount}</strong> revisions due
-                </span>
-              </div>
-              <div
-                style={{
-                  marginTop: '6px',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '11px',
-                  color: 'rgba(255,255,255,0.82)',
-                }}
-              >
-                {pm.tip}
-              </div>
+                {countdown.phase} · <strong>{Math.round(mastery.overallPct)}%</strong> mastery ·{' '}
+                <strong>{todayPendingCount}</strong>/{todayTotalCount} left today ·{' '}
+                <strong>{dueCount}</strong> due
+              </span>
             </div>
 
             <button
@@ -252,17 +265,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 cursor: 'pointer',
                 flexShrink: 0,
               }}
             >
               {pm.ctaLabel}
-              <ArrowRight size={16} className="nudge-arrow" />
+              <ArrowRight size={14} className="nudge-arrow" />
             </button>
           </section>
         );
       })()}
+
+      {/* FULL-DAY TIMING TAPE FROM REPORTS */}
+      <FullDayTimeline
+        date={data.today}
+        report={dayClock}
+        loading={dayClockLoading}
+        error={dayClockError}
+        onRetry={() => void loadDayClock(data.today)}
+        compact
+        dataTour="dash-day-timeline"
+      />
 
       {isEmpty && (
         <SurfaceCard
@@ -777,6 +801,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               nextWins={data.nextNearestWins ?? []}
               onNavigate={onNavigate}
             />
+          </div>
+          <div className="col-span-12">
+            <OnThisDayCard onNavigate={onNavigate} />
           </div>
         </div>
       )}

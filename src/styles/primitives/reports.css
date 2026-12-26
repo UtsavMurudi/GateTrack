@@ -220,8 +220,8 @@
 
 .rpt-chart-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 148px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  gap: 20px;
   align-items: center;
 }
 

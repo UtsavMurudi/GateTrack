@@ -244,14 +244,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [report]);
 
-  // Last.fm-style clean paired bar chart (bright current left, muted same-hue previous right)
+  // Last.fm-style clean paired bar chart sized to match the Study Clock height
   const renderComparisonChart = (comp: PeriodComparison) => {
-    const svgW = 460;
-    const svgH = 236;
+    const svgW = 380;
+    const svgH = 264;
     const padL = 4;
-    const padR = 76;
+    const padR = 72;
     const padT = 16;
-    const padB = 30;
+    const padB = 28;
     const plotW = svgW - padL - padR;
     const plotH = svgH - padT - padB;
     const maxVal = Math.max(
@@ -262,7 +262,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const yFor = (mins: number) => padT + plotH - (mins / maxVal) * plotH;
     const count = comp.buckets.length || 1;
     const groupW = plotW / count;
-    const barW = Math.min(20, Math.max(10, groupW * 0.34));
+    const barW = Math.min(20, Math.max(11, groupW * 0.36));
     const pairGap = 2;
 
     const yBest = comp.bestMinutes > 0 ? yFor(comp.bestMinutes) : null;
@@ -274,7 +274,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
         width="100%"
-        style={{ display: 'block', maxHeight: '264px' }}
+        style={{ display: 'block', maxHeight: '280px' }}
         role="img"
         aria-label={`${compMode === 'week' ? 'Weekly' : 'Monthly'} study time comparison bar chart`}
       >
@@ -483,7 +483,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <svg
         viewBox={`0 0 ${size} ${size}`}
         width="100%"
-        style={{ maxWidth: '260px', display: 'block' }}
+        style={{ maxWidth: '276px', display: 'block' }}
         role="img"
         aria-label="24-hour radial study clock showing minutes studied in each hour"
       >
@@ -1066,11 +1066,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </>
                 ) : compMode === 'week' ? (
                   <>
-                    Delta vs last week: <strong>{formatSignedMinutes(activeComparison.deltaMinutes)}</strong> · Click any day bar for its 12a–12a tape.
+                    Delta: <strong>{formatSignedMinutes(activeComparison.deltaMinutes)}</strong> · Click any bar for its day tape.
                   </>
                 ) : (
                   <>
-                    Delta vs last month: <strong>{formatSignedMinutes(activeComparison.deltaMinutes)}</strong> · W5 covers remaining calendar days.
+                    Delta: <strong>{formatSignedMinutes(activeComparison.deltaMinutes)}</strong> · W5 covers remaining month days.
                   </>
                 )}
               </div>

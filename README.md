@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
-A **local-first GATE 2028 preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing, FSRS-5/6 spaced repetition, earned-foil activity heatmap, F/C/S/T mistake notebook & mock post-mortems, authenticated GATE Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
+A **local-first GATE 2028 preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Study Reports** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, earned-foil activity heatmap, F/C/S/T mistake notebook & mock post-mortems, authenticated GATE Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
 
 > All study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
@@ -34,9 +34,21 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
 | :---: | :---: |
 | ![Timetable](docs/screenshots/timetable.png) | ![Curriculum & DPPs](docs/screenshots/curriculum.png) |
 
-| Activity Heatmap & Momentum | FSRS-5/6 Revision Queue |
+| Activity Heatmap & Momentum | FSRS-6 Revision Queue (Live Previews) |
 | :---: | :---: |
 | ![Activity Heatmap & Done Today](docs/screenshots/dashboard-heatmap.png) | ![Revision Queue](docs/screenshots/revision.png) |
+
+| Study Reports — Quick Facts & Weekly Bars | 24-Hour Polar Study Clock |
+| :---: | :---: |
+| ![Study Reports Overview](docs/screenshots/reports-overview.png) | ![24-Hour Polar Study Clock](docs/screenshots/reports-study-clock.png) |
+
+| Playback · 52-Week Hourly Ridgeline | Stats Poster |
+| :---: | :---: |
+| ![52-Week Hourly Ridgeline](docs/screenshots/reports-ridgeline.png) | ![Stats Poster](docs/screenshots/stats-poster.png) |
+
+| GATE Wrapped | On This Day & Recall Roulette |
+| :---: | :---: |
+| ![GATE Wrapped](docs/screenshots/gate-wrapped.png) | ![On This Day & 60s Recall Roulette](docs/screenshots/on-this-day.png) |
 
 | PYQ Grind Tracker | Error Notebook & Post-Mortems |
 | :---: | :---: |
@@ -46,13 +58,19 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
 
 ## Features
 
-- **Dashboard, Activity Heatmap & Momentum:** Prep-phase dashboard layouts with standardized KPI rings, a full-year GitHub-style contribution graph with earned-foil overachievement tiers (`Base`, `+1` to `+5+`) and missed-block penalty tiles, plus a **Done Today & Next Wins** momentum panel.
-- **Adaptive Timetable & Goal Planner:** Interleaves multiple active subjects while preserving intra-subject order and gating DPPs on completed chapter lectures. Includes a prerequisite sequencer, per-subject deadlines, smooth rollover, EWMA pace calibration (`alpha = 0.35`), persistent close-day feedback, undo day closure, post-close item additions, and a persistent top-bar stopwatch capsule with resume and dismiss.
-- **Curriculum & DPPs Manager:** Full CRUD for subjects, chapters, virtualized lecture lists (with planned vs. actual duration sync from the Timetable stopwatch), DPPs, planned tests, target hours, and Batch/Khazana source labels.
-- **FSRS-5/6 Spaced Repetition Queue:** Adaptive DSR scheduler with configurable desired retention (`85%–94%`, default `90%`), `Low` / `Medium` / `High` ratings with lapse-repair workflows, editable completed/last-revised/review/history dates, inline completion sync between Timetable and Revision Queue, interleaved drills, and CSV / TSV (Sheets) export.
+- **Dashboard, Full-Day Timeline, Activity Heatmap & Momentum:** Compact single-row hero banner paired with a shared 12:00 AM–12:00 AM **Full-Day Timeline**, an icon-only top-bar theme dropdown, standardized KPI rings, a full-year GitHub-style contribution graph with earned-foil overachievement tiers (`Base`, `+1` to `+5+`), missed-block penalty tiles, built-in stopwatch minutes in tooltips & **Done Today**, plus **Done Today & Next Wins**.
+- **Study Reports (`#reports`) & Stopwatch Telemetry:** Last.fm-style analytics view featuring 5 **Quick Facts** tiles (including selected day vs same weekday last week), Weekly/Monthly grouped period comparison bar charts, a 24-hour polar **Study Clock** with chronotype classification, a **Playback · 52-Week Hourly Ridgeline** plot, and built-in GateTrack stopwatch session logging with offline `localStorage` queueing.
+- **Highlights Suite:**
+  - **GATE Wrapped:** 5-slide keyboard-navigable recap deck (`Month` / `Quarter` / `Year`) with brushed-metal share slide and PNG export.
+  - **Stats Poster:** Letterboxd-style `Month` / `Year` / `All-Time` poster with totals strip, milestone favorites, subject mastery bars, weekday histogram, and print styling.
+  - **On This Day & Recall Roulette:** 30/90/180/365-day prep echoes paired with current progress and a weighted 60s recall prompt.
+- **Adaptive Timetable & Goal Planner:** Interleaves multiple active subjects while preserving intra-subject order and gating DPPs on completed chapter lectures. Includes planned **tests** as a first-class option alongside Lectures and DPPs (`type: 'test'`, `includeTests` in Goal Planner, manual pinning & auto-scheduling), atomic block defer, closed-day rollover preservation, prerequisite sequencer, per-subject deadlines, EWMA pace calibration (`alpha = 0.35`), persistent close-day feedback, undo day closure, post-close item additions, and a persistent top-bar stopwatch capsule with resume and dismiss.
+- **Curriculum & DPPs Manager:** Full CRUD for subjects, chapters, virtualized lecture lists (with planned vs. actual duration sync from the Timetable stopwatch), DPPs, planned tests (with default durations 180m/90m/60m), target hours, and Batch/Khazana source labels.
+- **FSRS-6 Spaced Repetition Queue:** Adaptive DSR scheduler with configurable desired retention (`85%–94%`, default `90%`), live next-interval previews (`Low` / `Med` / `High`), accessible `InfoTip` tooltips, lapse-repair workflows, editable completed/last-revised/review/history dates, inline completion sync between Timetable and Revision Queue, interleaved drills, and CSV / TSV (Sheets) export.
+- **First-Time Onboarding & Guided Walkthroughs:** Setup wizard with selective syllabus template seeding, smart setup checklist, and sequential interactive tours across all primary views.
 - **PYQ Grind, Error Notebook & Analysis Workbench:** Quick `+1` / `+5` / `+10` logging, saved lists, mock attempts, 3-pass PYQ tracking, an **F/C/S/T** mistake notebook (`Formula`, `Concept`, `Silly`, `Time-Trap`, plus `Pre-Mock S+T` filter), mock post-mortems, confidence-vs-accuracy calibration, printable **Final War Sheet**, and GATE Grind sync via the companion browser extension, userscript, or bookmarklet.
 - **TickTick Effort Telemetry & Alias Triage:** Stopwatch-only (`type=1`) session syncing with automatic subject mapping, editable alias rules, and unassigned effort totals.
-- **Local Durability, Diagnostics & Sync Safety:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, diagnostics panel, GateGrind sync canary with drift warnings, and sync audit history.
+- **Local Durability, Diagnostics & Sync Safety:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, diagnostics panel (including collapsible log tails and running build version, stamped git SHA, and build time), GateGrind sync canary with drift warnings, and sync audit history.
 - **Sanitized Subject Catalog Included:** Ships with a clean 11-subject GATE CS/IT syllabus template (`server/fixtures/subjectsTemplate.json` — 82 chapters, 464 lectures, durations, 90 DPPs, 63 planned tests) containing **zero personal progress, completion flags, notes, or logs**.
 
 ---

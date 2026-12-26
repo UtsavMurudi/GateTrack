@@ -548,18 +548,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Last.fm Playback / Unknown Pleasures 52-week ridgeline SVG
+  // Last.fm Playback / Unknown Pleasures 52-week ridgeline SVG (tight vertical monolith)
   const renderRidgeline = (data: StudyClockResponse) => {
     const weeks = data.ridgelineWeeks ?? [];
     if (weeks.length === 0) return null;
 
-    const svgW = 720;
-    const padL = 78; // room for Week label on left
+    const svgW = 460;
+    const padL = 72; // room for Week label on left
     const padR = 24;
-    const padT = 38; // room for tallest Week 1 peak
-    const rowStep = 7.4;
-    const peakAmp = 34;
-    const padB = 34; // room for 24h axis ticks + AM/PM labels
+    const padT = 46; // room for tallest top peak
+    const rowStep = 7.2;
+    const peakAmp = 42;
+    const padB = 34; // room for 24h ticks + 2 AM / 8 AM / 2 PM / 8 PM labels
     const plotW = svgW - padL - padR;
     const plotBottom = padT + (weeks.length - 1) * rowStep;
     const svgH = plotBottom + padB;
@@ -583,22 +583,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     };
 
     const axisLabels = [
-      { h: 0, text: '12 AM', anchor: 'start' as const },
-      { h: 6, text: '6 AM', anchor: 'middle' as const },
-      { h: 12, text: '12 PM', anchor: 'middle' as const },
-      { h: 18, text: '6 PM', anchor: 'middle' as const },
-      { h: 23, text: '12 AM', anchor: 'end' as const },
+      { h: 2, text: '2 AM', anchor: 'middle' as const },
+      { h: 8, text: '8 AM', anchor: 'middle' as const },
+      { h: 14, text: '2 PM', anchor: 'middle' as const },
+      { h: 20, text: '8 PM', anchor: 'middle' as const },
     ];
 
     return (
       <div className="rpt-tape-scroll" style={{ width: '100%' }}>
-        <div className="rpt-tape-inner">
+        <div style={{ minWidth: '360px' }}>
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
             width="100%"
-            style={{ display: 'block', maxWidth: '820px', margin: '0 auto' }}
+            style={{ display: 'block', maxWidth: '480px', margin: '0 auto' }}
             role="img"
-            aria-label="52-week hourly study ridgeline chart across 12 AM to 12 AM"
+            aria-label="52-week hourly study ridgeline chart across 12 AM to 11 PM"
           >
             {weeks.map((w, idx) => {
               const baseY = padT + idx * rowStep;
@@ -621,7 +620,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   tabIndex={0}
                   role="button"
                   aria-label={`${w.label} (${w.rangeLabel}): ${formatMinutes(w.totalMinutes)}`}
-                  style={{ opacity: dimmed ? 0.45 : 1 }}
+                  style={{ opacity: dimmed ? 0.42 : 1 }}
                   onMouseEnter={() => setHoveredWeek(w)}
                   onMouseLeave={() => setHoveredWeek(null)}
                   onFocus={() => setHoveredWeek(w)}
@@ -633,7 +632,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     fill="var(--bg-canvas)"
                     stroke={stroke}
                     strokeOpacity={strokeOpacity}
-                    strokeWidth={isHovered ? 1.8 : 1.05}
+                    strokeWidth={isHovered ? 1.8 : 1.1}
                     strokeLinejoin="round"
                   />
                   {(isHovered || (hoveredWeek === null && isLatest)) && (
@@ -653,10 +652,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               );
             })}
 
-            {/* 24 hourly ticks + easy-to-read 12 AM / 6 AM / 12 PM / 6 PM / 12 AM landmarks */}
+            {/* 24 hourly ticks + Last.fm 2 AM / 8 AM / 2 PM / 8 PM landmarks */}
             {Array.from({ length: 24 }, (_, h) => {
               const x = xForHour(h);
-              const isMajor = h === 0 || h === 6 || h === 12 || h === 18 || h === 23;
+              const isMajor = h === 2 || h === 8 || h === 14 || h === 20;
               return (
                 <line
                   key={`rtick-${h}`}
@@ -665,7 +664,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   x2={x}
                   y2={plotBottom + (isMajor ? 15 : 12)}
                   stroke="var(--surface-line)"
-                  strokeOpacity={isMajor ? 0.85 : 0.4}
+                  strokeOpacity={isMajor ? 0.85 : 0.42}
                   strokeWidth={1}
                 />
               );
@@ -677,7 +676,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 y={plotBottom + 29}
                 textAnchor={anchor}
                 fontFamily="var(--font-mono)"
-                fontSize={10.5}
+                fontSize={10}
                 fontWeight={500}
                 fill="var(--text-tertiary)"
               >
@@ -1267,7 +1266,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* Last.fm Playback / 52-Week Hourly Ridgeline */}
       <section className="rpt-divider-section" aria-label="Yearly study ridgeline">
         <div className="rpt-section-head">
-          <h3 className="rpt-section-title">Playback · 52-Week Ridgeline</h3>
+          <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+            <h3 className="rpt-section-title">Playback · 52-Week Ridgeline</h3>
+            <InfoTip
+              className="rpt-clock-tip"
+              align="start"
+              placement="below"
+              label="How to read the ridgeline"
+              text={'Each line = 1 week (Week 1 top → Week 52 bottom)\nLeft edge: 12 AM · Right edge: 11 PM\nEach tick = 1 hour (labels sit every 6h: 2 AM, 8 AM, 2 PM, 8 PM)'}
+            />
+          </div>
           {report && (
             <span className="font-mono-tech text-secondary tabular-nums" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
               {formatMinutes(report.ridgelineYearTotalMinutes)} studied ·{' '}

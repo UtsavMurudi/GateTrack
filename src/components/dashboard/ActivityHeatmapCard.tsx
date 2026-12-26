@@ -40,7 +40,8 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
   if (cell.pyqsSolved > 0) parts.push(`${cell.pyqsSolved} PYQ${cell.pyqsSolved === 1 ? '' : 's'}`);
   if (cell.revisionsDone > 0) parts.push(`${cell.revisionsDone} revision${cell.revisionsDone === 1 ? '' : 's'}`);
   if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} block${cell.blocksDone === 1 ? '' : 's'}`);
-  if (cell.ticktickMinutes > 0) parts.push(`${cell.ticktickMinutes}m stopwatch`);
+  const stopwatchTotal = cell.ticktickMinutes + (cell.stopwatchMinutes ?? 0);
+  if (stopwatchTotal > 0) parts.push(`${stopwatchTotal}m stopwatch`);
   if (cell.isPenalty && (cell.missedBlocks ?? 0) > 0) {
     parts.push(`MISSED ${cell.missedBlocks} block${cell.missedBlocks === 1 ? '' : 's'}`);
   }
@@ -56,7 +57,7 @@ function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
       d.revisionsDone +
       d.blocksDone +
       (d.pyqsSolved > 0 ? 1 : 0) +
-      (d.ticktickMinutes >= 15 ? 1 : 0),
+      (d.ticktickMinutes + (d.stopwatchMinutes ?? 0) >= 15 ? 1 : 0),
     0,
   );
 }

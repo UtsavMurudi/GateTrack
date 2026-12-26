@@ -263,6 +263,38 @@ test('buildStatsPoster aggregates totals, weekday distribution, and 4 favorites 
   assert.equal(poster.favorites[2].title, 'OS Subject Mock 1');
 });
 
+test('buildStatsPoster all-time fallback sums every completed lecture when no stopwatch sessions exist', () => {
+  const db = createEmptyDb();
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'Memory',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'L1', order: 1, durationMinutes: 90, completed: true, completedAt: '2026-10-01' },
+            { id: 'l2', title: 'L2', order: 2, durationMinutes: 90, completed: true, completedAt: '2026-10-02' },
+            { id: 'l3', title: 'L3', order: 3, durationMinutes: 60, completed: true, completedAt: '2026-10-03' },
+          ],
+        },
+      ],
+    },
+  ];
+  const poster = buildStatsPoster(db, '2026-12-26', 'all');
+  assert.equal(poster.bySubject[0]?.code, 'OS');
+  assert.equal(poster.bySubject[0]?.hours, 4);
+});
+
 test('buildOnThisDay finds 30d/90d echoes with grace window and rotates roulette', () => {
   const db = createRichDb();
   const first = buildOnThisDay(db, '2026-12-26');

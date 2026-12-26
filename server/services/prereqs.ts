@@ -1,5 +1,21 @@
-import type { AppDatabase, Subject } from '../types.js';
+import type { AppDatabase, EnrichedRevisionRow, Subject } from '../types.js';
 import { sortRevisionsByUrgency } from './spacedRepetition.js';
+
+export function enrichRevisionsWithPrereqs(
+  db: AppDatabase,
+  today: string,
+): Array<EnrichedRevisionRow & { prereqCodes: string[] }> {
+  const byId = new Map(db.subjects.map((s) => [s.id, s]));
+  return sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention).map((row) => {
+    const subj = byId.get(row.subjectId);
+    const prereqCodes = subj
+      ? resolvePrerequisiteIds(subj, db.subjects)
+          .map((id) => byId.get(id)?.code)
+          .filter((c): c is string => Boolean(c))
+      : [];
+    return { ...row, prereqCodes };
+  });
+}
 
 /**
  * Default GATE CS prerequisite edges (by canonical subject code).
@@ -113,7 +129,7 @@ export function buildInterleavedDrill(
   totalQuestions = 15,
 ): InterleavedDrillItem[] {
   const target = Math.max(5, Math.min(40, Math.round(totalQuestions)));
-  const revs = sortRevisionsByUrgency(db.revisions, today);
+  const revs = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
   const picked: InterleavedDrillItem[] = [];
   const usedSubjects = new Set<string>();
 

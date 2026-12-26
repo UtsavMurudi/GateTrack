@@ -9,6 +9,7 @@ import {
   computeGoalSummary,
   ensureTimetableInitialized,
   getEffectiveGoal,
+  mirrorBlockToEntity,
   rebuildTodayPlan,
   recalculateFutureOnly,
   recomputeDayTotals,
@@ -16,14 +17,7 @@ import {
   reopenDay,
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
-import {
-  addDays,
-  applyFsrsRevisionReview,
-  findMatchingRevisionIndex,
-  maybeAutoAddChapterToRevision,
-  revertRevisionReviewByDate,
-} from '../services/spacedRepetition.js';
-import { clampDesiredRetention } from '../services/fsrs.js';
+import { addDays } from '../services/spacedRepetition.js';
 import {
   computeActivePrereqWarnings,
   computeRecommendedSubjectOrder,
@@ -259,7 +253,6 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
     const block = plan.blocks.find((b) => b.id === req.params.blockId);
     if (!block) return null;
 
-    let autoAddedRevision = false;
     let timingChanged = false;
 
     if (locked !== undefined) {
@@ -284,96 +277,12 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
       recomputeDayTotals(plan);
     }
 
-    // Mirror lecture/DPP completion and actualMinutes onto curriculum without shifting Frozen Today
-    if (block.lectureId && (status || actualMinutes !== undefined)) {
-      const subj = db.subjects.find((s) => s.id === block.subjectId);
-      const ch = subj?.chapters.find((c) => c.id === block.chapterId);
-      const lec = ch?.lectures.find((l) => l.id === block.lectureId);
-      if (subj && ch && lec) {
-        if (status && ['pending', 'completed', 'skipped'].includes(status)) {
-          lec.completed = status === 'completed';
-          lec.completedAt = block.completedAt;
-        }
-        if (actualMinutes !== undefined) {
-          lec.actualMinutes = block.actualMinutes;
-        } else if (status === 'completed' && block.actualMinutes !== undefined) {
-          lec.actualMinutes = block.actualMinutes;
-        }
-        if (status === 'completed' && lec.completed) {
-          autoAddedRevision = maybeAutoAddChapterToRevision(db, subj, ch, req.params.date);
-        }
-      }
-    }
-
-    if (block.dppId && (status || actualMinutes !== undefined)) {
-      const subj = db.subjects.find((s) => s.id === block.subjectId);
-      const dpp = subj?.dpps.find((d) => d.id === block.dppId);
-      if (dpp) {
-        if (status && ['pending', 'completed', 'skipped'].includes(status)) {
-          dpp.completed = status === 'completed';
-          dpp.completedAt = block.completedAt;
-        }
-        if (actualMinutes !== undefined) {
-          dpp.actualMinutes = block.actualMinutes;
-        } else if (status === 'completed' && block.actualMinutes !== undefined) {
-          dpp.actualMinutes = block.actualMinutes;
-        }
-      }
-    }
-
-    if (block.testId && (status || actualMinutes !== undefined)) {
-      const subj = db.subjects.find((s) => s.id === block.subjectId);
-      const test = subj?.plannedTests?.find((t) => t.id === block.testId);
-      if (test) {
-        if (status && ['pending', 'completed', 'skipped'].includes(status)) {
-          test.completed = status === 'completed';
-          test.completedAt = block.completedAt;
-        }
-        if (actualMinutes !== undefined) {
-          test.actualMinutes = block.actualMinutes;
-        } else if (status === 'completed' && block.actualMinutes !== undefined) {
-          test.actualMinutes = block.actualMinutes;
-        }
-      }
-    }
-
-    // Two-way sync: mirror revision block completion/uncheck onto Spaced Repetition queue
-    // (falls back to subject/chapter/title when a frozen block holds a stale revisionId).
-    if ((block.type === 'revision' || block.revisionId) && status && ['pending', 'completed'].includes(status)) {
-      const revIdx = findMatchingRevisionIndex(db.revisions, block);
-      if (revIdx !== -1) {
-        const rev = db.revisions[revIdx];
-        // Heal stale revisionId on the frozen block so future syncs hit exact ID directly.
-        if (block.revisionId !== rev.id) {
-          block.revisionId = rev.id;
-        }
-        if (status === 'completed') {
-          const alreadyLoggedToday = (rev.history || []).some((h) => h.date === req.params.date);
-          if (!alreadyLoggedToday || confidence !== undefined) {
-            const baseRev =
-              alreadyLoggedToday && confidence !== undefined
-                ? (revertRevisionReviewByDate(rev, req.params.date) ?? rev)
-                : rev;
-            const dr = clampDesiredRetention(db.settings.srDesiredRetention);
-            const updatedRev = applyFsrsRevisionReview(
-              baseRev,
-              confidence ?? 'medium',
-              req.params.date,
-              undefined,
-              dr,
-            );
-            db.revisions[revIdx] = updatedRev;
-            block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
-          }
-        } else if (status === 'pending') {
-          const reverted = revertRevisionReviewByDate(rev, req.params.date);
-          if (reverted) {
-            db.revisions[revIdx] = reverted;
-            block.meta = `S${reverted.stageIndex + 1} · ${reverted.intervalDays}d`;
-          }
-        }
-      }
-    }
+    // Mirror completion, actualMinutes, and revision ratings onto linked entities without shifting Frozen Today
+    const autoAddedRevision = mirrorBlockToEntity(db, block, req.params.date, {
+      status,
+      updateActualMinutes: actualMinutes !== undefined,
+      confidence,
+    });
 
     // Notice: we NEVER re-pack today's frozen plan here!
     return { plan, block, autoAddedRevision };

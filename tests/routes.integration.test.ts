@@ -106,6 +106,13 @@ describe('HTTP routes & store security/integrity integration', () => {
     });
     assert.equal(badSettings.status, 400);
 
+    const outOfRangeRetention = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ srDesiredRetention: 0.5 }),
+    });
+    assert.equal(outOfRangeRetention.status, 400);
+
     const createdSubj = await req('/api/curriculum/subjects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -738,6 +745,33 @@ describe('HTTP routes & store security/integrity integration', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Bad Stage', stageIndex: 'abc' }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req('/api/revision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Bad Stage', stageIndex: 99 }),
+        })
+      ).status,
+      400,
+    );
+    const createdTest = await req(`/api/curriculum/subjects/${subjId}/planned-tests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Mock 1', kind: 'weekly', plannedDate: '2026-12-30' }),
+    });
+    assert.equal(createdTest.status, 201);
+    const testId = (createdTest.json() as { test: { id: string } }).test.id;
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/planned-tests/${testId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ actualMinutes: 'abc' }),
         })
       ).status,
       400,

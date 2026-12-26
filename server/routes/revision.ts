@@ -13,7 +13,7 @@ import {
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
 import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
-import { buildInterleavedDrill, resolvePrerequisiteIds } from '../services/prereqs.js';
+import { buildInterleavedDrill, enrichRevisionsWithPrereqs } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 
@@ -22,16 +22,7 @@ export const revisionRouter = Router();
 revisionRouter.get('/', (_req, res) => {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
-  const byId = new Map(db.subjects.map((s) => [s.id, s]));
-  const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention).map((row) => {
-    const subj = byId.get(row.subjectId);
-    const prereqCodes = subj
-      ? resolvePrerequisiteIds(subj, db.subjects)
-          .map((id) => byId.get(id)?.code)
-          .filter((c): c is string => Boolean(c))
-      : [];
-    return { ...row, prereqCodes };
-  });
+  const rows = enrichRevisionsWithPrereqs(db, today);
   res.json({
     today,
     rows,
@@ -77,7 +68,7 @@ revisionRouter.post('/', (req, res) => {
     return;
   }
   const parsedStage =
-    stageIndex !== undefined ? parseFiniteInt(stageIndex, 0, 7) : 0;
+    stageIndex !== undefined ? parseFiniteInt(stageIndex, 0, 7, false) : 0;
   if (parsedStage === null) {
     res.status(400).json({ error: 'stageIndex must be a valid finite number between 0 and 7.' });
     return;
@@ -361,7 +352,7 @@ revisionRouter.get('/export-csv', (req, res) => {
   const isTsv = req.query.format === 'tsv';
   const sep = isTsv ? '\t' : ',';
   const ext = isTsv ? 'tsv' : 'csv';
-  const rows = sortRevisionsByUrgency(db.revisions, today);
+  const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
 
   const header = [
     'Subject',

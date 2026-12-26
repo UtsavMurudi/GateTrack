@@ -39,24 +39,24 @@ settingsRouter.patch('/', (req, res) => {
   ];
   for (const [key, min, max] of intFields) {
     if (body[key] !== undefined) {
-      const parsed = parseFiniteInt(body[key], min, max);
+      const parsed = parseFiniteInt(body[key], min, max, false);
       if (parsed === null) {
-        res.status(400).json({ error: `${key} must be a valid finite number.` });
+        res.status(400).json({ error: `${key} must be a finite integer between ${min} and ${max}.` });
         return;
       }
       (numericPatch as Record<string, number>)[key] = parsed;
     }
   }
   if (body.paceEwmaAlpha !== undefined) {
-    const parsed = parseFiniteFloat(body.paceEwmaAlpha, 0.05, 0.95);
+    const parsed = parseFiniteFloat(body.paceEwmaAlpha, 0.05, 0.95, false);
     if (parsed === null) {
-      res.status(400).json({ error: 'paceEwmaAlpha must be a valid finite number.' });
+      res.status(400).json({ error: 'paceEwmaAlpha must be between 0.05 and 0.95.' });
       return;
     }
     numericPatch.paceEwmaAlpha = parsed;
   }
   if (body.srDesiredRetention !== undefined) {
-    const parsed = parseFiniteFloat(body.srDesiredRetention, 0.85, 0.94);
+    const parsed = parseFiniteFloat(body.srDesiredRetention, 0.85, 0.94, false);
     if (parsed === null) {
       res.status(400).json({ error: 'srDesiredRetention must be between 0.85 and 0.94.' });
       return;
@@ -70,11 +70,11 @@ settingsRouter.patch('/', (req, res) => {
       res.status(400).json({ error: 'masteryWeights must be an object.' });
       return;
     }
-    const wLectures = parseFiniteFloat(body.masteryWeights.lectures, 0, 1000);
-    const wDpps = parseFiniteFloat(body.masteryWeights.dpps, 0, 1000);
-    const wPyqs = parseFiniteFloat(body.masteryWeights.pyqs, 0, 1000);
+    const wLectures = parseFiniteFloat(body.masteryWeights.lectures, 0, 1000, false);
+    const wDpps = parseFiniteFloat(body.masteryWeights.dpps, 0, 1000, false);
+    const wPyqs = parseFiniteFloat(body.masteryWeights.pyqs, 0, 1000, false);
     if (wLectures === null || wDpps === null || wPyqs === null) {
-      res.status(400).json({ error: 'masteryWeights values must be finite non-negative numbers.' });
+      res.status(400).json({ error: 'masteryWeights values must be between 0 and 1000.' });
       return;
     }
     validatedWeights = normalizeWeights({ lectures: wLectures, dpps: wDpps, pyqs: wPyqs });

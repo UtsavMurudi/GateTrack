@@ -3,18 +3,16 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import cors from 'cors';
 import type { AppBootstrapResponse } from './types.js';
 import { getDatabase, getTodayLocal, loadDatabase, saveDatabase } from './store.js';
 import { computeOverallMastery } from './services/mastery.js';
 import { computeCountdown, computeGoalSummary, ensureTimetableInitialized } from './services/scheduler.js';
-import { sortRevisionsByUrgency } from './services/spacedRepetition.js';
 import {
   buildActivityHeatmap,
   buildDoneList,
   computeNextNearestWins,
 } from './services/activity.js';
-import { resolvePrerequisiteIds } from './services/prereqs.js';
+import { enrichRevisionsWithPrereqs } from './services/prereqs.js';
 import { readGateGrindKey } from './services/gateGrindDirect.js';
 import {
   buildTickTickFocusResponse,
@@ -132,40 +130,32 @@ export function createApp(): express.Express {
 
   const app = express();
 
-  // Chrome Private Network Access preflight: only grant to explicitly allowlisted origin+route pairs.
+  // CORS + Chrome Private Network Access allowlist
   app.use((req, res, next) => {
+    const origin = req.headers.origin;
     const targetMethod =
       req.method === 'OPTIONS'
         ? String(req.headers['access-control-request-method'] || 'GET')
         : req.method;
-    if (
-      req.headers['access-control-request-private-network'] === 'true' &&
-      isAllowedOrigin(req.headers.origin, req.path, targetMethod)
-    ) {
-      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    if (!isAllowedOrigin(origin, req.path, targetMethod)) {
+      next(new Error(`Origin not allowed by GCC allowlist: ${origin}`));
+      return;
+    }
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      if (req.headers['access-control-request-private-network'] === 'true') {
+        res.setHeader('Access-Control-Allow-Private-Network', 'true');
+      }
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
     }
     next();
   });
-
-  app.use(
-    cors((req, callback) => {
-      const origin = req.headers.origin;
-      const targetMethod =
-        req.method === 'OPTIONS'
-          ? String(req.headers['access-control-request-method'] || 'GET')
-          : req.method;
-      if (isAllowedOrigin(origin, req.path, targetMethod)) {
-        callback(null, {
-          origin: true,
-          credentials: false,
-          methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-          allowedHeaders: ['Content-Type', 'Authorization'],
-        });
-      } else {
-        callback(new Error(`Origin not allowed by GCC allowlist: ${origin}`));
-      }
-    }),
-  );
 
   app.use(express.json({ limit: '5mb' }));
 
@@ -196,16 +186,7 @@ export function createApp(): express.Express {
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
     const goalSummary = computeGoalSummary(db, today);
-    const subjById = new Map(db.subjects.map((s) => [s.id, s]));
-    const revisions = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention).map((row) => {
-      const subj = subjById.get(row.subjectId);
-      const prereqCodes = subj
-        ? resolvePrerequisiteIds(subj, db.subjects)
-            .map((id) => subjById.get(id)?.code)
-            .filter((c): c is string => Boolean(c))
-        : [];
-      return { ...row, prereqCodes };
-    });
+    const revisions = enrichRevisionsWithPrereqs(db, today);
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
     const hasGateGrindKey = Boolean(readGateGrindKey());

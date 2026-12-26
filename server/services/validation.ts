@@ -6,12 +6,18 @@ export function parseFiniteInt(
   value: unknown,
   min?: number,
   max?: number,
+  clamp = true,
 ): number | null {
   if (value === null || value === undefined || typeof value === 'boolean') return null;
   if (typeof value === 'string' && !value.trim()) return null;
   const num = Number(value);
   if (!Number.isFinite(num)) return null;
   let result = Math.round(num);
+  if (!clamp) {
+    if (min !== undefined && result < min) return null;
+    if (max !== undefined && result > max) return null;
+    return result;
+  }
   if (min !== undefined) result = Math.max(min, result);
   if (max !== undefined) result = Math.min(max, result);
   return result;
@@ -21,12 +27,18 @@ export function parseFiniteFloat(
   value: unknown,
   min?: number,
   max?: number,
+  clamp = true,
 ): number | null {
   if (value === null || value === undefined || typeof value === 'boolean') return null;
   if (typeof value === 'string' && !value.trim()) return null;
   const num = Number(value);
   if (!Number.isFinite(num)) return null;
   let result = num;
+  if (!clamp) {
+    if (min !== undefined && result < min) return null;
+    if (max !== undefined && result > max) return null;
+    return result;
+  }
   if (min !== undefined) result = Math.max(min, result);
   if (max !== undefined) result = Math.min(max, result);
   return result;

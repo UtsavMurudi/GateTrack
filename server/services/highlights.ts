@@ -506,6 +506,7 @@ export function buildStatsPoster(
   const sessions = gatherUnifiedSessions(db, tzOffset).filter((s) => within(s.date));
   const weekdayAgg = WEEKDAYS_MON_FIRST.map((label) => ({ label, minutes: 0, actions: 0 }));
   const hoursBySubj = new Map<string, number>();
+  const stopwatchSubjIds = new Set<string>();
 
   let totalMinutes = 0;
   for (const s of sessions) {
@@ -514,6 +515,7 @@ export function buildStatsPoster(
     weekdayAgg[wi].minutes += s.durationMinutes;
     weekdayAgg[wi].actions += 1;
     if (s.subjectId) {
+      stopwatchSubjIds.add(s.subjectId);
       hoursBySubj.set(s.subjectId, (hoursBySubj.get(s.subjectId) ?? 0) + s.durationMinutes / 60);
     }
   }
@@ -534,8 +536,11 @@ export function buildStatsPoster(
             activeDates.add(d);
             weekdayAgg[mondayFirstWeekdayIndex(d)].actions += 1;
           }
-          if (!hoursBySubj.has(subj.id) && scope === 'all') {
-            hoursBySubj.set(subj.id, (lec.actualMinutes ?? lec.durationMinutes ?? 0) / 60);
+          if (!stopwatchSubjIds.has(subj.id) && scope === 'all') {
+            hoursBySubj.set(
+              subj.id,
+              (hoursBySubj.get(subj.id) ?? 0) + (lec.actualMinutes ?? lec.durationMinutes ?? 0) / 60,
+            );
           }
         }
       }

@@ -43,6 +43,102 @@ function normalizeListPassRule(value: unknown, fallback: ListPassRule = '2plus')
   return fallback;
 }
 
+interface SubjectSyncDelta {
+  nextSolved: number;
+  nextTarget: number;
+  inAcc: number | undefined;
+  pyqChanged: boolean;
+  accChanged: boolean;
+  checkpoints: {
+    hasIncoming: boolean;
+    prevDone: number;
+    prevTotal: number;
+    nextDone: number;
+    nextTotal: number;
+    changed: boolean;
+  };
+  mocks: {
+    hasIncoming: boolean;
+    prevCompleted: number;
+    prevTotal: number;
+    nextCompleted: number;
+    nextTotal: number;
+    avgChanged: boolean;
+    changed: boolean;
+  };
+}
+
+function computeSubjectSyncDelta(
+  matched: Subject,
+  inSubj: NonNullable<GateGrindSyncPayload['subjects']>[number],
+  apiMode: boolean,
+  overwritePyqSolved = false,
+): SubjectSyncDelta {
+  const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+  const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
+
+  const nextSolved =
+    inSubj.pyqSolved !== undefined
+      ? apiMode || overwritePyqSolved
+        ? Math.max(0, Math.round(inSubj.pyqSolved))
+        : Math.max(matched.pyqSolved, inSubj.pyqSolved)
+      : matched.pyqSolved;
+  const nextTarget =
+    inTarget !== undefined && (apiMode ? inTarget >= 0 : inTarget > 0)
+      ? apiMode
+        ? Math.max(0, Math.round(inTarget))
+        : Math.max(matched.pyqTarget, inTarget)
+      : matched.pyqTarget;
+
+  const hasCp = inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined;
+  const prevCp = matched.syllabusCheckpoints ?? { done: 0, total: 0 };
+  const nextCpDone = hasCp ? Math.max(0, inSubj.checkpointsDone ?? prevCp.done) : prevCp.done;
+  const nextCpTotal = hasCp ? Math.max(0, inSubj.checkpointsTotal ?? prevCp.total) : prevCp.total;
+
+  const hasMocks = inSubj.mocksCompleted !== undefined || inSubj.mocksTotal !== undefined;
+  const prevM = matched.mockStats ?? { completed: 0, total: 0 };
+  const nextCompleted = hasMocks
+    ? apiMode
+      ? Math.max(0, inSubj.mocksCompleted ?? 0)
+      : Math.max(prevM.completed, inSubj.mocksCompleted ?? prevM.completed)
+    : prevM.completed;
+  const nextMockTotal = hasMocks
+    ? apiMode
+      ? Math.max(0, inSubj.mocksTotal ?? 0)
+      : Math.max(prevM.total, inSubj.mocksTotal ?? prevM.total)
+    : prevM.total;
+  const avgChanged =
+    hasMocks &&
+    apiMode &&
+    inSubj.averageScore !== undefined &&
+    inSubj.averageScore !== matched.mockStats?.averageScore;
+
+  return {
+    nextSolved,
+    nextTarget,
+    inAcc,
+    pyqChanged: nextSolved !== matched.pyqSolved || nextTarget !== matched.pyqTarget,
+    accChanged: inAcc !== undefined && inAcc !== matched.pyqAccuracyPct,
+    checkpoints: {
+      hasIncoming: hasCp,
+      prevDone: prevCp.done,
+      prevTotal: prevCp.total,
+      nextDone: nextCpDone,
+      nextTotal: nextCpTotal,
+      changed: hasCp && (nextCpDone !== prevCp.done || nextCpTotal !== prevCp.total),
+    },
+    mocks: {
+      hasIncoming: hasMocks,
+      prevCompleted: prevM.completed,
+      prevTotal: prevM.total,
+      nextCompleted,
+      nextTotal: nextMockTotal,
+      avgChanged,
+      changed: hasMocks && (nextCompleted !== prevM.completed || nextMockTotal !== prevM.total || avgChanged),
+    },
+  };
+}
+
 export function previewGateGrindSync(
   db: AppDatabase,
   payload: GateGrindSyncPayload,
@@ -53,10 +149,10 @@ export function previewGateGrindSync(
 
   for (const inSubj of payload.subjects ?? []) {
     const matched = resolveIncomingSubject(inSubj.name, db.subjects);
-    const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
-    const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
 
     if (!matched) {
+      const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+      const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
       counts.added += 1;
       const extras: string[] = [];
       if (inAcc !== undefined) extras.push(`acc ${inAcc}%`);
@@ -75,21 +171,8 @@ export function previewGateGrindSync(
       continue;
     }
 
-    const nextSolved =
-      inSubj.pyqSolved !== undefined
-        ? apiMode
-          ? Math.max(0, Math.round(inSubj.pyqSolved))
-          : Math.max(matched.pyqSolved, inSubj.pyqSolved)
-        : matched.pyqSolved;
-    const nextTarget =
-      inTarget !== undefined && (apiMode ? inTarget >= 0 : inTarget > 0)
-        ? apiMode
-          ? Math.max(0, Math.round(inTarget))
-          : Math.max(matched.pyqTarget, inTarget)
-        : matched.pyqTarget;
-
-    const pyqChanged = nextSolved !== matched.pyqSolved || nextTarget !== matched.pyqTarget;
-    if (pyqChanged) {
+    const d = computeSubjectSyncDelta(matched, inSubj, apiMode);
+    if (d.pyqChanged) {
       counts.updated += 1;
       items.push({
         id: createId('diff'),
@@ -99,9 +182,9 @@ export function previewGateGrindSync(
         resolvedSubjectId: matched.id,
         resolvedSubjectName: matched.name,
         path: `${matched.name} / PYQs`,
-        summary: `PYQs ${matched.pyqSolved}/${matched.pyqTarget} -> ${nextSolved}/${nextTarget}`,
+        summary: `PYQs ${matched.pyqSolved}/${matched.pyqTarget} -> ${d.nextSolved}/${d.nextTarget}`,
         before: { pyqSolved: matched.pyqSolved, pyqTarget: matched.pyqTarget },
-        after: { pyqSolved: nextSolved, pyqTarget: nextTarget },
+        after: { pyqSolved: d.nextSolved, pyqTarget: d.nextTarget },
         preservedFields: ['pyqLogs', 'notes'],
       });
     } else {
@@ -118,7 +201,7 @@ export function previewGateGrindSync(
       });
     }
 
-    if (inAcc !== undefined && inAcc !== matched.pyqAccuracyPct) {
+    if (d.accChanged) {
       counts.updated += 1;
       items.push({
         id: createId('diff'),
@@ -128,64 +211,45 @@ export function previewGateGrindSync(
         resolvedSubjectId: matched.id,
         resolvedSubjectName: matched.name,
         path: `${matched.name} / Accuracy`,
-        summary: `PYQ accuracy ${matched.pyqAccuracyPct !== undefined ? `${matched.pyqAccuracyPct}%` : '—'} -> ${inAcc}%`,
+        summary: `PYQ accuracy ${matched.pyqAccuracyPct !== undefined ? `${matched.pyqAccuracyPct}%` : '—'} -> ${d.inAcc}%`,
         before: { pyqAccuracyPct: matched.pyqAccuracyPct },
-        after: { pyqAccuracyPct: inAcc },
+        after: { pyqAccuracyPct: d.inAcc },
       });
     }
 
-    if (inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined) {
-      const prevCp = matched.syllabusCheckpoints ?? { done: 0, total: 0 };
-      const nextDone = Math.max(0, inSubj.checkpointsDone ?? prevCp.done);
-      const nextTotal = Math.max(0, inSubj.checkpointsTotal ?? prevCp.total);
-      if (nextDone !== prevCp.done || nextTotal !== prevCp.total) {
-        counts.updated += 1;
-        items.push({
-          id: createId('diff'),
-          kind: 'progress',
-          status: 'updated',
-          subjectName: inSubj.name,
-          resolvedSubjectId: matched.id,
-          resolvedSubjectName: matched.name,
-          path: `${matched.name} / Checkpoints`,
-          summary: `Checkpoints ${prevCp.done}/${prevCp.total} -> ${nextDone}/${nextTotal}`,
-          before: { checkpointsDone: prevCp.done, checkpointsTotal: prevCp.total },
-          after: { checkpointsDone: nextDone, checkpointsTotal: nextTotal },
-        });
-      }
+    if (d.checkpoints.changed) {
+      counts.updated += 1;
+      items.push({
+        id: createId('diff'),
+        kind: 'progress',
+        status: 'updated',
+        subjectName: inSubj.name,
+        resolvedSubjectId: matched.id,
+        resolvedSubjectName: matched.name,
+        path: `${matched.name} / Checkpoints`,
+        summary: `Checkpoints ${d.checkpoints.prevDone}/${d.checkpoints.prevTotal} -> ${d.checkpoints.nextDone}/${d.checkpoints.nextTotal}`,
+        before: { checkpointsDone: d.checkpoints.prevDone, checkpointsTotal: d.checkpoints.prevTotal },
+        after: { checkpointsDone: d.checkpoints.nextDone, checkpointsTotal: d.checkpoints.nextTotal },
+      });
     }
 
-    if (inSubj.mocksCompleted !== undefined || inSubj.mocksTotal !== undefined) {
-      const prevC = matched.mockStats?.completed ?? 0;
-      const prevT = matched.mockStats?.total ?? 0;
-      const nextC = apiMode
-        ? Math.max(0, inSubj.mocksCompleted ?? 0)
-        : Math.max(prevC, inSubj.mocksCompleted ?? prevC);
-      const nextT = apiMode
-        ? Math.max(0, inSubj.mocksTotal ?? 0)
-        : Math.max(prevT, inSubj.mocksTotal ?? prevT);
-      const avgChanged =
-        apiMode &&
-        inSubj.averageScore !== undefined &&
-        inSubj.averageScore !== matched.mockStats?.averageScore;
-      if (nextC !== prevC || nextT !== prevT || avgChanged) {
-        counts.updated += 1;
-        items.push({
-          id: createId('diff'),
-          kind: 'mock',
-          status: 'updated',
-          subjectName: inSubj.name,
-          resolvedSubjectId: matched.id,
-          resolvedSubjectName: matched.name,
-          path: `${matched.name} / Mocks`,
-          summary:
-            nextC !== prevC || nextT !== prevT
-              ? `Mocks ${prevC}/${prevT} -> ${nextC}/${nextT}${avgChanged ? ` · avg ${matched.mockStats?.averageScore ?? '—'} -> ${inSubj.averageScore}` : ''}`
-              : `Mocks avg ${matched.mockStats?.averageScore ?? '—'} -> ${inSubj.averageScore}`,
-          before: { completed: prevC, total: prevT, averageScore: matched.mockStats?.averageScore },
-          after: { completed: nextC, total: nextT, averageScore: inSubj.averageScore ?? matched.mockStats?.averageScore },
-        });
-      }
+    if (d.mocks.changed) {
+      counts.updated += 1;
+      items.push({
+        id: createId('diff'),
+        kind: 'mock',
+        status: 'updated',
+        subjectName: inSubj.name,
+        resolvedSubjectId: matched.id,
+        resolvedSubjectName: matched.name,
+        path: `${matched.name} / Mocks`,
+        summary:
+          d.mocks.nextCompleted !== d.mocks.prevCompleted || d.mocks.nextTotal !== d.mocks.prevTotal
+            ? `Mocks ${d.mocks.prevCompleted}/${d.mocks.prevTotal} -> ${d.mocks.nextCompleted}/${d.mocks.nextTotal}${d.mocks.avgChanged ? ` · avg ${matched.mockStats?.averageScore ?? '—'} -> ${inSubj.averageScore}` : ''}`
+            : `Mocks avg ${matched.mockStats?.averageScore ?? '—'} -> ${inSubj.averageScore}`,
+        before: { completed: d.mocks.prevCompleted, total: d.mocks.prevTotal, averageScore: matched.mockStats?.averageScore },
+        after: { completed: d.mocks.nextCompleted, total: d.mocks.nextTotal, averageScore: inSubj.averageScore ?? matched.mockStats?.averageScore },
+      });
     }
   }
 
@@ -315,38 +379,8 @@ export function isGateGrindSyncNoOp(
   for (const inSubj of payload.subjects ?? []) {
     const matched = resolveIncomingSubject(inSubj.name, db.subjects);
     if (!matched) return false;
-    const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
-    const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
-    const nextSolved =
-      inSubj.pyqSolved !== undefined
-        ? apiMode
-          ? Math.max(0, Math.round(inSubj.pyqSolved))
-          : Math.max(matched.pyqSolved, inSubj.pyqSolved)
-        : matched.pyqSolved;
-    const nextTarget =
-      inTarget !== undefined && (apiMode ? inTarget >= 0 : inTarget > 0)
-        ? apiMode
-          ? Math.max(0, Math.round(inTarget))
-          : Math.max(matched.pyqTarget, inTarget)
-        : matched.pyqTarget;
-    if (nextSolved !== matched.pyqSolved || nextTarget !== matched.pyqTarget) return false;
-    if (inAcc !== undefined && inAcc !== matched.pyqAccuracyPct) return false;
-    if (inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined) {
-      const prevCp = matched.syllabusCheckpoints ?? { done: 0, total: 0 };
-      if (
-        Math.max(0, inSubj.checkpointsDone ?? prevCp.done) !== prevCp.done ||
-        Math.max(0, inSubj.checkpointsTotal ?? prevCp.total) !== prevCp.total
-      ) {
-        return false;
-      }
-    }
-    if (inSubj.mocksCompleted !== undefined || inSubj.mocksTotal !== undefined) {
-      const prevM = matched.mockStats ?? { completed: 0, total: 0 };
-      const nextC = apiMode ? Math.max(0, inSubj.mocksCompleted ?? 0) : Math.max(prevM.completed, inSubj.mocksCompleted ?? prevM.completed);
-      const nextT = apiMode ? Math.max(0, inSubj.mocksTotal ?? 0) : Math.max(prevM.total, inSubj.mocksTotal ?? prevM.total);
-      if (nextC !== prevM.completed || nextT !== prevM.total) return false;
-      if (apiMode && inSubj.averageScore !== undefined && inSubj.averageScore !== prevM.averageScore) return false;
-    }
+    const d = computeSubjectSyncDelta(matched, inSubj, apiMode);
+    if (d.pyqChanged || d.accChanged || d.checkpoints.changed || d.mocks.changed) return false;
   }
 
   const hasSnapshotData =
@@ -466,14 +500,13 @@ export function applyGateGrindSync(
   const apiMode = isGateGrindApiPayload(payload);
 
   for (const inSubj of payload.subjects ?? []) {
-    const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
-    const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
-    const hasCheckpoints =
-      inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined;
-
     let subject = resolveIncomingSubject(inSubj.name, db.subjects);
 
     if (!subject) {
+      const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+      const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
+      const hasCheckpoints =
+        inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined;
       subject = {
         id: createId('subj'),
         code: (inSubj.code || deriveSubjectCode(inSubj.name)).toUpperCase(),
@@ -519,24 +552,13 @@ export function applyGateGrindSync(
       continue;
     }
 
+    const d = computeSubjectSyncDelta(subject, inSubj, apiMode, overwritePyqSolved);
     let updated = false;
     const prevSolved = subject.pyqSolved;
-    const nextSolved =
-      inSubj.pyqSolved !== undefined
-        ? apiMode || overwritePyqSolved
-          ? Math.max(0, Math.round(inSubj.pyqSolved))
-          : Math.max(prevSolved, inSubj.pyqSolved)
-        : prevSolved;
-    const nextTarget =
-      inTarget !== undefined && (apiMode ? inTarget >= 0 : inTarget > 0)
-        ? apiMode
-          ? Math.max(0, Math.round(inTarget))
-          : Math.max(subject.pyqTarget, inTarget)
-        : subject.pyqTarget;
 
-    if (nextSolved !== prevSolved) {
-      const delta = nextSolved - prevSolved;
-      subject.pyqSolved = nextSolved;
+    if (d.nextSolved !== prevSolved) {
+      const delta = d.nextSolved - prevSolved;
+      subject.pyqSolved = d.nextSolved;
       subject.pyqLogs.push({
         id: createId('pyq'),
         subjectId: subject.id,
@@ -546,52 +568,34 @@ export function applyGateGrindSync(
         note:
           inSubj.note ||
           (delta > 0
-            ? `Synced delta from GATE Grind (${prevSolved} -> ${nextSolved})`
-            : `Corrected from GATE Grind API snapshot (${prevSolved} -> ${nextSolved})`),
+            ? `Synced delta from GATE Grind (${prevSolved} -> ${d.nextSolved})`
+            : `Corrected from GATE Grind API snapshot (${prevSolved} -> ${d.nextSolved})`),
       });
       updated = true;
     }
-    if (nextTarget !== subject.pyqTarget) {
-      subject.pyqTarget = nextTarget;
+    if (d.nextTarget !== subject.pyqTarget) {
+      subject.pyqTarget = d.nextTarget;
       updated = true;
     }
-    if (inAcc !== undefined && inAcc !== subject.pyqAccuracyPct) {
-      subject.pyqAccuracyPct = inAcc;
+    if (d.accChanged) {
+      subject.pyqAccuracyPct = d.inAcc;
       updated = true;
     }
-    if (hasCheckpoints) {
-      const prevCp = subject.syllabusCheckpoints ?? { done: 0, total: 0 };
-      const nextCp = {
-        done: Math.max(0, inSubj.checkpointsDone ?? prevCp.done),
-        total: Math.max(0, inSubj.checkpointsTotal ?? prevCp.total),
+    if (d.checkpoints.changed) {
+      subject.syllabusCheckpoints = {
+        done: d.checkpoints.nextDone,
+        total: d.checkpoints.nextTotal,
       };
-      if (nextCp.done !== prevCp.done || nextCp.total !== prevCp.total) {
-        subject.syllabusCheckpoints = nextCp;
-        updated = true;
-      }
+      updated = true;
     }
-
-    if (inSubj.mocksCompleted !== undefined || inSubj.mocksTotal !== undefined) {
-      const prev = subject.mockStats ?? { completed: 0, total: 0 };
-      const nextCompleted = apiMode
-        ? Math.max(0, inSubj.mocksCompleted ?? 0)
-        : Math.max(prev.completed, inSubj.mocksCompleted ?? prev.completed);
-      const nextTotal = apiMode
-        ? Math.max(0, inSubj.mocksTotal ?? 0)
-        : Math.max(prev.total, inSubj.mocksTotal ?? prev.total);
-      if (
-        nextCompleted !== prev.completed ||
-        nextTotal !== prev.total ||
-        (apiMode && inSubj.averageScore !== undefined && inSubj.averageScore !== prev.averageScore)
-      ) {
-        subject.mockStats = {
-          completed: nextCompleted,
-          total: nextTotal,
-          averageScore: inSubj.averageScore ?? prev.averageScore,
-          lastUpdatedAt: nowIso,
-        };
-        updated = true;
-      }
+    if (d.mocks.changed) {
+      subject.mockStats = {
+        completed: d.mocks.nextCompleted,
+        total: d.mocks.nextTotal,
+        averageScore: inSubj.averageScore ?? subject.mockStats?.averageScore,
+        lastUpdatedAt: nowIso,
+      };
+      updated = true;
     }
 
     subject.lastSyncedAt = nowIso;

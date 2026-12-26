@@ -22,6 +22,7 @@ import {
 import { ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Lock, Play, Sparkles, Upload, X } from 'lucide-react';
 import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
 import { DoneListAndWinsCard } from './dashboard/DoneListAndWinsCard';
+import { OnThisDayCard } from './highlights/OnThisDayCard';
 
 export interface DashboardViewProps {
   data: AppBootstrapResponse;
@@ -777,6 +778,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               nextWins={data.nextNearestWins ?? []}
               onNavigate={onNavigate}
             />
+          </div>
+          <div className="col-span-12">
+            <OnThisDayCard onNavigate={onNavigate} />
           </div>
         </div>
       )}

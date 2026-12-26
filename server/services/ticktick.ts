@@ -131,7 +131,8 @@ interface RawTickTickFocusItem {
   note?: string;
   startTime?: string;
   endTime?: string;
-  duration?: number; // seconds or minutes depending on API payload
+  duration?: number; // Open API docs specify seconds; live type=1 payload returns milliseconds
+  pauseDuration?: number; // seconds
   type?: number; // 0 = pomodoro (legacy/ignored), 1 = stopwatch
   tags?: string[];
   tasks?: RawTickTickFocusTask[];
@@ -143,18 +144,42 @@ export interface TickTickFetchDeps {
 }
 
 function durationToMinutes(raw: RawTickTickFocusItem): number {
-  if (raw.startTime && raw.endTime) {
-    const start = Date.parse(raw.startTime);
-    const end = Date.parse(raw.endTime);
-    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
-      return Math.max(1, Math.round((end - start) / 60_000));
-    }
+  const start = raw.startTime ? Date.parse(raw.startTime) : Number.NaN;
+  const end = raw.endTime ? Date.parse(raw.endTime) : Number.NaN;
+  const wallSeconds =
+    Number.isFinite(start) && Number.isFinite(end) && end > start
+      ? (end - start) / 1000
+      : null;
+  const hasDuration =
+    typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration > 0;
+  const hasPause =
+    typeof raw.pauseDuration === 'number' && Number.isFinite(raw.pauseDuration) && raw.pauseDuration >= 0;
+
+  let activeSeconds: number | null = null;
+  if (hasDuration && wallSeconds !== null && hasPause) {
+    // Disambiguate duration units (ms in live type=1 responses vs seconds in Open API docs)
+    // by comparing against (wallSeconds - pauseSeconds).
+    const pauseSeconds =
+      raw.pauseDuration! > wallSeconds + 1 ? raw.pauseDuration! / 1000 : raw.pauseDuration!;
+    const expectedSeconds = Math.max(0, wallSeconds - pauseSeconds);
+    const diffAsSeconds = Math.abs(raw.duration! - expectedSeconds);
+    const diffAsMillis = Math.abs(raw.duration! / 1000 - expectedSeconds);
+    activeSeconds = diffAsMillis < diffAsSeconds ? raw.duration! / 1000 : raw.duration!;
+  } else if (hasDuration) {
+    const isMillis = wallSeconds !== null && raw.duration! > wallSeconds + 1;
+    activeSeconds = isMillis ? raw.duration! / 1000 : raw.duration!;
+  } else if (wallSeconds !== null) {
+    const pauseSeconds = hasPause
+      ? raw.pauseDuration! > wallSeconds + 1
+        ? raw.pauseDuration! / 1000
+        : raw.pauseDuration!
+      : 0;
+    activeSeconds = Math.max(0, wallSeconds - pauseSeconds);
   }
-  if (typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration > 0) {
-    // TickTick Open API defines duration in seconds.
-    return Math.max(1, Math.round(raw.duration / 60));
-  }
-  return 25;
+
+  if (activeSeconds === null) return 25;
+  // TickTick floors each focus session's active seconds to whole minutes.
+  return Math.max(1, Math.floor(activeSeconds / 60));
 }
 
 const MISSING_TASK_TTL_MS = 24 * 60 * 60_000;

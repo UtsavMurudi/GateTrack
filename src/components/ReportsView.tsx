@@ -450,7 +450,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Iconic Last.fm full 24-slice solid circular clock wheel with smooth per-slice + radial gradation
+  // Iconic Last.fm full 24-slice solid circular clock wheel with shared radial gradation:
+  // light ice-blue at the inner base -> vibrant cobalt blue at the outer tip.
   const renderListeningClock = () => {
     const size = 256;
     const cx = size / 2;
@@ -458,26 +459,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const innerR = 46;
     const outerMaxR = 122;
     const hourly = report?.hourlyMinutes ?? Array.from({ length: 24 }, () => 0);
-
-    // Smooth continuous blue ramp from pale ice-blue (lowest active hour) -> vibrant cobalt (peak).
-    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    const activeHours = hourly.filter((m) => m > 0);
-    const minActive = activeHours.length > 0 ? Math.min(...activeHours) : 0;
-    const span = Math.max(1, clockMax - minActive);
-
-    const sliceStops = (ratio: number) => {
-      // ratio in [0, 1] normalized between minActive and clockMax
-      const t = Math.max(0, Math.min(1, ratio));
-      const hue = lerp(212, 220, t);
-      const sat = lerp(92, 100, t);
-      // Outer tip matches exact Last.fm intensity; inner edge sits slightly deeper/softer for silky gradation.
-      const outerLight = lerp(84, 52, t);
-      const innerLight = lerp(70, 38, t);
-      return {
-        inner: `hsl(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${innerLight.toFixed(1)}%)`,
-        outer: `hsl(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${outerLight.toFixed(1)}%)`,
-      };
-    };
+    const sharedGradId = `${clockGradPrefix}-radial`;
 
     return (
       <svg
@@ -488,24 +470,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         aria-label="24-hour radial study clock showing minutes studied in each hour"
       >
         <defs>
-          {hourly.map((mins, h) => {
-            if (mins <= 0) return null;
-            const norm = activeHours.length <= 1 ? 1 : (mins - minActive) / span;
-            const { inner, outer } = sliceStops(norm);
-            return (
-              <radialGradient
-                key={`grad-${h}`}
-                id={`${clockGradPrefix}-h-${h}`}
-                gradientUnits="userSpaceOnUse"
-                cx={cx}
-                cy={cy}
-                r={outerMaxR}
-              >
-                <stop offset={(innerR / outerMaxR).toFixed(3)} stopColor={inner} />
-                <stop offset="1" stopColor={outer} />
-              </radialGradient>
-            );
-          })}
+          <radialGradient
+            id={sharedGradId}
+            gradientUnits="userSpaceOnUse"
+            cx={cx}
+            cy={cy}
+            r={outerMaxR}
+          >
+            <stop offset={(innerR / outerMaxR).toFixed(3)} stopColor="#c7e1ff" />
+            <stop offset="0.60" stopColor="#7cb4ff" />
+            <stop offset="0.78" stopColor="#2e7dff" />
+            <stop offset="1" stopColor="#005eff" />
+          </radialGradient>
         </defs>
 
         {/* 24 full dark sector background slices */}
@@ -523,7 +499,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           );
         })}
 
-        {/* Active blue radial slices with continuous per-slice + radial gradation */}
+        {/* Active blue radial slices sharing the inner-light -> outer-deep radial gradient */}
         {hourly.map((mins, h) => {
           const startDeg = h * 15;
           const endDeg = (h + 1) * 15;
@@ -552,7 +528,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               {mins > 0 && (
                 <path
                   d={annularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg)}
-                  fill={`url(#${clockGradPrefix}-h-${h})`}
+                  fill={`url(#${sharedGradId})`}
                   stroke="var(--rpt-wheel-gap)"
                   strokeWidth={1.4}
                 />
@@ -1119,7 +1095,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   display: 'inline-block',
                   width: '56px',
                   height: '7px',
-                  background: 'linear-gradient(90deg, hsl(212, 92%, 84%), hsl(216, 96%, 68%), hsl(220, 100%, 52%))',
+                  background: 'linear-gradient(90deg, #c7e1ff, #7cb4ff, #2e7dff, #005eff)',
                 }}
               />
               <span>Peak</span>

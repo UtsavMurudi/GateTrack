@@ -2,19 +2,15 @@
 
 :root,
 [data-theme="dark"] {
-  --rpt-bar-cur: #4f8ef7;
-  --rpt-bar-prev: #1c2c42;
-  --rpt-bar-best-cap: #9ac5ff;
-  --rpt-wheel-empty: #151920;
-  --rpt-wheel-gap: #0c0e11;
-  --rpt-wheel-step-1: #93c5fd;
-  --rpt-wheel-step-2: #60a5fa;
-  --rpt-wheel-step-3: #3b82f6;
-  --rpt-wheel-peak: #1d6fff;
-  --rpt-hub-bg: #0c0e11;
-  --rpt-tt: #4f8ef7;
+  --rpt-bar-cur: #f94e4e;
+  --rpt-bar-prev: #591c1e;
+  --rpt-bar-best-cap: #ff9e9e;
+  --rpt-wheel-empty: #171717;
+  --rpt-wheel-gap: #060606;
+  --rpt-hub-bg: #060606;
+  --rpt-tt: #f94e4e;
   --rpt-sw: #4ade80;
-  --rpt-best-line: #9ac5ff;
+  --rpt-best-line: #ff8a8a;
   --rpt-avg-line: #4ade80;
   --rpt-hatch: rgba(138, 157, 180, 0.2);
   --rpt-pin: #ffe066;
@@ -28,19 +24,15 @@
 }
 
 [data-theme="light"] {
-  --rpt-bar-cur: #2563eb;
-  --rpt-bar-prev: #d5e2f2;
-  --rpt-bar-best-cap: #1d4ed8;
+  --rpt-bar-cur: #e13b3b;
+  --rpt-bar-prev: #f2c6c6;
+  --rpt-bar-best-cap: #b91c1c;
   --rpt-wheel-empty: #eef2f7;
   --rpt-wheel-gap: #ffffff;
-  --rpt-wheel-step-1: #93c5fd;
-  --rpt-wheel-step-2: #60a5fa;
-  --rpt-wheel-step-3: #3b82f6;
-  --rpt-wheel-peak: #1d4ed8;
   --rpt-hub-bg: #ffffff;
-  --rpt-tt: #2563eb;
+  --rpt-tt: #e13b3b;
   --rpt-sw: #15803d;
-  --rpt-best-line: #1d4ed8;
+  --rpt-best-line: #b91c1c;
   --rpt-avg-line: #15803d;
   --rpt-hatch: rgba(110, 128, 149, 0.2);
   --rpt-pin: #ffe066;

@@ -31,8 +31,6 @@ import {
   FieldSelect,
   InfoTip,
   PanelFrame,
-  RangeSlider,
-  Sparkline,
   StatusDot,
   ActionButton,
 } from './ui';
@@ -48,8 +46,6 @@ export interface RevisionViewProps {
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
 }
 
-const DECAY_THRESHOLDS = [90, 80, 70, 50] as const;
-
 const RSD_TOOLTIP_TEXT =
   'R (Retrievability): chance you still recall this chapter today.\nS (Stability): days for R to drop from 100% → 90%.\nD (Difficulty): 1–10 score (lower = easier).';
 
@@ -58,6 +54,274 @@ function formatDecayDays(days: number): string {
   if (days < 10) return `${(Math.round(days * 10) / 10).toFixed(1).replace(/\.0$/, '')}d`;
   return `${Math.round(days)}d`;
 }
+
+function formatRelativeDays(days: number): string {
+  if (days <= 0) return 'Already passed';
+  const rounded = Math.round(days);
+  if (rounded === 0) return 'Today';
+  if (rounded === 1) return 'Tomorrow';
+  if (rounded < 60) return `in ${rounded} days`;
+  const months = Math.round(rounded / 30);
+  return months === 1 ? 'in ~1 month' : `in ~${months} months`;
+}
+
+function difficultyLabel(difficulty: number): string {
+  if (difficulty < 4) return 'easy';
+  if (difficulty < 6.5) return 'moderate';
+  return 'hard';
+}
+
+function buildOutlookMilestones(goalPct: number): Array<{ pct: number; meaning: string; isGoal: boolean }> {
+  return [
+    { pct: goalPct, meaning: 'Your goal', isGoal: true },
+    { pct: 80, meaning: 'Fading', isGoal: false },
+    { pct: 70, meaning: 'Fuzzy', isGoal: false },
+    { pct: 50, meaning: 'Half-forgotten', isGoal: false },
+  ];
+}
+
+interface ForgettingCurveProps {
+  chapterTitle: string;
+  lastRevisedDate: string;
+  stability: number;
+  elapsedDays: number;
+  goalPct: number;
+  rTodayPct: number;
+  daysToGoalTotal: number;
+}
+
+const ForgettingCurve: React.FC<ForgettingCurveProps> = ({
+  chapterTitle,
+  lastRevisedDate,
+  stability,
+  elapsedDays,
+  goalPct,
+  rTodayPct,
+  daysToGoalTotal,
+}) => {
+  const width = 640;
+  const height = 132;
+  const padL = 40;
+  const padR = 16;
+  const padT = 16;
+  const padB = 24;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const minY = rTodayPct < 65 ? Math.max(0, Math.floor(rTodayPct / 10) * 10) : 65;
+  const maxY = 100;
+  const ySpan = Math.max(10, maxY - minY);
+
+  const horizonDays = Math.max(
+    14,
+    Math.ceil(
+      Math.max(
+        elapsedDays * 1.35,
+        daysForRetrievability(stability, 0.72),
+        daysToGoalTotal * 1.5,
+      ),
+    ),
+  );
+
+  const xOf = (d: number) => padL + (Math.min(horizonDays, Math.max(0, d)) / horizonDays) * plotW;
+  const yOf = (pct: number) => padT + ((maxY - Math.min(maxY, Math.max(minY, pct))) / ySpan) * plotH;
+
+  const samples = 40;
+  const curveCoords = Array.from({ length: samples + 1 }, (_, i) => {
+    const d = (horizonDays * i) / samples;
+    const pct = computeRetrievability(d, stability) * 100;
+    return { d, pct, x: xOf(d), y: yOf(pct) };
+  });
+
+  const linePath = curveCoords
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+  const baseLineY = padT + plotH;
+  const areaPath = `${linePath} L ${curveCoords[curveCoords.length - 1].x.toFixed(1)} ${baseLineY.toFixed(1)} L ${curveCoords[0].x.toFixed(1)} ${baseLineY.toFixed(1)} Z`;
+
+  const yTicks: number[] = [];
+  for (let v = Math.ceil(minY / 10) * 10; v <= 100; v += 10) {
+    if (Math.abs(v - goalPct) >= 3) yTicks.push(v);
+  }
+  const goalY = yOf(goalPct);
+
+  const showToday = elapsedDays <= horizonDays;
+  const todayX = xOf(elapsedDays);
+  const todayY = yOf(computeRetrievability(elapsedDays, stability) * 100);
+  const todayLabelRight = todayX > width - 110;
+
+  const showGoalCross = elapsedDays < daysToGoalTotal && daysToGoalTotal <= horizonDays;
+  const goalCrossX = xOf(daysToGoalTotal);
+  const goalCrossDate = addDays(lastRevisedDate, Math.ceil(daysToGoalTotal));
+
+  const midDay = Math.round(horizonDays / 2);
+
+  return (
+    <div className="flex-col" style={{ gap: '4px' }}>
+      <div className="flex-between flex-wrap gap-2 text-dim tabular-nums" style={{ fontSize: '10px' }}>
+        <div className="flex-row gap-3 flex-wrap" style={{ alignItems: 'center' }}>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <span style={{ display: 'inline-block', width: '12px', height: '2px', background: 'var(--sky-pop)' }} />
+            Recall curve
+          </span>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <span style={{ display: 'inline-block', width: '12px', borderTop: '1.5px dashed var(--status-warning)' }} />
+            {goalPct}% goal
+          </span>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <span style={{ display: 'inline-block', width: '7px', height: '7px', borderRadius: '9999px', background: 'var(--control-selected-line)' }} />
+            Today ({rTodayPct}%)
+          </span>
+        </div>
+        <span>Next {horizonDays} days from review</span>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        height={height}
+        role="img"
+        aria-label={`Forgetting curve for ${chapterTitle} showing estimated recall from day 0 to day ${horizonDays} against ${goalPct}% goal`}
+        style={{
+          display: 'block',
+          background: 'var(--bg-container)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-panel)',
+        }}
+      >
+        {yTicks.map((tick) => {
+          const y = yOf(tick);
+          return (
+            <g key={tick}>
+              <line
+                x1={padL}
+                y1={y}
+                x2={width - padR}
+                y2={y}
+                stroke="var(--border-subtle)"
+                strokeWidth={1}
+              />
+              <text
+                x={padL - 6}
+                y={y + 3}
+                textAnchor="end"
+                fill="var(--text-muted)"
+                style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}
+              >
+                {tick}%
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Goal reference line */}
+        <line
+          x1={padL}
+          y1={goalY}
+          x2={width - padR}
+          y2={goalY}
+          stroke="var(--status-warning)"
+          strokeWidth={1.25}
+          strokeDasharray="5 4"
+        />
+        <text
+          x={padL - 6}
+          y={goalY + 3}
+          textAnchor="end"
+          fill="var(--status-warning)"
+          style={{ fontSize: '9.5px', fontWeight: 700, fontFamily: 'var(--font-mono)' }}
+        >
+          {goalPct}%
+        </text>
+        <text
+          x={width - padR - 2}
+          y={goalY - 4}
+          textAnchor="end"
+          fill="var(--status-warning)"
+          style={{ fontSize: '9px', fontFamily: 'var(--font-mono)' }}
+        >
+          {goalPct}% goal
+        </text>
+
+        {/* Area + recall curve */}
+        <path d={areaPath} fill="var(--sky-pop)" fillOpacity={0.11} />
+        <path
+          d={linePath}
+          fill="none"
+          stroke="var(--sky-pop)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+
+        {/* Goal crossing marker */}
+        {showGoalCross && (
+          <circle
+            cx={goalCrossX}
+            cy={goalY}
+            r={4}
+            fill="var(--bg-container)"
+            stroke="var(--status-warning)"
+            strokeWidth={2}
+          >
+            <title>{`Crosses ${goalPct}% goal on ${formatDateShort(goalCrossDate)} (day ${Math.round(daysToGoalTotal)})`}</title>
+          </circle>
+        )}
+
+        {/* Today vertical hairline + marker */}
+        {showToday && (
+          <g>
+            <line
+              x1={todayX}
+              y1={padT}
+              x2={todayX}
+              y2={baseLineY}
+              stroke="var(--control-selected-line)"
+              strokeOpacity={0.45}
+              strokeDasharray="2 3"
+              strokeWidth={1}
+            />
+            <circle
+              cx={todayX}
+              cy={todayY}
+              r={4.5}
+              fill="var(--control-selected-line)"
+              stroke="var(--bg-container)"
+              strokeWidth={1.5}
+            >
+              <title>{`Today (day ${elapsedDays}): ~${rTodayPct}% estimated recall`}</title>
+            </circle>
+            <text
+              x={todayLabelRight ? todayX - 8 : todayX + 8}
+              y={Math.max(padT + 10, todayY - 6)}
+              textAnchor={todayLabelRight ? 'end' : 'start'}
+              fill="var(--text-primary)"
+              style={{ fontSize: '9.5px', fontWeight: 600, fontFamily: 'var(--font-mono)' }}
+            >
+              Today · {rTodayPct}%
+            </text>
+          </g>
+        )}
+
+        {/* X-axis ticks */}
+        <line x1={padL} y1={baseLineY} x2={width - padR} y2={baseLineY} stroke="var(--border-subtle)" strokeWidth={1} />
+        <text x={padL} y={height - 7} textAnchor="start" fill="var(--text-muted)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
+          Reviewed (0d)
+        </text>
+        <text x={padL + plotW / 2} y={height - 7} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
+          {midDay}d
+        </text>
+        <text x={width - padR} y={height - 7} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
+          {horizonDays}d
+        </text>
+      </svg>
+
+      <div className="text-dim" style={{ fontSize: '10.5px', lineHeight: 1.4 }}>
+        Shows how estimated recall fades each day after your last review if you don&apos;t revise again. Reviewing before the curve crosses the {goalPct}% goal line resets it upward and slows future fading.
+      </div>
+    </div>
+  );
+};
 
 const CONF_OPTIONS: ReadonlyArray<{
   level: ConfidenceLevel;
@@ -162,7 +426,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [filterMode, setFilterMode] = useState<'all' | 'due' | 'overdue'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [customRetentionPct, setCustomRetentionPct] = useState<number>(80);
   const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
 
   const loadInterleaved = async () => {
@@ -988,9 +1251,8 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                             <div className="text-bright" style={{ fontWeight: 600 }}>
                               {row.chapterTitle}
                             </div>
-                            <div className="font-mono-tech text-dim flex-row gap-2 flex-wrap tabular-nums" style={{ fontSize: '10px', alignItems: 'center' }}>
-                              <span>{row.subjectName}</span>
-                              <span>·</span>
+                            <div className="font-mono-tech text-dim flex-row flex-wrap tabular-nums" style={{ fontSize: '10px', alignItems: 'center', gap: '2px 8px' }}>
+                              <span style={{ whiteSpace: 'nowrap' }}>{row.subjectName}</span>
                               <button
                                 type="button"
                                 onClick={() => openDateEditor(row.id)}
@@ -1006,6 +1268,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                                   textDecoration: 'underline',
                                   textUnderlineOffset: '2px',
                                   cursor: 'pointer',
+                                  whiteSpace: 'nowrap',
                                 }}
                               >
                                 Completed {row.completedDate ?? row.lastRevisedDate}
@@ -1013,9 +1276,9 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                               {(row.totalRevisions || 0) > 0 &&
                                 row.completedDate &&
                                 row.completedDate !== row.lastRevisedDate && (
-                                  <span>· Revised {row.lastRevisedDate}</span>
+                                  <span style={{ whiteSpace: 'nowrap' }}>· Revised {row.lastRevisedDate}</span>
                                 )}
-                              <span>
+                              <span style={{ whiteSpace: 'nowrap' }}>
                                 · Due {row.nextDueDate}
                                 {row.autoAdded ? ' · AUTO' : ''}
                               </span>
@@ -1138,110 +1401,100 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                                 {(() => {
                                   const stability = Math.max(0.5, row.fsrs?.stability ?? row.fsrsStabilityDays ?? row.intervalDays);
                                   const elapsed = Math.max(0, row.daysSinceRevision);
-                                  const customTarget = customRetentionPct / 100;
-                                  const customTotal = daysForRetrievability(stability, customTarget);
-                                  const customRemaining = remainingDaysForRetrievability(stability, elapsed, customTarget);
-                                  const customDate = addDays(effectiveToday, Math.ceil(customRemaining));
-                                  const horizonDays = Math.max(
-                                    14,
-                                    Math.ceil(
-                                      Math.max(
-                                        stability * 2.5,
-                                        elapsed * 1.4,
-                                        daysForRetrievability(stability, Math.max(0.75, customTarget)),
-                                        daysForRetrievability(stability, effectiveDesiredRetention) * 1.5,
-                                      ),
-                                    ),
+                                  const difficulty = row.fsrsDifficulty ?? 5;
+                                  const goalPct = Math.round(effectiveDesiredRetention * 100);
+                                  const rTodayPct =
+                                    row.retrievabilityPct ??
+                                    Math.round(computeRetrievability(elapsed, stability) * 100);
+                                  const daysToGoalTotal = daysForRetrievability(stability, effectiveDesiredRetention);
+                                  const daysToGoalRemaining = remainingDaysForRetrievability(
+                                    stability,
+                                    elapsed,
+                                    effectiveDesiredRetention,
                                   );
-                                  const sampleCount = 12;
-                                  const curvePoints = Array.from({ length: sampleCount + 1 }, (_, i) => {
-                                    const d = Math.round((horizonDays * i) / sampleCount);
-                                    const pct = Math.round(computeRetrievability(d, stability) * 1000) / 10;
-                                    return {
-                                      label: `${d}d`,
-                                      value: pct,
-                                      detail: `Day ${d} (${addDays(row.lastRevisedDate, d)}): ${pct}% retention`,
-                                    };
-                                  });
+                                  const goalDate = addDays(effectiveToday, Math.ceil(daysToGoalRemaining));
+                                  const roundedToGoal = Math.round(daysToGoalRemaining);
+                                  const milestones = buildOutlookMilestones(goalPct);
+
+                                  const headline =
+                                    row.isDue || rTodayPct <= goalPct
+                                      ? `Estimated recall is ~${rTodayPct}% — at or below your ${goalPct}% goal. Revise today to rebuild memory.`
+                                      : roundedToGoal <= 1
+                                        ? `Estimated recall is ~${rTodayPct}%. Revise tomorrow (${formatDateShort(goalDate)}) to stay above your ${goalPct}% goal.`
+                                        : `Estimated recall is ~${rTodayPct}%. Revise in ${roundedToGoal} days (${formatDateShort(goalDate)}) to stay above your ${goalPct}% goal.`;
+
                                   return (
                                     <div
-                                      className="flex-col gap-2"
+                                      className="flex-col gap-3"
                                       style={{
                                         paddingTop: '10px',
                                         borderTop: '1px solid var(--border-subtle)',
                                       }}
                                     >
-                                      <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
-                                        <span className="section-label-muted" style={{ fontSize: '9px' }}>
-                                          RETENTION DECAY FORECAST
-                                        </span>
-                                        <span className="badge badge-cobalt tabular-nums" style={{ fontSize: '10px' }}>
-                                          R {row.retrievabilityPct ?? Math.round(computeRetrievability(elapsed, stability) * 100)}% today · S {formatDecayDays(stability)} (100%→90%) · D {row.fsrsDifficulty ?? 5}
-                                        </span>
-                                      </div>
-                                      <div className="grid-4" style={{ gap: '8px' }}>
-                                        {DECAY_THRESHOLDS.map((pct) => {
-                                          const totalDays = daysForRetrievability(stability, pct / 100);
-                                          const remaining = remainingDaysForRetrievability(stability, elapsed, pct / 100);
-                                          const reached = remaining <= 0;
-                                          const targetDate = addDays(effectiveToday, Math.ceil(remaining));
-                                          return (
-                                            <div
-                                              key={pct}
-                                              className="tabular-nums"
-                                              style={{
-                                                padding: '8px 10px',
-                                                borderRadius: 'var(--radius-panel)',
-                                                border: '1px solid var(--border-subtle)',
-                                                background: 'var(--bg-container)',
-                                              }}
-                                            >
-                                              <div className="text-bright" style={{ fontSize: '12px', fontWeight: 700 }}>
-                                                → {pct}%
-                                              </div>
-                                              <div className={reached ? 'text-red' : 'text-cobalt'} style={{ fontSize: '11px', fontWeight: 600 }}>
-                                                {reached ? 'Reached' : `in ${formatDecayDays(remaining)}`}
-                                              </div>
-                                              <div className="text-dim" style={{ fontSize: '10px' }}>
-                                                {formatDecayDays(totalDays)} total{reached ? '' : ` · ${formatDateShort(targetDate)}`}
-                                              </div>
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                      <div className="grid-2" style={{ gap: '12px', alignItems: 'center' }}>
-                                        <div className="flex-col gap-1">
-                                          <RangeSlider
-                                            min={50}
-                                            max={95}
-                                            step={1}
-                                            value={customRetentionPct}
-                                            onChange={setCustomRetentionPct}
-                                            label="Custom target retention"
-                                            valueDisplay={`${customRetentionPct}%`}
-                                            footerLeft="50%"
-                                            footerRight="95%"
-                                            accentColor="cobalt"
-                                          />
-                                          <div className="text-dim tabular-nums" style={{ fontSize: '10.5px' }}>
-                                            {customRemaining <= 0
-                                              ? `Already below ${customRetentionPct}% (${formatDecayDays(customTotal)} from last revision)`
-                                              : `Degrades to ${customRetentionPct}% in ${formatDecayDays(customRemaining)} (${formatDateShort(customDate)}) · ${formatDecayDays(customTotal)} total`}
-                                          </div>
+                                      <div className="flex-col" style={{ gap: '4px' }}>
+                                        <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+                                          <span className="section-label-muted" style={{ fontSize: '9px' }}>
+                                            RETENTION OUTLOOK
+                                          </span>
+                                          <span className="text-dim tabular-nums" style={{ fontSize: '10.5px' }}>
+                                            Memory strength: {formatDecayDays(stability)} · Difficulty: {difficulty}/10 ({difficultyLabel(difficulty)})
+                                          </span>
                                         </div>
-                                        <div className="flex-col gap-1">
-                                          <div className="flex-between text-dim tabular-nums" style={{ fontSize: '10px' }}>
-                                            <span>Forgetting curve (0–{horizonDays}d)</span>
-                                            <span>Target line: {customRetentionPct}%</span>
-                                          </div>
-                                          <Sparkline
-                                            variant="line"
-                                            height={56}
-                                            color="var(--sky-pop)"
-                                            referenceValue={customRetentionPct}
-                                            ariaLabel={`Forgetting curve for ${row.chapterTitle} over ${horizonDays} days`}
-                                            data={curvePoints}
-                                          />
+                                        <div className="text-bright" style={{ fontSize: '12.5px', fontWeight: 600, lineHeight: 1.45 }}>
+                                          {headline}
+                                        </div>
+                                      </div>
+
+                                      <ForgettingCurve
+                                        chapterTitle={row.chapterTitle}
+                                        lastRevisedDate={row.lastRevisedDate}
+                                        stability={stability}
+                                        elapsedDays={elapsed}
+                                        goalPct={goalPct}
+                                        rTodayPct={rTodayPct}
+                                        daysToGoalTotal={daysToGoalTotal}
+                                      />
+
+                                      <div className="flex-col" style={{ gap: '6px' }}>
+                                        <span className="section-label-muted" style={{ fontSize: '9px' }}>
+                                          WHEN RECALL DROPS (FROM TODAY)
+                                        </span>
+                                        <div className="grid-4" style={{ gap: '8px' }}>
+                                          {milestones.map((m) => {
+                                            const remaining = remainingDaysForRetrievability(stability, elapsed, m.pct / 100);
+                                            const reached = remaining <= 0;
+                                            const targetDate = addDays(effectiveToday, Math.ceil(remaining));
+                                            return (
+                                              <div
+                                                key={m.pct}
+                                                className="tabular-nums"
+                                                style={{
+                                                  padding: '9px 11px',
+                                                  borderRadius: 'var(--radius-panel)',
+                                                  border: m.isGoal
+                                                    ? '1px solid var(--status-warning-border)'
+                                                    : '1px solid var(--border-subtle)',
+                                                  background: 'var(--bg-container)',
+                                                }}
+                                              >
+                                                <div
+                                                  className={m.isGoal ? 'text-amber' : 'text-dim'}
+                                                  style={{ fontSize: '9.5px', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase' }}
+                                                >
+                                                  {m.pct}% · {m.meaning}
+                                                </div>
+                                                <div
+                                                  className={reached ? 'text-red' : m.isGoal ? 'text-bright' : 'text-cobalt'}
+                                                  style={{ fontSize: '12.5px', fontWeight: 700, marginTop: '2px' }}
+                                                >
+                                                  {formatRelativeDays(remaining)}
+                                                </div>
+                                                <div className="text-dim" style={{ fontSize: '10px', marginTop: '1px' }}>
+                                                  {reached ? 'Due now' : formatDateShort(targetDate)}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
                                         </div>
                                       </div>
                                     </div>

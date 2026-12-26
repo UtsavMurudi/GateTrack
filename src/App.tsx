@@ -137,8 +137,8 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel
   { key: 'timetable', label: 'Timetable', shortLabel: 'Plan', channel: 'Timetable', icon: <CalendarDays size={15} aria-hidden="true" /> },
   { key: 'pyq', label: 'PYQ Grind', shortLabel: 'PYQ', channel: 'PYQ Grind', icon: <Target size={15} aria-hidden="true" /> },
   { key: 'revision', label: 'Revision Queue', shortLabel: 'Revise', channel: 'Revision Queue', icon: <Repeat size={15} aria-hidden="true" /> },
-  { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
   { key: 'reports', label: 'Study Reports', shortLabel: 'Reports', channel: 'Study Reports', icon: <BarChart3 size={15} aria-hidden="true" /> },
+  { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
 

@@ -285,6 +285,7 @@ export interface ScheduledBlock {
   completedAt?: string;
   order: number;
   meta?: string;
+  confidence?: ConfidenceLevel;
 }
 
 export interface DayPlan {

@@ -66,6 +66,37 @@ export function computeRetrievability(
   return Math.max(0, Math.min(1, r));
 }
 
+/**
+ * Exact elapsed days from last revision (t = 0, R = 100%) until retrievability
+ * degrades to targetRetention (e.g. 0.90, 0.80, 0.70, 0.50).
+ */
+export function daysForRetrievability(
+  stabilityDays: number,
+  targetRetention: number,
+  decay = FSRS_DEFAULT_WEIGHTS[20],
+): number {
+  const s = Math.max(0.5, stabilityDays);
+  const target = Math.max(0.01, Math.min(0.999, targetRetention));
+  const factor = Math.pow(0.9, -1 / decay) - 1;
+  return (s / factor) * (Math.pow(target, -1 / decay) - 1);
+}
+
+/**
+ * Days remaining from elapsedDays until retrievability drops to targetRetention.
+ * Returns 0 when retrievability is already at or below targetRetention.
+ */
+export function remainingDaysForRetrievability(
+  stabilityDays: number,
+  elapsedDays: number,
+  targetRetention: number,
+  decay = FSRS_DEFAULT_WEIGHTS[20],
+): number {
+  return Math.max(
+    0,
+    daysForRetrievability(stabilityDays, targetRetention, decay) - Math.max(0, elapsedDays),
+  );
+}
+
 export function nextIntervalFromStability(
   stabilityDays: number,
   desiredRetention = DEFAULT_DESIRED_RETENTION,

@@ -18,24 +18,12 @@ import {
   stepFsrs,
 } from './fsrs.js';
 
+import { addDays, diffDays } from './dateUtils.js';
+export { addDays, diffDays };
+
 export const SR_INTERVALS = [3, 7, 14, 30, 60, 120, 180, 240] as const;
 
 export const MAX_STAGE_INDEX = SR_INTERVALS.length - 1;
-
-export function addDays(dateStr: string, days: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
-  dt.setUTCDate(dt.getUTCDate() + days);
-  return dt.toISOString().slice(0, 10);
-}
-
-export function diffDays(fromDateStr: string, toDateStr: string): number {
-  const [y1, m1, d1] = fromDateStr.split('-').map(Number);
-  const [y2, m2, d2] = toDateStr.split('-').map(Number);
-  const a = Date.UTC(y1, (m1 || 1) - 1, d1 || 1);
-  const b = Date.UTC(y2, (m2 || 1) - 1, d2 || 1);
-  return Math.round((b - a) / 86_400_000);
-}
 
 export function clampStageIndex(idx: number): number {
   return Math.max(0, Math.min(MAX_STAGE_INDEX, Math.round(idx)));

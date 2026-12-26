@@ -14,6 +14,8 @@ import { FullDayTimeline } from './FullDayTimeline';
 import { RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { StatsPosterCard } from './highlights/StatsPosterCard';
 import { WrappedDeckModal } from './highlights/WrappedDeckModal';
+import { StudyClockWheel, formatHourRange } from './reports/StudyClockWheel';
+import { StudyRidgelineChart, formatHourStart } from './reports/StudyRidgelineChart';
 
 export interface ReportsViewProps {
   today: string;
@@ -39,23 +41,6 @@ const WEEKDAY_FULL: Record<string, string> = {
   Sat: 'SATURDAY',
   Sun: 'SUNDAY',
 };
-
-function formatHourStart(hour: number): string {
-  const h = ((hour % 24) + 24) % 24;
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:00${suffix}`;
-}
-
-function formatHourRange(hour: number): string {
-  const h1 = ((hour % 24) + 24) % 24;
-  const h2 = (h1 + 1) % 24;
-  const s1 = h1 >= 12 ? 'PM' : 'AM';
-  const s2 = h2 >= 12 ? 'PM' : 'AM';
-  const n1 = h1 % 12 === 0 ? 12 : h1 % 12;
-  const n2 = h2 % 12 === 0 ? 12 : h2 % 12;
-  return s1 === s2 ? `${n1}–${n2} ${s2}` : `${n1} ${s1}–${n2} ${s2}`;
-}
 
 function formatSignedMinutes(mins: number): string {
   if (mins === 0) return '0m';
@@ -87,32 +72,6 @@ function inlineMinuteDeltaClass(diff: number): string {
   if (diff > 0) return 'rpt-fact-delta rpt-fact-delta-up';
   if (diff < 0) return 'rpt-fact-delta rpt-fact-delta-down';
   return 'rpt-fact-delta rpt-fact-delta-flat';
-}
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-
-function annularWedgePath(
-  cx: number,
-  cy: number,
-  innerR: number,
-  outerR: number,
-  startDeg: number,
-  endDeg: number,
-): string {
-  const p1 = polarToCartesian(cx, cy, outerR, startDeg);
-  const p2 = polarToCartesian(cx, cy, outerR, endDeg);
-  const p3 = polarToCartesian(cx, cy, innerR, endDeg);
-  const p4 = polarToCartesian(cx, cy, innerR, startDeg);
-  return [
-    `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
-    `A ${outerR} ${outerR} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
-    `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
-    `A ${innerR} ${innerR} 0 0 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
-    'Z',
-  ].join(' ');
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
@@ -397,386 +356,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Exact Last.fm 24-slice solid circular clock wheel:
-  // Each wedge is a flat solid color based on time-of-day (midnight = deepest cobalt #0066ff,
-  // 6 AM / 6 PM = mid sky #63acff, noon = palest ice-blue #c6e2ff).
-  const renderListeningClock = () => {
-    const size = 256;
-    const cx = size / 2;
-    const cy = size / 2;
-    const innerR = 46;
-    const outerMaxR = 122;
-    const hourly = report?.hourlyMinutes ?? Array.from({ length: 24 }, () => 0);
-
-    const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
-    const hourColor = (h: number): string => {
-      // Smooth symmetric cosine curve: 1.0 at 00:00 (midnight), 0.5 at 06:00/18:00, 0.0 at 12:00 (noon).
-      const t = (1 + Math.cos(((h + 0.5) / 24) * 2 * Math.PI)) / 2;
-      // Interpolate #c6e2ff (198,226,255) -> #63acff (99,172,255) -> #0066ff (0,102,255)
-      if (t <= 0.5) {
-        const u = t * 2;
-        return `rgb(${lerp(198, 99, u)}, ${lerp(226, 172, u)}, 255)`;
-      }
-      const u = (t - 0.5) * 2;
-      return `rgb(${lerp(99, 0, u)}, ${lerp(172, 102, u)}, 255)`;
-    };
-
-    return (
-      <svg
-        viewBox={`0 0 ${size} ${size}`}
-        width="100%"
-        style={{ maxWidth: '308px', display: 'block' }}
-        role="img"
-        aria-label="24-hour radial study clock showing minutes studied in each hour"
-      >
-        {/* 24 full dark sector background slices */}
-        {Array.from({ length: 24 }, (_, h) => {
-          const startDeg = h * 15;
-          const endDeg = (h + 1) * 15;
-          return (
-            <path
-              key={`bg-${h}`}
-              d={annularWedgePath(cx, cy, innerR, outerMaxR, startDeg, endDeg)}
-              fill="var(--rpt-wheel-empty)"
-              stroke="var(--rpt-wheel-gap)"
-              strokeWidth={1.4}
-            />
-          );
-        })}
-
-        {/* Active slices colored by exact Last.fm time-of-day cosine sweep */}
-        {hourly.map((mins, h) => {
-          const startDeg = h * 15;
-          const endDeg = (h + 1) * 15;
-          const ratio = mins > 0 ? mins / clockMax : 0;
-          const outerR = mins > 0 ? innerR + Math.max(10, ratio * (outerMaxR - innerR)) : innerR;
-          const dimmed = hoveredHour !== null && hoveredHour !== h;
-
-          return (
-            <g
-              key={`slice-${h}`}
-              className="rpt-clock-vane"
-              tabIndex={0}
-              role="button"
-              aria-label={`${formatHourRange(h)}: ${formatMinutes(mins)}`}
-              style={{ opacity: dimmed ? 0.38 : 1 }}
-              onMouseEnter={() => setHoveredHour(h)}
-              onMouseLeave={() => setHoveredHour(null)}
-              onFocus={() => setHoveredHour(h)}
-              onBlur={() => setHoveredHour(null)}
-            >
-              <path
-                d={annularWedgePath(cx, cy, innerR, outerMaxR, startDeg, endDeg)}
-                fill="transparent"
-              />
-              {mins > 0 && (
-                <path
-                  d={annularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg)}
-                  fill={hourColor(h)}
-                  stroke="var(--rpt-wheel-gap)"
-                  strokeWidth={1.4}
-                />
-              )}
-            </g>
-          );
-        })}
-
-        {/* Clean inner hub with minimal 00 / 06 / 12 / 18 numerals just like Last.fm */}
-        <circle cx={cx} cy={cy} r={innerR - 0.5} fill="var(--rpt-hub-bg)" />
-        <text
-          x={cx}
-          y={cy - 26}
-          textAnchor="middle"
-          fontFamily="var(--font-mono)"
-          fontSize={10}
-          fontWeight={600}
-          fill="var(--text-secondary)"
-        >
-          00
-        </text>
-        <text
-          x={cx + 28}
-          y={cy + 3.5}
-          textAnchor="middle"
-          fontFamily="var(--font-mono)"
-          fontSize={10}
-          fontWeight={600}
-          fill="var(--text-secondary)"
-        >
-          06
-        </text>
-        <text
-          x={cx}
-          y={cy + 33}
-          textAnchor="middle"
-          fontFamily="var(--font-mono)"
-          fontSize={10}
-          fontWeight={600}
-          fill="var(--text-secondary)"
-        >
-          12
-        </text>
-        <text
-          x={cx - 28}
-          y={cy + 3.5}
-          textAnchor="middle"
-          fontFamily="var(--font-mono)"
-          fontSize={10}
-          fontWeight={600}
-          fill="var(--text-secondary)"
-        >
-          18
-        </text>
-      </svg>
-    );
-  };
-
-  // Serene Last.fm Playback 52-week ridgeline SVG:
-  // Whisper-thin muted resting strokes, calmer peaks (no wireframe pileup),
-  // subtle visual smoothing (hover dot + readout stay 100% exact raw minutes).
-  const renderRidgeline = (data: StudyClockResponse) => {
-    const weeks = data.ridgelineWeeks ?? [];
-    if (weeks.length === 0) return null;
-
-    const svgW = 460;
-    const padL = 32;
-    const padR = 32;
-    const padT = 56; // room for floating 2-line hover label above Week 1
-    const rowStep = 7.8;
-    const peakAmp = 28;
-    const padB = 34;
-    const plotW = svgW - padL - padR;
-    const plotBottom = padT + (weeks.length - 1) * rowStep;
-    const svgH = plotBottom + padB;
-
-    const hasEarlyHours = weeks.some((w) =>
-      w.hourlyMinutes.slice(0, 6).some((m) => m > 0),
-    );
-    const startH = hasEarlyHours ? 0 : 6;
-    const endH = 23;
-    const hourCount = endH - startH + 1;
-
-    const maxHour = Math.max(
-      ...weeks.flatMap((w) => w.hourlyMinutes.slice(startH, endH + 1)),
-      60,
-    );
-    const xForHour = (h: number) => padL + ((h - startH) / Math.max(1, hourCount - 1)) * plotW;
-    const yForPoint = (baseY: number, mins: number) =>
-      baseY - (mins > 0 ? Math.max(1.5, (mins / maxHour) * peakAmp) : 0);
-
-    // Light 3-tap kernel strictly for serene visual contour; never alters raw displayed data.
-    const smoothValue = (arr: number[], h: number): number => {
-      const prev = h > startH ? (arr[h - 1] ?? 0) : 0;
-      const cur = arr[h] ?? 0;
-      const next = h < endH ? (arr[h + 1] ?? 0) : 0;
-      return prev * 0.18 + cur * 0.64 + next * 0.18;
-    };
-
-    const buildRidgePolyline = (w: RidgelineWeekRow, baseY: number): string => {
-      const pts: Array<{ x: number; y: number }> = [];
-      for (let h = startH; h <= endH; h += 1) {
-        const val = w.totalMinutes > 0 ? smoothValue(w.hourlyMinutes, h) : 0;
-        const y = baseY - (val > 0.5 ? Math.max(1.2, (val / maxHour) * peakAmp) : 0);
-        pts.push({ x: xForHour(h), y });
-      }
-      if (pts.length === 0) return '';
-      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-      for (let i = 1; i < pts.length; i += 1) {
-        const p0 = pts[i - 1];
-        const p1 = pts[i];
-        const midX = (p0.x + p1.x) / 2;
-        d += ` C ${midX.toFixed(1)} ${p0.y.toFixed(1)}, ${midX.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-      }
-      return d;
-    };
-
-    const buildRidgeClosed = (w: RidgelineWeekRow, baseY: number): string =>
-      `${buildRidgePolyline(w, baseY)} L ${xForHour(endH).toFixed(1)} ${baseY.toFixed(1)} L ${xForHour(startH).toFixed(1)} ${baseY.toFixed(1)} Z`;
-
-    const axisLabels = hasEarlyHours
-      ? [
-          { h: 2, text: '2 AM', anchor: 'middle' as const },
-          { h: 8, text: '8 AM', anchor: 'middle' as const },
-          { h: 14, text: '2 PM', anchor: 'middle' as const },
-          { h: 20, text: '8 PM', anchor: 'middle' as const },
-        ]
-      : [
-          { h: 6, text: '6 AM', anchor: 'start' as const },
-          { h: 10, text: '10 AM', anchor: 'middle' as const },
-          { h: 14, text: '2 PM', anchor: 'middle' as const },
-          { h: 18, text: '6 PM', anchor: 'middle' as const },
-          { h: 22, text: '10 PM', anchor: 'middle' as const },
-        ];
-
-    const handlePointerMove = (w: RidgelineWeekRow) => (e: React.MouseEvent<SVGGElement>) => {
-      const svg = e.currentTarget.ownerSVGElement;
-      if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      const viewX = ((e.clientX - rect.left) / rect.width) * svgW;
-      const rawH = startH + Math.round(((viewX - padL) / plotW) * (hourCount - 1));
-      const hour = Math.max(startH, Math.min(endH, rawH));
-      setHoveredRidge({ week: w, hour });
-    };
-
-    const activeRidge = hoveredRidge;
-    const activeIdx = activeRidge ? activeRidge.week.weekNumber - 1 : -1;
-    const activeBaseY = activeIdx >= 0 ? padT + activeIdx * rowStep : 0;
-    const activeMins = activeRidge ? activeRidge.week.hourlyMinutes[activeRidge.hour] ?? 0 : 0;
-    const activeSmooth = activeRidge && activeRidge.week.totalMinutes > 0
-      ? smoothValue(activeRidge.week.hourlyMinutes, activeRidge.hour)
-      : 0;
-    const activeX = activeRidge ? xForHour(activeRidge.hour) : 0;
-    const activeY = activeRidge
-      ? activeSmooth > 0.5
-        ? activeBaseY - Math.max(1.2, (activeSmooth / maxHour) * peakAmp)
-        : yForPoint(activeBaseY, 0)
-      : 0;
-    const labelAnchorX = Math.max(padL + 40, Math.min(svgW - padR - 40, activeX));
-    const labelAnchorY = Math.max(30, activeY - 12);
-
-    return (
-      <div className="rpt-tape-scroll" style={{ width: '100%' }}>
-        <div style={{ minWidth: '340px' }}>
-          <svg
-            viewBox={`0 0 ${svgW} ${svgH}`}
-            width="100%"
-            style={{ display: 'block', maxWidth: '460px', margin: '0 auto' }}
-            role="img"
-            aria-label="52-week hourly study ridgeline chart"
-            onMouseLeave={() => setHoveredRidge(null)}
-          >
-            {/* Base 52 serene occluded ridgelines */}
-            {weeks.map((w, idx) => {
-              const baseY = padT + idx * rowStep;
-              const hasHover = activeRidge !== null;
-
-              return (
-                <g
-                  key={w.weekStart}
-                  className="rpt-ridge-row"
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${w.label} (${w.rangeLabel}): ${formatMinutes(w.totalMinutes)}`}
-                  onMouseEnter={handlePointerMove(w)}
-                  onMouseMove={handlePointerMove(w)}
-                  onFocus={() => setHoveredRidge({ week: w, hour: Math.max(startH, w.peakHour ?? 14) })}
-                  onBlur={() => setHoveredRidge(null)}
-                >
-                  {/* Silent fill polygon occludes weeks behind without drawing a bottom return baseline */}
-                  <path
-                    d={buildRidgeClosed(w, baseY)}
-                    fill="var(--bg-canvas)"
-                    stroke="none"
-                  />
-                  {/* Open ridge crest line only — pure floating contour */}
-                  <path
-                    d={buildRidgePolyline(w, baseY)}
-                    fill="none"
-                    stroke="var(--text-primary)"
-                    strokeOpacity={hasHover ? 0.28 : w.totalMinutes > 0 ? 0.62 : 0.22}
-                    strokeWidth={1.0}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                  <rect
-                    x={padL}
-                    y={baseY - rowStep * 0.6}
-                    width={plotW}
-                    height={rowStep}
-                    fill="transparent"
-                  />
-                </g>
-              );
-            })}
-
-            {/* Unoccluded bold white highlight overlay for the hovered ridge + point circle + floating label */}
-            {activeRidge && (
-              <g pointerEvents="none">
-                <path
-                  d={buildRidgePolyline(activeRidge.week, activeBaseY)}
-                  fill="none"
-                  stroke="var(--text-primary)"
-                  strokeWidth={1.9}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-                <circle
-                  cx={activeX}
-                  cy={activeY}
-                  r={4}
-                  fill="var(--bg-canvas)"
-                  stroke="var(--text-primary)"
-                  strokeWidth={1.6}
-                />
-                <text
-                  x={labelAnchorX}
-                  y={labelAnchorY - 14}
-                  textAnchor="middle"
-                  fontFamily="var(--font-mono)"
-                  fontSize={10.5}
-                  fontWeight={400}
-                  fill="var(--text-secondary)"
-                  stroke="var(--bg-canvas)"
-                  strokeWidth={4}
-                  paintOrder="stroke fill"
-                >
-                  {activeRidge.week.label}, {formatHourStart(activeRidge.hour)}
-                </text>
-                <text
-                  x={labelAnchorX}
-                  y={labelAnchorY}
-                  textAnchor="middle"
-                  fontFamily="var(--font-mono)"
-                  fontSize={11.5}
-                  fontWeight={700}
-                  fill="var(--text-primary)"
-                  stroke="var(--bg-canvas)"
-                  strokeWidth={4}
-                  paintOrder="stroke fill"
-                >
-                  {formatMinutes(activeMins)}
-                </text>
-              </g>
-            )}
-
-            {/* Hourly ticks across active window */}
-            {Array.from({ length: hourCount }, (_, idx) => {
-              const h = startH + idx;
-              const x = xForHour(h);
-              const isMajor = axisLabels.some((lbl) => lbl.h === h);
-              const isActiveTick = activeRidge?.hour === h;
-              return (
-                <line
-                  key={`rtick-${h}`}
-                  x1={x}
-                  y1={plotBottom + 10}
-                  x2={x}
-                  y2={plotBottom + (isActiveTick ? 18 : isMajor ? 16 : 13)}
-                  stroke={isActiveTick ? 'var(--text-primary)' : 'var(--surface-line)'}
-                  strokeOpacity={isActiveTick ? 1 : isMajor ? 0.72 : 0.32}
-                  strokeWidth={isActiveTick ? 1.5 : 1}
-                />
-              );
-            })}
-            {axisLabels.map(({ h, text, anchor }) => (
-              <text
-                key={`rlbl-${h}`}
-                x={xForHour(h)}
-                y={plotBottom + 30}
-                textAnchor={anchor}
-                fontFamily="var(--font-mono)"
-                fontSize={10}
-                fontWeight={500}
-                fill="var(--text-tertiary)"
-              >
-                {text}
-              </text>
-            ))}
-          </svg>
-        </div>
-      </div>
-    );
-  };
   const busiestPeriodText = activeComparison?.bestLabel
     ? compMode === 'week'
       ? (WEEKDAY_FULL[activeComparison.bestLabel] ?? activeComparison.bestLabel.toUpperCase())
@@ -1129,7 +708,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           ) : (
             <>
               <div className="rpt-clock-body">
-                <div className="rpt-clock-wrap">{renderListeningClock()}</div>
+                <div className="rpt-clock-wrap">
+                  <StudyClockWheel
+                    hourlyMinutes={report?.hourlyMinutes ?? Array.from({ length: 24 }, () => 0)}
+                    clockMax={clockMax}
+                    hoveredHour={hoveredHour}
+                    onHoverHour={setHoveredHour}
+                  />
+                </div>
                 <div className="rpt-clock-stats-row">
                   <div className="rpt-side-stat">
                     <span className="rpt-side-label">
@@ -1215,7 +801,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 'Start a stopwatch run to shape your year'
               )}
             </p>
-            {renderRidgeline(report)}
+            <StudyRidgelineChart
+              weeks={report.ridgelineWeeks ?? []}
+              hoveredRidge={hoveredRidge}
+              onHoverRidge={setHoveredRidge}
+            />
             <div className="rpt-inline-readout" style={{ textAlign: 'center' }}>
               {hoveredRidge ? (
                 <>

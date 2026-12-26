@@ -55,15 +55,25 @@ function readBuildInfo(): { version: string; distServerMtime: string | null; git
     distServerMtime = null;
   }
   let gitSha: string | null = null;
-  try {
-    gitSha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 1500,
-    }).trim() || null;
-  } catch {
-    gitSha = null;
+  if (path.basename(selfDir) === 'dist-server') {
+    try {
+      const stamped = fs.readFileSync(path.join(selfDir, '.build-sha'), 'utf8').trim();
+      if (stamped) gitSha = stamped;
+    } catch {
+      gitSha = null;
+    }
+  }
+  if (!gitSha) {
+    try {
+      gitSha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 1500,
+      }).trim() || null;
+    } catch {
+      gitSha = null;
+    }
   }
   return { version, distServerMtime, gitSha };
 }

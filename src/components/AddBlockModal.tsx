@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { EnrichedRevisionRow, Subject } from '@shared/types';
 import { api } from '@/utils/api';
 import { FieldInput, FieldSelect, PanelFrame, ActionButton, Modal } from './ui';
+import { testKindLabel } from './curriculum/SubjectRail';
 import { Plus } from 'lucide-react';
 
 export interface AddBlockModalProps {
@@ -14,7 +15,7 @@ export interface AddBlockModalProps {
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
-type PickerTab = 'lecture' | 'dpp' | 'revision';
+type PickerTab = 'lecture' | 'dpp' | 'test' | 'revision';
 
 export const AddBlockModal: React.FC<AddBlockModalProps> = ({
   open,
@@ -110,6 +111,48 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
     return out.slice(0, 60);
   }, [subjects, subjectId, normQ]);
 
+  const testItems = useMemo(() => {
+    const out: Array<{
+      key: string;
+      subjectId: string;
+      subjectCode: string;
+      testId: string;
+      title: string;
+      kind: 'weekly' | 'full_syllabus' | 'other';
+      plannedDate: string;
+      syllabus: string;
+      minutes: number;
+    }> = [];
+    for (const s of subjects) {
+      if (subjectId && s.id !== subjectId) continue;
+      for (const t of s.plannedTests ?? []) {
+        if (t.completed) continue;
+        if (
+          normQ &&
+          !t.title.toLowerCase().includes(normQ) &&
+          !(t.syllabus || '').toLowerCase().includes(normQ) &&
+          !s.name.toLowerCase().includes(normQ)
+        ) {
+          continue;
+        }
+        out.push({
+          key: t.id,
+          subjectId: s.id,
+          subjectCode: s.code,
+          testId: t.id,
+          title: t.title,
+          kind: t.kind,
+          plannedDate: t.plannedDate,
+          syllabus: t.syllabus,
+          minutes: t.estimatedMinutes || (t.kind === 'full_syllabus' ? 180 : t.kind === 'weekly' ? 90 : 60),
+        });
+      }
+    }
+    return out
+      .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate) || a.title.localeCompare(b.title))
+      .slice(0, 60);
+  }, [subjects, subjectId, normQ]);
+
   const revisionItems = useMemo(() => {
     return revisions
       .filter((r) => {
@@ -135,6 +178,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
       lectureId?: string;
       dppId?: string;
       revisionId?: string;
+      testId?: string;
     },
     label: string,
   ) => {
@@ -162,7 +206,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
       <div className="flex-col gap-3">
         <div className="flex-between flex-wrap gap-2">
           <div className="seg" role="tablist" aria-label="Study item type">
-            {(['lecture', 'dpp', 'revision'] as PickerTab[]).map((t) => (
+            {(['lecture', 'dpp', 'test', 'revision'] as PickerTab[]).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -171,7 +215,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
               >
-                {t === 'lecture' ? 'Lectures' : t === 'dpp' ? 'DPPs' : 'Revisions'}
+                {t === 'lecture' ? 'Lectures' : t === 'dpp' ? 'DPPs' : t === 'test' ? 'Tests' : 'Revisions'}
               </button>
             ))}
           </div>
@@ -287,6 +331,49 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
               ))
             ))}
 
+          {tab === 'test' &&
+            (testItems.length === 0 ? (
+              <div className="ui-empty-state" style={{ padding: '18px' }}>
+                <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
+                  No matching pending planned tests. Add one in Curriculum → Planned Tests.
+                </span>
+              </div>
+            ) : (
+              testItems.map((item) => (
+                <div key={item.key} className="ui-list-item flex-between gap-2">
+                  <div className="flex-1" style={{ minWidth: 0 }}>
+                    <div className="ui-list-item-title">
+                      {item.subjectCode} · {item.title}
+                    </div>
+                    <div className="ui-list-item-meta tabular-nums">
+                      {testKindLabel(item.kind)} · {item.plannedDate} · {item.minutes}m
+                      {item.syllabus ? ` · ${item.syllabus}` : ''}
+                    </div>
+                  </div>
+                  <ActionButton
+                    size="sm"
+                    variant="primary"
+                    status="cobalt"
+                    disabled={busyKey === item.key}
+                    onClick={() =>
+                      void handleAdd(
+                        item.key,
+                        {
+                          type: 'test',
+                          subjectId: item.subjectId,
+                          testId: item.testId,
+                        },
+                        item.title,
+                      )
+                    }
+                  >
+                    <Plus size={12} />
+                    Add
+                  </ActionButton>
+                </div>
+              ))
+            ))}
+
           {tab === 'revision' &&
             (revisionItems.length === 0 ? (
               <div className="ui-empty-state" style={{ padding: '18px' }}>
@@ -332,6 +419,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
 
         {((tab === 'lecture' && lectureItems.length >= 60) ||
           (tab === 'dpp' && dppItems.length >= 60) ||
+          (tab === 'test' && testItems.length >= 60) ||
           (tab === 'revision' && revisionItems.length >= 40)) && (
           <div className="font-mono-tech text-dim" style={{ fontSize: '11px', textAlign: 'right' }}>
             Showing first {tab === 'revision' ? 40 : 60} matches — filter by subject or refine search to narrow further.

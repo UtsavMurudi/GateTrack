@@ -1331,4 +1331,94 @@ describe('HTTP routes & store security/integrity integration', () => {
     };
     assert.ok(previewBody.items.some((i) => i.kind === 'mock' && /72/.test(i.summary)));
   });
+
+  it('timetable test blocks support pinning, goal toggle, two-way completion sync, and delete pruning', async () => {
+    const sRes = await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Test Opt Subj', code: 'TOS' }),
+    });
+    assert.equal(sRes.status, 201);
+    const subjId = (sRes.json() as { subject: { id: string } }).subject.id;
+
+    const tRes = await req(`/api/curriculum/subjects/${subjId}/planned-tests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Weekly Test A',
+        kind: 'weekly',
+        plannedDate: '2026-12-29',
+        syllabus: 'Unit 1',
+      }),
+    });
+    assert.equal(tRes.status, 201);
+    const testId = (tRes.json() as { test: { id: string } }).test.id;
+
+    // Goal planner accepts includeTests
+    const goalRes = await req('/api/timetable/goal', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activeSubjectIds: [subjId], includeTests: true }),
+    });
+    assert.equal(goalRes.status, 200);
+    const goalBody = goalRes.json() as {
+      today: string;
+      settings: { timetableGoal: { includeTests?: boolean } };
+      todayPlan: { blocks: Array<{ id: string; type: string; testId?: string }> };
+      goalSummary: { subjectStatuses: Array<{ subjectId: string; remainingTests?: number }> };
+    };
+    assert.equal(goalBody.settings.timetableGoal.includeTests, true);
+    assert.equal(
+      goalBody.goalSummary.subjectStatuses.find((s) => s.subjectId === subjId)?.remainingTests,
+      1,
+    );
+    const scheduledTestBlock = goalBody.todayPlan.blocks.find((b) => b.testId === testId);
+    assert.ok(scheduledTestBlock);
+    assert.equal(scheduledTestBlock.type, 'test');
+
+    // Completing the timetable test block mirrors completion back onto plannedTests
+    const patchBlk = await req(`/api/timetable/days/${goalBody.today}/blocks/${scheduledTestBlock.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed', actualMinutes: 75 }),
+    });
+    assert.equal(patchBlk.status, 200);
+
+    const subjAfterComplete = (await req('/api/curriculum')).json() as {
+      subjects: Array<{ id: string; plannedTests?: Array<{ id: string; completed?: boolean; actualMinutes?: number }> }>;
+    };
+    const testAfter = subjAfterComplete.subjects
+      .find((s) => s.id === subjId)
+      ?.plannedTests?.find((t) => t.id === testId);
+    assert.equal(testAfter?.completed, true);
+    assert.equal(testAfter?.actualMinutes, 75);
+
+    // Unchecking the planned test in Curriculum mirrors back onto the timetable block
+    const uncheckRes = await req(`/api/curriculum/subjects/${subjId}/planned-tests/${testId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: false }),
+    });
+    assert.equal(uncheckRes.status, 200);
+
+    const ttAfterUncheck = (await req('/api/timetable')).json() as {
+      todayPlan: { blocks: Array<{ id: string; testId?: string; status: string }> };
+    };
+    assert.equal(
+      ttAfterUncheck.todayPlan.blocks.find((b) => b.testId === testId)?.status,
+      'pending',
+    );
+
+    // Deleting the planned test prunes its block from unclosed timetable plans
+    const delRes = await req(`/api/curriculum/subjects/${subjId}/planned-tests/${testId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+
+    const ttAfterDelete = (await req('/api/timetable')).json() as {
+      todayPlan: { blocks: Array<{ testId?: string }> };
+    };
+    assert.equal(ttAfterDelete.todayPlan.blocks.some((b) => b.testId === testId), false);
+  });
 });
+

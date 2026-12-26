@@ -127,6 +127,7 @@ export function createDefaultSettings(): AppSettings {
       includeDpps: true,
       includePyqs: false,
       includeRevisions: true,
+      includeTests: false,
     },
   };
 }
@@ -245,6 +246,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeDpps: rawGoal?.includeDpps !== false,
     includePyqs: Boolean(rawGoal?.includePyqs),
     includeRevisions: rawGoal?.includeRevisions !== false,
+    includeTests: Boolean(rawGoal?.includeTests),
   };
 
   return {

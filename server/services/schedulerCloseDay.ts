@@ -40,7 +40,7 @@ export interface CloseDayDeps {
   ) => DayPlan[];
   syncBlocksForEntity: (
     db: AppDatabase,
-    match: { lectureId?: string; dppId?: string },
+    match: { lectureId?: string; dppId?: string; testId?: string },
     updates: {
       status?: 'pending' | 'completed' | 'skipped';
       completedAt?: string | undefined;
@@ -145,6 +145,30 @@ export function runCloseDay(
               {
                 ...(ov.completed !== undefined
                   ? { status: dpp.completed ? 'completed' : 'pending', completedAt: dpp.completedAt }
+                  : {}),
+                ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
+              },
+            );
+          }
+        }
+      }
+      if (block.testId) {
+        for (const s of db.subjects) {
+          const test = s.plannedTests?.find((t) => t.id === block.testId);
+          if (test) {
+            if (isBlockCompleted && hasValidActual) {
+              test.actualMinutes = block.actualMinutes;
+            }
+            if (ov.completed !== undefined) {
+              test.completed = ov.completed;
+              test.completedAt = ov.completed ? block.completedAt : undefined;
+            }
+            deps.syncBlocksForEntity(
+              db,
+              { testId: test.id },
+              {
+                ...(ov.completed !== undefined
+                  ? { status: test.completed ? 'completed' : 'pending', completedAt: test.completedAt }
                   : {}),
                 ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
               },

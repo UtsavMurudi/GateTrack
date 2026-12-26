@@ -385,6 +385,28 @@ curriculumRouter.patch('/subjects/:subjectId/planned-tests/:testId', (req, res) 
       item.completed = Boolean(body.completed);
       item.completedAt = item.completed ? new Date().toISOString() : undefined;
     }
+    if (body.estimatedMinutes !== undefined) {
+      const est = parseFiniteInt(body.estimatedMinutes, 15);
+      if (est !== null) item.estimatedMinutes = Math.min(360, est);
+    }
+    if (body.actualMinutes !== undefined) {
+      item.actualMinutes = body.actualMinutes === null ? undefined : (parseFiniteInt(body.actualMinutes, 1) ?? item.actualMinutes);
+    }
+    if (body.completed !== undefined || body.estimatedMinutes !== undefined || body.actualMinutes !== undefined) {
+      syncBlocksForEntity(
+        db,
+        { testId: item.id },
+        {
+          ...(body.completed !== undefined
+            ? { status: item.completed ? 'completed' : 'pending', completedAt: item.completedAt }
+            : {}),
+          ...(body.estimatedMinutes !== undefined && item.estimatedMinutes !== undefined
+            ? { plannedMinutes: item.estimatedMinutes }
+            : {}),
+          ...(body.actualMinutes !== undefined ? { actualMinutes: item.actualMinutes ?? null } : {}),
+        },
+      );
+    }
     return item;
   });
   if (!updated) {
@@ -401,6 +423,7 @@ curriculumRouter.delete('/subjects/:subjectId/planned-tests/:testId', (req, res)
     const idx = subj.plannedTests.findIndex((test) => test.id === req.params.testId);
     if (idx === -1) return false;
     subj.plannedTests.splice(idx, 1);
+    pruneBlocksFromUnclosedPlans(db, (b) => b.testId === req.params.testId);
     return true;
   });
   if (!deleted) {

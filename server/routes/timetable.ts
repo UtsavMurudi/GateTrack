@@ -59,6 +59,7 @@ timetableRouter.patch('/goal', (req, res) => {
     includeDpps?: boolean;
     includePyqs?: boolean;
     includeRevisions?: boolean;
+    includeTests?: boolean;
     activeSubjectIds?: string[];
     subjectTargetDates?: Record<string, string | null>;
   };
@@ -98,6 +99,7 @@ timetableRouter.patch('/goal', (req, res) => {
     if (body.includeDpps !== undefined) goal.includeDpps = Boolean(body.includeDpps);
     if (body.includePyqs !== undefined) goal.includePyqs = Boolean(body.includePyqs);
     if (body.includeRevisions !== undefined) goal.includeRevisions = Boolean(body.includeRevisions);
+    if (body.includeTests !== undefined) goal.includeTests = Boolean(body.includeTests);
     db.settings.timetableGoal = goal;
 
     const validSubjectIds = new Set(db.subjects.map((s) => s.id));
@@ -158,15 +160,16 @@ timetableRouter.post('/days/:date/blocks', (req, res) => {
     return;
   }
   const body = (req.body ?? {}) as {
-    type?: 'lecture' | 'dpp' | 'revision';
+    type?: 'lecture' | 'dpp' | 'revision' | 'test';
     subjectId?: string;
     chapterId?: string;
     lectureId?: string;
     dppId?: string;
     revisionId?: string;
+    testId?: string;
   };
-  if (!body.type || !['lecture', 'dpp', 'revision'].includes(body.type)) {
-    res.status(400).json({ error: 'type must be lecture, dpp, or revision.' });
+  if (!body.type || !['lecture', 'dpp', 'revision', 'test'].includes(body.type)) {
+    res.status(400).json({ error: 'type must be lecture, dpp, revision, or test.' });
     return;
   }
   if (!body.subjectId && body.type !== 'revision') {
@@ -183,6 +186,7 @@ timetableRouter.post('/days/:date/blocks', (req, res) => {
         lectureId: body.lectureId,
         dppId: body.dppId,
         revisionId: body.revisionId,
+        testId: body.testId,
       });
       const today = getTodayLocal(db.settings.timezoneOffset);
       recalculateFutureOnly(db, today, 13);
@@ -313,6 +317,22 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
           dpp.actualMinutes = block.actualMinutes;
         } else if (status === 'completed' && block.actualMinutes !== undefined) {
           dpp.actualMinutes = block.actualMinutes;
+        }
+      }
+    }
+
+    if (block.testId && (status || actualMinutes !== undefined)) {
+      const subj = db.subjects.find((s) => s.id === block.subjectId);
+      const test = subj?.plannedTests?.find((t) => t.id === block.testId);
+      if (test) {
+        if (status && ['pending', 'completed', 'skipped'].includes(status)) {
+          test.completed = status === 'completed';
+          test.completedAt = block.completedAt;
+        }
+        if (actualMinutes !== undefined) {
+          test.actualMinutes = block.actualMinutes;
+        } else if (status === 'completed' && block.actualMinutes !== undefined) {
+          test.actualMinutes = block.actualMinutes;
         }
       }
     }

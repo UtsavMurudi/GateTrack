@@ -14,7 +14,7 @@ export interface SubjectSourceBinding {
   lastScannedAt?: string;
 }
 export type ConfidenceLevel = 'low' | 'medium' | 'high';
-export type BlockType = 'lecture' | 'dpp' | 'pyq' | 'revision';
+export type BlockType = 'lecture' | 'dpp' | 'pyq' | 'revision' | 'test';
 export type BlockStatus = 'pending' | 'completed' | 'skipped';
 export type LedAccent = 'amber' | 'olive' | 'cobalt' | 'red';
 export type PrepPhase =
@@ -92,6 +92,8 @@ export interface PlannedTest {
   plannedDate: string; // YYYY-MM-DD reference date
   syllabus: string;
   chapterTitles?: string[];
+  estimatedMinutes?: number;
+  actualMinutes?: number;
   completed?: boolean;
   completedAt?: string;
   notes?: string;
@@ -273,6 +275,7 @@ export interface ScheduledBlock {
   lectureId?: string;
   dppId?: string;
   revisionId?: string;
+  testId?: string;
   title: string;
   plannedMinutes: number;
   adjustedMinutes: number;
@@ -338,6 +341,7 @@ export interface TimetableGoal {
   includeDpps: boolean;
   includePyqs: boolean;
   includeRevisions: boolean;
+  includeTests?: boolean;
 }
 
 export interface SubjectGoalStatus {
@@ -347,6 +351,7 @@ export interface SubjectGoalStatus {
   remainingLectures: number;
   remainingDpps: number;
   remainingPyqs: number;
+  remainingTests?: number;
   remainingMinutes: number;
   remainingAdjustedMinutes: number;
   targetDate?: string;

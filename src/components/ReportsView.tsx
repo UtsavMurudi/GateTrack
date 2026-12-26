@@ -146,7 +146,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const hatchId = useId();
-  const clockGradPrefix = useId();
 
   const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange) => {
     setLoading(true);
@@ -413,8 +412,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
-  // Iconic Last.fm full 24-slice solid circular clock wheel with shared radial gradation:
-  // light ice-blue at the inner base -> vibrant cobalt blue at the outer tip.
+  // Exact Last.fm 24-slice solid circular clock wheel:
+  // Each wedge is a flat solid color based on time-of-day (midnight = deepest cobalt #0066ff,
+  // 6 AM / 6 PM = mid sky #63acff, noon = palest ice-blue #c6e2ff).
   const renderListeningClock = () => {
     const size = 256;
     const cx = size / 2;
@@ -422,7 +422,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const innerR = 46;
     const outerMaxR = 122;
     const hourly = report?.hourlyMinutes ?? Array.from({ length: 24 }, () => 0);
-    const sharedGradId = `${clockGradPrefix}-radial`;
+
+    const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+    const hourColor = (h: number): string => {
+      // Smooth symmetric cosine curve: 1.0 at 00:00 (midnight), 0.5 at 06:00/18:00, 0.0 at 12:00 (noon).
+      const t = (1 + Math.cos(((h + 0.5) / 24) * 2 * Math.PI)) / 2;
+      // Interpolate #c6e2ff (198,226,255) -> #63acff (99,172,255) -> #0066ff (0,102,255)
+      if (t <= 0.5) {
+        const u = t * 2;
+        return `rgb(${lerp(198, 99, u)}, ${lerp(226, 172, u)}, 255)`;
+      }
+      const u = (t - 0.5) * 2;
+      return `rgb(${lerp(99, 0, u)}, ${lerp(172, 102, u)}, 255)`;
+    };
 
     return (
       <svg
@@ -432,21 +444,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         role="img"
         aria-label="24-hour radial study clock showing minutes studied in each hour"
       >
-        <defs>
-          <radialGradient
-            id={sharedGradId}
-            gradientUnits="userSpaceOnUse"
-            cx={cx}
-            cy={cy}
-            r={outerMaxR}
-          >
-            <stop offset={(innerR / outerMaxR).toFixed(3)} stopColor="#c7e1ff" />
-            <stop offset="0.60" stopColor="#7cb4ff" />
-            <stop offset="0.78" stopColor="#2e7dff" />
-            <stop offset="1" stopColor="#005eff" />
-          </radialGradient>
-        </defs>
-
         {/* 24 full dark sector background slices */}
         {Array.from({ length: 24 }, (_, h) => {
           const startDeg = h * 15;
@@ -462,7 +459,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           );
         })}
 
-        {/* Active blue radial slices sharing the inner-light -> outer-deep radial gradient */}
+        {/* Active slices colored by exact Last.fm time-of-day cosine sweep */}
         {hourly.map((mins, h) => {
           const startDeg = h * 15;
           const endDeg = (h + 1) * 15;
@@ -483,7 +480,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               onFocus={() => setHoveredHour(h)}
               onBlur={() => setHoveredHour(null)}
             >
-              {/* Invisible full-sector hit target so hovering empty hours works seamlessly */}
               <path
                 d={annularWedgePath(cx, cy, innerR, outerMaxR, startDeg, endDeg)}
                 fill="transparent"
@@ -491,7 +487,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               {mins > 0 && (
                 <path
                   d={annularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg)}
-                  fill={`url(#${sharedGradId})`}
+                  fill={hourColor(h)}
                   stroke="var(--rpt-wheel-gap)"
                   strokeWidth={1.4}
                 />
@@ -1055,16 +1051,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           <div className="rpt-legend">
             <span className="rpt-legend-item">
-              <span>Low</span>
+              <span>12 PM</span>
               <span
                 style={{
                   display: 'inline-block',
                   width: '56px',
                   height: '7px',
-                  background: 'linear-gradient(90deg, #c7e1ff, #7cb4ff, #2e7dff, #005eff)',
+                  background: 'linear-gradient(90deg, #c6e2ff, #63acff, #0066ff)',
                 }}
               />
-              <span>Peak</span>
+              <span>12 AM</span>
             </span>
           </div>
 

@@ -88,33 +88,49 @@ test('weekComparison computes elapsed-day average including 0m rest days and del
   assert.equal(wk.prevAvgMinutes, Math.round(200 / 7));
 });
 
-test('monthComparison tags partial W5 bucket with exact day count', () => {
+test('monthComparison labels partial Week 5 cleanly with daysInBucket metadata', () => {
   const daily = new Map<string, number>([
     ['2026-12-02', 90],
     ['2026-12-30', 120],
   ]);
   const mo = buildMonthComparison(daily, '2026-12-30', '2026-12-30');
   assert.equal(mo.buckets.length, 5);
-  assert.equal(mo.buckets[4].key, 'W5');
+  assert.equal(mo.buckets[4].key, 'Week 5');
   assert.equal(mo.buckets[4].daysInBucket, 3);
-  assert.equal(mo.buckets[4].label, 'W5 (3d)');
+  assert.equal(mo.buckets[4].label, 'Week 5');
+  assert.equal(mo.buckets[4].detailLabel, 'Days 29–31 (3d)');
   assert.equal(mo.buckets[4].currentMinutes, 120);
   assert.equal(mo.deltaPct, null); // previous month is 0
-  assert.equal(mo.avgMinutes, Math.round(210 / 5)); // all 5 buckets elapsed by Dec 30
+  assert.equal(mo.avgMinutes, Math.round(210 / 5)); // all 5 weeks elapsed by Dec 30
 });
 
-test('classifyChronotype identifies morning, daytime, night, balanced, and empty', () => {
+test('classifyChronotype identifies dawn, morning, midday, evening, night, midnight, split-shift, and all-day', () => {
   const empty = Array.from({ length: 24 }, () => 0);
   assert.equal(classifyChronotype(empty), null);
 
-  const morning = Array.from({ length: 24 }, (_, h) => (h === 8 ? 120 : h === 14 ? 20 : 0));
+  const dawn = Array.from({ length: 24 }, (_, h) => (h === 5 ? 120 : h === 10 ? 20 : 0));
+  assert.equal(classifyChronotype(dawn), 'Dawn Chaser');
+
+  const morning = Array.from({ length: 24 }, (_, h) => (h === 9 ? 120 : h === 14 ? 20 : 0));
   assert.equal(classifyChronotype(morning), 'Early Bird');
+
+  const midday = Array.from({ length: 24 }, (_, h) => (h === 12 ? 120 : h === 20 ? 20 : 0));
+  assert.equal(classifyChronotype(midday), 'Midday Grinder');
+
+  const evening = Array.from({ length: 24 }, (_, h) => (h === 19 ? 120 : h === 10 ? 20 : 0));
+  assert.equal(classifyChronotype(evening), 'Evening Scholar');
 
   const night = Array.from({ length: 24 }, (_, h) => (h === 22 ? 180 : h === 13 ? 30 : 0));
   assert.equal(classifyChronotype(night), 'Night Owl');
 
-  const balanced = Array.from({ length: 24 }, (_, h) => (h === 9 || h === 14 || h === 21 ? 60 : 0));
-  assert.equal(classifyChronotype(balanced), 'Balanced');
+  const midnight = Array.from({ length: 24 }, (_, h) => (h === 2 ? 120 : h === 15 ? 20 : 0));
+  assert.equal(classifyChronotype(midnight), 'Midnight Marathon');
+
+  const split = Array.from({ length: 24 }, (_, h) => (h === 8 || h === 20 ? 90 : h === 14 ? 10 : 0));
+  assert.equal(classifyChronotype(split), 'Split-Shift');
+
+  const allDay = Array.from({ length: 24 }, (_, h) => (h === 9 || h === 14 || h === 19 ? 60 : 0));
+  assert.equal(classifyChronotype(allDay), 'All-Day Engine');
 });
 
 test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges overlaps, preserves 1440m total, and skips date-only markers', async () => {

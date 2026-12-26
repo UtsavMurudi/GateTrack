@@ -441,6 +441,12 @@
   }
 }
 
+.rpt-clock-tip .info-tip-bubble {
+  white-space: pre-line;
+  text-align: left;
+  line-height: 1.6;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rpt-seg-btn,
   .rpt-clock-vane {

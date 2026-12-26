@@ -9,6 +9,7 @@ import type {
   StudyClockMarker,
   StudyClockRange,
   StudyClockResponse,
+  StudyChronotype,
 } from '../types.js';
 import { addDays } from './spacedRepetition.js';
 import { normalizeOffset, offsetToMinutes, toLocalDateString } from './ticktick.js';
@@ -126,24 +127,61 @@ export function distributeIntoHourlyBuckets(
   }
 }
 
+export function describeChronotype(
+  chronotype: StudyChronotype | null,
+): string | null {
+  switch (chronotype) {
+    case 'Midnight Marathon':
+      return 'Quiet hours, zero distractions';
+    case 'Dawn Chaser':
+      return 'Beat the sunrise to the desk';
+    case 'Early Bird':
+      return 'Most locked in before noon';
+    case 'Midday Grinder':
+      return 'Cruises straight through lunch';
+    case 'Afternoon Sprinter':
+      return 'Hits full stride after midday';
+    case 'Evening Scholar':
+      return 'Strongest after sunset';
+    case 'Night Owl':
+      return 'Peaks when everyone logs off';
+    case 'Split-Shift':
+      return 'Twin peaks: mornings + nights';
+    case 'All-Day Engine':
+      return 'Steady output across the day';
+    default:
+      return null;
+  }
+}
+
 export function classifyChronotype(
   hourlyMinutes: number[],
-): 'Early Bird' | 'Daytime' | 'Night Owl' | 'Balanced' | null {
+): StudyChronotype | null {
   const total = hourlyMinutes.reduce((acc, v) => acc + v, 0);
   if (total <= 0) return null;
-  let morning = 0; // 05:00 - 11:59
-  let daytime = 0; // 12:00 - 17:59
-  let night = 0; // 18:00 - 04:59
-  for (let h = 0; h < 24; h += 1) {
-    const mins = hourlyMinutes[h] ?? 0;
-    if (h >= 5 && h <= 11) morning += mins;
-    else if (h >= 12 && h <= 17) daytime += mins;
-    else night += mins;
-  }
-  if (morning / total >= 0.45) return 'Early Bird';
-  if (daytime / total >= 0.45) return 'Daytime';
-  if (night / total >= 0.45) return 'Night Owl';
-  return 'Balanced';
+  const sumHours = (hours: number[]): number =>
+    hours.reduce((acc, h) => acc + (hourlyMinutes[h] ?? 0), 0) / total;
+
+  const midnight = sumHours([0, 1, 2, 3, 4]);
+  const dawn = sumHours([4, 5, 6, 7]);
+  const morning = sumHours([5, 6, 7, 8, 9, 10, 11]);
+  const morningCore = sumHours([6, 7, 8, 9, 10, 11]);
+  const midday = sumHours([10, 11, 12, 13, 14, 15]);
+  const lunchBand = sumHours([12, 13, 14, 15, 16]);
+  const afternoon = sumHours([13, 14, 15, 16, 17]);
+  const evening = sumHours([17, 18, 19, 20, 21]);
+  const lateEvening = sumHours([18, 19, 20, 21, 22, 23]);
+  const nightOwl = sumHours([21, 22, 23, 0, 1]);
+
+  if (midnight >= 0.35) return 'Midnight Marathon';
+  if (dawn >= 0.35) return 'Dawn Chaser';
+  if (nightOwl >= 0.38) return 'Night Owl';
+  if (morningCore >= 0.28 && lateEvening >= 0.28 && lunchBand <= 0.22) return 'Split-Shift';
+  if (morning >= 0.42) return 'Early Bird';
+  if (midday >= 0.42) return 'Midday Grinder';
+  if (afternoon >= 0.38) return 'Afternoon Sprinter';
+  if (evening >= 0.4) return 'Evening Scholar';
+  return 'All-Day Engine';
 }
 
 /** Monday-start week bounds for any YYYY-MM-DD date. */
@@ -322,14 +360,14 @@ export function buildMonthComparison(
   const curDays = daysInMonth(curYear, curMonth);
   const prevDays = daysInMonth(prevYear, prevMonth);
 
-  const ranges: Array<{ key: string; startDay: number; endDay: number }> = [
-    { key: 'W1', startDay: 1, endDay: 7 },
-    { key: 'W2', startDay: 8, endDay: 14 },
-    { key: 'W3', startDay: 15, endDay: 21 },
-    { key: 'W4', startDay: 22, endDay: 28 },
+  const ranges: Array<{ key: string; startDay: number; endDay: number; num: number }> = [
+    { key: 'Week 1', startDay: 1, endDay: 7, num: 1 },
+    { key: 'Week 2', startDay: 8, endDay: 14, num: 2 },
+    { key: 'Week 3', startDay: 15, endDay: 21, num: 3 },
+    { key: 'Week 4', startDay: 22, endDay: 28, num: 4 },
   ];
   if (curDays > 28 || prevDays > 28) {
-    ranges.push({ key: 'W5', startDay: 29, endDay: Math.max(curDays, prevDays) });
+    ranges.push({ key: 'Week 5', startDay: 29, endDay: Math.max(curDays, prevDays), num: 5 });
   }
 
   const buckets: ComparisonBucket[] = [];
@@ -376,13 +414,15 @@ export function buildMonthComparison(
       prevBestMinutes = prevMin;
     }
 
-    const label = curCount > 0 && curCount < 7 ? `${r.key} (${curCount}d)` : r.key;
+    const label = r.key;
     const detailLabel =
       curCount === 0
         ? `Prior month days ${r.startDay}–${prevEnd}`
         : curEnd === r.startDay
           ? `Day ${r.startDay}`
-          : `Days ${r.startDay}–${curEnd}`;
+          : curCount < 7
+            ? `Days ${r.startDay}–${curEnd} (${curCount}d)`
+            : `Days ${r.startDay}–${curEnd}`;
 
     buckets.push({
       key: r.key,
@@ -665,6 +705,7 @@ export function buildStudyClockResponse(
     peakHour,
     peakHourMinutes,
     chronotype: classifyChronotype(hourlyMinutes),
+    chronotypeNote: describeChronotype(classifyChronotype(hourlyMinutes)),
     clockTotalMinutes,
     dayTotalMinutes: DAY_MINUTES,
     nowMinute,

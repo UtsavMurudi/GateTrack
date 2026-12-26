@@ -614,6 +614,17 @@ export interface DaySessionLogItem {
   deletable: boolean;
 }
 
+export type StudyChronotype =
+  | 'Dawn Chaser'
+  | 'Early Bird'
+  | 'Midday Grinder'
+  | 'Afternoon Sprinter'
+  | 'Evening Scholar'
+  | 'Night Owl'
+  | 'Midnight Marathon'
+  | 'Split-Shift'
+  | 'All-Day Engine';
+
 export interface StudyClockResponse {
   date: string;
   today: string;
@@ -624,7 +635,8 @@ export interface StudyClockResponse {
   hourlyMinutes: number[]; // index 0..23 = 12 AM .. 11 PM
   peakHour: number | null;
   peakHourMinutes: number;
-  chronotype: 'Early Bird' | 'Daytime' | 'Night Owl' | 'Balanced' | null;
+  chronotype: StudyChronotype | null;
+  chronotypeNote: string | null;
   clockTotalMinutes: number;
   // Full 12:00 AM -> 12:00 AM (1,440 min) breakdown for `date`
   dayTotalMinutes: 1440;

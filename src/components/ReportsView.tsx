@@ -592,7 +592,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             {[0, 180, 360, 540, 720, 900, 1080, 1260, 1440].map((m) => {
               const x = xForMin(m);
               const label =
-                m === 0 || m === 1440 ? '12a' : m === 720 ? '12p' : m < 720 ? `${m / 60}a` : `${(m - 720) / 60}p`;
+                m === 0 || m === 1440
+                  ? '12 AM'
+                  : m === 720
+                    ? '12 PM'
+                    : m < 720
+                      ? `${m / 60} AM`
+                      : `${(m - 720) / 60} PM`;
               return (
                 <g key={`ruler-${m}`}>
                   <line x1={x} y1={18} x2={x} y2={24} stroke="var(--surface-line)" strokeWidth={1} />
@@ -966,13 +972,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <div className="rpt-side-stats">
                   <div className="rpt-side-stat">
                     <span className="rpt-side-label">
-                      {compMode === 'week' ? 'Busiest day' : 'Busiest bucket'}
+                      {compMode === 'week' ? 'Busiest day' : 'Busiest week'}
                     </span>
                     <span className="rpt-side-value">{busiestPeriodText}</span>
                   </div>
                   <div className="rpt-side-stat">
                     <span className="rpt-side-label">
-                      {compMode === 'week' ? 'Best day total' : 'Best bucket total'}
+                      {compMode === 'week' ? 'Best day total' : 'Best week total'}
                     </span>
                     <span className="rpt-side-value">
                       {formatMinutes(activeComparison.bestMinutes)}
@@ -983,7 +989,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </div>
                   <div className="rpt-side-stat">
                     <span className="rpt-side-label">
-                      {compMode === 'week' ? 'Daily average' : 'Bucket average'}
+                      {compMode === 'week' ? 'Daily average' : 'Weekly average'}
                     </span>
                     <span className="rpt-side-value">
                       {formatMinutes(activeComparison.avgMinutes)}
@@ -995,23 +1001,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </div>
               </div>
 
-              <div className="rpt-inline-readout">
-                {hoveredBucket ? (
-                  <>
-                    <strong>{hoveredBucket.label}</strong> ({hoveredBucket.detailLabel}) ·{' '}
-                    <strong>{formatMinutes(hoveredBucket.currentMinutes)}</strong> vs{' '}
-                    {formatMinutes(hoveredBucket.previousMinutes)} ({formatSignedMinutes(hoveredBucket.deltaMinutes)})
-                  </>
-                ) : compMode === 'week' ? (
-                  <>
-                    Delta: <strong>{formatSignedMinutes(activeComparison.deltaMinutes)}</strong> · Click any bar for its day tape.
-                  </>
-                ) : (
-                  <>
-                    Delta: <strong>{formatSignedMinutes(activeComparison.deltaMinutes)}</strong> · W5 covers remaining month days.
-                  </>
-                )}
-              </div>
+              {(hoveredBucket || compMode === 'week') && (
+                <div className="rpt-inline-readout">
+                  {hoveredBucket ? (
+                    <>
+                      <strong>{hoveredBucket.label}</strong> ({hoveredBucket.detailLabel}) ·{' '}
+                      <strong>{formatMinutes(hoveredBucket.currentMinutes)}</strong> vs{' '}
+                      {formatMinutes(hoveredBucket.previousMinutes)} ({formatSignedMinutes(hoveredBucket.deltaMinutes)})
+                    </>
+                  ) : (
+                    'Click any day bar for its day tape.'
+                  )}
+                </div>
+              )}
             </>
           ) : null}
         </section>
@@ -1041,10 +1043,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 ))}
               </div>
               <InfoTip
+                className="rpt-clock-tip"
                 align="end"
                 placement="below"
                 label="About clock range"
-                text="WEEK = selected Mon–Sun week · 30D = last 30 days · ALL = all logged sessions."
+                text={'WEEK: Selected Mon–Sun week\n30D: Last 30 days\nALL: All logged sessions'}
               />
             </div>
           </div>
@@ -1101,6 +1104,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <span className="rpt-side-value" style={{ fontSize: '20px' }}>
                         {report.chronotype.toUpperCase()}
                       </span>
+                      {report.chronotypeNote && (
+                        <span className="rpt-side-sub">{report.chronotypeNote}</span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1122,7 +1128,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </h3>
           {report && (
             <span className="font-mono-tech text-secondary tabular-nums" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
-              6a–12a gap:{' '}
+              6 AM–12 AM gap:{' '}
               <strong className="text-bright">
                 {report.daytimeLongestGap
                   ? formatMinutes(report.daytimeLongestGap.durationMinutes)

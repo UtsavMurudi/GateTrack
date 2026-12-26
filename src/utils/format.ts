@@ -1,3 +1,4 @@
+import type { ConfidenceLevel, EnrichedRevisionRow, ScheduledBlock } from '@shared/types';
 import { diffDays, offsetToMinutes } from '@shared/services/dateUtils';
 import { isValidIsoDate } from '@shared/services/validation';
 
@@ -150,4 +151,39 @@ export function triggerTextDownload(text: string, filename: string, mime: string
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export function resolveBlockRevision(
+  block: Pick<ScheduledBlock, 'type' | 'revisionId' | 'subjectId' | 'chapterId' | 'title'>,
+  revisions: EnrichedRevisionRow[],
+): EnrichedRevisionRow | null {
+  if (block.type !== 'revision' && !block.revisionId) return null;
+  if (block.revisionId) {
+    const exact = revisions.find((r) => r.id === block.revisionId);
+    if (exact) return exact;
+  }
+  const blockTitleNorm = normalizeMatchText(block.title.replace(/^revise\s*:\s*/i, ''));
+  return (
+    revisions.find((rev) => {
+      if (block.subjectId && rev.subjectId && block.subjectId !== rev.subjectId) return false;
+      if (block.chapterId && rev.chapterId && block.chapterId === rev.chapterId) return true;
+      const revTitleNorm = normalizeMatchText(rev.chapterTitle);
+      return Boolean(blockTitleNorm && revTitleNorm && blockTitleNorm === revTitleNorm);
+    }) ?? null
+  );
+}
+
+export function resolveBlockConfidence(
+  block: Pick<ScheduledBlock, 'status' | 'confidence'>,
+  date: string,
+  revision: EnrichedRevisionRow | null,
+): ConfidenceLevel | undefined {
+  if (block.confidence) return block.confidence;
+  if (block.status !== 'completed' || !revision) return undefined;
+  const history = revision.history ?? [];
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].date === date) return history[i].confidence;
+  }
+  if (revision.lastRevisedDate === date) return revision.confidence;
+  return undefined;
 }

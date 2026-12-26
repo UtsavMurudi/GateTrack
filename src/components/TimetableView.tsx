@@ -13,8 +13,12 @@ import { api } from '@/utils/api';
 import {
   blockBadgeClass as blockBadge,
   blockStatusTone as blockLed,
+  confidenceBadgeMeta,
+  confidenceLabel,
   formatClosedTime,
   formatWeekdayDateShort,
+  resolveBlockConfidence,
+  resolveBlockRevision,
 } from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
@@ -45,6 +49,11 @@ export interface TimetableViewProps {
     block: ScheduledBlock,
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
+  ) => Promise<boolean>;
+  onUpdateBlockConfidence?: (
+    date: string,
+    block: ScheduledBlock,
+    confidence: ConfidenceLevel,
   ) => Promise<boolean>;
   onToggleLock: (date: string, block: ScheduledBlock) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
@@ -85,6 +94,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   settings,
   goalSummary,
   onToggleBlock,
+  onUpdateBlockConfidence,
   onToggleLock,
   onUpdateSettings,
   onOpenCloseDay,
@@ -153,6 +163,13 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     const day = futurePlans.find((d) => d.date === focusTarget.date);
     return day?.blocks.find((b) => b.id === focusTarget.blockId) ?? null;
   })();
+  const resolvedFocusRevision = resolvedFocusBlock
+    ? resolveBlockRevision(resolvedFocusBlock, revisions)
+    : null;
+  const resolvedFocusConfidence =
+    resolvedFocusBlock && focusTarget
+      ? resolveBlockConfidence(resolvedFocusBlock, focusTarget.date, resolvedFocusRevision)
+      : undefined;
 
   const handleRecalcFuture = async () => {
     setRecalcBusy(true);
@@ -693,6 +710,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             todayPlan.blocks.map((block) => {
               const done = block.status === 'completed';
               const isExpanded = expandedBlockIds.has(block.id);
+              const linkedRev = resolveBlockRevision(block, revisions);
+              const loggedConf = resolveBlockConfidence(block, todayPlan.date, linkedRev);
+              const confMeta = loggedConf ? confidenceBadgeMeta(loggedConf) : null;
               return (
                 <div
                   key={block.id}
@@ -726,6 +746,12 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                       </div>
                     </div>
                     <div className="flex-row gap-2">
+                      {block.type === 'revision' && done && confMeta && (
+                        <span className={confMeta.cls} title={`Recall confidence: ${confMeta.label}`}>
+                          <StatusDot color={confMeta.led} />
+                          {confMeta.label}
+                        </span>
+                      )}
                       <span className={blockBadge(block.type)}>{block.type.toUpperCase()}</span>
                       <button
                         type="button"
@@ -819,7 +845,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                   )}
                   {isExpanded && (
                     <div
-                      className="font-mono-tech tabular-nums text-muted"
+                      className="font-mono-tech tabular-nums text-muted flex-col gap-2"
                       style={{
                         fontSize: '11.5px',
                         lineHeight: 1.5,
@@ -828,8 +854,41 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                         borderTop: '1px solid var(--border-subtle)',
                       }}
                     >
-                      {formatBlockDetailTime(block)} · Status: {block.status}
-                      {block.meta ? ` · ${block.meta}` : ''}
+                      <div>
+                        {formatBlockDetailTime(block)} · Status: {block.status}
+                        {block.meta ? ` · ${block.meta}` : ''}
+                        {block.type === 'revision' && done && loggedConf
+                          ? ` · Confidence: ${confidenceLabel(loggedConf)}`
+                          : ''}
+                        {block.type === 'revision' && linkedRev
+                          ? ` · Next due: ${linkedRev.nextDueDate}`
+                          : ''}
+                      </div>
+                      {block.type === 'revision' && done && onUpdateBlockConfidence && (
+                        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }} role="group" aria-label={`Edit recall confidence for ${block.title}`}>
+                          <span className="text-dim" style={{ fontSize: '10.5px', fontWeight: 600 }}>
+                            CONFIDENCE:
+                          </span>
+                          {(['low', 'medium', 'high'] as const).map((lvl) => {
+                            const selected = loggedConf === lvl;
+                            return (
+                              <button
+                                key={lvl}
+                                type="button"
+                                className={`conf-btn conf-btn-${lvl}${selected ? ' is-selected' : ''}`}
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  if (!selected) void onUpdateBlockConfidence(todayPlan.date, block, lvl);
+                                }}
+                                style={{ padding: '0 8px', fontSize: '10.5px' }}
+                              >
+                                {selected && <Check size={10} />}
+                                {lvl === 'low' ? 'Low' : lvl === 'medium' ? 'Med' : 'High'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -913,6 +972,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 ) : (
                   day.blocks.map((block) => {
                     const isExpanded = expandedBlockIds.has(block.id);
+                    const linkedRev = resolveBlockRevision(block, revisions);
+                    const loggedConf = resolveBlockConfidence(block, day.date, linkedRev);
+                    const confMeta = loggedConf ? confidenceBadgeMeta(loggedConf) : null;
                     return (
                       <div
                         key={block.id}
@@ -929,6 +991,12 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                             </div>
                           </div>
                           <div className="flex-row gap-1">
+                            {block.type === 'revision' && block.status === 'completed' && confMeta && (
+                              <span className={confMeta.cls} title={`Recall confidence: ${confMeta.label}`}>
+                                <StatusDot color={confMeta.led} />
+                                {confMeta.label}
+                              </span>
+                            )}
                             <button
                               type="button"
                               className="btn-expand hit-expand"
@@ -983,6 +1051,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                           >
                             {formatBlockDetailTime(block)}
                             {block.meta ? ` · ${block.meta}` : ''}
+                            {block.type === 'revision' && block.status === 'completed' && loggedConf
+                              ? ` · Confidence: ${confidenceLabel(loggedConf)}`
+                              : ''}
                           </div>
                         )}
                       </div>
@@ -1075,12 +1146,15 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       <FocusDrawer
         block={resolvedFocusBlock}
         date={focusTarget?.date ?? today}
+        revision={resolvedFocusRevision}
+        loggedConfidence={resolvedFocusConfidence}
         nextBlock={nextBlockAfterFocus}
         onSelectBlock={(next) => {
           if (focusTarget) setFocusTarget({ date: focusTarget.date, blockId: next.id });
         }}
         onClose={() => setFocusTarget(null)}
         onToggleComplete={onToggleBlock}
+        onUpdateConfidence={onUpdateBlockConfidence}
       />
 
       <AddBlockModal

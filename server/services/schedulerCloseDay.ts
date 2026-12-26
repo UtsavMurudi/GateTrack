@@ -199,14 +199,20 @@ export function mirrorBlockToEntity(
     }
   }
 
-  if ((block.type === 'revision' || block.revisionId) && status && ['pending', 'completed'].includes(status)) {
+  const effectiveRevStatus =
+    status && ['pending', 'completed'].includes(status)
+      ? status
+      : opts.confidence !== undefined && block.status === 'completed'
+        ? 'completed'
+        : undefined;
+  if ((block.type === 'revision' || block.revisionId) && effectiveRevStatus) {
     const revIdx = findMatchingRevisionIndex(db.revisions, block);
     if (revIdx !== -1) {
       const rev = db.revisions[revIdx];
       if (block.revisionId !== rev.id) {
         block.revisionId = rev.id;
       }
-      if (status === 'completed') {
+      if (effectiveRevStatus === 'completed') {
         const alreadyLogged = (rev.history || []).some((h) => h.date === date);
         if (!alreadyLogged || opts.confidence !== undefined) {
           const baseRev =
@@ -223,6 +229,7 @@ export function mirrorBlockToEntity(
           );
           db.revisions[revIdx] = updatedRev;
           block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
+          block.confidence = updatedRev.confidence;
         }
       } else {
         const reverted = revertRevisionReviewByDate(rev, date);
@@ -230,6 +237,7 @@ export function mirrorBlockToEntity(
           db.revisions[revIdx] = reverted;
           block.meta = `S${reverted.stageIndex + 1} · ${reverted.intervalDays}d`;
         }
+        delete block.confidence;
       }
     }
   }

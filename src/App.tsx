@@ -371,6 +371,22 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleUpdateBlockConfidence = async (
+    date: string,
+    block: ScheduledBlock,
+    confidence: ConfidenceLevel,
+  ): Promise<boolean> => {
+    try {
+      await api.patch(`/timetable/days/${date}/blocks/${block.id}`, { confidence });
+      await loadBootstrap();
+      notify(`Updated recall confidence for "${block.title}".`, 'olive');
+      return true;
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update recall confidence.', 'red');
+      return false;
+    }
+  };
+
   const handleToggleLock = async (date: string, block: ScheduledBlock) => {
     try {
       await api.patch(`/timetable/days/${date}/blocks/${block.id}`, {
@@ -966,6 +982,7 @@ export const App: React.FC = () => {
                 settings={data.settings}
                 goalSummary={data.goalSummary}
                 onToggleBlock={handleToggleBlock}
+                onUpdateBlockConfidence={handleUpdateBlockConfidence}
                 onToggleLock={handleToggleLock}
                 onUpdateSettings={handleUpdateSettings}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
@@ -994,6 +1011,7 @@ export const App: React.FC = () => {
                 rows={data.revisions}
                 subjects={data.subjects}
                 today={data.today}
+                desiredRetention={data.settings.srDesiredRetention}
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
                 onNotify={notify}

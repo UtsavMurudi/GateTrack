@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeRetrievability,
+  daysForRetrievability,
   initFsrsStateFromLegacy,
   nextIntervalFromStability,
+  remainingDaysForRetrievability,
   stepFsrs,
 } from '../server/services/fsrs.js';
 import {
@@ -89,4 +91,20 @@ test('enrichRevisionRow includes live previewIntervals honoring desiredRetention
     e90.previewIntervals.low,
     applyFsrsRevisionReview(row, 'low', '2026-12-05', undefined, 0.9).intervalDays,
   );
+});
+
+test('daysForRetrievability inverts computeRetrievability across thresholds and clamps remaining days', () => {
+  const stability = 12;
+  assert.ok(Math.abs(daysForRetrievability(stability, 0.9) - stability) < 0.05);
+
+  for (const target of [0.95, 0.9, 0.8, 0.7, 0.5]) {
+    const t = daysForRetrievability(stability, target);
+    const r = computeRetrievability(t, stability);
+    assert.ok(Math.abs(r - target) < 0.002, `target=${target}, t=${t}, r=${r}`);
+  }
+
+  assert.equal(remainingDaysForRetrievability(stability, 15, 0.9), 0);
+  const rem80 = remainingDaysForRetrievability(stability, 4, 0.8);
+  assert.ok(rem80 > 0);
+  assert.ok(Math.abs(rem80 - (daysForRetrievability(stability, 0.8) - 4)) < 1e-6);
 });

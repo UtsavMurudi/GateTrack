@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import type { ConfidenceLevel, ScheduledBlock } from '@shared/types';
-import { blockBadgeClass, formatTimerShort } from '@/utils/format';
+import type { ConfidenceLevel, EnrichedRevisionRow, ScheduledBlock } from '@shared/types';
+import {
+  blockBadgeClass,
+  confidenceBadgeMeta,
+  confidenceLabel,
+  formatTimerShort,
+} from '@/utils/format';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
   elapsedToActualMinutes,
@@ -16,6 +21,8 @@ import { ArrowRight, Check, CheckCircle2, Pause, Play, RotateCcw, X } from 'luci
 export interface FocusDrawerProps {
   block: ScheduledBlock | null;
   date: string;
+  revision?: EnrichedRevisionRow | null;
+  loggedConfidence?: ConfidenceLevel;
   nextBlock?: ScheduledBlock | null;
   onSelectBlock?: (block: ScheduledBlock) => void;
   onClose: () => void;
@@ -25,20 +32,28 @@ export interface FocusDrawerProps {
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
   ) => Promise<boolean>;
+  onUpdateConfidence?: (
+    date: string,
+    block: ScheduledBlock,
+    confidence: ConfidenceLevel,
+  ) => Promise<boolean>;
 }
 
 export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   block,
   date,
+  revision = null,
+  loggedConfidence,
   nextBlock = null,
   onSelectBlock,
   onClose,
   onToggleComplete,
+  onUpdateConfidence,
 }) => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confidence, setConfidence] = useState<ConfidenceLevel>('medium');
+  const [confidence, setConfidence] = useState<ConfidenceLevel>(loggedConfidence ?? 'medium');
   const [justCompleted, setJustCompleted] = useState<number | null>(null);
   const [renderedBlock, setRenderedBlock] = useState<ScheduledBlock | null>(block);
   const [closing, setClosing] = useState(false);
@@ -72,9 +87,15 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
     const state = readStopwatch(block.id, syncedActual);
     setElapsedSeconds(state.elapsedSeconds);
     setRunning(state.running);
-    setConfidence('medium');
+    setConfidence(loggedConfidence ?? 'medium');
     setJustCompleted(null);
   }, [block?.id, syncedActual]);
+
+  useEffect(() => {
+    if (loggedConfidence) {
+      setConfidence(loggedConfidence);
+    }
+  }, [loggedConfidence]);
 
   useEffect(() => {
     if (!running || !block) return;
@@ -91,6 +112,11 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   if (!activeBlock) return null;
 
   const done = activeBlock.status === 'completed';
+  const displayedConfidence = done ? loggedConfidence : confidence;
+  const displayedConfMeta =
+    activeBlock.type === 'revision' && done && loggedConfidence
+      ? confidenceBadgeMeta(loggedConfidence)
+      : null;
   const pendingActualPreview = elapsedToActualMinutes(elapsedSeconds);
 
   const handleToggleRun = () => {
@@ -197,7 +223,9 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
                   Block complete · {justCompleted}m logged
                 </span>
                 <span className="font-mono-tech text-muted" style={{ fontSize: '11.5px' }}>
-                  Synced with Curriculum &amp; Timetable.
+                  {activeBlock.type === 'revision'
+                    ? `Logged as ${confidenceLabel(loggedConfidence ?? confidence)}${revision?.nextDueDate ? ` · Next due ${revision.nextDueDate}` : ' · Synced with Revision Queue.'}`
+                    : 'Synced with Curriculum & Timetable.'}
                 </span>
               </div>
             </div>
@@ -225,6 +253,12 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
               <StatusDot color={done ? 'olive' : 'cobalt'} />
               {done ? 'Completed' : 'Pending'}
             </span>
+            {displayedConfMeta && (
+              <span className={displayedConfMeta.cls} title={`Recall confidence: ${displayedConfMeta.label}`}>
+                <StatusDot color={displayedConfMeta.led} />
+                Confidence: {displayedConfMeta.label}
+              </span>
+            )}
             <span className="badge badge-neutral tabular-nums">{date}</span>
           </div>
 
@@ -269,6 +303,9 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
                 NOTES / METADATA
               </div>
               {activeBlock.meta}
+              {activeBlock.type === 'revision' && revision?.nextDueDate
+                ? ` · Next due ${revision.nextDueDate}`
+                : ''}
             </div>
           )}
         </div>
@@ -354,21 +391,34 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
             borderTop: '1px solid var(--border-subtle)',
           }}
         >
-          {activeBlock.type === 'revision' && !done && (
+          {activeBlock.type === 'revision' && (!done || Boolean(onUpdateConfidence) || Boolean(loggedConfidence)) && (
             <div className="flex-between gap-2 flex-wrap">
               <span className="font-mono-tech text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
-                RECALL CONFIDENCE
+                {done ? 'LOGGED CONFIDENCE' : 'RECALL CONFIDENCE'}
               </span>
-              <div className="flex-row gap-1" role="group" aria-label="Recall confidence">
+              <div className="flex-row gap-1" role="group" aria-label={done ? 'Logged recall confidence' : 'Recall confidence'}>
                 {(['low', 'medium', 'high'] as const).map((lvl) => {
-                  const selected = confidence === lvl;
+                  const selected = displayedConfidence === lvl;
                   return (
                     <button
                       key={lvl}
                       type="button"
                       className={`conf-btn conf-btn-${lvl}${selected ? ' is-selected' : ''}`}
                       aria-pressed={selected}
-                      onClick={() => setConfidence(lvl)}
+                      disabled={busy || (done && !onUpdateConfidence)}
+                      onClick={() => {
+                        if (!done) {
+                          setConfidence(lvl);
+                          return;
+                        }
+                        if (!onUpdateConfidence || selected) return;
+                        setBusy(true);
+                        void onUpdateConfidence(date, activeBlock, lvl)
+                          .then((ok) => {
+                            if (ok) setConfidence(lvl);
+                          })
+                          .finally(() => setBusy(false));
+                      }}
                     >
                       {selected && <Check size={11} />}
                       {lvl === 'low' ? 'Low' : lvl === 'medium' ? 'Med' : 'High'}

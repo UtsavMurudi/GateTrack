@@ -151,6 +151,7 @@ revisionRouter.post('/:id/review', (req, res) => {
         if (blockMatchesRevisionRow(blk, updated)) {
           blk.revisionId = updated.id;
           blk.meta = `S${updated.stageIndex + 1} · ${updated.intervalDays}d`;
+          blk.confidence = updated.confidence;
           if (blk.status !== 'completed') {
             blk.status = 'completed';
             blk.completedAt = nowIso;

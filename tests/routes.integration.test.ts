@@ -1596,5 +1596,87 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(badWeights.status, 400);
     assert.match(badWeights.text, /masteryWeights/);
   });
+
+  it('persists revision block confidence across complete, confidence-only update, revert, and queue review', async () => {
+    const subjRes = (await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Confidence Sync OS', code: 'CSOS' }),
+    })).json() as { subject: { id: string } };
+    const revRes = (await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subjectId: subjRes.subject.id,
+        chapterTitle: 'Paging Basics',
+        confidence: 'medium',
+        date: '2026-12-20',
+      }),
+    })).json() as { row: { id: string } };
+    const tt = (await req('/api/timetable')).json() as { today: string };
+    const added = (await req(`/api/timetable/days/${tt.today}/blocks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'revision',
+        subjectId: subjRes.subject.id,
+        revisionId: revRes.row.id,
+      }),
+    })).json() as { block: { id: string } };
+
+    // 1. Completing with confidence persists block.confidence
+    const doneRes = (await req(`/api/timetable/days/${tt.today}/blocks/${added.block.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed', confidence: 'high' }),
+    })).json() as { block: { status: string; confidence?: string } };
+    assert.equal(doneRes.block.status, 'completed');
+    assert.equal(doneRes.block.confidence, 'high');
+
+    let revList = (await req('/api/revision')).json() as {
+      rows: Array<{ id: string; confidence: string; totalRevisions: number }>;
+    };
+    let revRow = revList.rows.find((r) => r.id === revRes.row.id)!;
+    assert.equal(revRow.confidence, 'high');
+    assert.equal(revRow.totalRevisions, 1);
+
+    // 2. Confidence-only update on completed block edits grade without double-counting totalRevisions
+    const editRes = (await req(`/api/timetable/days/${tt.today}/blocks/${added.block.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confidence: 'low' }),
+    })).json() as { block: { status: string; confidence?: string } };
+    assert.equal(editRes.block.status, 'completed');
+    assert.equal(editRes.block.confidence, 'low');
+
+    revList = (await req('/api/revision')).json() as {
+      rows: Array<{ id: string; confidence: string; totalRevisions: number }>;
+    };
+    revRow = revList.rows.find((r) => r.id === revRes.row.id)!;
+    assert.equal(revRow.confidence, 'low');
+    assert.equal(revRow.totalRevisions, 1);
+
+    // 3. Unchecking clears block.confidence and reverts revision
+    const undoRes = (await req(`/api/timetable/days/${tt.today}/blocks/${added.block.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'pending' }),
+    })).json() as { block: { status: string; confidence?: string } };
+    assert.equal(undoRes.block.status, 'pending');
+    assert.equal(undoRes.block.confidence, undefined);
+
+    // 4. Grading via POST /api/revision/:id/review syncs blk.confidence onto the timetable block
+    await req(`/api/revision/${revRes.row.id}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confidence: 'medium', date: tt.today }),
+    });
+    const ttAfter = (await req('/api/timetable')).json() as {
+      todayPlan: { blocks: Array<{ id: string; status: string; confidence?: string }> };
+    };
+    const syncedBlock = ttAfter.todayPlan.blocks.find((b) => b.id === added.block.id)!;
+    assert.equal(syncedBlock.status, 'completed');
+    assert.equal(syncedBlock.confidence, 'medium');
+  });
 });
 

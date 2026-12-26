@@ -55,7 +55,7 @@ export const syncRouter = Router();
 
 function buildCsv(db: AppDatabase, scope: string, today: string): { filename: string; content: string; contentType: string } {
   if (scope === 'revisions') {
-    const rows = sortRevisionsByUrgency(db.revisions, today);
+    const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
     const lines = [
       ['Subject', 'Chapter', 'Days Since', 'Stage', 'Interval (d)', 'Confidence', 'Next Due', 'Action Method'].map(csvCell).join(','),
       ...rows.map((r) =>
@@ -112,6 +112,29 @@ function buildCsv(db: AppDatabase, scope: string, today: string): { filename: st
   return { filename: `gcc-curriculum-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
 }
 
+function applyWithBackup(payload: GateGrindSyncPayload, overwritePyqSolved: boolean) {
+  const backup = createBackup('pre-gg-sync', false);
+  return mutateDatabase((mutDb) => {
+    const today = getTodayLocal(mutDb.settings.timezoneOffset);
+    const applied = applyGateGrindSync(mutDb, payload, today, { overwritePyqSolved });
+    if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
+      mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
+    }
+    ensureTimetableInitialized(mutDb, today, 14);
+    recalculateFutureOnly(mutDb, today, 13);
+    return applied;
+  });
+}
+
+function sendCsv(res: import('express').Response, scope: string): void {
+  const db = getDatabase();
+  const today = getTodayLocal(db.settings.timezoneOffset);
+  const file = buildCsv(db, scope, today);
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+  res.send(file.content);
+}
+
 syncRouter.get('/userscript/gategrind.user.js', (_req, res) => {
   const scriptPath = path.join(process.cwd(), 'extension', 'gcc-gategrind-autosync.user.js');
   if (!fs.existsSync(scriptPath)) {
@@ -158,18 +181,7 @@ syncRouter.post('/preview/gategrind', (req, res) => {
       res.json({ ...preview, autoApplied: true, unchanged: true });
       return;
     }
-    const backup = createBackup('pre-gg-sync', false);
-    mutateDatabase((mutDb) => {
-      const today = getTodayLocal(mutDb.settings.timezoneOffset);
-      applyGateGrindSync(mutDb, validated.payload, today, {
-        overwritePyqSolved: false,
-      });
-      if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
-        mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
-      }
-      ensureTimetableInitialized(mutDb, today, 14);
-      recalculateFutureOnly(mutDb, today, 13);
-    });
+    applyWithBackup(validated.payload, false);
     res.json({ ...preview, autoApplied: true });
     return;
   }
@@ -197,19 +209,7 @@ syncRouter.post('/apply/gategrind', (req, res) => {
   }
   payload = validated.payload;
 
-  const backup = createBackup('pre-gg-sync', false);
-  const result = mutateDatabase((db) => {
-    const today = getTodayLocal(db.settings.timezoneOffset);
-    const applied = applyGateGrindSync(db, payload!, today, {
-      overwritePyqSolved: Boolean(body.overwritePyqSolved),
-    });
-    if (db.syncAuditLog && db.syncAuditLog[0]) {
-      db.syncAuditLog[0].snapshotBackupFilename = backup.filename;
-    }
-    ensureTimetableInitialized(db, today, 14);
-    recalculateFutureOnly(db, today, 13);
-    return applied;
-  });
+  const result = applyWithBackup(payload, Boolean(body.overwritePyqSolved));
 
   if (body?.previewId) deletePendingPreview(body.previewId);
   res.json(result);
@@ -275,19 +275,7 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
       });
       return;
     }
-    const backup = createBackup('pre-gg-sync', false);
-    const applied = mutateDatabase((mutDb) => {
-      const today = getTodayLocal(mutDb.settings.timezoneOffset);
-      const result = applyGateGrindSync(mutDb, payload, today, {
-        overwritePyqSolved: false,
-      });
-      if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
-        mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
-      }
-      ensureTimetableInitialized(mutDb, today, 14);
-      recalculateFutureOnly(mutDb, today, 13);
-      return result;
-    });
+    const applied = applyWithBackup(payload, false);
     res.json({
       synced: true,
       autoApplied: true,
@@ -479,21 +467,9 @@ syncRouter.get('/export-json', (_req, res) => {
 });
 
 syncRouter.get('/export-csv', (req, res) => {
-  const db = getDatabase();
-  const today = getTodayLocal(db.settings.timezoneOffset);
-  const scope = String(req.query.scope || 'all');
-  const file = buildCsv(db, scope, today);
-  res.setHeader('Content-Type', file.contentType);
-  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
-  res.send(file.content);
+  sendCsv(res, String(req.query.scope || 'all'));
 });
 
 syncRouter.post('/export-csv', (req, res) => {
-  const db = getDatabase();
-  const today = getTodayLocal(db.settings.timezoneOffset);
-  const scope = String(req.body?.scope || 'all');
-  const file = buildCsv(db, scope, today);
-  res.setHeader('Content-Type', file.contentType);
-  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
-  res.send(file.content);
+  sendCsv(res, String(req.body?.scope || 'all'));
 });

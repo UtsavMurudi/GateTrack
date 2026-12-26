@@ -1,9 +1,12 @@
 import type {
   AppDatabase,
+  BlockStatus,
   CloseDayRequest,
   CloseDayResult,
+  ConfidenceLevel,
   DayPlan,
   ReopenDayResult,
+  ScheduledBlock,
 } from '../types.js';
 import { clampDesiredRetention } from './fsrs.js';
 import {
@@ -49,6 +52,189 @@ export interface CloseDayDeps {
     },
   ) => DayPlan[];
   assignedKeysForDay: (plan: DayPlan | undefined) => Set<string>;
+}
+
+export interface MirrorBlockOptions {
+  status?: BlockStatus;
+  updateActualMinutes?: boolean;
+  confidence?: ConfidenceLevel;
+  syncOtherPlans?: (
+    db: AppDatabase,
+    match: { lectureId?: string; dppId?: string; testId?: string },
+    updates: {
+      status?: BlockStatus;
+      completedAt?: string | undefined;
+      actualMinutes?: number | null;
+      plannedMinutes?: number;
+    },
+  ) => DayPlan[];
+}
+
+/**
+ * Mirrors block completion and actualMinutes onto the linked lecture, DPP, planned test,
+ * or spaced-repetition row. Shared by single-block PATCH and Close Day overrides.
+ */
+export function mirrorBlockToEntity(
+  db: AppDatabase,
+  block: ScheduledBlock,
+  date: string,
+  opts: MirrorBlockOptions,
+): boolean {
+  let autoAddedRevision = false;
+  const status = opts.status;
+  const hasStatusUpdate = status !== undefined && ['pending', 'completed', 'skipped'].includes(status);
+  const shouldWriteActual = Boolean(opts.updateActualMinutes);
+
+  const findSubject = () => db.subjects.find((s) => s.id === block.subjectId);
+
+  if (block.lectureId && (hasStatusUpdate || shouldWriteActual)) {
+    let foundSubj = findSubject();
+    let foundCh = foundSubj?.chapters.find((c) => c.id === block.chapterId);
+    let foundLec = foundCh?.lectures.find((l) => l.id === block.lectureId);
+    if (!foundLec) {
+      for (const s of db.subjects) {
+        for (const ch of s.chapters) {
+          const lec = ch.lectures.find((l) => l.id === block.lectureId);
+          if (lec) {
+            foundSubj = s;
+            foundCh = ch;
+            foundLec = lec;
+            break;
+          }
+        }
+        if (foundLec) break;
+      }
+    }
+    if (foundSubj && foundCh && foundLec) {
+      if (hasStatusUpdate) {
+        foundLec.completed = status === 'completed';
+        foundLec.completedAt = foundLec.completed ? block.completedAt : undefined;
+        if (foundLec.completed) {
+          autoAddedRevision = maybeAutoAddChapterToRevision(db, foundSubj, foundCh, date);
+        }
+      }
+      if (shouldWriteActual) {
+        foundLec.actualMinutes = block.actualMinutes;
+      } else if (status === 'completed' && block.actualMinutes !== undefined) {
+        foundLec.actualMinutes = block.actualMinutes;
+      }
+      opts.syncOtherPlans?.(
+        db,
+        { lectureId: foundLec.id },
+        {
+          ...(hasStatusUpdate
+            ? { status: foundLec.completed ? 'completed' : 'pending', completedAt: foundLec.completedAt }
+            : {}),
+          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes } : {}),
+        },
+      );
+    }
+  }
+
+  if (block.dppId && (hasStatusUpdate || shouldWriteActual)) {
+    let foundDpp = findSubject()?.dpps.find((d) => d.id === block.dppId);
+    if (!foundDpp) {
+      for (const s of db.subjects) {
+        const hit = s.dpps.find((d) => d.id === block.dppId);
+        if (hit) {
+          foundDpp = hit;
+          break;
+        }
+      }
+    }
+    if (foundDpp) {
+      if (hasStatusUpdate) {
+        foundDpp.completed = status === 'completed';
+        foundDpp.completedAt = foundDpp.completed ? block.completedAt : undefined;
+      }
+      if (shouldWriteActual) {
+        foundDpp.actualMinutes = block.actualMinutes;
+      } else if (status === 'completed' && block.actualMinutes !== undefined) {
+        foundDpp.actualMinutes = block.actualMinutes;
+      }
+      opts.syncOtherPlans?.(
+        db,
+        { dppId: foundDpp.id },
+        {
+          ...(hasStatusUpdate
+            ? { status: foundDpp.completed ? 'completed' : 'pending', completedAt: foundDpp.completedAt }
+            : {}),
+          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes } : {}),
+        },
+      );
+    }
+  }
+
+  if (block.testId && (hasStatusUpdate || shouldWriteActual)) {
+    let foundTest = findSubject()?.plannedTests?.find((t) => t.id === block.testId);
+    if (!foundTest) {
+      for (const s of db.subjects) {
+        const hit = s.plannedTests?.find((t) => t.id === block.testId);
+        if (hit) {
+          foundTest = hit;
+          break;
+        }
+      }
+    }
+    if (foundTest) {
+      if (hasStatusUpdate) {
+        foundTest.completed = status === 'completed';
+        foundTest.completedAt = foundTest.completed ? block.completedAt : undefined;
+      }
+      if (shouldWriteActual) {
+        foundTest.actualMinutes = block.actualMinutes;
+      } else if (status === 'completed' && block.actualMinutes !== undefined) {
+        foundTest.actualMinutes = block.actualMinutes;
+      }
+      opts.syncOtherPlans?.(
+        db,
+        { testId: foundTest.id },
+        {
+          ...(hasStatusUpdate
+            ? { status: foundTest.completed ? 'completed' : 'pending', completedAt: foundTest.completedAt }
+            : {}),
+          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes } : {}),
+        },
+      );
+    }
+  }
+
+  if ((block.type === 'revision' || block.revisionId) && status && ['pending', 'completed'].includes(status)) {
+    const revIdx = findMatchingRevisionIndex(db.revisions, block);
+    if (revIdx !== -1) {
+      const rev = db.revisions[revIdx];
+      if (block.revisionId !== rev.id) {
+        block.revisionId = rev.id;
+      }
+      if (status === 'completed') {
+        const alreadyLogged = (rev.history || []).some((h) => h.date === date);
+        if (!alreadyLogged || opts.confidence !== undefined) {
+          const baseRev =
+            alreadyLogged && opts.confidence !== undefined
+              ? (revertRevisionReviewByDate(rev, date) ?? rev)
+              : rev;
+          const dr = clampDesiredRetention(db.settings.srDesiredRetention);
+          const updatedRev = applyFsrsRevisionReview(
+            baseRev,
+            opts.confidence ?? 'medium',
+            date,
+            undefined,
+            dr,
+          );
+          db.revisions[revIdx] = updatedRev;
+          block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
+        }
+      } else {
+        const reverted = revertRevisionReviewByDate(rev, date);
+        if (reverted) {
+          db.revisions[revIdx] = reverted;
+          block.meta = `S${reverted.stageIndex + 1} · ${reverted.intervalDays}d`;
+        }
+      }
+    }
+  }
+
+  return autoAddedRevision;
 }
 
 /**
@@ -98,108 +284,12 @@ export function runCloseDay(
       if (isBlockCompleted && hasValidActual) {
         block.actualMinutes = Math.max(1, Math.round(ov.actualMinutes!));
       }
-      // Mirror onto underlying lecture, DPP, or FSRS revision row if linked.
-      if (block.lectureId) {
-        for (const s of db.subjects) {
-          for (const ch of s.chapters) {
-            const lec = ch.lectures.find((l) => l.id === block.lectureId);
-            if (lec) {
-              if (isBlockCompleted && hasValidActual) {
-                lec.actualMinutes = block.actualMinutes;
-              }
-              if (ov.completed !== undefined) {
-                lec.completed = ov.completed;
-                lec.completedAt = ov.completed ? block.completedAt : undefined;
-                if (ov.completed) {
-                  maybeAutoAddChapterToRevision(db, s, ch, targetDate);
-                }
-              }
-              deps.syncBlocksForEntity(
-                db,
-                { lectureId: lec.id },
-                {
-                  ...(ov.completed !== undefined
-                    ? { status: lec.completed ? 'completed' : 'pending', completedAt: lec.completedAt }
-                    : {}),
-                  ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
-                },
-              );
-            }
-          }
-        }
-      }
-      if (block.dppId) {
-        for (const s of db.subjects) {
-          const dpp = s.dpps.find((d) => d.id === block.dppId);
-          if (dpp) {
-            if (isBlockCompleted && hasValidActual) {
-              dpp.actualMinutes = block.actualMinutes;
-            }
-            if (ov.completed !== undefined) {
-              dpp.completed = ov.completed;
-              dpp.completedAt = ov.completed ? block.completedAt : undefined;
-            }
-            deps.syncBlocksForEntity(
-              db,
-              { dppId: dpp.id },
-              {
-                ...(ov.completed !== undefined
-                  ? { status: dpp.completed ? 'completed' : 'pending', completedAt: dpp.completedAt }
-                  : {}),
-                ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
-              },
-            );
-          }
-        }
-      }
-      if (block.testId) {
-        for (const s of db.subjects) {
-          const test = s.plannedTests?.find((t) => t.id === block.testId);
-          if (test) {
-            if (isBlockCompleted && hasValidActual) {
-              test.actualMinutes = block.actualMinutes;
-            }
-            if (ov.completed !== undefined) {
-              test.completed = ov.completed;
-              test.completedAt = ov.completed ? block.completedAt : undefined;
-            }
-            deps.syncBlocksForEntity(
-              db,
-              { testId: test.id },
-              {
-                ...(ov.completed !== undefined
-                  ? { status: test.completed ? 'completed' : 'pending', completedAt: test.completedAt }
-                  : {}),
-                ...(isBlockCompleted && hasValidActual ? { actualMinutes: block.actualMinutes } : {}),
-              },
-            );
-          }
-        }
-      }
-      if ((block.type === 'revision' || block.revisionId) && ov.completed !== undefined) {
-        const revIdx = findMatchingRevisionIndex(db.revisions, block);
-        if (revIdx !== -1) {
-          const rev = db.revisions[revIdx];
-          if (block.revisionId !== rev.id) {
-            block.revisionId = rev.id;
-          }
-          if (ov.completed) {
-            const alreadyLogged = (rev.history || []).some((h) => h.date === targetDate);
-            if (!alreadyLogged) {
-              const dr = clampDesiredRetention(db.settings.srDesiredRetention);
-              const updatedRev = applyFsrsRevisionReview(rev, 'medium', targetDate, undefined, dr);
-              db.revisions[revIdx] = updatedRev;
-              block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
-            }
-          } else {
-            const reverted = revertRevisionReviewByDate(rev, targetDate);
-            if (reverted) {
-              db.revisions[revIdx] = reverted;
-              block.meta = `S${reverted.stageIndex + 1} · ${reverted.intervalDays}d`;
-            }
-          }
-        }
-      }
+      // Mirror onto underlying lecture, DPP, planned test, or FSRS revision row if linked.
+      mirrorBlockToEntity(db, block, targetDate, {
+        status: ov.completed !== undefined ? (ov.completed ? 'completed' : 'pending') : undefined,
+        updateActualMinutes: isBlockCompleted && hasValidActual,
+        syncOtherPlans: deps.syncBlocksForEntity,
+      });
       block.adjustedMinutes = computeBlockEffectiveAdjustedMinutes(
         block,
         db.meta.currentPaceFactor || 1.0,

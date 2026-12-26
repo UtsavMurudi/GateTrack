@@ -31,7 +31,7 @@ import {
   recomputeDayTotals,
   sumPlanMinutes,
 } from './schedulerPace.js';
-import { runCloseDay, runReopenDay } from './schedulerCloseDay.js';
+import { mirrorBlockToEntity, runCloseDay, runReopenDay } from './schedulerCloseDay.js';
 
 export {
   clampPaceFactor,
@@ -46,6 +46,7 @@ export {
   isWeekend,
   MAX_PACE_FACTOR,
   MIN_PACE_FACTOR,
+  mirrorBlockToEntity,
   recomputeDayTotals,
 };
 
@@ -450,7 +451,7 @@ function buildPendingQueue(
 
   // 1. Due Spaced Repetition revisions (highest priority when enabled)
   if (goal.includeRevisions) {
-    const urgentRevs = sortRevisionsByUrgency(db.revisions, startDate);
+    const urgentRevs = sortRevisionsByUrgency(db.revisions, startDate, db.settings.srDesiredRetention);
     for (const rev of urgentRevs) {
       if (!rev.isDue) continue;
       const key = `revision:${rev.id}`;

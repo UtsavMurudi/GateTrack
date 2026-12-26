@@ -11,7 +11,7 @@ import type {
 import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import { api } from '@/utils/api';
 import { formatLocalDateTime, normalizeMatchText as normMatch } from '@/utils/format';
-import { listsForSubject } from '@/utils/gategrind';
+import { formatGateGrindSyncMessage, listsForSubject, pullGateGrind } from '@/utils/gategrind';
 import {
   SurfaceCard,
   PanelFrame,
@@ -94,21 +94,10 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     }
     setSyncingDirect(true);
     try {
-      const res = await api.post<{
-        synced: boolean;
-        counts: { added: number; updated: number; kept: number };
-        warnings?: string[];
-        status: GateGrindDirectStatus;
-      }>('/sync/gategrind/pull');
+      const res = await pullGateGrind();
       setDirectStatus(res.status);
       await onRefresh();
-      const { added, updated, kept } = res.counts;
-      const changed = added + updated;
-      const msg =
-        changed > 0
-          ? `GATE Grind synced: +${added} added, ~${updated} updated, =${kept} kept.`
-          : `GATE Grind is up to date (=${kept} kept, no new changes).`;
-      onNotify(res.warnings?.length ? `${msg} Note: ${res.warnings[0]}` : msg, 'olive');
+      onNotify(formatGateGrindSyncMessage(res.counts, res.warnings), 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'GATE Grind sync failed.', 'red');
     } finally {

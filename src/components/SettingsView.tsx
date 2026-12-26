@@ -10,6 +10,7 @@ import type {
 } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatLocalDateTime, getLocalTodayIso, triggerTextDownload } from '@/utils/format';
+import { formatGateGrindSyncMessage, pullGateGrind } from '@/utils/gategrind';
 import {
   ConfirmModal,
   SurfaceCard,
@@ -188,21 +189,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handlePullGateGrind = async () => {
     setBusy('gg-pull');
     try {
-      const res = await api.post<{
-        synced: boolean;
-        counts: { added: number; updated: number; kept: number };
-        warnings?: string[];
-        status: GateGrindDirectStatus;
-      }>('/sync/gategrind/pull');
+      const res = await pullGateGrind();
       setGgStatus(res.status);
       await Promise.all([onRefresh(), loadBackups()]);
-      const { added, updated, kept } = res.counts;
-      onNotify(
-        added + updated > 0
-          ? `GATE Grind synced: +${added} added, ~${updated} updated, =${kept} kept.`
-          : `GATE Grind is up to date (=${kept} kept).`,
-        'olive',
-      );
+      onNotify(formatGateGrindSyncMessage(res.counts, res.warnings), 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'GATE Grind sync failed.', 'red');
     } finally {

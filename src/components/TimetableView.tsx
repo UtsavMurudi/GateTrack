@@ -3,7 +3,6 @@ import type {
   AppMeta,
   AppSettings,
   ConfidenceLevel,
-  CountdownInfo,
   DayPlan,
   EnrichedRevisionRow,
   GoalSummary,
@@ -40,7 +39,6 @@ export interface TimetableViewProps {
   revisions: EnrichedRevisionRow[];
   meta: AppMeta;
   settings: AppSettings;
-  countdown: CountdownInfo;
   goalSummary?: GoalSummary;
   onToggleBlock: (
     date: string,
@@ -85,7 +83,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   revisions,
   meta,
   settings,
-  countdown,
   goalSummary,
   onToggleBlock,
   onToggleLock,
@@ -123,7 +120,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   );
   const [futureDaysRange, setFutureDaysRange] = useState<3 | 7 | 14>(7);
   const [collapsedFutureDates, setCollapsedFutureDates] = useState<Set<string>>(() => new Set());
-  void countdown;
 
   useEffect(() => {
     if (tourExpandGoalSeq > 0) setGoalExpanded(true);

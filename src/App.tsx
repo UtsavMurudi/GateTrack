@@ -959,7 +959,6 @@ export const App: React.FC = () => {
                 revisions={data.revisions}
                 meta={data.meta}
                 settings={data.settings}
-                countdown={data.countdown}
                 goalSummary={data.goalSummary}
                 onToggleBlock={handleToggleBlock}
                 onToggleLock={handleToggleLock}

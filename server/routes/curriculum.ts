@@ -366,6 +366,23 @@ curriculumRouter.patch('/subjects/:subjectId/planned-tests/:testId', (req, res) 
     res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
     return;
   }
+  const parsedEst =
+    body.estimatedMinutes !== undefined
+      ? parseFiniteInt(body.estimatedMinutes, 15, 360, false)
+      : undefined;
+  const parsedActual =
+    body.actualMinutes !== undefined && body.actualMinutes !== null
+      ? parseFiniteInt(body.actualMinutes, 1, undefined, false)
+      : undefined;
+  if (parsedEst === null || parsedActual === null) {
+    res.status(400).json({
+      error:
+        parsedEst === null
+          ? 'estimatedMinutes must be an integer between 15 and 360.'
+          : 'actualMinutes must be a positive integer or null.',
+    });
+    return;
+  }
   const updated = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     const item = subj?.plannedTests?.find((test) => test.id === req.params.testId);
@@ -385,12 +402,11 @@ curriculumRouter.patch('/subjects/:subjectId/planned-tests/:testId', (req, res) 
       item.completed = Boolean(body.completed);
       item.completedAt = item.completed ? new Date().toISOString() : undefined;
     }
-    if (body.estimatedMinutes !== undefined) {
-      const est = parseFiniteInt(body.estimatedMinutes, 15);
-      if (est !== null) item.estimatedMinutes = Math.min(360, est);
+    if (parsedEst !== undefined) {
+      item.estimatedMinutes = parsedEst;
     }
     if (body.actualMinutes !== undefined) {
-      item.actualMinutes = body.actualMinutes === null ? undefined : (parseFiniteInt(body.actualMinutes, 1) ?? item.actualMinutes);
+      item.actualMinutes = body.actualMinutes === null ? undefined : parsedActual;
     }
     if (body.completed !== undefined || body.estimatedMinutes !== undefined || body.actualMinutes !== undefined) {
       syncBlocksForEntity(

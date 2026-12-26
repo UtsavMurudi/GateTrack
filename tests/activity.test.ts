@@ -61,6 +61,33 @@ test('buildActivityHeatmap credits any logged progress across lectures, DPPs, PY
   assert.equal(heatmap[heatmap.length - 1].isToday, true);
 });
 
+test('built-in stopwatch sessions appear in both heatmap payload and Done Today list', () => {
+  const today = '2026-12-26';
+  const db = createEmptyDatabase('+0530');
+  db.studySessions = [
+    {
+      id: 'sw-1',
+      source: 'stopwatch',
+      subjectId: 'subj-os',
+      subjectCode: 'OS',
+      kind: 'lecture',
+      title: 'Paging Deep Dive',
+      startTime: `${today}T09:00:00+0530`,
+      endTime: `${today}T09:45:00+0530`,
+      durationMinutes: 45,
+      date: today,
+    },
+  ];
+
+  const heatmap = buildActivityHeatmap(db, today, 7);
+  const todayCell = heatmap.find((d) => d.date === today);
+  assert.equal(todayCell?.isActive, true);
+  assert.equal(todayCell?.stopwatchMinutes, 45);
+
+  const done = buildDoneList(db, today, '+0530');
+  assert.ok(done.some((item) => item.kind === 'stopwatch' && item.title === 'Paging Deep Dive' && item.minutes === 45));
+});
+
 test('buildActivityHeatmap flags past days and closed today with unfinished blocks as penalty', () => {
   const today = '2026-12-25';
   const yesterday = addDays(today, -1);

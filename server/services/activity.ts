@@ -238,6 +238,7 @@ export function buildActivityHeatmap(
       revisionsDone: b.revisionsDone,
       blocksDone: b.blocksDone,
       ticktickMinutes: b.ticktickMinutes,
+      stopwatchMinutes: b.stopwatchMinutes,
     });
   }
   return out;
@@ -342,6 +343,19 @@ export function buildDoneList(
     });
   }
 
+  for (const sess of db.studySessions ?? []) {
+    if (isoDay(sess.date || sess.startTime, tzOffset) !== date || sess.durationMinutes <= 0) continue;
+    const subj = sess.subjectId ? subjById.get(sess.subjectId) : undefined;
+    items.push({
+      id: `sw-${sess.id}`,
+      kind: 'stopwatch',
+      title: sess.title || 'Stopwatch session',
+      subjectCode: sess.subjectCode ?? subj?.code,
+      minutes: Math.round(sess.durationMinutes),
+      detail: 'Built-in stopwatch',
+    });
+  }
+
   return items;
 }
 
@@ -433,7 +447,11 @@ export function computeNextNearestWins(
   }
 
   // Due revision queue clearance
-  const dueRevs = sortRevisionsByUrgency(db.revisions, today).filter((r) => r.isDue);
+  const dueRevs = sortRevisionsByUrgency(
+    db.revisions,
+    today,
+    db.settings.srDesiredRetention,
+  ).filter((r) => r.isDue);
   if (dueRevs.length > 0 && db.revisions.length > 0) {
     const doneToday = db.revisions.length - dueRevs.length;
     candidates.push({

@@ -999,11 +999,12 @@ export interface ActivityHeatmapDay {
   revisionsDone: number;
   blocksDone: number;
   ticktickMinutes: number;
+  stopwatchMinutes?: number;
 }
 
 export interface DoneListItem {
   id: string;
-  kind: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'block' | 'ticktick';
+  kind: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'block' | 'ticktick' | 'stopwatch';
   title: string;
   subjectCode?: string;
   minutes?: number;

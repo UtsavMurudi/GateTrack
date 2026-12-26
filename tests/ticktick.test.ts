@@ -247,6 +247,86 @@ test('fetchTickTickFocusRecords aborts stalled requests via timeout', async () =
   );
 });
 
+test('uses active focus duration excluding pauses, handles ms vs seconds payloads, and floors minutes to match TickTick', async () => {
+  const mockFetch = (async () =>
+    new Response(
+      JSON.stringify([
+        {
+          id: 'live-unpaused',
+          title: 'Revise OS',
+          type: 1,
+          startTime: '2026-12-26T15:39:58.000+0000',
+          endTime: '2026-12-26T16:03:39.000+0000',
+          pauseDuration: 0,
+          duration: 1_421_000, // 23m 41s in ms -> TickTick displays 23m (floor, not 24m)
+        },
+        {
+          id: 'live-paused',
+          title: 'Process Sync L2',
+          type: 1,
+          startTime: '2026-12-26T12:15:33.000+0000',
+          endTime: '2026-12-26T15:31:30.000+0000',
+          pauseDuration: 5139, // seconds paused (85m 39s)
+          duration: 6_618_000, // 110m 18s active in ms -> TickTick displays 1h50m (110m, not 196m)
+        },
+        {
+          id: 'live-paused-2',
+          title: 'Process Sync L1',
+          type: 1,
+          startTime: '2026-12-26T07:37:03.000+0000',
+          endTime: '2026-12-26T09:12:18.000+0000',
+          pauseDuration: 1432, // seconds paused (23m 52s)
+          duration: 4_283_000, // 71m 23s active in ms -> TickTick displays 1h11m (71m, not 95m)
+        },
+        {
+          id: 'docs-seconds',
+          title: 'Spec Seconds With Pause',
+          type: 1,
+          startTime: '2026-12-26T04:00:00.000+0000',
+          endTime: '2026-12-26T05:00:00.000+0000',
+          pauseDuration: 600,
+          duration: 3000, // seconds per Open API docs -> 50m
+        },
+        {
+          id: 'pause-fallback',
+          title: 'No Duration Field',
+          type: 1,
+          startTime: '2026-12-26T01:00:00.000+0000',
+          endTime: '2026-12-26T02:00:00.000+0000',
+          pauseDuration: 900, // 15m paused -> 45m active
+        },
+        {
+          id: 'ambiguous-ms-short',
+          title: 'Mostly Paused Short Active',
+          type: 1,
+          startTime: '2026-12-26T03:00:00.000+0000',
+          endTime: '2026-12-26T03:16:40.000+0000', // 1000s wall
+          pauseDuration: 999, // 1s active
+          duration: 1000, // 1000ms = 1s (must NOT be misread as 1000s)
+        },
+      ]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as unknown as typeof fetch;
+
+  const live = await fetchTickTickFocusRecords(
+    'fake-token',
+    '2026-12-26',
+    '2026-12-26',
+    '+0530',
+    {},
+    { fetchFn: mockFetch },
+  );
+
+  const byId = new Map(live.sessions.map((s) => [s.id, s.durationMinutes]));
+  assert.equal(byId.get('live-unpaused'), 23);
+  assert.equal(byId.get('live-paused'), 110);
+  assert.equal(byId.get('live-paused-2'), 71);
+  assert.equal(byId.get('live-unpaused')! + byId.get('live-paused')! + byId.get('live-paused-2')!, 204); // 3h 24m
+  assert.equal(byId.get('docs-seconds'), 50);
+  assert.equal(byId.get('pause-fallback'), 45);
+  assert.equal(byId.get('ambiguous-ms-short'), 1);
+});
+
 test('writeEnvValue does not append extra blank lines on repeated saves', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-env-test-'));
   const prev = process.env.GCC_TEST_ENV_KEY;

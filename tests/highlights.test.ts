@@ -270,40 +270,16 @@ test('buildStatsPoster all-time fallback sums every completed lecture when no st
   assert.equal(poster.bySubject[0]?.hours, 4);
 });
 
-test('buildOnThisDay finds 30d/90d echoes with grace window and rotates roulette', () => {
+test('buildOnThisDay finds 30d/90d echoes with grace window', () => {
   const db = createRichDb();
-  // Add a second revision chapter so roulette rotation has two candidates
-  db.revisions.push({
-    id: 'rev-2',
-    subjectId: 'sub-cn',
-    subjectName: 'Computer Networks',
-    chapterId: 'ch-tcp',
-    chapterTitle: 'TCP Congestion Control',
-    stageIndex: 1,
-    intervalDays: 7,
-    lastRevisedDate: '2026-12-10',
-    nextDueDate: '2026-12-17',
-    confidence: 'medium',
-    totalRevisions: 1,
-    autoAdded: true,
-    actionMethod: 'Review AIMD sawtooth',
-    history: [],
-    fsrs: { stability: 7, difficulty: 5, reps: 1, lapses: 0 },
-  });
-  const first = buildOnThisDay(db, '2026-12-26');
-  assert.ok(first.echoes.some((e) => e.offsetDays === 30));
-  assert.ok(first.echoes.some((e) => e.offsetDays === 90));
-  assert.ok(first.roulette !== null);
-
-  const second = buildOnThisDay(db, '2026-12-26', first.roulette!.id);
-  assert.ok(second.roulette !== null);
-  assert.notEqual(second.roulette!.id, first.roulette!.id);
+  const res = buildOnThisDay(db, '2026-12-26');
+  assert.ok(res.echoes.some((e) => e.offsetDays === 30));
+  assert.ok(res.echoes.some((e) => e.offsetDays === 90));
 });
 
 test('buildOnThisDay handles empty database safely', () => {
   const res = buildOnThisDay(createEmptyDb(), '2026-12-26');
   assert.equal(res.echoes.length, 0);
-  assert.equal(res.roulette, null);
   assert.equal(res.earliestActivityDate, null);
   assert.equal(res.daysTracked, 0);
 });

@@ -558,8 +558,8 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         id: 'set-weights',
         tab: 'settings',
         target: 'set-weights-card',
-        title: 'Mastery Weights, TickTick & Recall AI',
-        description: 'Tune Lectures / DPPs / PYQs weights (auto-normalizes zero buckets), save your TickTick Personal API token, and configure Recall AI (Gemini API key, read-only GATE Resources allowlist, startup auto-index & optional Web Grounding) — all stored exclusively in server/.env.',
+        title: 'Mastery Weights & TickTick Token',
+        description: 'Tune Lectures / DPPs / PYQs weights (auto-normalizes zero buckets) and save your TickTick Personal API token securely into server/.env (never returned to the browser).',
       },
       {
         id: 'set-gg',

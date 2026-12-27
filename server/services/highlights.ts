@@ -3,7 +3,6 @@ import type {
   ConfidenceLevel,
   OnThisDayEcho,
   OnThisDayResponse,
-  RecallRouletteItem,
   StatsPosterResponse,
   StatsPosterScope,
   WrappedPeriod,
@@ -12,9 +11,7 @@ import type {
 import { buildActivityHeatmap } from './activity.js';
 import { daysInMonth, isoDay, offsetToMinutes } from './dateUtils.js';
 import { computeOverallMastery } from './mastery.js';
-import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
-import { buildChapterSeed } from './recallGenerator.js';
-import { readPyqIndexManifest } from './gateResources.js';
+import { addDays, diffDays } from './spacedRepetition.js';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -808,8 +805,6 @@ export function buildStatsPoster(
 export function buildOnThisDay(
   db: AppDatabase,
   today: string,
-  excludeId?: string,
-  cardIndex?: number,
 ): OnThisDayResponse {
   const tzOffset = db.settings.timezoneOffset || '+0530';
   const allDates = [...collectAllActivityDates(db, tzOffset)].sort();
@@ -912,93 +907,10 @@ export function buildOnThisDay(
     if (foundLec) echoes.push(foundLec);
   }
 
-  // Weighted Random Forgotten Topic Roulette
-  const candidates: RecallRouletteItem[] = [];
-  const enrichedRevs = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
-  for (const rev of enrichedRevs) {
-    const subj = subjMap.get(rev.subjectId);
-    candidates.push({
-      kind: 'chapter',
-      id: `rev:${rev.id}`,
-      subjectCode: subj?.code ?? rev.subjectName.slice(0, 4).toUpperCase(),
-      subjectName: subj?.name ?? rev.subjectName,
-      title: rev.chapterTitle,
-      prompt: `60-second recall: Explain the core ideas & trap cases in "${rev.chapterTitle}" (${rev.subjectName}).`,
-      answerReveal:
-        rev.notes?.trim() ||
-        `${rev.actionMethod} · Last rated ${rev.confidence.toUpperCase()} (${rev.daysSinceRevision}d ago).`,
-      daysSinceTouched: rev.daysSinceRevision,
-      targetTab: 'revision',
-      source: 'fallback',
-    });
-  }
-
-  // Fallback: completed chapters with notes/lectures even if revision queue is empty
-  if (candidates.length === 0) {
-    for (const subj of db.subjects) {
-      for (const ch of subj.chapters ?? []) {
-        if (ch.lectures.some((l) => l.completed)) {
-          candidates.push({
-            kind: 'chapter',
-            id: `ch:${ch.id}`,
-            subjectCode: subj.code,
-            subjectName: subj.name,
-            title: ch.title,
-            prompt: `Quick check: Recall the 3 key theorems or formulas from "${ch.title}".`,
-            answerReveal: ch.notes?.trim() || `${ch.lectures.length} lectures in ${subj.name}.`,
-            daysSinceTouched: 0,
-            targetTab: 'curriculum',
-            source: 'fallback',
-          });
-        }
-      }
-    }
-  }
-
-  // Sort oldest-first so forgotten items come to the top, skipping excludeId cleanly
-  candidates.sort((a, b) => b.daysSinceTouched - a.daysSinceTouched || a.id.localeCompare(b.id));
-  let roulette: RecallRouletteItem | null = null;
-  if (candidates.length > 0) {
-    const filtered = excludeId ? candidates.filter((c) => c.id !== excludeId) : candidates;
-    const pool = filtered.length > 0 ? filtered : candidates;
-    // Rotate deterministically around excludeId index so clicking Shuffle cycles through forgotten topics smoothly
-    const prevIdx = excludeId ? candidates.findIndex((c) => c.id === excludeId) : -1;
-    if (prevIdx >= 0 && filtered.length > 0) {
-      roulette = candidates[(prevIdx + 1) % candidates.length];
-    } else {
-      roulette = pool[0];
-    }
-  }
-
-  if (roulette) {
-    const deck = db.recallCards?.[roulette.id];
-    if (deck && deck.cards.length > 0) {
-      const safeIdx =
-        typeof cardIndex === 'number' && Number.isFinite(cardIndex) && cardIndex >= 0
-          ? Math.floor(cardIndex) % deck.cards.length
-          : 0;
-      const activeCard = deck.cards[safeIdx];
-      const manifestVersion = readPyqIndexManifest().version;
-      const currentSeed = buildChapterSeed(db, roulette.id, today, manifestVersion);
-      const isOutdated = currentSeed ? currentSeed.seedHash !== deck.seedHash : false;
-      roulette = {
-        ...roulette,
-        prompt: activeCard.question,
-        answerReveal: activeCard.answer,
-        source: 'gemini',
-        activeCard,
-        deckSize: deck.cards.length,
-        deckIndex: safeIdx,
-        isOutdated,
-      };
-    }
-  }
-
   return {
     today,
     earliestActivityDate,
     daysTracked,
     echoes,
-    roulette,
   };
 }

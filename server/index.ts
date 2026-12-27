@@ -27,7 +27,6 @@ import { revisionRouter } from './routes/revision.js';
 import { ticktickRouter } from './routes/ticktick.js';
 import { settingsRouter } from './routes/settings.js';
 import { highlightsRouter } from './routes/highlights.js';
-import { runStartupAutoIndexIfEnabled } from './services/gateResources.js';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 3001);
@@ -301,7 +300,6 @@ if (isMain) {
   const app = createApp();
   const server = app.listen(PORT, HOST, () => {
     console.log(`[GCC] Server listening on http://${HOST}:${PORT}`);
-    void runStartupAutoIndexIfEnabled({ subjects: getDatabase().subjects });
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {

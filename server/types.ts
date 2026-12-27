@@ -462,8 +462,6 @@ export interface AppDatabase {
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   syncAuditLog?: SyncAuditEntry[];
   studySessions?: StudySession[];
-  recallCards?: Record<string, RecallCardDeck>;
-  recallAutoGenLog?: RecallAutoGenLog;
 }
 
 export type StudyClockRange = 'week' | '30d' | 'all';
@@ -1163,139 +1161,9 @@ export interface OnThisDayEcho {
   subjectCode?: string;
 }
 
-export type RecallCardKind = 'concept' | 'trap' | 'pyq';
-export type RecallCardFormat = 'qa' | 'mcq';
-export type RecallCardOrigin = 'local_pdf' | 'local_plus_web' | 'web_only' | 'ai_no_pdf';
-
-export interface RecallCardSource {
-  label: string;
-  excerpt?: string;
-  url?: string;
-  kind: 'local_file' | 'web';
-}
-
-export interface RecallCard {
-  id: string;
-  chapterKey: string;
-  subjectCode: string;
-  chapterTitle: string;
-  kind: RecallCardKind;
-  format: RecallCardFormat;
-  origin: RecallCardOrigin;
-  question: string;
-  options?: string[];        // 4 concise options (A–D) when format === 'mcq'
-  correctOptionIdx?: number; // 0..3 when format === 'mcq'
-  answer: string;            // 2–4 tight lines: core rule + trap check
-  sources: RecallCardSource[];
-  model: string;
-  generatedAt: string;
-  seedHash: string;
-}
-
-export interface RecallCardDeck {
-  chapterKey: string;
-  cards: RecallCard[];
-  seedHash: string;
-  model: string;
-  generatedAt: string;
-  usedWebGrounding: boolean;
-  warning?: string;
-}
-
-export interface RecallAutoGenLog {
-  date: string;
-  count: number;
-  chapterKeys: string[];
-}
-
-export interface AutoIndexRunSummary {
-  runId: string;
-  trigger: 'startup' | 'manual' | 'cli';
-  status: 'ok' | 'partial' | 'error' | 'budget_exceeded' | 'offline' | 'noop';
-  startedAt: string;
-  finishedAt: string;
-  uploadedCount: number;
-  skippedCount: number;
-  errorCount: number;
-  estimatedStoreMB: number;
-  message: string;
-}
-
-export interface PyqIndexFileEntry {
-  relativePath: string;
-  sizeBytes: number;
-  sha256: string;
-  mimeType: string;
-  subjectCode: string;
-  status: 'indexed' | 'skipped' | 'error';
-  reason?: string;
-  documentName?: string;
-  indexedAt?: string;
-}
-
-export interface PyqIndexManifest {
-  version: number;
-  storeName?: string;
-  embeddingModel: string;
-  sourceDir?: string;
-  lastScannedAt?: string;
-  lastIndexedAt?: string;
-  lastAutoIndexRun?: AutoIndexRunSummary;
-  files: PyqIndexFileEntry[];
-}
-
-export interface RecallStatusResponse {
-  keyConfigured: boolean;
-  envPath: string;
-  model: string;
-  resourcesDirConfigured: boolean;
-  resourcesDirExists: boolean;
-  resourcesDirDisplay?: string;
-  resourcesInclude: string[];
-  webGroundingEnabled: boolean;
-  autoGenerateEnabled: boolean;
-  autoIndexOnStartupEnabled: boolean;
-  autoGenUsedToday: number;
-  autoGenDailyCap: number;
-  storeName?: string;
-  indexedFileCount: number;
-  skippedFileCount: number;
-  errorFileCount: number;
-  totalIndexedBytes: number;
-  estimatedStoreMB: number;
-  budgetCapMB: number;
-  lastIndexedAt?: string;
-  indexVersion: number;
-  lastAutoIndexRun?: AutoIndexRunSummary;
-  isIndexing?: boolean;
-  indexingProgress?: {
-    done: number;
-    total: number;
-    currentFile?: string;
-  };
-}
-
-export interface RecallRouletteItem {
-  kind: 'chapter';
-  id: string;
-  subjectCode: string;
-  subjectName: string;
-  title: string;
-  prompt: string;
-  answerReveal: string;
-  daysSinceTouched: number;
-  targetTab: 'revision' | 'pyq' | 'curriculum';
-  source: 'fallback' | 'gemini';
-  activeCard?: RecallCard;
-  deckSize?: number;
-  deckIndex?: number;
-  isOutdated?: boolean;
-}
-
 export interface OnThisDayResponse {
   today: string;
   earliestActivityDate: string | null;
   daysTracked: number;
   echoes: OnThisDayEcho[];
-  roulette: RecallRouletteItem | null;
 }

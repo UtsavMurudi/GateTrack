@@ -88,11 +88,6 @@ const LOCAL_APP_ORIGINS = new Set([
   `http://127.0.0.1:${PORT}`,
 ]);
 
-const EXTENSION_ALLOWED_ROUTES = new Map<string, Set<string>>([
-  ['/api/health', new Set(['GET'])],
-  ['/api/sync/preview/gategrind', new Set(['POST'])],
-]);
-
 function isGateGrindOrigin(origin: string): boolean {
   try {
     const parsed = new URL(origin);
@@ -123,12 +118,6 @@ export function isAllowedOrigin(
   // Only permit signed-in GATE Grind tabs (root or subdomain) to POST normalized previews.
   if (isGateGrindOrigin(origin)) {
     return pathKey === '/api/sync/preview/gategrind' && effectiveMethod === 'POST';
-  }
-
-  // Only permit browser extensions on health + preview ingest endpoints.
-  if (origin.startsWith('moz-extension://') || origin.startsWith('chrome-extension://')) {
-    const allowedMethods = EXTENSION_ALLOWED_ROUTES.get(pathKey);
-    return Boolean(allowedMethods && allowedMethods.has(effectiveMethod));
   }
 
   return false;

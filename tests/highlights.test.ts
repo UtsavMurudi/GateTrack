@@ -268,6 +268,14 @@ test('buildStatsPoster all-time fallback sums every completed lecture when no st
   const poster = buildStatsPoster(db, '2026-12-26', 'all');
   assert.equal(poster.bySubject[0]?.code, 'OS');
   assert.equal(poster.bySubject[0]?.hours, 4);
+
+  const yearPoster = buildStatsPoster(db, '2026-12-26', 'year');
+  assert.equal(yearPoster.bySubject[0]?.code, 'OS');
+  assert.equal(yearPoster.bySubject[0]?.hours, 4);
+  assert.equal(yearPoster.totals.minutes, 0);
+
+  const monthPoster = buildStatsPoster(db, '2026-12-26', 'month');
+  assert.equal(monthPoster.bySubject[0]?.hours, 0);
 });
 
 test('buildOnThisDay finds 30d/90d echoes with grace window', () => {

@@ -29,7 +29,6 @@ A **local-first GATE 2028 preparation hub** built with React 19, Express, and Ty
   - [Option 1: One-Line PowerShell Install](#option-1-one-line-powershell-install-windows-recommended)
   - [Option 2: Download a Portable Release](#option-2-download-a-portable-release-windows)
   - [Option 3: Run from Source](#option-3-run-from-source)
-- [Browser Companion (GATE Grind Sync)](#browser-companion-gate-grind-sync)
 - [Privacy & Local Data](#privacy--local-data)
 - [Development](#development)
 - [Contributing & Security](#contributing--security)
@@ -145,17 +144,6 @@ For Windows background autostart with zero terminal window, see `scripts/install
 
 ---
 
-## Browser Companion (GATE Grind Sync)
-
-See [`extension/README.md`](extension/README.md) for setting up:
-- **Permanent Userscript** (Violentmonkey / Tampermonkey — survives restarts)
-- **Temporary Zen Browser / Firefox Add-on** (`extension/manifest.json`)
-- **One-Click Bookmarklet**
-
-Tokens stay inside the site tab's `localStorage` and are never sent to `127.0.0.1:3001`.
-
----
-
 ## Privacy & Local Data
 
 | Path | Contents | Tracked by Git? |
@@ -173,9 +161,8 @@ Use **Settings → Export JSON** anytime to back up your personal `db.json` to y
 
 ```bash
 npm run dev              # Concurrent Vite UI (:5173) + tsx API (:3001)
-npm run check            # typecheck + unit/integration tests + extension drift check
+npm run check            # typecheck + unit/integration tests
 npm run build            # Build client (dist/) + server (dist-server/)
-npm run build:extension  # Regenerate extension content script & userscript from core
 npm run verify:ui        # Isolated API + headless CDP smoke check (temp db.json)
 npm run check:server     # Confirm detached :3001 matches current HEAD
 npm run sync:local       # Fast-forward main, rebuild, and restart detached server

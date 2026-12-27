@@ -822,10 +822,6 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void fetchPendingPreviews();
-    const timer = window.setInterval(() => {
-      void fetchPendingPreviews();
-    }, 4000);
-    return () => window.clearInterval(timer);
   }, [fetchPendingPreviews]);
 
   const openPendingPreview = useCallback(

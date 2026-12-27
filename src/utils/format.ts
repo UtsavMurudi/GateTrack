@@ -1,5 +1,6 @@
 import type { ConfidenceLevel, EnrichedRevisionRow, ScheduledBlock } from '@shared/types';
 import { diffDays, offsetToMinutes } from '@shared/services/dateUtils';
+import { blockMatchesRevisionRow, normalizeText } from '@shared/services/subjectMatch';
 import { isValidIsoDate } from '@shared/services/validation';
 
 export { diffDays };
@@ -56,7 +57,7 @@ export function formatWeekdayDateShort(iso: string): string {
 }
 
 export function normalizeMatchText(value: string | undefined): string {
-  return (value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return normalizeText(value ?? '');
 }
 
 export function confidenceBadgeClass(conf: 'low' | 'medium' | 'high' | undefined): string {
@@ -163,15 +164,7 @@ export function resolveBlockRevision(
     const exact = revisions.find((r) => r.id === block.revisionId);
     if (exact) return exact;
   }
-  const blockTitleNorm = normalizeMatchText(block.title.replace(/^revise\s*:\s*/i, ''));
-  return (
-    revisions.find((rev) => {
-      if (block.subjectId && rev.subjectId && block.subjectId !== rev.subjectId) return false;
-      if (block.chapterId && rev.chapterId && block.chapterId === rev.chapterId) return true;
-      const revTitleNorm = normalizeMatchText(rev.chapterTitle);
-      return Boolean(blockTitleNorm && revTitleNorm && blockTitleNorm === revTitleNorm);
-    }) ?? null
-  );
+  return revisions.find((rev) => blockMatchesRevisionRow(block, rev)) ?? null;
 }
 
 export function resolveBlockConfidence(

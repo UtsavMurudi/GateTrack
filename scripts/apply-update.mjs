@@ -16,7 +16,6 @@ import { pathToFileURL } from 'node:url';
 export const PORTABLE_FOLDERS = [
   'dist',
   'dist-server',
-  'extension',
   'node_modules',
   'scripts',
   path.join('server', 'fixtures'),

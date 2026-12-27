@@ -640,7 +640,7 @@ export function buildStatsPoster(
             activeDates.add(d);
             weekdayAgg[mondayFirstWeekdayIndex(d)].actions += 1;
           }
-          if (!stopwatchSubjIds.has(subj.id) && scope === 'all') {
+          if (!stopwatchSubjIds.has(subj.id)) {
             hoursBySubj.set(
               subj.id,
               (hoursBySubj.get(subj.id) ?? 0) + (lec.actualMinutes ?? lec.durationMinutes ?? 0) / 60,

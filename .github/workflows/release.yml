@@ -30,7 +30,6 @@ jobs:
 
           Copy-Item -Recurse "dist" "$stage/dist"
           Copy-Item -Recurse "dist-server" "$stage/dist-server"
-          Copy-Item -Recurse "extension" "$stage/extension"
           New-Item -ItemType Directory -Path "$stage/server/fixtures" -Force | Out-Null
           Copy-Item "server/fixtures/subjectsTemplate.json" "$stage/server/fixtures/subjectsTemplate.json"
           New-Item -ItemType Directory -Path "$stage/scripts" -Force | Out-Null

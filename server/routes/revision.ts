@@ -129,6 +129,19 @@ revisionRouter.post('/:id/review', (req, res) => {
     res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
     return;
   }
+  const parsedOverrideStage =
+    overrideStageIndex === undefined
+      ? undefined
+      : typeof overrideStageIndex === 'number' &&
+          Number.isInteger(overrideStageIndex) &&
+          overrideStageIndex >= 0 &&
+          overrideStageIndex <= 7
+        ? overrideStageIndex
+        : null;
+  if (parsedOverrideStage === null) {
+    res.status(400).json({ error: 'overrideStageIndex must be an integer between 0 and 7.' });
+    return;
+  }
 
   const result = mutateDatabase((db) => {
     const idx = db.revisions.findIndex((r) => r.id === req.params.id);
@@ -137,7 +150,7 @@ revisionRouter.post('/:id/review', (req, res) => {
     const localToday = getTodayLocal(db.settings.timezoneOffset);
     const reviewDate = date || localToday;
     const dr = clampDesiredRetention(db.settings.srDesiredRetention);
-    const updated = applyFsrsRevisionReview(prev, confidence, reviewDate, note, dr, overrideStageIndex);
+    const updated = applyFsrsRevisionReview(prev, confidence, reviewDate, note, dr, parsedOverrideStage);
     db.revisions[idx] = updated;
 
     // Two-way sync: mark matching revision block(s) complete on reviewDate (and today if same block)
@@ -167,7 +180,7 @@ revisionRouter.post('/:id/review', (req, res) => {
     }
 
     const transitionSummary =
-      typeof overrideStageIndex === 'number'
+      parsedOverrideStage !== undefined
         ? `Manual override: ${prev.intervalDays}d -> ${updated.intervalDays}d`
         : confidence === 'low'
           ? `FSRS lapse repair: ${prev.intervalDays}d -> ${updated.intervalDays}d`

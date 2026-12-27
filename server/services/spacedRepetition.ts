@@ -8,7 +8,8 @@ import type {
   RevisionRow,
   Subject,
 } from '../types.js';
-import { normalizeText } from './subjectMatch.js';
+import { blockMatchesRevisionRow, normalizeText } from './subjectMatch.js';
+export { blockMatchesRevisionRow };
 import {
   DEFAULT_DESIRED_RETENTION,
   clampDesiredRetention,
@@ -236,28 +237,6 @@ export function revertRevisionReviewByDate(
     history: nextHistory,
     fsrs: { ...prevFsrs },
   };
-}
-
-function stripRevisePrefix(title: string): string {
-  return normalizeText(title.replace(/^revise\s*:\s*/i, ''));
-}
-
-/**
- * Checks whether a timetable revision block corresponds to a revision queue row.
- * Matches by exact `revisionId` first, then falls back to `subjectId` + (`chapterId` or
- * normalized chapter title) so stale/re-created revision IDs on frozen plans still sync.
- */
-export function blockMatchesRevisionRow(
-  block: { type?: string; revisionId?: string; subjectId?: string; chapterId?: string; title?: string },
-  rev: RevisionRow,
-): boolean {
-  if (block.revisionId && block.revisionId === rev.id) return true;
-  if (block.type !== 'revision' && !block.revisionId) return false;
-  if (block.subjectId && rev.subjectId && block.subjectId !== rev.subjectId) return false;
-  if (block.chapterId && rev.chapterId && block.chapterId === rev.chapterId) return true;
-  const blockTitleNorm = stripRevisePrefix(block.title ?? '');
-  const revTitleNorm = normalizeText(rev.chapterTitle);
-  return Boolean(blockTitleNorm && revTitleNorm && blockTitleNorm === revTitleNorm);
 }
 
 /**

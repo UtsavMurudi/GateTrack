@@ -30,8 +30,7 @@ test('mechanical coding standards: no removed themes, Pomodoro UI labels, pw.liv
   const srcFiles = listFiles('src', CODE_EXT);
   const serverFiles = listFiles('server', CODE_EXT);
   const scriptFiles = listFiles('scripts', CODE_EXT);
-  const extensionFiles = listFiles('extension', CODE_EXT);
-  const allFiles = [...srcFiles, ...serverFiles, ...scriptFiles, ...extensionFiles];
+  const allFiles = [...srcFiles, ...serverFiles, ...scriptFiles];
 
   const violations: string[] = [];
 

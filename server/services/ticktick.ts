@@ -193,10 +193,14 @@ async function resolveTaskTitles(
 ): Promise<Record<string, string>> {
   const cache = { ...existingCache };
   const now = Date.now();
+  for (const [id, failedAt] of missingTaskLookupCache) {
+    if (now - failedAt > MISSING_TASK_TTL_MS) {
+      missingTaskLookupCache.delete(id);
+    }
+  }
   const missing = taskIds.filter((id) => {
     if (!id || cache[id]) return false;
-    const failedAt = missingTaskLookupCache.get(id);
-    return failedAt === undefined || now - failedAt > MISSING_TASK_TTL_MS;
+    return !missingTaskLookupCache.has(id);
   });
   if (missing.length === 0) return cache;
 
@@ -218,7 +222,7 @@ async function resolveTaskTitles(
       await Promise.all(
         batch.map(async (proj) => {
           try {
-            const dataRes = await fetchFn(`${TICKTICK_API_BASE}/project/${proj.id}/data`, {
+            const dataRes = await fetchFn(`${TICKTICK_API_BASE}/project/${encodeURIComponent(proj.id)}/data`, {
               headers: { Authorization: `Bearer ${token}` },
             });
             if (!dataRes.ok) {

@@ -86,11 +86,11 @@ describe('HTTP routes & store security/integrity integration', () => {
       assert.equal(blocked.status, 403, `Expected 403 for GATE Grind on ${blockedPath}`);
     }
 
-    // Browser extensions allowed on health + preview ingest only
+    // Browser extension origins are no longer allowlisted (extension removed)
     const extHealth = await req('/api/health', {
       headers: { Origin: 'moz-extension://test-addon-id' },
     });
-    assert.equal(extHealth.status, 200);
+    assert.equal(extHealth.status, 403);
 
     const extBlocked = await req('/api/bootstrap', {
       headers: { Origin: 'chrome-extension://test-addon-id' },
@@ -585,6 +585,28 @@ describe('HTTP routes & store security/integrity integration', () => {
       body: JSON.stringify({ confidence: 'high', date: '2026-99-99' }),
     });
     assert.equal(badRev.status, 400);
+
+    // Invalid overrideStageIndex values return 400 instead of silently clamping/ignoring
+    assert.equal(
+      (
+        await req(`/api/revision/${revId}/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confidence: 'high', overrideStageIndex: 99 }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req(`/api/revision/${revId}/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confidence: 'high', overrideStageIndex: '2' }),
+        })
+      ).status,
+      400,
+    );
 
     // Manual chapter completion / revision / history date validation & updates
     const badCreateDate = await req('/api/revision', {

@@ -80,7 +80,7 @@
         $hasEnv = Test-Path -LiteralPath $preserveEnv
 
         # Replace app folders cleanly (never touch server\data or server\.env)
-        foreach ($folder in @('dist', 'dist-server', 'extension', 'node_modules', 'scripts', 'server\fixtures')) {
+        foreach ($folder in @('dist', 'dist-server', 'node_modules', 'scripts', 'server\fixtures')) {
             $src = Join-Path $stageDir $folder
             $dst = Join-Path $InstallDir $folder
             if (Test-Path -LiteralPath $src) {

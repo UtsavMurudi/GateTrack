@@ -308,33 +308,67 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleScanRecallResources = async (dryRun: boolean) => {
     setBusy(dryRun ? 'recall-dry-run' : 'recall-index');
     try {
-      const res = await api.post<{
+      if (dryRun) {
+        const res = await api.post<{
+          ok: boolean;
+          dryRun: boolean;
+          run: AutoIndexRunSummary;
+          candidateCount: number;
+          skippedCount: number;
+          estimatedStoreMB: number;
+          status: RecallStatusResponse;
+        }>('/highlights/recall/resources/scan', { dryRun: true }, { timeoutMs: 60_000 });
+        setRecallStatus(res.status);
+        onNotify(res.run.message, res.run.status === 'noop' ? 'olive' : 'amber');
+        return;
+      }
+
+      const started = await api.post<{
         ok: boolean;
-        dryRun: boolean;
-        run: AutoIndexRunSummary;
-        candidateCount: number;
-        skippedCount: number;
-        estimatedStoreMB: number;
+        started: boolean;
         status: RecallStatusResponse;
-      }>('/highlights/recall/resources/scan', { dryRun });
-      setRecallStatus(res.status);
-      const tone =
-        res.run.status === 'ok' || (dryRun && res.run.status === 'noop')
-          ? 'olive'
-          : res.run.status === 'partial' || res.run.status === 'budget_exceeded'
-            ? 'amber'
-            : res.run.status === 'offline'
-              ? 'cobalt'
-              : res.run.status === 'noop'
-                ? 'cobalt'
-                : 'red';
-      onNotify(res.run.message, tone);
+      }>('/highlights/recall/resources/scan', { dryRun: false, async: true }, { timeoutMs: 30_000 });
+      setRecallStatus({ ...started.status, isIndexing: true });
+      onNotify('Started background Scan & Index — watch progress below.', 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'GATE Resources scan failed.', 'red');
     } finally {
       setBusy(null);
     }
   };
+
+  // Poll Recall AI indexing status while a background scan is active
+  React.useEffect(() => {
+    if (!recallStatus?.isIndexing) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void api
+        .get<RecallStatusResponse>('/highlights/recall/status')
+        .then((next) => {
+          if (!active) return;
+          setRecallStatus(next);
+          if (!next.isIndexing && next.lastAutoIndexRun) {
+            const run = next.lastAutoIndexRun;
+            const tone =
+              run.status === 'ok' || run.status === 'noop'
+                ? 'olive'
+                : run.status === 'partial' || run.status === 'budget_exceeded'
+                  ? 'amber'
+                  : run.status === 'offline'
+                    ? 'cobalt'
+                    : 'red';
+            onNotify(run.message, tone);
+          }
+        })
+        .catch(() => {
+          // Ignore transient poll error; next tick retries
+        });
+    }, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [recallStatus?.isIndexing, onNotify]);
 
   const handleBackup = async () => {
     setBusy('backup');
@@ -861,7 +895,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                 <ActionButton
                   size="sm"
-                  disabled={busy === 'recall-dry-run' || busy === 'recall-index'}
+                  disabled={busy === 'recall-dry-run' || busy === 'recall-index' || Boolean(recallStatus?.isIndexing)}
                   onClick={() => void handleScanRecallResources(true)}
                 >
                   {busy === 'recall-dry-run' ? 'Scanning…' : 'Dry-Run Scan'}
@@ -869,11 +903,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <ActionButton
                   size="sm"
                   variant="primary"
-                  disabled={busy === 'recall-dry-run' || busy === 'recall-index' || !recallStatus?.keyConfigured}
+                  disabled={busy === 'recall-dry-run' || busy === 'recall-index' || Boolean(recallStatus?.isIndexing) || !recallStatus?.keyConfigured}
                   onClick={() => void handleScanRecallResources(false)}
                 >
                   <RefreshCw size={12} />
-                  {busy === 'recall-index' ? 'Indexing…' : 'Scan & Index'}
+                  {recallStatus?.isIndexing
+                    ? recallStatus.indexingProgress
+                      ? `Indexing ${recallStatus.indexingProgress.done}/${recallStatus.indexingProgress.total}…`
+                      : 'Indexing…'
+                    : busy === 'recall-index'
+                      ? 'Starting…'
+                      : 'Scan & Index'}
                 </ActionButton>
               </div>
 
@@ -881,7 +921,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
                   {recallStatus?.indexedFileCount ?? 0} indexed · {recallStatus?.skippedFileCount ?? 0} skipped · {recallStatus?.estimatedStoreMB ?? 0} / {recallStatus?.budgetCapMB ?? 950} MB est. · Read-only
                 </span>
-                {recallStatus?.lastAutoIndexRun && (
+                {recallStatus?.isIndexing && recallStatus.indexingProgress?.currentFile && (
+                  <span className="font-mono-tech text-cobalt" style={{ fontSize: '10px' }}>
+                    Uploading {recallStatus.indexingProgress.done + 1}/{recallStatus.indexingProgress.total}: {recallStatus.indexingProgress.currentFile}
+                  </span>
+                )}
+                {recallStatus?.lastAutoIndexRun && !recallStatus.isIndexing && (
                   <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
                     Last {recallStatus.lastAutoIndexRun.trigger} run ({recallStatus.lastAutoIndexRun.status.toUpperCase()}): {recallStatus.lastAutoIndexRun.message}
                   </span>

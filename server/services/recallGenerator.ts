@@ -13,6 +13,7 @@ import type {
 } from '../types.js';
 import {
   computeIndexedSummary,
+  getIndexingState,
   readAutoIndexEnabled,
   readConfiguredIncludeList,
   readConfiguredResourcesDir,
@@ -169,6 +170,7 @@ export function buildRecallStatus(db: AppDatabase, today: string): RecallStatusR
     lastIndexedAt: manifest.lastIndexedAt,
     indexVersion: manifest.version,
     lastAutoIndexRun: manifest.lastAutoIndexRun,
+    ...getIndexingState(),
   };
 }
 
@@ -614,7 +616,9 @@ async function runGeneration(
       mime_type: 'application/json',
       schema: DECK_RESPONSE_SCHEMA,
     },
-    max_output_tokens: 1400,
+    generation_config: {
+      max_output_tokens: 1400,
+    },
     store: false,
   };
   if (hasStore && manifest.storeName) {
@@ -684,7 +688,9 @@ async function runGeneration(
             mime_type: 'application/json',
             schema: DECK_RESPONSE_SCHEMA,
           },
-          max_output_tokens: 1400,
+          generation_config: {
+            max_output_tokens: 1400,
+          },
           store: false,
         }),
         timeoutMs,

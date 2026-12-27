@@ -166,11 +166,28 @@ highlightsRouter.post('/recall/config', (req, res) => {
 });
 
 highlightsRouter.post('/recall/resources/scan', async (req, res) => {
-  const body = (req.body ?? {}) as { dryRun?: unknown; reindex?: unknown };
+  const body = (req.body ?? {}) as { dryRun?: unknown; reindex?: unknown; async?: unknown };
   const dryRun = Boolean(body.dryRun);
   const reindex = Boolean(body.reindex);
+  const runAsync = Boolean(body.async) && !dryRun;
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
+
+  if (runAsync) {
+    void indexGateResources({
+      subjects: db.subjects,
+      dryRun: false,
+      reindex,
+      trigger: 'manual',
+    });
+    res.status(202).json({
+      ok: true,
+      started: true,
+      dryRun: false,
+      status: buildRecallStatus(db, today),
+    });
+    return;
+  }
 
   const result = await indexGateResources({
     subjects: db.subjects,

@@ -1267,6 +1267,12 @@ export interface RecallStatusResponse {
   lastIndexedAt?: string;
   indexVersion: number;
   lastAutoIndexRun?: AutoIndexRunSummary;
+  isIndexing?: boolean;
+  indexingProgress?: {
+    done: number;
+    total: number;
+    currentFile?: string;
+  };
 }
 
 export interface RecallRouletteItem {

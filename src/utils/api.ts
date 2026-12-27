@@ -191,13 +191,26 @@ export async function apiRequest<T>(
     if (options.signal?.aborted) {
       throw err;
     }
+    const isClientTimeout = err instanceof Error && err.name === 'AbortError';
+    if (isClientTimeout) {
+      throw new ApiError(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s — the server may still be working.`,
+        408,
+        false,
+        err
+      );
+    }
+    const hostLabel =
+      typeof window !== 'undefined' && window.location.host
+        ? window.location.host
+        : '127.0.0.1:3001';
     notifyStatus('offline');
     if (method === 'GET' && options.useSnapshotOnOffline && options.snapshotKey) {
       const cached = readSnapshot<T>(options.snapshotKey);
       if (cached) return cached.data;
     }
     throw new ApiError(
-      'Local server unreachable (127.0.0.1:3001). Showing offline cache if available.',
+      `Local server unreachable (${hostLabel}). Showing offline cache if available.`,
       0,
       true,
       err

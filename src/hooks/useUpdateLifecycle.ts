@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { UpdateCheckStatus, UpdateJobState, UpdateJobStatus } from '@shared/types';
+import { api } from '@/utils/api';
+import { readStringPref, writeStringPref } from '@/utils/theme';
+
+const DISMISSED_UPDATE_KEY = 'gcc-dismissed-update-version';
+const UPDATING_TARGET_KEY = 'gcc-updating-target-version';
+const UPDATING_STARTED_AT_KEY = 'gcc-updating-started-at';
+const UPDATE_POLL_STUCK_MS = 90_000;
+const ACTIVE_UPDATE_STATES = new Set<UpdateJobState>([
+  'starting',
+  'waiting_exit',
+  'downloading',
+  'verifying',
+  'extracting',
+  'pulling',
+  'installing',
+  'building',
+  'restarting',
+]);
+
+type NotifyFn = (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
+
+export function useUpdateLifecycle(notify: NotifyFn) {
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus | null>(null);
+  const [updateJob, setUpdateJob] = useState<UpdateJobStatus>({ state: 'idle' });
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [startingUpdate, setStartingUpdate] = useState(false);
+  const [updatePollStuck, setUpdatePollStuck] = useState(false);
+  const [updatingTarget, setUpdatingTarget] = useState<string | null>(() => {
+    const saved = readStringPref(UPDATING_TARGET_KEY);
+    return saved && saved.trim() ? saved.trim() : null;
+  });
+  const updatingStartedAtRef = useRef<string | null>(readStringPref(UPDATING_STARTED_AT_KEY));
+  const hasCheckedUpdateResumeRef = useRef(false);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() =>
+    readStringPref(DISMISSED_UPDATE_KEY),
+  );
+
+  const checkForUpdates = useCallback(
+    async (force = false) => {
+      setCheckingUpdates(true);
+      try {
+        const res = await api.get<UpdateCheckStatus>(
+          force ? '/settings/update-check?force=1' : '/settings/update-check',
+        );
+        setUpdateStatus(res);
+        if (force) {
+          if (res.source === 'error') {
+            notify(res.error ?? 'Could not check for updates.', 'amber');
+          } else if (res.updateAvailable && res.latestVersion) {
+            setDismissedUpdateVersion(null);
+            notify(`Update available: v${res.latestVersion} (running v${res.currentVersion}).`, 'cobalt');
+          } else {
+            notify(`You're up to date on v${res.currentVersion}.`, 'olive');
+          }
+        }
+      } catch (err) {
+        if (force) {
+          notify(
+            err instanceof Error ? err.message : 'Unable to check for updates.',
+            'amber',
+          );
+        }
+      } finally {
+        setCheckingUpdates(false);
+      }
+    },
+    [notify],
+  );
+
+  const clearUpdatingTracking = useCallback(() => {
+    updatingStartedAtRef.current = null;
+    setStartingUpdate(false);
+    setUpdatePollStuck(false);
+    setUpdatingTarget(null);
+    writeStringPref(UPDATING_TARGET_KEY, '');
+    writeStringPref(UPDATING_STARTED_AT_KEY, '');
+  }, []);
+
+  const handleDismissUpdateError = useCallback(() => {
+    clearUpdatingTracking();
+    setUpdateJob({ state: 'idle' });
+    void api.post('/settings/update/dismiss', {}).catch(() => {
+      // Ignore dismiss failures when offline or if status was already cleared
+    });
+  }, [clearUpdatingTracking]);
+
+  const dismissUpdateBanner = useCallback((version: string) => {
+    writeStringPref(DISMISSED_UPDATE_KEY, version);
+    setDismissedUpdateVersion(version);
+  }, []);
+
+  const handleApplyUpdate = useCallback(async () => {
+    if (!updateStatus?.latestVersion || updatingTarget || startingUpdate) return;
+    const target = updateStatus.latestVersion;
+    setDismissedUpdateVersion(null);
+    setUpdatePollStuck(false);
+    // Do NOT start polling yet: wait until POST /update/apply returns 202 and
+    // persists the new 'starting' status so an earlier 'done'/'error' cannot
+    // prematurely abort or reload the page.
+    setStartingUpdate(true);
+    setUpdateJob({
+      state: 'starting',
+      mode: updateStatus.installMode,
+      currentVersion: updateStatus.currentVersion,
+      targetVersion: target,
+      message: `Preparing update to v${target}…`,
+      startedAt: new Date().toISOString(),
+    });
+    try {
+      const res = await api.post<{
+        started?: boolean;
+        status?: UpdateJobStatus;
+        error?: string;
+      }>('/settings/update/apply', {});
+      const nextStartedAt = res.status?.startedAt ?? new Date().toISOString();
+      updatingStartedAtRef.current = nextStartedAt;
+      writeStringPref(UPDATING_STARTED_AT_KEY, nextStartedAt);
+      writeStringPref(UPDATING_TARGET_KEY, target);
+      if (res.status) setUpdateJob(res.status);
+      setStartingUpdate(false);
+      setUpdatingTarget(target);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to start update.';
+      clearUpdatingTracking();
+      setUpdateJob({
+        state: 'error',
+        targetVersion: target,
+        error: msg,
+        message: `Update failed: ${msg}`,
+      });
+      notify(msg, 'red');
+    }
+  }, [updateStatus, updatingTarget, startingUpdate, clearUpdatingTracking, notify]);
+
+  // Poll updater status whenever an update is actively running (including after page refresh).
+  useEffect(() => {
+    if (!updatingTarget) return;
+    let cancelled = false;
+    let sawRestartGap = false;
+    let reloadTimer: number | null = null;
+    const pollBeganAt = Date.now();
+    const stuckTimer = window.setTimeout(() => {
+      if (!cancelled) setUpdatePollStuck(true);
+    }, UPDATE_POLL_STUCK_MS);
+
+    const poll = async () => {
+      try {
+        const res = await fetch('/api/settings/update/status', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!res.ok) return;
+        const job = (await res.json()) as UpdateJobStatus;
+        if (cancelled) return;
+
+        // Guard against a stale terminal status left over from a prior update run.
+        const expectedStartedAt = updatingStartedAtRef.current;
+        const isTerminal = job.state === 'done' || job.state === 'error';
+        if (isTerminal && expectedStartedAt && job.startedAt && job.startedAt !== expectedStartedAt) {
+          return;
+        }
+
+        setUpdateJob(job);
+
+        if (job.state === 'done') {
+          clearUpdatingTracking();
+          notify(`Updated to v${job.targetVersion ?? updatingTarget}! Reloading…`, 'olive');
+          reloadTimer = window.setTimeout(() => {
+            window.location.reload();
+          }, 900);
+          return;
+        }
+        if (job.state === 'error') {
+          clearUpdatingTracking();
+          notify(job.error ?? job.message ?? 'Update failed.', 'red');
+          return;
+        }
+        if (job.state === 'idle' && (sawRestartGap || Date.now() - pollBeganAt > 3000)) {
+          clearUpdatingTracking();
+          window.location.reload();
+        }
+      } catch {
+        sawRestartGap = true;
+        if (!cancelled) {
+          setUpdateJob((prev) => ({
+            ...prev,
+            state: 'restarting',
+            message: `Installing v${updatingTarget} and restarting server…`,
+          }));
+        }
+      }
+    };
+
+    void poll();
+    const interval = window.setInterval(() => {
+      void poll();
+    }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.clearTimeout(stuckTimer);
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+    };
+  }, [updatingTarget, clearUpdatingTracking, notify]);
+
+  // Resume tracking once on mount if the server is already mid-update or has a persisted error.
+  useEffect(() => {
+    if (hasCheckedUpdateResumeRef.current) return;
+    hasCheckedUpdateResumeRef.current = true;
+    if (updatingTarget) return;
+    let active = true;
+    void api
+      .get<UpdateJobStatus>('/settings/update/status')
+      .then((job) => {
+        if (!active) return;
+        if (ACTIVE_UPDATE_STATES.has(job.state) && job.targetVersion) {
+          updatingStartedAtRef.current = job.startedAt ?? null;
+          writeStringPref(UPDATING_STARTED_AT_KEY, job.startedAt ?? '');
+          setUpdateJob(job);
+          setUpdatingTarget(job.targetVersion);
+          writeStringPref(UPDATING_TARGET_KEY, job.targetVersion);
+        } else if (job.state === 'error') {
+          clearUpdatingTracking();
+          setUpdateJob(job);
+        }
+      })
+      .catch(() => {
+        // Ignore status check failures on initial boot
+      });
+    return () => {
+      active = false;
+    };
+  }, [updatingTarget, clearUpdatingTracking]);
+
+  return {
+    updateStatus,
+    updateJob,
+    checkingUpdates,
+    startingUpdate,
+    updatePollStuck,
+    updatingTarget,
+    dismissedUpdateVersion,
+    checkForUpdates,
+    handleApplyUpdate,
+    handleDismissUpdateError,
+    dismissUpdateBanner,
+  };
+}

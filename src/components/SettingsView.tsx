@@ -719,101 +719,115 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Stored exclusively in {ticktickStatus.envPath}. Never echoed back to the browser.
             </span>
           </PanelFrame>
+        </SurfaceCard>
+        </div>
+      </div>
 
-          <hr className="ui-divider" />
-
-          <PanelFrame padding="sm" className="flex-col gap-2">
-            <div className="flex-between flex-wrap gap-2">
-              <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-                <Sparkles size={13} className="text-cobalt" />
-                <strong style={{ fontSize: '12px' }}>Recall AI (Gemini &amp; GATE Resources)</strong>
+      {/* Recall AI (Gemini & GATE Resources) */}
+      <SurfaceCard
+        code="RECALL AI // GEMINI"
+        title="Recall AI (Gemini & GATE Resources)"
+        status={recallStatus?.keyConfigured ? 'olive' : 'amber'}
+      >
+        <div className="bento-grid">
+          <div className="col-span-6" style={{ display: 'flex', flexDirection: 'column' }}>
+            <PanelFrame padding="sm" className="flex-col gap-2 flex-1">
+              <div className="flex-between flex-wrap gap-2">
+                <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                  <Sparkles size={13} className="text-cobalt" />
+                  <strong style={{ fontSize: '12px' }}>Gemini API Key &amp; Model</strong>
+                </div>
+                <span className={`badge ${recallStatus?.keyConfigured ? 'badge-olive' : 'badge-amber'}`}>
+                  <StatusDot color={recallStatus?.keyConfigured ? 'olive' : 'amber'} />
+                  {recallStatus?.keyConfigured ? 'Configured in .env' : 'Not Configured'}
+                </span>
               </div>
-              <span className={`badge ${recallStatus?.keyConfigured ? 'badge-olive' : 'badge-amber'}`}>
-                <StatusDot color={recallStatus?.keyConfigured ? 'olive' : 'amber'} />
-                {recallStatus?.keyConfigured ? 'Configured in .env' : 'Not Configured'}
-              </span>
-            </div>
 
-            <form onSubmit={(e) => void handleSaveGeminiKey(e)} className="flex-row gap-2 flex-wrap">
-              <div className="flex-1" style={{ minWidth: '180px' }}>
-                <FieldInput
-                  type="password"
-                  placeholder="Paste GEMINI_API_KEY..."
-                  value={geminiKey}
-                  onChange={(e) => setGeminiKey(e.target.value)}
-                />
-              </div>
-              <ActionButton
-                type="submit"
-                size="sm"
-                variant="primary"
-                disabled={busy === 'gemini-key' || !geminiKey.trim()}
-              >
-                Save to .env
-              </ActionButton>
-              {recallStatus?.keyConfigured && (
+              <form onSubmit={(e) => void handleSaveGeminiKey(e)} className="flex-row gap-2 flex-wrap">
+                <div className="flex-1" style={{ minWidth: '180px' }}>
+                  <FieldInput
+                    type="password"
+                    placeholder="Paste GEMINI_API_KEY..."
+                    value={geminiKey}
+                    onChange={(e) => setGeminiKey(e.target.value)}
+                  />
+                </div>
                 <ActionButton
-                  type="button"
+                  type="submit"
                   size="sm"
-                  variant="ghost"
-                  disabled={busy === 'gemini-remove'}
-                  onClick={() => void handleRemoveGeminiKey()}
+                  variant="primary"
+                  disabled={busy === 'gemini-key' || !geminiKey.trim()}
                 >
-                  Remove
+                  Save to .env
                 </ActionButton>
-              )}
-            </form>
+                {recallStatus?.keyConfigured && (
+                  <ActionButton
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy === 'gemini-remove'}
+                    onClick={() => void handleRemoveGeminiKey()}
+                  >
+                    Remove
+                  </ActionButton>
+                )}
+              </form>
 
-            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'flex-end' }}>
-              <div style={{ minWidth: '200px', flex: '1 1 200px' }}>
-                <FieldSelect
-                  label="Gemini Model"
-                  value={recallStatus?.model ?? 'gemini-3.5-flash-lite'}
-                  disabled={busy === 'recall-config'}
-                  onChange={(e) => void handleSaveRecallConfig({ model: e.target.value })}
-                  options={[
-                    { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (default)' },
-                    { value: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen' },
-                    { value: 'gemini-3.8-flash', label: 'gemini-3.8-flash' },
-                  ]}
-                />
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'flex-end' }}>
+                <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
+                  <FieldSelect
+                    label="Gemini Model"
+                    value={recallStatus?.model ?? 'gemini-3.5-flash-lite'}
+                    disabled={busy === 'recall-config'}
+                    onChange={(e) => void handleSaveRecallConfig({ model: e.target.value })}
+                    options={[
+                      { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (default)' },
+                      { value: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen' },
+                      { value: 'gemini-3.8-flash', label: 'gemini-3.8-flash' },
+                    ]}
+                  />
+                </div>
+                <span className="font-mono-tech text-dim" style={{ fontSize: '10px', paddingBottom: '8px' }}>
+                  Auto today: {recallStatus?.autoGenUsedToday ?? 0}/{recallStatus?.autoGenDailyCap ?? 3}
+                </span>
               </div>
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10px', paddingBottom: '6px' }}>
-                Auto today: {recallStatus?.autoGenUsedToday ?? 0}/{recallStatus?.autoGenDailyCap ?? 3}
-              </span>
-            </div>
 
-            <div className="flex-col gap-1" style={{ fontSize: '11px' }}>
-              <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={recallStatus?.autoGenerateEnabled ?? true}
-                  disabled={busy === 'recall-config'}
-                  onChange={(e) => void handleSaveRecallConfig({ autoGenerateEnabled: e.target.checked })}
-                />
-                <span>Auto-generate visible chapter (max 3/day)</span>
-              </label>
-              <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={recallStatus?.autoIndexOnStartupEnabled ?? true}
-                  disabled={busy === 'recall-config'}
-                  onChange={(e) => void handleSaveRecallConfig({ autoIndexOnStartupEnabled: e.target.checked })}
-                />
-                <span>Auto-index PW resources on startup</span>
-              </label>
-              <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={recallStatus?.webGroundingEnabled ?? false}
-                  disabled={busy === 'recall-config'}
-                  onChange={(e) => void handleSaveRecallConfig({ webGroundingEnabled: e.target.checked })}
-                />
-                <span>Web Grounding (Pass 2 · Paid Tier)</span>
-              </label>
-            </div>
+              <div className="flex-col gap-1" style={{ fontSize: '11px' }}>
+                <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={recallStatus?.autoGenerateEnabled ?? true}
+                    disabled={busy === 'recall-config'}
+                    onChange={(e) => void handleSaveRecallConfig({ autoGenerateEnabled: e.target.checked })}
+                  />
+                  <span>Auto-generate visible chapter (max 3/day)</span>
+                </label>
+                <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={recallStatus?.autoIndexOnStartupEnabled ?? true}
+                    disabled={busy === 'recall-config'}
+                    onChange={(e) => void handleSaveRecallConfig({ autoIndexOnStartupEnabled: e.target.checked })}
+                  />
+                  <span>Auto-index PW resources on startup</span>
+                </label>
+                <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={recallStatus?.webGroundingEnabled ?? false}
+                    disabled={busy === 'recall-config'}
+                    onChange={(e) => void handleSaveRecallConfig({ webGroundingEnabled: e.target.checked })}
+                  />
+                  <span>Web Grounding (Pass 2 · Paid Tier)</span>
+                </label>
+              </div>
+            </PanelFrame>
+          </div>
 
-            <div className="flex-col gap-2">
+          <div className="col-span-6" style={{ display: 'flex', flexDirection: 'column' }}>
+            <PanelFrame padding="sm" className="flex-col gap-2 flex-1">
+              <strong style={{ fontSize: '12px' }}>Read-Only GATE Resources Index</strong>
+
               <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'flex-end' }}>
                 <div className="flex-1" style={{ minWidth: '180px' }}>
                   <FieldInput
@@ -836,50 +850,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Save Paths
                 </ActionButton>
               </div>
+
               <FieldInput
                 label="Allowlist (semicolon-separated)"
                 placeholder="PYQs; PW resources; Books/GATE Overflow for GATE CSE pyqs.pdf; Syllabus"
                 value={draftResourcesInclude}
                 onChange={(e) => setDraftResourcesInclude(e.target.value)}
               />
-            </div>
 
-            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-              <ActionButton
-                size="sm"
-                disabled={busy === 'recall-dry-run' || busy === 'recall-index'}
-                onClick={() => void handleScanRecallResources(true)}
-              >
-                {busy === 'recall-dry-run' ? 'Scanning…' : 'Dry-Run Scan'}
-              </ActionButton>
-              <ActionButton
-                size="sm"
-                variant="primary"
-                disabled={busy === 'recall-dry-run' || busy === 'recall-index' || !recallStatus?.keyConfigured}
-                onClick={() => void handleScanRecallResources(false)}
-              >
-                <RefreshCw size={12} />
-                {busy === 'recall-index' ? 'Indexing…' : 'Scan & Index'}
-              </ActionButton>
-            </div>
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                <ActionButton
+                  size="sm"
+                  disabled={busy === 'recall-dry-run' || busy === 'recall-index'}
+                  onClick={() => void handleScanRecallResources(true)}
+                >
+                  {busy === 'recall-dry-run' ? 'Scanning…' : 'Dry-Run Scan'}
+                </ActionButton>
+                <ActionButton
+                  size="sm"
+                  variant="primary"
+                  disabled={busy === 'recall-dry-run' || busy === 'recall-index' || !recallStatus?.keyConfigured}
+                  onClick={() => void handleScanRecallResources(false)}
+                >
+                  <RefreshCw size={12} />
+                  {busy === 'recall-index' ? 'Indexing…' : 'Scan & Index'}
+                </ActionButton>
+              </div>
 
-            <div className="flex-col" style={{ gap: '2px' }}>
-              <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
-                {recallStatus?.indexedFileCount ?? 0} indexed · {recallStatus?.skippedFileCount ?? 0} skipped · {recallStatus?.estimatedStoreMB ?? 0} / {recallStatus?.budgetCapMB ?? 950} MB est. · Read-only
-              </span>
-              {recallStatus?.lastAutoIndexRun && (
-                <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                  Last {recallStatus.lastAutoIndexRun.trigger} run ({recallStatus.lastAutoIndexRun.status.toUpperCase()}): {recallStatus.lastAutoIndexRun.message}
+              <div className="flex-col" style={{ gap: '2px' }}>
+                <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
+                  {recallStatus?.indexedFileCount ?? 0} indexed · {recallStatus?.skippedFileCount ?? 0} skipped · {recallStatus?.estimatedStoreMB ?? 0} / {recallStatus?.budgetCapMB ?? 950} MB est. · Read-only
                 </span>
-              )}
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                Stored exclusively in {recallStatus?.envPath ?? 'server/.env'}. Never echoed back or written into GATE_RESOURCES_DIR.
-              </span>
-            </div>
-          </PanelFrame>
-        </SurfaceCard>
+                {recallStatus?.lastAutoIndexRun && (
+                  <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+                    Last {recallStatus.lastAutoIndexRun.trigger} run ({recallStatus.lastAutoIndexRun.status.toUpperCase()}): {recallStatus.lastAutoIndexRun.message}
+                  </span>
+                )}
+              </div>
+            </PanelFrame>
+          </div>
         </div>
-      </div>
+        <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+          Stored exclusively in {recallStatus?.envPath ?? 'server/.env'}. Never echoed back or written into GATE_RESOURCES_DIR.
+        </span>
+      </SurfaceCard>
 
       {/* GATE Grind Direct Sync */}
       <div data-tour="set-gg-sync-card">

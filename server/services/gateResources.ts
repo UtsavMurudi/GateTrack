@@ -282,6 +282,16 @@ export function estimateIndexedMB(rawBytes: number): number {
   return Math.round(mb * 10) / 10;
 }
 
+/**
+ * GateOverflow PYQs inside the `PYQs/` folder are permanently retained in the cloud:
+ * never deleted during `--reindex`, never dropped when excluded from allowlist scans,
+ * and never dropped if temporarily missing locally.
+ */
+export function isProtectedCloudResource(relativePath: string): boolean {
+  const posix = relativePath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  return posix.startsWith('pyqs/');
+}
+
 function toPosixRelative(rootDir: string, targetPath: string): string {
   return path.relative(rootDir, targetPath).split(path.sep).join('/');
 }
@@ -667,15 +677,22 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
     };
   }
 
-  // Build hash map from previous manifest (unless reindexing from scratch)
+  // Protected GateOverflow PYQs in `PYQs/` are never removed from the cloud, even on --reindex
+  const hasProtectedIndexed = currentManifest.files.some(
+    (entry) =>
+      entry.status === 'indexed' &&
+      Boolean(entry.documentName) &&
+      isProtectedCloudResource(entry.relativePath),
+  );
+
+  // Build hash map from previous manifest (preserve protected PYQs even on --reindex)
   const existingBySha = new Map<string, PyqIndexFileEntry>();
   const existingByRel = new Map<string, PyqIndexFileEntry>();
-  if (!reindex) {
-    for (const entry of currentManifest.files) {
-      if (entry.status === 'indexed' && entry.documentName && entry.sha256) {
-        existingBySha.set(entry.sha256, entry);
-        existingByRel.set(entry.relativePath, entry);
-      }
+  for (const entry of currentManifest.files) {
+    if (entry.status !== 'indexed' || !entry.documentName || !entry.sha256) continue;
+    if (!reindex || isProtectedCloudResource(entry.relativePath)) {
+      existingBySha.set(entry.sha256, entry);
+      existingByRel.set(entry.relativePath, entry);
     }
   }
 
@@ -692,14 +709,15 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
   const toUpload: Array<DiscoveredResource & { sha256: string }> = [];
   let alreadyIndexedBytes = 0;
 
-  // Preserve indexed entries outside this run's include list (e.g., startup scanning PW resources only)
+  // Preserve indexed entries outside this run's include list (e.g., startup scanning PW resources only),
+  // and always preserve protected PYQs even if excluded from includeEntries or missing locally.
   const scannedRelSet = new Set(hashed.map((h) => h.relativePath));
-  if (!reindex) {
-    for (const prev of currentManifest.files) {
-      if (prev.status === 'indexed' && prev.documentName && !scannedRelSet.has(prev.relativePath)) {
-        nextFiles.push(prev);
-        alreadyIndexedBytes += prev.sizeBytes;
-      }
+  for (const prev of currentManifest.files) {
+    if (prev.status !== 'indexed' || !prev.documentName) continue;
+    if (scannedRelSet.has(prev.relativePath)) continue;
+    if (!reindex || isProtectedCloudResource(prev.relativePath)) {
+      nextFiles.push(prev);
+      alreadyIndexedBytes += prev.sizeBytes;
     }
   }
 
@@ -767,10 +785,10 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
     return { manifest: updatedManifest, run, dryRun: false, candidates: scan.candidates, skipped: scan.skipped };
   }
 
-  // Connect to Gemini client and ensure store exists
+  // Connect to Gemini client and ensure store exists (never replace a store holding protected PYQs)
   const factory = options.clientFactory ?? defaultClientFactory;
   let client: FileSearchClientLike;
-  let storeName = reindex ? undefined : currentManifest.storeName;
+  let storeName = reindex && !hasProtectedIndexed ? undefined : currentManifest.storeName;
   let version = currentManifest.version;
 
   try {
@@ -912,7 +930,15 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
   }
 
   // Delete previous store best-effort on successful reindex when we created a brand new store
-  if (reindex && currentManifest.storeName && currentManifest.storeName !== storeName && uploadedCount > 0 && client.fileSearchStores.delete) {
+  // (hard guard: never delete a store that contains protected GateOverflow PYQs from PYQs/).
+  if (
+    reindex &&
+    !hasProtectedIndexed &&
+    currentManifest.storeName &&
+    currentManifest.storeName !== storeName &&
+    uploadedCount > 0 &&
+    client.fileSearchStores.delete
+  ) {
     try {
       await client.fileSearchStores.delete({ name: currentManifest.storeName, config: { force: true } });
     } catch {

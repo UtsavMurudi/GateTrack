@@ -919,7 +919,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="flex-col" style={{ gap: '2px' }}>
                 <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
-                  {recallStatus?.indexedFileCount ?? 0} indexed · {recallStatus?.skippedFileCount ?? 0} skipped · {recallStatus?.estimatedStoreMB ?? 0} / {recallStatus?.budgetCapMB ?? 950} MB est. · Read-only
+                  {recallStatus?.indexedFileCount ?? 0} indexed · {recallStatus?.skippedFileCount ?? 0} skipped · {recallStatus?.estimatedStoreMB ?? 0} / {recallStatus?.budgetCapMB ?? 950} MB est. · Read-only · PYQs cloud-pinned
                 </span>
                 {recallStatus?.isIndexing && recallStatus.indexingProgress?.currentFile && (
                   <span className="font-mono-tech text-cobalt" style={{ fontSize: '10px' }}>

@@ -9,6 +9,7 @@ import { buildOnThisDay } from '../server/services/highlights.js';
 import {
   DEFAULT_GATE_RESOURCES_INCLUDE,
   indexGateResources,
+  isProtectedCloudResource,
   MAX_FILE_BYTES,
   readPyqIndexManifest,
   runStartupAutoIndexIfEnabled,
@@ -573,5 +574,91 @@ test('file_citation annotations tag origin as local_pdf', async () => {
     assert.equal(res.deck?.cards[0].origin, 'local_pdf');
     assert.equal(res.deck?.cards[0].sources[0].label, 'PYQs/filter1_volume1.pdf (p. 42)');
     assert.ok(res.deck?.cards[0].sources[0].excerpt?.includes('Rank-Nullity'));
+  });
+});
+
+test('GateOverflow PYQs in PYQs/ are permanently protected from cloud removal even on reindex', async () => {
+  assert.equal(isProtectedCloudResource('PYQs/filter1_volume1.pdf'), true);
+  assert.equal(isProtectedCloudResource('PYQs\\General Aptitude GateOverflow.pdf'), true);
+  assert.equal(isProtectedCloudResource('pyqs/filter1_volume3.pdf'), true);
+  assert.equal(isProtectedCloudResource('PW resources/OS/notes.pdf'), false);
+  assert.equal(isProtectedCloudResource('Syllabus/CS_2025.pdf'), false);
+
+  await withIsolatedEnv(async ({ resDir }) => {
+    process.env.GEMINI_API_KEY = 'fake-protect-pyqs-key-12345';
+    process.env.GATE_RESOURCES_DIR = resDir;
+
+    writeFixture(resDir, 'PYQs/filter1_volume1.pdf', 'pyq-vol-1-protected');
+    writeFixture(resDir, 'PYQs/General Aptitude GateOverflow.pdf', 'pyq-ga-protected');
+    writeFixture(resDir, 'PW resources/OS/notes1.pdf', 'pw-os-notes-1');
+
+    let deleteCalls = 0;
+    let createCalls = 0;
+    let uploads: string[] = [];
+    let seq = 0;
+
+    const clientFactory = (): FileSearchClientLike => ({
+      fileSearchStores: {
+        async create() {
+          createCalls += 1;
+          return { name: `fileSearchStores/protected-store-${createCalls}` };
+        },
+        async uploadToFileSearchStore(params) {
+          const display = String((params.config as { displayName?: string } | undefined)?.displayName ?? params.file);
+          uploads.push(display);
+          seq += 1;
+          return {
+            done: true,
+            response: { documentName: `fileSearchStores/protected-store-1/documents/doc-${seq}` },
+          };
+        },
+        async delete() {
+          deleteCalls += 1;
+        },
+      },
+      operations: {
+        async get({ operation }) {
+          return { ...operation, done: true };
+        },
+      },
+    });
+
+    // Initial index uploads both PYQs and PW resources
+    const first = await indexGateResources({
+      includeEntries: ['PYQs', 'PW resources'],
+      subjects: makeTestSubjects(),
+      clientFactory,
+      pollIntervalMs: 0,
+    });
+    assert.equal(first.run.status, 'ok');
+    assert.equal(first.run.uploadedCount, 3);
+    assert.equal(createCalls, 1);
+
+    const originalStore = first.manifest.storeName;
+    const originalPyqDocNames = first.manifest.files
+      .filter((f) => isProtectedCloudResource(f.relativePath))
+      .map((f) => f.documentName);
+    assert.equal(originalPyqDocNames.length, 2);
+
+    // Simulate reindex with PYQs omitted from includeEntries (and local file deleted)
+    fs.unlinkSync(path.join(resDir, 'PYQs/filter1_volume1.pdf'));
+    uploads = [];
+    const second = await indexGateResources({
+      includeEntries: ['PW resources'],
+      subjects: makeTestSubjects(),
+      reindex: true,
+      clientFactory,
+      pollIntervalMs: 0,
+    });
+
+    assert.equal(deleteCalls, 0, 'Store containing PYQs/ must NEVER be deleted');
+    assert.equal(createCalls, 1, 'Store containing PYQs/ must be reused instead of replaced');
+    assert.equal(second.manifest.storeName, originalStore);
+    assert.deepEqual(uploads, ['PW resources/OS/notes1.pdf'], 'Only non-protected files re-upload');
+
+    const preservedDocs = second.manifest.files
+      .filter((f) => f.status === 'indexed' && isProtectedCloudResource(f.relativePath))
+      .map((f) => f.documentName);
+    assert.deepEqual(preservedDocs.sort(), originalPyqDocNames.sort());
   });
 });

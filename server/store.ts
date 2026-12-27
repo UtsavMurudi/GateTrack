@@ -452,6 +452,18 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
         : undefined,
     syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
     studySessions: Array.isArray(raw.studySessions) ? raw.studySessions : [],
+    recallCards:
+      raw.recallCards && typeof raw.recallCards === 'object' && !Array.isArray(raw.recallCards)
+        ? raw.recallCards
+        : undefined,
+    recallAutoGenLog:
+      raw.recallAutoGenLog &&
+      typeof raw.recallAutoGenLog === 'object' &&
+      typeof raw.recallAutoGenLog.date === 'string' &&
+      typeof raw.recallAutoGenLog.count === 'number' &&
+      Array.isArray(raw.recallAutoGenLog.chapterKeys)
+        ? raw.recallAutoGenLog
+        : undefined,
   };
 }
 

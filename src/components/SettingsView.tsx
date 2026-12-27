@@ -2,10 +2,12 @@ import React, { useRef, useState } from 'react';
 import type {
   AppMeta,
   AppSettings,
+  AutoIndexRunSummary,
   BackupInfo,
   BackupVerificationResult,
   DiagnosticsReport,
   GateGrindDirectStatus,
+  RecallStatusResponse,
   TickTickStatus,
   UpdateCheckStatus,
   UpdateJobStatus,
@@ -18,6 +20,7 @@ import {
   SurfaceCard,
   RangeSlider,
   FieldInput,
+  FieldSelect,
   InfoTip,
   PanelFrame,
   StatusDot,
@@ -72,6 +75,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [ticktickToken, setTicktickToken] = useState('');
   const [gateGrindKey, setGateGrindKey] = useState('');
   const [ggStatus, setGgStatus] = useState<GateGrindDirectStatus | null>(null);
+  const [geminiKey, setGeminiKey] = useState('');
+  const [recallStatus, setRecallStatus] = useState<RecallStatusResponse | null>(null);
+  const [draftResourcesDir, setDraftResourcesDir] = useState('');
+  const [draftResourcesInclude, setDraftResourcesInclude] = useState('');
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
   const [healthInfo, setHealthInfo] = useState<{
@@ -107,13 +114,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const loadBackups = async () => {
     try {
-      const [bRes, dRes, cRes, aRes, ggRes, hRes] = await Promise.all([
+      const [bRes, dRes, cRes, aRes, ggRes, hRes, recRes] = await Promise.all([
         api.get<{ backups: BackupInfo[] }>('/sync/backups'),
         api.get<DiagnosticsReport>('/settings/diagnostics'),
         api.get<{ healthy: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; driftWarnings: string[] }>('/sync/gategrind/canary'),
         api.get<{ entries: Array<{ id: string; at: string; source: string; added: number; updated: number; kept: number; snapshotBackupFilename?: string }> }>('/sync/audit'),
         api.get<GateGrindDirectStatus>('/sync/gategrind/status'),
         api.get<{ version?: string; gitSha?: string | null; startedAt?: string; distServerMtime?: string | null }>('/health'),
+        api.get<RecallStatusResponse>('/highlights/recall/status'),
       ]);
       setBackups(bRes.backups);
       setDiagnostics(dRes);
@@ -121,6 +129,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setSyncAudit(aRes.entries ?? []);
       setGgStatus(ggRes);
       setHealthInfo(hRes);
+      setRecallStatus(recRes);
+      setDraftResourcesDir(recRes.resourcesDirDisplay ?? '');
+      setDraftResourcesInclude((recRes.resourcesInclude ?? []).join('; '));
       if (dRes.latestBackup) setVerifyResult(dRes.latestBackup);
     } catch {
       // Ignore offline backup listing errors
@@ -227,6 +238,99 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onNotify(formatGateGrindSyncMessage(res.counts, res.warnings), 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'GATE Grind sync failed.', 'red');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveGeminiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (geminiKey.trim().length < 8) {
+      onNotify('Paste a valid Gemini API key (8+ chars).', 'amber');
+      return;
+    }
+    setBusy('gemini-key');
+    try {
+      const res = await api.post<{ ok: boolean; status: RecallStatusResponse }>(
+        '/highlights/recall/key',
+        { key: geminiKey.trim() },
+      );
+      setGeminiKey('');
+      setRecallStatus(res.status);
+      onNotify('Gemini API key saved securely to server/.env (never returned to UI).', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save Gemini API key.', 'red');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRemoveGeminiKey = async () => {
+    setBusy('gemini-remove');
+    try {
+      const res = await api.delete<{ ok: boolean; status: RecallStatusResponse }>(
+        '/highlights/recall/key',
+      );
+      setRecallStatus(res.status);
+      onNotify('Removed Gemini API key from server/.env.', 'cobalt');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to remove Gemini API key.', 'red');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveRecallConfig = async (patch: {
+    model?: string;
+    resourcesDir?: string;
+    resourcesInclude?: string;
+    webGroundingEnabled?: boolean;
+    autoGenerateEnabled?: boolean;
+    autoIndexOnStartupEnabled?: boolean;
+  }) => {
+    setBusy('recall-config');
+    try {
+      const res = await api.post<{ ok: boolean; status: RecallStatusResponse }>(
+        '/highlights/recall/config',
+        patch,
+      );
+      setRecallStatus(res.status);
+      setDraftResourcesDir(res.status.resourcesDirDisplay ?? '');
+      setDraftResourcesInclude((res.status.resourcesInclude ?? []).join('; '));
+      onNotify('Recall AI configuration saved to server/.env.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save Recall AI config.', 'red');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleScanRecallResources = async (dryRun: boolean) => {
+    setBusy(dryRun ? 'recall-dry-run' : 'recall-index');
+    try {
+      const res = await api.post<{
+        ok: boolean;
+        dryRun: boolean;
+        run: AutoIndexRunSummary;
+        candidateCount: number;
+        skippedCount: number;
+        estimatedStoreMB: number;
+        status: RecallStatusResponse;
+      }>('/highlights/recall/resources/scan', { dryRun });
+      setRecallStatus(res.status);
+      const tone =
+        res.run.status === 'ok' || (dryRun && res.run.status === 'noop')
+          ? 'olive'
+          : res.run.status === 'partial' || res.run.status === 'budget_exceeded'
+            ? 'amber'
+            : res.run.status === 'offline'
+              ? 'cobalt'
+              : res.run.status === 'noop'
+                ? 'cobalt'
+                : 'red';
+      onNotify(res.run.message, tone);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'GATE Resources scan failed.', 'red');
     } finally {
       setBusy(null);
     }
@@ -614,6 +718,164 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
               Stored exclusively in {ticktickStatus.envPath}. Never echoed back to the browser.
             </span>
+          </PanelFrame>
+
+          <hr className="ui-divider" />
+
+          <PanelFrame padding="sm" className="flex-col gap-2">
+            <div className="flex-between flex-wrap gap-2">
+              <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                <Sparkles size={13} className="text-cobalt" />
+                <strong style={{ fontSize: '12px' }}>Recall AI (Gemini &amp; GATE Resources)</strong>
+              </div>
+              <span className={`badge ${recallStatus?.keyConfigured ? 'badge-olive' : 'badge-amber'}`}>
+                <StatusDot color={recallStatus?.keyConfigured ? 'olive' : 'amber'} />
+                {recallStatus?.keyConfigured ? 'Configured in .env' : 'Not Configured'}
+              </span>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveGeminiKey(e)} className="flex-row gap-2 flex-wrap">
+              <div className="flex-1" style={{ minWidth: '180px' }}>
+                <FieldInput
+                  type="password"
+                  placeholder="Paste GEMINI_API_KEY..."
+                  value={geminiKey}
+                  onChange={(e) => setGeminiKey(e.target.value)}
+                />
+              </div>
+              <ActionButton
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={busy === 'gemini-key' || !geminiKey.trim()}
+              >
+                Save to .env
+              </ActionButton>
+              {recallStatus?.keyConfigured && (
+                <ActionButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy === 'gemini-remove'}
+                  onClick={() => void handleRemoveGeminiKey()}
+                >
+                  Remove
+                </ActionButton>
+              )}
+            </form>
+
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'flex-end' }}>
+              <div style={{ minWidth: '200px', flex: '1 1 200px' }}>
+                <FieldSelect
+                  label="Gemini Model"
+                  value={recallStatus?.model ?? 'gemini-3.5-flash-lite'}
+                  disabled={busy === 'recall-config'}
+                  onChange={(e) => void handleSaveRecallConfig({ model: e.target.value })}
+                  options={[
+                    { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (default)' },
+                    { value: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen' },
+                    { value: 'gemini-3.8-flash', label: 'gemini-3.8-flash' },
+                  ]}
+                />
+              </div>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10px', paddingBottom: '6px' }}>
+                Auto today: {recallStatus?.autoGenUsedToday ?? 0}/{recallStatus?.autoGenDailyCap ?? 3}
+              </span>
+            </div>
+
+            <div className="flex-col gap-1" style={{ fontSize: '11px' }}>
+              <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={recallStatus?.autoGenerateEnabled ?? true}
+                  disabled={busy === 'recall-config'}
+                  onChange={(e) => void handleSaveRecallConfig({ autoGenerateEnabled: e.target.checked })}
+                />
+                <span>Auto-generate visible chapter (max 3/day)</span>
+              </label>
+              <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={recallStatus?.autoIndexOnStartupEnabled ?? true}
+                  disabled={busy === 'recall-config'}
+                  onChange={(e) => void handleSaveRecallConfig({ autoIndexOnStartupEnabled: e.target.checked })}
+                />
+                <span>Auto-index PW resources on startup</span>
+              </label>
+              <label className="flex-row gap-2" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={recallStatus?.webGroundingEnabled ?? false}
+                  disabled={busy === 'recall-config'}
+                  onChange={(e) => void handleSaveRecallConfig({ webGroundingEnabled: e.target.checked })}
+                />
+                <span>Web Grounding (Pass 2 · Paid Tier)</span>
+              </label>
+            </div>
+
+            <div className="flex-col gap-2">
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'flex-end' }}>
+                <div className="flex-1" style={{ minWidth: '180px' }}>
+                  <FieldInput
+                    label="GATE_RESOURCES_DIR (Read-only)"
+                    placeholder="e.g. E:\GATE Utsav"
+                    value={draftResourcesDir}
+                    onChange={(e) => setDraftResourcesDir(e.target.value)}
+                  />
+                </div>
+                <ActionButton
+                  size="sm"
+                  disabled={busy === 'recall-config'}
+                  onClick={() =>
+                    void handleSaveRecallConfig({
+                      resourcesDir: draftResourcesDir,
+                      resourcesInclude: draftResourcesInclude,
+                    })
+                  }
+                >
+                  Save Paths
+                </ActionButton>
+              </div>
+              <FieldInput
+                label="Allowlist (semicolon-separated)"
+                placeholder="PYQs; PW resources; Books/GATE Overflow for GATE CSE pyqs.pdf; Syllabus"
+                value={draftResourcesInclude}
+                onChange={(e) => setDraftResourcesInclude(e.target.value)}
+              />
+            </div>
+
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <ActionButton
+                size="sm"
+                disabled={busy === 'recall-dry-run' || busy === 'recall-index'}
+                onClick={() => void handleScanRecallResources(true)}
+              >
+                {busy === 'recall-dry-run' ? 'Scanning…' : 'Dry-Run Scan'}
+              </ActionButton>
+              <ActionButton
+                size="sm"
+                variant="primary"
+                disabled={busy === 'recall-dry-run' || busy === 'recall-index' || !recallStatus?.keyConfigured}
+                onClick={() => void handleScanRecallResources(false)}
+              >
+                <RefreshCw size={12} />
+                {busy === 'recall-index' ? 'Indexing…' : 'Scan & Index'}
+              </ActionButton>
+            </div>
+
+            <div className="flex-col" style={{ gap: '2px' }}>
+              <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
+                {recallStatus?.indexedFileCount ?? 0} indexed · {recallStatus?.skippedFileCount ?? 0} skipped · {recallStatus?.estimatedStoreMB ?? 0} / {recallStatus?.budgetCapMB ?? 950} MB est. · Read-only
+              </span>
+              {recallStatus?.lastAutoIndexRun && (
+                <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+                  Last {recallStatus.lastAutoIndexRun.trigger} run ({recallStatus.lastAutoIndexRun.status.toUpperCase()}): {recallStatus.lastAutoIndexRun.message}
+                </span>
+              )}
+              <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
+                Stored exclusively in {recallStatus?.envPath ?? 'server/.env'}. Never echoed back or written into GATE_RESOURCES_DIR.
+              </span>
+            </div>
           </PanelFrame>
         </SurfaceCard>
         </div>

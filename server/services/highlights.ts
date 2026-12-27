@@ -13,6 +13,8 @@ import { buildActivityHeatmap } from './activity.js';
 import { daysInMonth, isoDay, offsetToMinutes } from './dateUtils.js';
 import { computeOverallMastery } from './mastery.js';
 import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
+import { buildChapterSeed } from './recallGenerator.js';
+import { readPyqIndexManifest } from './gateResources.js';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -807,6 +809,7 @@ export function buildOnThisDay(
   db: AppDatabase,
   today: string,
   excludeId?: string,
+  cardIndex?: number,
 ): OnThisDayResponse {
   const tzOffset = db.settings.timezoneOffset || '+0530';
   const allDates = [...collectAllActivityDates(db, tzOffset)].sort();
@@ -926,6 +929,7 @@ export function buildOnThisDay(
         `${rev.actionMethod} · Last rated ${rev.confidence.toUpperCase()} (${rev.daysSinceRevision}d ago).`,
       daysSinceTouched: rev.daysSinceRevision,
       targetTab: 'revision',
+      source: 'fallback',
     });
   }
 
@@ -944,6 +948,7 @@ export function buildOnThisDay(
             answerReveal: ch.notes?.trim() || `${ch.lectures.length} lectures in ${subj.name}.`,
             daysSinceTouched: 0,
             targetTab: 'curriculum',
+            source: 'fallback',
           });
         }
       }
@@ -962,6 +967,30 @@ export function buildOnThisDay(
       roulette = candidates[(prevIdx + 1) % candidates.length];
     } else {
       roulette = pool[0];
+    }
+  }
+
+  if (roulette) {
+    const deck = db.recallCards?.[roulette.id];
+    if (deck && deck.cards.length > 0) {
+      const safeIdx =
+        typeof cardIndex === 'number' && Number.isFinite(cardIndex) && cardIndex >= 0
+          ? Math.floor(cardIndex) % deck.cards.length
+          : 0;
+      const activeCard = deck.cards[safeIdx];
+      const manifestVersion = readPyqIndexManifest().version;
+      const currentSeed = buildChapterSeed(db, roulette.id, today, manifestVersion);
+      const isOutdated = currentSeed ? currentSeed.seedHash !== deck.seedHash : false;
+      roulette = {
+        ...roulette,
+        prompt: activeCard.question,
+        answerReveal: activeCard.answer,
+        source: 'gemini',
+        activeCard,
+        deckSize: deck.cards.length,
+        deckIndex: safeIdx,
+        isOutdated,
+      };
     }
   }
 

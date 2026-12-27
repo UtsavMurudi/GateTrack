@@ -660,5 +660,16 @@ test('GateOverflow PYQs in PYQs/ are permanently protected from cloud removal ev
       .filter((f) => f.status === 'indexed' && isProtectedCloudResource(f.relativePath))
       .map((f) => f.documentName);
     assert.deepEqual(preservedDocs.sort(), originalPyqDocNames.sort());
+
+    // Skipped/errored files surface in buildRecallStatus for the collapsible Settings list
+    writeFixture(resDir, 'PW resources/OS/empty.txt', '');
+    await indexGateResources({
+      includeEntries: ['PW resources'],
+      subjects: makeTestSubjects(),
+      clientFactory,
+      pollIntervalMs: 0,
+    });
+    const st = buildRecallStatus(makeIsolatedDb(), '2026-12-27');
+    assert.ok(st.skippedFiles?.some((f) => f.relativePath.includes('empty.txt') && f.reason === 'empty_file'));
   });
 });

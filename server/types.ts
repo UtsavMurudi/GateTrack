@@ -1273,6 +1273,12 @@ export interface RecallStatusResponse {
     total: number;
     currentFile?: string;
   };
+  skippedFiles?: Array<{
+    relativePath: string;
+    sizeBytes: number;
+    status: 'skipped' | 'error';
+    reason?: string;
+  }>;
 }
 
 export interface RecallRouletteItem {

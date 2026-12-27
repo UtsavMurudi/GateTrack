@@ -931,6 +931,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Last {recallStatus.lastAutoIndexRun.trigger} run ({recallStatus.lastAutoIndexRun.status.toUpperCase()}): {recallStatus.lastAutoIndexRun.message}
                   </span>
                 )}
+                {recallStatus?.skippedFiles && recallStatus.skippedFiles.length > 0 && (
+                  <details className="font-mono-tech text-dim" style={{ fontSize: '10px', marginTop: '3px' }}>
+                    <summary style={{ cursor: 'pointer', userSelect: 'none' }}>
+                      Show {recallStatus.skippedFiles.length} skipped/errored file(s)
+                    </summary>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      {recallStatus.skippedFiles.map((f, idx) => (
+                        <li key={`${f.relativePath}:${idx}`} style={{ wordBreak: 'break-word' }}>
+                          <span className={f.status === 'error' ? 'text-red' : 'text-amber'}>
+                            [{f.status}]
+                          </span>{' '}
+                          {f.relativePath}
+                          {f.reason ? ` — ${f.reason}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </div>
             </PanelFrame>
           </div>

@@ -170,6 +170,15 @@ export function buildRecallStatus(db: AppDatabase, today: string): RecallStatusR
     lastIndexedAt: manifest.lastIndexedAt,
     indexVersion: manifest.version,
     lastAutoIndexRun: manifest.lastAutoIndexRun,
+    skippedFiles: manifest.files
+      .filter((f) => f.status === 'skipped' || f.status === 'error')
+      .slice(0, 50)
+      .map((f) => ({
+        relativePath: f.relativePath,
+        sizeBytes: f.sizeBytes,
+        status: f.status === 'error' ? 'error' : 'skipped',
+        reason: f.reason,
+      })),
     ...getIndexingState(),
   };
 }

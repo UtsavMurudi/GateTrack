@@ -46,7 +46,6 @@ export interface DashboardViewProps {
   onOpenOnboarding: () => void;
   onOpenWalkthroughs: () => void;
   onDismissChecklist: () => Promise<void>;
-  onNotify?: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
   busyAction?: string | null;
 }
 
@@ -62,7 +61,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenOnboarding,
   onOpenWalkthroughs,
   onDismissChecklist,
-  onNotify,
   busyAction,
 }) => {
   const { countdown, mastery, settings, todayPlan, revisions, effortSummary, setupChecklist, meta } =
@@ -797,7 +795,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
           </div>
           <div className="col-span-12">
-            <OnThisDayCard onNavigate={onNavigate} onNotify={onNotify} />
+            <OnThisDayCard />
           </div>
         </div>
       )}

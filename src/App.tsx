@@ -4,7 +4,6 @@ import type {
   AppSettings,
   ConfidenceLevel,
   PendingPreviewSummary,
-  RecallStatusResponse,
   ScheduledBlock,
   SyncPreviewResult,
   UpdateCheckStatus,
@@ -114,7 +113,6 @@ const ACTIVE_TAB_KEY = 'gcc-active-tab';
 const DISMISSED_UPDATE_KEY = 'gcc-dismissed-update-version';
 const UPDATING_TARGET_KEY = 'gcc-updating-target-version';
 const UPDATING_STARTED_AT_KEY = 'gcc-updating-started-at';
-const LAST_AUTOINDEX_TOAST_RUN_KEY = 'gcc-last-autoindex-toast-run';
 const UPDATE_POLL_STUCK_MS = 90_000;
 const ACTIVE_UPDATE_STATES = new Set<UpdateJobState>([
   'starting',
@@ -505,51 +503,6 @@ export const App: React.FC = () => {
     void checkForUpdates(false);
     return unsub;
   }, [loadBootstrap, checkForUpdates]);
-
-  // Surface startup PW resources auto-index outcome once per session runId via existing toast system
-  const hasCheckedAutoIndexToastRef = useRef(false);
-  useEffect(() => {
-    if (hasCheckedAutoIndexToastRef.current) return;
-    hasCheckedAutoIndexToastRef.current = true;
-    let active = true;
-    void api
-      .get<RecallStatusResponse>('/highlights/recall/status')
-      .then((status) => {
-        if (!active) return;
-        const run = status.lastAutoIndexRun;
-        if (!run || run.status === 'noop') return;
-        const lastSeen = readStringPref(LAST_AUTOINDEX_TOAST_RUN_KEY);
-        if (lastSeen === run.runId) return;
-        writeStringPref(LAST_AUTOINDEX_TOAST_RUN_KEY, run.runId);
-        if (run.status === 'ok' && run.uploadedCount > 0) {
-          notify(
-            `Indexed ${run.uploadedCount} new file(s) from PW resources (${run.estimatedStoreMB} / ${status.budgetCapMB} MB est.).`,
-            'olive',
-          );
-        } else if (run.status === 'partial') {
-          notify(
-            `Indexed ${run.uploadedCount} file(s), ${run.errorCount} failed — check Settings → Recall AI.`,
-            'amber',
-          );
-        } else if (run.status === 'budget_exceeded') {
-          notify(
-            `Auto-index paused: File Search budget cap reached (${run.estimatedStoreMB} / ${status.budgetCapMB} MB).`,
-            'amber',
-          );
-        } else if (run.status === 'error' || run.status === 'offline') {
-          notify(
-            `PW resources auto-index skipped: ${run.message}`,
-            run.status === 'offline' ? 'cobalt' : 'amber',
-          );
-        }
-      })
-      .catch(() => {
-        // Ignore silent status lookup errors on boot
-      });
-    return () => {
-      active = false;
-    };
-  }, [notify]);
 
   // Re-sync when transitioning back online
   const prevConn = useRef<ConnectionStatus>('connecting');
@@ -1360,7 +1313,6 @@ export const App: React.FC = () => {
                 onOpenOnboarding={() => setOnboardingOpen(true)}
                 onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
                 onDismissChecklist={handleDismissChecklist}
-                onNotify={notify}
                 busyAction={busyAction}
               />
             )}

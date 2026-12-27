@@ -135,6 +135,8 @@
   color: var(--text-primary);
 }
 .action-btn-nav.active {
+  padding: 10px 14px;
+  border-radius: 18px;
   background: var(--text-primary);
   border-color: var(--text-primary);
   color: var(--bg-canvas);
@@ -229,6 +231,7 @@
 .slider-input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  box-sizing: border-box;
   width: 16px;
   height: 16px;
   border-radius: var(--radius-pill, 9999px);
@@ -239,7 +242,9 @@
   transition: transform 120ms ease;
 }
 .slider-input::-webkit-slider-thumb:hover { transform: scale(1.12); }
+.slider-input:active::-webkit-slider-thumb { cursor: grabbing; transition: none; }
 .slider-input::-moz-range-thumb {
+  box-sizing: border-box;
   width: 16px;
   height: 16px;
   border-radius: var(--radius-pill, 9999px);
@@ -248,6 +253,7 @@
   box-shadow: none;
   cursor: grab;
 }
+.slider-input:active::-moz-range-thumb { cursor: grabbing; transition: none; }
 .slider-footer {
   display: flex;
   align-items: center;

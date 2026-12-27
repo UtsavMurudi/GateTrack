@@ -6,6 +6,7 @@ import type {
 } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatMinutes as formatMin, formatTimeInOffset } from '@/utils/format';
+import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import {
   SurfaceCard,
   RangeSlider,
@@ -17,7 +18,7 @@ import {
   ActionButton,
   ProgressRing,
 } from './ui';
-import { RefreshCw, Tag } from 'lucide-react';
+import { RefreshCw, Tag, X } from 'lucide-react';
 
 export interface TickTickViewProps {
   today: string;
@@ -41,6 +42,19 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
   const [date, setDate] = useState(today);
   const [focus, setFocus] = useState<TickTickFocusResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tipDismissed, setTipDismissed] = useState<boolean>(() =>
+    readBoolPref('gcc-ticktick-tip-dismissed', false)
+  );
+  const [draftTargetMin, setDraftTargetMin] = useState(settings.dailyEffortTargetMinutes || 240);
+
+  const dismissTip = () => {
+    setTipDismissed(true);
+    writeBoolPref('gcc-ticktick-tip-dismissed', true);
+  };
+
+  useEffect(() => {
+    setDraftTargetMin(settings.dailyEffortTargetMinutes || 240);
+  }, [settings.dailyEffortTargetMinutes]);
 
   const loadFocus = useCallback(
     async (targetDate: string, refresh = false) => {
@@ -90,9 +104,13 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
   };
 
   const dailyTotal = focus?.dailyTotalMinutes ?? 0;
-  const targetMin = settings.dailyEffortTargetMinutes || 240;
+  const targetMin = draftTargetMin;
   const effortPct = Math.min(100, Math.round((dailyTotal / targetMin) * 100));
   const handleDailyQuotaChange = (hours: number) => {
+    const minutes = Math.max(30, Math.min(720, Math.round(hours * 60)));
+    setDraftTargetMin(minutes);
+  };
+  const handleDailyQuotaCommit = (hours: number) => {
     const minutes = Math.max(30, Math.min(720, Math.round(hours * 60)));
     void onUpdateSettings({
       dailyEffortTargetMinutes: minutes,
@@ -216,6 +234,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
               step={0.5}
               value={+(targetMin / 60).toFixed(1)}
               onChange={handleDailyQuotaChange}
+              onCommit={handleDailyQuotaCommit}
               label="Daily Effort Quota"
               valueDisplay={`${(targetMin / 60).toFixed(1)}h (${targetMin}m)`}
               footerLeft="Changes the daily quota ring and dashboard effort quota"
@@ -252,7 +271,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
         >
           <div className="flex-col gap-3">
             {focus?.warning && (
-              <div className="feedback-callout flex-row gap-2" style={{ padding: '12px 14px', alignItems: 'flex-start' }}>
+              <div className="feedback-callout flex-row gap-2" style={{ padding: '12px 14px', alignItems: 'center' }}>
                 <StatusDot color="amber" />
                 <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit' }}>
                   {focus.warning}
@@ -260,12 +279,25 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
               </div>
             )}
 
-            <div className="feedback-callout flex-row gap-2" style={{ padding: '12px 14px', alignItems: 'flex-start' }}>
-              <Tag size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit' }}>
-                Effort Ring stays separate from lecture speed so raw focus time never silently corrupts your timetable pace. Tag TickTick tasks like <strong>[OS]</strong>, <strong>#DBMS</strong>, or <strong>OS Morning</strong> for automatic matching.
-              </span>
-            </div>
+            {!tipDismissed && (
+              <div className="feedback-callout flex-between gap-2" style={{ padding: '12px 14px', alignItems: 'flex-start' }}>
+                <div className="flex-row gap-2" style={{ alignItems: 'flex-start' }}>
+                  <Tag size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit' }}>
+                    Effort Ring stays separate from lecture speed so raw focus time never silently corrupts your timetable pace. Tag TickTick tasks like <strong>[OS]</strong>, <strong>#DBMS</strong>, or <strong>OS Morning</strong> for automatic matching.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="tip-dismiss hit-expand"
+                  aria-label="Dismiss tip"
+                  onClick={dismissTip}
+                  style={{ flexShrink: 0 }}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
             {focus && focus.bySubject.length > 0 ? (
               <div className="grid-2">
@@ -279,7 +311,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
                         Stopwatch {item.stopwatchMinutes}m
                       </div>
                     </div>
-                    <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '14px', fontWeight: 700 }}>
+                    <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '14px', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
                       {formatMin(item.minutes)}
                     </span>
                   </div>

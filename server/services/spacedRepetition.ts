@@ -371,3 +371,73 @@ export function maybeAutoAddChapterToRevision(
   chapter.autoAddedToRevision = true;
   return true;
 }
+
+export interface InterleavedDrillItem {
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  chapterTitle: string;
+  questionQuota: number;
+  reason: string;
+}
+
+/**
+ * Composes an interleaved mixed-subject drill across tracked chapters/subjects (Bjork/Dunlosky).
+ */
+export function buildInterleavedDrill(
+  db: AppDatabase,
+  today: string,
+  totalQuestions = 15,
+): InterleavedDrillItem[] {
+  const target = Math.max(5, Math.min(40, Math.round(totalQuestions)));
+  const revs = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
+  const picked: InterleavedDrillItem[] = [];
+  const usedSubjects = new Set<string>();
+
+  // Pass 1: one highest-urgency revision chapter per distinct subject
+  for (const r of revs) {
+    if (usedSubjects.has(r.subjectId)) continue;
+    const subj = db.subjects.find((s) => s.id === r.subjectId);
+    picked.push({
+      subjectId: r.subjectId,
+      subjectCode: subj?.code ?? r.subjectName.slice(0, 4).toUpperCase(),
+      subjectName: r.subjectName,
+      chapterTitle: r.chapterTitle,
+      questionQuota: 0,
+      reason: r.lastStepBack
+        ? 'Lapse repair'
+        : r.isDue
+          ? `Due (${r.daysOverdue}d)`
+          : 'Active maintenance',
+    });
+    usedSubjects.add(r.subjectId);
+    if (picked.length >= 5) break;
+  }
+
+  // Pass 2: fill from active/started subjects if fewer than 3 subjects in revision queue
+  if (picked.length < 3) {
+    for (const s of db.subjects) {
+      if (usedSubjects.has(s.id)) continue;
+      if (s.chapters.length === 0 && s.pyqSolved === 0) continue;
+      picked.push({
+        subjectId: s.id,
+        subjectCode: s.code,
+        subjectName: s.name,
+        chapterTitle: s.chapters[0]?.title ?? 'Mixed PYQs',
+        questionQuota: 0,
+        reason: 'Cross-subject interleaving',
+      });
+      usedSubjects.add(s.id);
+      if (picked.length >= 4) break;
+    }
+  }
+
+  if (picked.length === 0) return [];
+  const base = Math.floor(target / picked.length);
+  let rem = target % picked.length;
+  for (const item of picked) {
+    item.questionQuota = base + (rem > 0 ? 1 : 0);
+    if (rem > 0) rem -= 1;
+  }
+  return picked;
+}

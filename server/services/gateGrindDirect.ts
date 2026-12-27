@@ -39,8 +39,8 @@ type CoreFn = (env: Record<string, unknown>) => Promise<Record<string, unknown>>
 async function loadGateGrindApiCore(): Promise<CoreFn> {
   const selfDir = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
-    path.resolve(process.cwd(), 'extension', 'gategrind-api-core.js'),
-    path.resolve(selfDir, '..', '..', 'extension', 'gategrind-api-core.js'),
+    path.resolve(selfDir, 'gateGrindApiCore.js'),
+    path.resolve(process.cwd(), 'server', 'services', 'gateGrindApiCore.js'),
   ];
   const target = candidates.find((p) => fs.existsSync(p));
   if (!target) {

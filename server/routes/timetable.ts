@@ -19,10 +19,6 @@ import {
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { addDays } from '../services/spacedRepetition.js';
-import {
-  computeActivePrereqWarnings,
-  computeRecommendedSubjectOrder,
-} from '../services/prereqs.js';
 
 const GOAL_MODES: TimetableGoalMode[] = ['hours_per_day', 'active_in_days', 'syllabus_in_days'];
 
@@ -125,17 +121,6 @@ timetableRouter.patch('/goal', (req, res) => {
   });
 
   res.json(payload);
-});
-
-timetableRouter.get('/prerequisites', (_req, res) => {
-  const db = getDatabase();
-  const ordered = computeRecommendedSubjectOrder(db.subjects).map((s) => ({
-    id: s.id,
-    code: s.code,
-    name: s.name,
-  }));
-  const warnings = computeActivePrereqWarnings(db);
-  res.json({ recommendedOrder: ordered, warnings });
 });
 
 timetableRouter.post('/rebuild-today', (_req, res) => {

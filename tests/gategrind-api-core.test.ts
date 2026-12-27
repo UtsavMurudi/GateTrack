@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { gateGrindApiCore } from '../extension/gategrind-api-core.js';
+import { gateGrindApiCore } from '../server/services/gateGrindApiCore.js';
 import { validateGateGrindPayload } from '../server/services/gateGrindPayload.js';
 
 interface Capture {
@@ -266,7 +266,7 @@ test('gateGrindApiCore extracts normalized authenticated API progress and never 
   assert.equal(payload.progress.correctAttempts, 2);
 
   assert.equal(payload.aptitude.dailyCompleted, false);
-  assert.equal(payload.aptitude.timedTestsTaken, 3);
+  assert.equal(payload.aptitude.timedTestsTaken, 2); // DAILY attempt excluded; RANDOM & PRACTICE kept
   assert.equal(payload.aptitude.topics.length, 1);
   assert.equal(payload.aptitude.topics[0].title, 'Grammar');
   assert.equal(payload.aptitude.topics[0].accuracyPercent, 80);
@@ -304,7 +304,7 @@ test('gateGrindApiCore extracts normalized authenticated API progress and never 
   assert.equal(checkpoint.subjectName, 'Algorithms');
   assert.equal(checkpoint.maxScore, 24);
 
-  assert.ok(payload.tests.some((t) => t.kind === 'aptitude_daily'));
+  assert.ok(!payload.tests.some((t) => t.kind === 'aptitude_daily'));
 
   // Token is used only in Authorization headers, never in the returned payload.
   assert.ok(capture.authHeaders.length > 0);
@@ -323,38 +323,7 @@ test('gateGrindApiCore extracts normalized authenticated API progress and never 
   }
 });
 
-test('gateGrindApiCore detects dailyCompleted from test history when /api/aptitude/daily fails', async () => {
-  const { env } = createMockEnv();
-  const baseFetch = env.fetch;
-  const now = new Date();
-  const todayYmd =
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-  env.fetch = async (url: string, opts?: { headers?: Record<string, string>; method?: string; body?: string }) => {
-    if (url.endsWith('/api/aptitude/daily')) {
-      return jsonResponse(500, { error: 'temporarily unavailable' });
-    }
-    if (url.includes('/api/users/me/statistics/tests')) {
-      return jsonResponse(200, [
-        {
-          attempt_id: 'daily-today',
-          test_id: todayYmd,
-          kind: 'APTITUDE_DAILY',
-          score: 6,
-          max_score: 12,
-          created_at: `${todayYmd}T07:55:00Z`,
-          statistics: null,
-        },
-      ]);
-    }
-    return baseFetch(url, opts);
-  };
-
-  const payload = await gateGrindApiCore(env as never);
-  assert.equal(payload.aptitude.dailyCompleted, true);
-});
-
-test('gateGrindApiCore includes General Aptitude syllabus, parses statistics questionDetails, and uses daily test_id dateHint', async () => {
+test('gateGrindApiCore excludes Daily Aptitude tests and question IDs while keeping regular General Aptitude', async () => {
   const { env, capture } = createMockEnv();
   const baseFetch = env.fetch;
 
@@ -390,6 +359,7 @@ test('gateGrindApiCore includes General Aptitude syllabus, parses statistics que
           { questionId: 500, subjectId: 1100, isCorrect: false, attemptedAt: '2026-12-10T10:00:00Z' },
           { questionId: 500, subjectId: 1100, isCorrect: true, attemptedAt: '2026-12-11T10:00:00Z' },
           { questionId: 501, subjectId: 1100, isCorrect: false, attemptedAt: '2026-12-12T10:00:00Z' },
+          { questionId: 5994, subjectId: 1100, isCorrect: true, attemptedAt: '2026-11-05T18:53:24Z' },
         ],
         last: true,
       });
@@ -411,6 +381,19 @@ test('gateGrindApiCore includes General Aptitude syllabus, parses statistics que
             ],
           }),
         },
+        {
+          attempt_id: 'timed-apt-1',
+          test_id: 'apt-rand-1',
+          kind: 'APTITUDE_RANDOM',
+          score: 8,
+          max_score: 10,
+          created_at: '2026-12-15T10:00:00Z',
+          statistics: JSON.stringify({
+            questions: [
+              { id: 8888, ref: '8888', score: 1, correct: true, seconds: 12, answered: true },
+            ],
+          }),
+        },
       ]);
     }
     return baseFetch(url, opts);
@@ -421,6 +404,7 @@ test('gateGrindApiCore includes General Aptitude syllabus, parses statistics que
 
   const ga = payload.subjects.find((s) => s.name === 'General Aptitude');
   assert.ok(ga, 'Expected General Aptitude subject to be included');
+  // Question 5994 came from APTITUDE_DAILY and is excluded; 500 & 501 stay counted.
   assert.equal(ga.pyqSolved, 2);
   assert.equal(ga.pyqTotal, 100);
   assert.equal(ga.accuracyPercent, 50);
@@ -428,14 +412,12 @@ test('gateGrindApiCore includes General Aptitude syllabus, parses statistics que
   assert.equal(payload.progress.overallPyqSolved, 3);
   assert.equal(payload.progress.overallPyqTotal, 149);
 
-  const daily = payload.tests.find((t) => t.attemptId === 'daily-ist-edge');
-  assert.ok(daily);
-  assert.equal(daily.dateHint, '2026-11-06');
-  assert.equal(daily.title, 'Daily Aptitude · 2026-11-06');
-  assert.deepEqual(daily.questionDetails, [
-    { questionRef: '5994', status: 'correct', marks: 1, timeSeconds: 16 },
-    { questionRef: '1234', status: 'wrong', marks: -0.33, timeSeconds: 9 },
-    { questionRef: '7777', status: 'unattempted', marks: 0, timeSeconds: 4 },
+  assert.equal(payload.aptitude.dailyCompleted, false);
+  assert.ok(!payload.tests.some((t) => t.attemptId === 'daily-ist-edge' || t.kind === 'aptitude_daily'));
+  const timedApt = payload.tests.find((t) => t.attemptId === 'timed-apt-1');
+  assert.ok(timedApt);
+  assert.deepEqual(timedApt.questionDetails, [
+    { questionRef: '8888', status: 'correct', marks: 1, timeSeconds: 12 },
   ]);
 
   const validated = validateGateGrindPayload(payload);

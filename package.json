@@ -18,10 +18,8 @@
     "dev:server": "tsx watch server/index.ts",
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
-    "build:server": "node -e \"require('node:fs').rmSync('dist-server',{recursive:true,force:true})\" && tsc -p tsconfig.server.json && node -e \"try{const s=require('node:child_process').execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();if(s)require('node:fs').writeFileSync('dist-server/.build-sha',s)}catch{}\"",
+    "build:server": "node -e \"require('node:fs').rmSync('dist-server',{recursive:true,force:true})\" && tsc -p tsconfig.server.json && node -e \"const fs=require('node:fs'),cp=require('node:child_process');fs.copyFileSync('server/services/gateGrindApiCore.js','dist-server/services/gateGrindApiCore.js');try{const s=cp.execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();if(s)fs.writeFileSync('dist-server/.build-sha',s)}catch{}\"",
     "start": "node dist-server/index.js",
-    "build:extension": "node scripts/build-extension-core.mjs",
-    "check:extension": "node scripts/build-extension-core.mjs --check",
     "import:planners": "tsx scripts/import-pw-planners.ts",
     "seed:subjects": "tsx scripts/seed-subjects.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
@@ -29,7 +27,7 @@
     "check:server": "node scripts/check-server.mjs",
     "sync:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-local.ps1",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test && npm run check:extension",
+    "check": "npm run typecheck && npm test",
     "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.spawnSync('git',['config','core.hookspath','.githooks'],{stdio:'ignore'})\""
   },
   "dependencies": {

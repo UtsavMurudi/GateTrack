@@ -105,20 +105,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   tourExpandGoalSeq = 0,
 }) => {
   const [recalcBusy, setRecalcBusy] = useState(false);
-  const [prereqInfo, setPrereqInfo] = useState<{
-    recommendedOrder: Array<{ id: string; code: string; name: string }>;
-    warnings: Array<{ subjectId: string; subjectCode: string; message: string }>;
-  } | null>(null);
-
-  React.useEffect(() => {
-    void api
-      .get<{
-        recommendedOrder: Array<{ id: string; code: string; name: string }>;
-        warnings: Array<{ subjectId: string; subjectCode: string; message: string }>;
-      }>('/timetable/prerequisites')
-      .then((res) => setPrereqInfo(res))
-      .catch(() => {});
-  }, [settings.activeSubjectIds]);
   const [goalBusy, setGoalBusy] = useState(false);
   const [reopenBusy, setReopenBusy] = useState(false);
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
@@ -388,22 +374,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
           </span>
         </div>
       </div>
-
-      {prereqInfo && prereqInfo.warnings.length > 0 && (
-        <div className="feedback-callout flex-between flex-wrap gap-2" style={{ padding: '10px 14px' }}>
-          <div className="flex-col gap-1">
-            <span className="font-mono-tech" style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase' }}>
-              Prerequisite Sequence Check
-            </span>
-            <span className="font-mono-tech" style={{ fontSize: '11.5px' }}>
-              {prereqInfo.warnings.map((w) => w.message).join(' · ')}
-            </span>
-          </div>
-          <span className="badge badge-neutral" style={{ fontSize: '9.5px' }}>
-            Order: {prereqInfo.recommendedOrder.map((s) => s.code).join(' → ')}
-          </span>
-        </div>
-      )}
 
       {/* Collapsible Goal Summary Strip */}
       <div
@@ -716,7 +686,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
               return (
                 <div
                   key={block.id}
-                  className={`ui-list-item flex-col ${done ? 'ui-list-item-done' : ''}`}
+                  className={`ui-list-item flex-col tt-block-${block.type} ${done ? 'ui-list-item-done' : ''}`}
                   style={{ alignItems: 'stretch', gap: '8px' }}
                 >
                   <div className="flex-between gap-2 flex-wrap" style={{ width: '100%' }}>
@@ -978,7 +948,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                     return (
                       <div
                         key={block.id}
-                        className={`ui-list-item flex-col ${block.status === 'completed' ? 'ui-list-item-done' : ''}`}
+                        className={`ui-list-item flex-col tt-block-${block.type} ${block.status === 'completed' ? 'ui-list-item-done' : ''}`}
                         style={{ padding: '8px 10px', alignItems: 'stretch', gap: '6px' }}
                       >
                         <div className="flex-between gap-2" style={{ width: '100%' }}>
@@ -986,8 +956,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                             <div className="ui-list-item-title" style={{ fontSize: '12px' }}>
                               {block.subjectCode} · {block.title}
                             </div>
-                            <div className="ui-list-item-meta tabular-nums">
-                              {formatBlockPrimaryTime(block)} · {block.type.toUpperCase()}
+                            <div className="ui-list-item-meta tabular-nums flex-row gap-1" style={{ alignItems: 'center' }}>
+                              <span>{formatBlockPrimaryTime(block)}</span>
+                              <span className={blockBadge(block.type)} style={{ fontSize: '9px', padding: '0 6px' }}>
+                                {block.type.toUpperCase()}
+                              </span>
                             </div>
                           </div>
                           <div className="flex-row gap-1">

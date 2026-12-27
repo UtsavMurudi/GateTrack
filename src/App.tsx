@@ -49,7 +49,6 @@ import { TickTickView } from '@/components/TickTickView';
 import { ReportsView } from '@/components/ReportsView';
 import { SettingsView } from '@/components/SettingsView';
 import { SyncDiffModal } from '@/components/SyncDiffModal';
-import { PwAutoSyncModal } from '@/components/PwAutoSyncModal';
 import { CloseDayModal } from '@/components/CloseDayModal';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
@@ -232,7 +231,6 @@ export const App: React.FC = () => {
   const [syncModalTab, setSyncModalTab] = useState<'preview' | 'paste' | 'json'>('paste');
   const [syncPreview, setSyncPreview] = useState<SyncPreviewResult | null>(null);
   const [pendingPreviews, setPendingPreviews] = useState<PendingPreviewSummary[]>([]);
-  const [autoSyncOpen, setAutoSyncOpen] = useState(false);
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingAutoShownRef = useRef(false);
@@ -848,8 +846,9 @@ export const App: React.FC = () => {
   );
 
   const openGateGrindSync = useCallback(() => {
-    setAutoSyncOpen(true);
-  }, []);
+    setActiveTab('settings');
+    notify('Configure your GATE Grind access key (pyq_...) under Direct Sync.', 'cobalt');
+  }, [notify]);
 
   const openSyncModal = (tab: 'preview' | 'paste' | 'json' = 'paste') => {
     if (tab === 'preview' && pendingPreviews.length > 0 && !syncPreview) {
@@ -1058,10 +1057,6 @@ export const App: React.FC = () => {
               <Menu size={14} />
             </ActionButton>
             <span className="top-bar-channel section-label">{activeNav.channel}</span>
-            <span className="top-bar-divider" />
-            <span className="top-bar-phase">
-              {phaseText} · {examDateText}
-            </span>
           </div>
 
           <div className="top-bar-right">
@@ -1325,7 +1320,6 @@ export const App: React.FC = () => {
                 activeSubjectIds={data.settings.activeSubjectIds ?? []}
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
-                onOpenSyncModal={() => openSyncModal('paste')}
                 onNotify={notify}
               />
             )}
@@ -1433,16 +1427,6 @@ export const App: React.FC = () => {
         onApplied={() => {
           void loadBootstrap();
           void fetchPendingPreviews();
-        }}
-        onNotify={notify}
-      />
-
-      <PwAutoSyncModal
-        open={autoSyncOpen}
-        onClose={() => setAutoSyncOpen(false)}
-        onOpenSyncModal={() => {
-          setAutoSyncOpen(false);
-          openSyncModal('paste');
         }}
         onNotify={notify}
       />

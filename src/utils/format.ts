@@ -125,10 +125,11 @@ export function confidenceBadgeMeta(conf: 'low' | 'medium' | 'high') {
 }
 
 export function blockBadgeClass(type: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'test'): string {
-  if (type === 'dpp') return 'badge badge-amber';
-  if (type === 'revision') return 'badge badge-red';
-  if (type === 'pyq' || type === 'test') return 'badge badge-cobalt';
-  return 'badge badge-neutral';
+  if (type === 'lecture') return 'badge badge-kind-lecture';
+  if (type === 'dpp') return 'badge badge-kind-dpp';
+  if (type === 'pyq') return 'badge badge-kind-pyq';
+  if (type === 'test') return 'badge badge-kind-test';
+  return 'badge badge-kind-revision';
 }
 
 export function blockStatusTone(

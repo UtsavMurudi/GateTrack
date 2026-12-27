@@ -64,6 +64,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [examDate, setExamDate] = useState(settings.examDate);
   const [timezoneOffset, setTimezoneOffset] = useState(settings.timezoneOffset);
+  const [draftWeekdayCapMin, setDraftWeekdayCapMin] = useState(settings.weekdayCapacityMinutes);
+  const [draftWeekendCapMin, setDraftWeekendCapMin] = useState(settings.weekendCapacityMinutes);
+  const [draftDailyEffortMin, setDraftDailyEffortMin] = useState(settings.dailyEffortTargetMinutes);
+  const [draftDesiredRetention, setDraftDesiredRetention] = useState(settings.srDesiredRetention ?? 0.9);
+  const [draftWeights, setDraftWeights] = useState(settings.masteryWeights);
   const [ticktickToken, setTicktickToken] = useState('');
   const [gateGrindKey, setGateGrindKey] = useState('');
   const [ggStatus, setGgStatus] = useState<GateGrindDirectStatus | null>(null);
@@ -85,7 +90,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   React.useEffect(() => {
     setExamDate(settings.examDate);
     setTimezoneOffset(settings.timezoneOffset);
-  }, [settings.examDate, settings.timezoneOffset]);
+    setDraftWeekdayCapMin(settings.weekdayCapacityMinutes);
+    setDraftWeekendCapMin(settings.weekendCapacityMinutes);
+    setDraftDailyEffortMin(settings.dailyEffortTargetMinutes);
+    setDraftDesiredRetention(settings.srDesiredRetention ?? 0.9);
+    setDraftWeights(settings.masteryWeights);
+  }, [
+    settings.examDate,
+    settings.timezoneOffset,
+    settings.weekdayCapacityMinutes,
+    settings.weekendCapacityMinutes,
+    settings.dailyEffortTargetMinutes,
+    settings.srDesiredRetention,
+    settings.masteryWeights,
+  ]);
 
   const loadBackups = async () => {
     try {
@@ -263,8 +281,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const { masteryWeights } = settings;
-  const totalWeight = masteryWeights.lectures + masteryWeights.dpps + masteryWeights.pyqs;
+  const masteryWeights = draftWeights;
+  const totalWeight = Math.round((masteryWeights.lectures + masteryWeights.dpps + masteryWeights.pyqs) * 10) / 10;
 
   return (
     <div className="flex-col gap-4">
@@ -300,8 +318,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </span>
             )}
           </div>
+          {(updatingTarget || updateJob.state === 'error' || updateStatus) && (
+            <div className="font-mono-tech" style={{ fontSize: '10.5px', opacity: 0.92 }}>
+              {updatingTarget ? (
+                <span>{updateJob.message ?? `Updating to v${updatingTarget}…`}</span>
+              ) : updateJob.state === 'error' ? (
+                <span className="text-red">{updateJob.error ?? updateJob.message ?? 'Last update failed.'}</span>
+              ) : updateStatus ? (
+                <span
+                  className={
+                    updateStatus.source === 'error'
+                      ? 'text-amber'
+                      : updateStatus.updateAvailable
+                        ? 'text-cobalt'
+                        : 'text-olive'
+                  }
+                >
+                  {updateStatus.source === 'error'
+                    ? updateStatus.error ?? 'Could not check GitHub Releases.'
+                    : updateStatus.updateAvailable && updateStatus.latestVersion
+                      ? `Update available: v${updateStatus.latestVersion} (checked ${formatLocalDateTime(updateStatus.checkedAt)})`
+                      : `Up to date · checked ${formatLocalDateTime(updateStatus.checkedAt)}`}
+                </span>
+              ) : null}
+            </div>
+          )}
         </div>
-        <div className="flex-row gap-2 flex-wrap">
+        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+          {updateStatus?.updateAvailable && updateStatus.autoUpdateSupported && (
+            <ActionButton
+              size="sm"
+              variant="primary"
+              disabled={Boolean(updatingTarget)}
+              onClick={() => void onApplyUpdate()}
+            >
+              <Download size={12} aria-hidden="true" />
+              <span>{updatingTarget ? 'Updating…' : `Update to v${updateStatus.latestVersion}`}</span>
+            </ActionButton>
+          )}
+          {updateStatus?.updateAvailable && (
+            <a
+              className="btn-rect hit-expand"
+              href={updateStatus.releaseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <span>Release Notes</span>
+              <ExternalLink size={11} aria-hidden="true" />
+            </a>
+          )}
+          <button
+            type="button"
+            className="btn-rect hit-expand"
+            disabled={checkingUpdates || Boolean(updatingTarget)}
+            onClick={() => void onCheckForUpdates()}
+          >
+            <RefreshCw size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+            {checkingUpdates ? 'Checking…' : 'Check for Updates'}
+          </button>
           <button
             type="button"
             className="btn-rect hit-expand"
@@ -380,20 +455,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               min={2}
               max={10}
               step={0.5}
-              value={+(settings.weekdayCapacityMinutes / 60).toFixed(1)}
-              onChange={(v) => void onUpdateSettings({ weekdayCapacityMinutes: Math.round(v * 60) })}
+              value={+(draftWeekdayCapMin / 60).toFixed(1)}
+              onChange={(v) => setDraftWeekdayCapMin(Math.round(v * 60))}
+              onCommit={(v) => void onUpdateSettings({ weekdayCapacityMinutes: Math.round(v * 60) })}
               label="Weekday Capacity"
-              valueDisplay={`${(settings.weekdayCapacityMinutes / 60).toFixed(1)}h`}
+              valueDisplay={`${(draftWeekdayCapMin / 60).toFixed(1)}h`}
               accentColor="cobalt"
             />
             <RangeSlider
               min={2}
               max={12}
               step={0.5}
-              value={+(settings.weekendCapacityMinutes / 60).toFixed(1)}
-              onChange={(v) => void onUpdateSettings({ weekendCapacityMinutes: Math.round(v * 60) })}
+              value={+(draftWeekendCapMin / 60).toFixed(1)}
+              onChange={(v) => setDraftWeekendCapMin(Math.round(v * 60))}
+              onCommit={(v) => void onUpdateSettings({ weekendCapacityMinutes: Math.round(v * 60) })}
               label="Weekend Capacity"
-              valueDisplay={`${(settings.weekendCapacityMinutes / 60).toFixed(1)}h`}
+              valueDisplay={`${(draftWeekendCapMin / 60).toFixed(1)}h`}
               accentColor="amber"
             />
           </div>
@@ -401,8 +478,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             min={1}
             max={12}
             step={0.5}
-            value={+(settings.dailyEffortTargetMinutes / 60).toFixed(1)}
-            onChange={(v) => {
+            value={+(draftDailyEffortMin / 60).toFixed(1)}
+            onChange={(v) => setDraftDailyEffortMin(Math.round(v * 60))}
+            onCommit={(v) => {
               const minutes = Math.round(v * 60);
               void onUpdateSettings({
                 dailyEffortTargetMinutes: minutes,
@@ -410,7 +488,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               });
             }}
             label="Daily Effort Quota (Effort Telemetry)"
-            valueDisplay={`${(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h (${settings.dailyEffortTargetMinutes}m)`}
+            valueDisplay={`${(draftDailyEffortMin / 60).toFixed(1)}h (${draftDailyEffortMin}m)`}
             footerLeft="Used by the Effort Telemetry ring & dashboard quota"
             footerRight="Independent of timetable capacity"
             accentColor="cobalt"
@@ -419,8 +497,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             min={0.85}
             max={0.94}
             step={0.01}
-            value={settings.srDesiredRetention ?? 0.9}
-            onChange={(v) => void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) })}
+            value={draftDesiredRetention}
+            onChange={(v) => setDraftDesiredRetention(+v.toFixed(2))}
+            onCommit={(v) => void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) })}
             label="FSRS-6 Desired Retention"
             labelEnd={
               <InfoTip
@@ -430,7 +509,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 text="Target recall probability when a chapter becomes due. Higher values (e.g. 94%) schedule shorter, more frequent intervals for exam sprints; lower values (e.g. 85%) space reviews further apart."
               />
             }
-            valueDisplay={`${Math.round((settings.srDesiredRetention ?? 0.9) * 100)}%`}
+            valueDisplay={`${Math.round(draftDesiredRetention * 100)}%`}
             footerLeft="0.85 = fewer reviews · 0.90 sweet spot"
             footerRight="0.94 = dense exam sprint"
             accentColor="olive"
@@ -459,9 +538,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               max={100}
               step={5}
               value={masteryWeights.lectures}
-              onChange={(v) =>
+              onChange={(v) => setDraftWeights((prev) => ({ ...prev, lectures: v }))}
+              onCommit={(v) =>
                 void onUpdateSettings({
-                  masteryWeights: { ...masteryWeights, lectures: v },
+                  masteryWeights: { ...draftWeights, lectures: v },
                 })
               }
               label="Lectures Weight"
@@ -473,9 +553,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               max={100}
               step={5}
               value={masteryWeights.dpps}
-              onChange={(v) =>
+              onChange={(v) => setDraftWeights((prev) => ({ ...prev, dpps: v }))}
+              onCommit={(v) =>
                 void onUpdateSettings({
-                  masteryWeights: { ...masteryWeights, dpps: v },
+                  masteryWeights: { ...draftWeights, dpps: v },
                 })
               }
               label="Subject DPPs Weight"
@@ -487,9 +568,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               max={100}
               step={5}
               value={masteryWeights.pyqs}
-              onChange={(v) =>
+              onChange={(v) => setDraftWeights((prev) => ({ ...prev, pyqs: v }))}
+              onCommit={(v) =>
                 void onUpdateSettings({
-                  masteryWeights: { ...masteryWeights, pyqs: v },
+                  masteryWeights: { ...draftWeights, pyqs: v },
                 })
               }
               label="PYQs Weight"
@@ -537,11 +619,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* GATE Grind Direct Sync & Companion Userscript */}
+      {/* GATE Grind Direct Sync */}
       <div data-tour="set-gg-sync-card">
       <SurfaceCard
         code="THE GATE GRIND // SYNC"
-        title="Direct Sync & Auto-Sync Userscript"
+        title="Direct Sync"
         status={ggStatus?.configured ? 'olive' : 'cobalt'}
       >
         <PanelFrame padding="sm" className="flex-col gap-2">
@@ -551,7 +633,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <strong style={{ fontSize: '12px' }}>GATE Grind Access Key (Direct Sync)</strong>
             </div>
             <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-              <span className={`badge ${ggStatus?.configured ? 'badge-olive' : 'badge-neutral'}`}>
+              <span className={`badge ${ggStatus?.configured ? 'badge-olive' : 'badge-amber'}`}>
                 <StatusDot color={ggStatus?.configured ? 'olive' : 'amber'} />
                 {ggStatus?.configured ? 'Configured in .env' : 'Not Configured'}
               </span>
@@ -569,7 +651,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
             </div>
           </div>
-          <form onSubmit={(e) => void handleSaveGateGrindKey(e)} className="flex-row gap-2 flex-wrap">
+          <form onSubmit={(e) => void handleSaveGateGrindKey(e)} className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
             <div className="flex-1" style={{ minWidth: '220px' }}>
               <FieldInput
                 type="password"
@@ -598,55 +680,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </ActionButton>
             )}
           </form>
-          <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-            Stored exclusively in {ggStatus?.envPath ?? 'server/.env'}. Exchanged in memory only; never saved to db.json or echoed to the browser.
-            {ggStatus?.lastSyncedAt ? ` · Last synced: ${formatLocalDateTime(ggStatus.lastSyncedAt)}` : ''}
-          </span>
-        </PanelFrame>
-
-        <PanelFrame padding="md" className="flex-col gap-2">
-          <div className="flex-row gap-2">
-            <StatusDot color="olive" />
-            <strong style={{ fontSize: '13px' }}>Permanent Userscript (Recommended)</strong>
-          </div>
-          <p className="font-mono-tech text-muted" style={{ fontSize: '11px', margin: 0, lineHeight: 1.5 }}>
-            Survives every Zen Browser restart with zero AMO signing.<br />
-            1. Install <strong>Violentmonkey</strong> (or Tampermonkey) once from Firefox Add-ons.<br />
-            2. Click <strong>Install GATE Grind Auto-Sync</strong> below (or import <code>extension/gcc-gategrind-autosync.user.js</code>).<br />
-            3. Enable the auto-apply toggle below for hands-off updates when you open/return to GATE Grind.
-          </p>
-          <div className="flex-row gap-2 flex-wrap">
-            <a
-              className="action-btn action-btn-default action-btn-sm"
-              href="/api/sync/userscript/gategrind.user.js"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Download size={12} />
-              Install GATE Grind Auto-Sync
-            </a>
-          </div>
-          <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-            Uses GM_xmlhttpRequest · 5-min throttle · Token never leaves the tab
-          </span>
-        </PanelFrame>
-
-        <PanelFrame padding="sm" className="flex-between flex-wrap gap-2">
-          <label className="flex-row gap-2" style={{ cursor: 'pointer', alignItems: 'center' }}>
-            <input
-              type="checkbox"
-              checked={Boolean(settings.autoApplyGateGrindApi)}
-              onChange={(e) => {
-                void onUpdateSettings({ autoApplyGateGrindApi: e.target.checked });
-              }}
-            />
-            <span className="font-mono-tech text-bright" style={{ fontSize: '11.5px', fontWeight: 600 }}>
-              Auto-apply GATE Grind API snapshots
+          <div className="flex-col" style={{ gap: '3px' }}>
+            <span className="font-mono-tech text-dim" style={{ fontSize: '10px', lineHeight: 1.4 }}>
+              Stored exclusively in {ggStatus?.envPath ?? 'server/.env'}. Exchanged in memory only; never saved to db.json or echoed to the browser.
             </span>
-          </label>
-          <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
-            Only validated <code>api-v1</code> payloads auto-apply; legacy scrapes still wait for preview. List pins &amp; pass rules are preserved.
-          </span>
+            {ggStatus?.lastSyncedAt && (
+              <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px', lineHeight: 1.4 }}>
+                Last synced: {formatLocalDateTime(ggStatus.lastSyncedAt)}
+              </span>
+            )}
+          </div>
         </PanelFrame>
 
         {canary && (
@@ -859,74 +902,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               {healthInfo && (
                 <div className="ui-list-item flex-between flex-wrap gap-2" style={{ padding: '8px 10px', gridColumn: '1 / -1', alignItems: 'center' }}>
-                  <div className="flex-col" style={{ gap: '2px' }}>
-                    <span className="text-muted">Running Build</span>
-                    <span className="text-bright">
-                      v{healthInfo.version ?? '—'}
-                      {healthInfo.gitSha ? ` · ${healthInfo.gitSha}` : ''}
-                      {updateStatus ? ` · ${updateStatus.installMode === 'git' ? 'source' : 'portable'}` : ''}
-                      {healthInfo.distServerMtime ? ` · built ${formatLocalDateTime(healthInfo.distServerMtime)}` : ''}
-                    </span>
-                    {updatingTarget ? (
-                      <span className="text-cobalt" style={{ fontSize: '10.5px' }}>
-                        {updateJob.message ?? `Updating to v${updatingTarget}…`}
-                      </span>
-                    ) : updateJob.state === 'error' ? (
-                      <span className="text-red" style={{ fontSize: '10.5px' }}>
-                        {updateJob.error ?? updateJob.message ?? 'Last update failed.'}
-                      </span>
-                    ) : updateStatus && (
-                      <span
-                        className={
-                          updateStatus.source === 'error'
-                            ? 'text-amber'
-                            : updateStatus.updateAvailable
-                              ? 'text-cobalt'
-                              : 'text-olive'
-                        }
-                        style={{ fontSize: '10.5px' }}
-                      >
-                        {updateStatus.source === 'error'
-                          ? updateStatus.error ?? 'Could not check GitHub Releases.'
-                          : updateStatus.updateAvailable && updateStatus.latestVersion
-                            ? `Update available: v${updateStatus.latestVersion} (checked ${formatLocalDateTime(updateStatus.checkedAt)})`
-                            : `Up to date · checked ${formatLocalDateTime(updateStatus.checkedAt)}`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-                    {updateStatus?.updateAvailable && updateStatus.autoUpdateSupported && (
-                      <ActionButton
-                        size="sm"
-                        variant="primary"
-                        disabled={Boolean(updatingTarget)}
-                        onClick={() => void onApplyUpdate()}
-                      >
-                        <Download size={12} aria-hidden="true" />
-                        <span>{updatingTarget ? 'Updating…' : `Update to v${updateStatus.latestVersion}`}</span>
-                      </ActionButton>
-                    )}
-                    {updateStatus?.updateAvailable && (
-                      <a
-                        className="action-btn action-btn-ghost action-btn-sm"
-                        href={updateStatus.releaseUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <span>Release Notes</span>
-                        <ExternalLink size={12} aria-hidden="true" />
-                      </a>
-                    )}
-                    <ActionButton
-                      size="sm"
-                      variant="ghost"
-                      disabled={checkingUpdates || Boolean(updatingTarget)}
-                      onClick={() => void onCheckForUpdates()}
-                    >
-                      <RefreshCw size={12} aria-hidden="true" />
-                      <span>{checkingUpdates ? 'Checking…' : 'Check for Updates'}</span>
-                    </ActionButton>
-                  </div>
+                  <span className="text-muted">Running Build</span>
+                  <span className="text-bright tabular-nums">
+                    v{healthInfo.version ?? '—'}
+                    {healthInfo.gitSha ? ` · ${healthInfo.gitSha}` : ''}
+                    {updateStatus ? ` · ${updateStatus.installMode === 'git' ? 'source' : 'portable'}` : ''}
+                    {healthInfo.distServerMtime ? ` · built ${formatLocalDateTime(healthInfo.distServerMtime)}` : ''}
+                  </span>
                 </div>
               )}
             </div>

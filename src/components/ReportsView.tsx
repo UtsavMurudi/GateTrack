@@ -823,6 +823,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* Full 12:00 AM -> 12:00 AM Timing Tape */}
       <FullDayTimeline date={date} report={report} loading={loading} />
 
+      {/* Stats Poster */}
+      <StatsPosterCard refreshStamp={`${date}:${report?.clockTotalMinutes ?? 0}`} />
+
       {/* Streamlined Unified Day Session Log */}
       <section className="rpt-divider-section" aria-label="Day session log">
         <div className="rpt-section-head">
@@ -889,9 +892,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         )}
       </section>
-
-      {/* Letterboxd-inspired Stats Poster (No Diary) */}
-      <StatsPosterCard refreshStamp={`${date}:${report?.clockTotalMinutes ?? 0}`} />
 
       <WrappedDeckModal
         open={wrappedOpen}

@@ -121,63 +121,6 @@ export interface MockStats {
   lastUpdatedAt?: string;
 }
 
-export type MistakeBucket = 'F' | 'C' | 'S' | 'T';
-
-export interface MistakeEntry {
-  id: string;
-  bucket: MistakeBucket; // Formula | Concept | Silly | Time-Trap
-  subjectId?: string;
-  subjectCode?: string;
-  chapterId?: string;
-  chapterTitle?: string;
-  testId?: string;
-  testTitle?: string;
-  questionRef?: string;
-  prompt: string; // concise trap / mistake summary
-  fixRule: string; // actionable correction / pre-submit rule
-  resolved: boolean;
-  createdAt: string;
-  reviewedCount: number;
-}
-
-export type PostMortemBucket = 'wrong' | 'unattempted' | 'lucky_slow';
-
-export interface PostMortemItem {
-  id: string;
-  bucket: PostMortemBucket;
-  questionRef: string;
-  topic?: string;
-  mistakeBucket?: MistakeBucket;
-  note?: string;
-  marksLost?: number;
-}
-
-export interface MockPostMortem {
-  id: string;
-  testKey: string; // matches gateGrindSnapshot test attemptId or title+dateHint
-  testTitle: string;
-  kind: GateGrindTestAttempt['kind'];
-  subjectId?: string;
-  subjectName?: string;
-  dateHint?: string;
-  score?: number;
-  maxScore?: number;
-  durationMinutes?: number;
-  analysisMinutes?: number;
-  status: 'pending' | 'in_progress' | 'done';
-  items: PostMortemItem[];
-  summaryNote?: string;
-  updatedAt: string;
-}
-
-export interface PyqPassProgress {
-  pass1Done: number; // Learn (topic-wise)
-  pass2Done: number; // Hard / wrong re-solve
-  pass3Done: number; // Timed full-length simulation
-  pass2Target?: number;
-  pass3Target?: number;
-}
-
 export interface Subject {
   id: string;
   code: string;
@@ -201,10 +144,6 @@ export interface Subject {
   planSections?: SubjectPlanSection[];
   /** Planner tests live separately from gateGrindSnapshot.tests so GATE Grind sync cannot erase them. */
   plannedTests?: PlannedTest[];
-  /** 3-Pass PYQ cycle progress (Learn -> Hard -> Timed). */
-  pyqPasses?: PyqPassProgress;
-  /** Optional prerequisite subject IDs used by AS-02 sequencer & LS-07 lapse repair. */
-  prerequisiteSubjectIds?: string[];
 }
 
 export interface RevisionHistoryEntry {
@@ -521,8 +460,6 @@ export interface AppDatabase {
   timetable: Record<string, DayPlan>;
   ticktickCache: TickTickCache;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
-  mistakes?: MistakeEntry[];
-  mockPostMortems?: MockPostMortem[];
   syncAuditLog?: SyncAuditEntry[];
   studySessions?: StudySession[];
 }
@@ -1142,6 +1079,15 @@ export interface WrappedSummary {
   totalPyqs: number;
   totalRevisions: number;
   bestStreakDays: number;
+  activeDaysInPeriod: number;
+  totalDaysInPeriod: number;
+  activeCoveragePct: number;
+  sharesSameDataNote?: string;
+  miniBreakdown: Array<{
+    label: string;
+    activeDays: number;
+    minutes: number;
+  }>;
   persona: WrappedPersona;
   topSubject: {
     subjectId: string;
@@ -1162,13 +1108,14 @@ export interface WrappedSummary {
     currentStabilityDays: number;
     revisionsCount: number;
   } | null;
-  signatureTrap: {
-    bucket: MistakeBucket;
-    label: string;
-    count: number;
-    resolvedCount: number;
-    topFixRule?: string;
-  } | null;
+  studyRhythm: {
+    activeDays: number;
+    totalDays: number;
+    coveragePct: number;
+    peakDayLabel: string | null;
+    peakDayMinutes: number;
+    peakDayActions: number;
+  };
   shareLine: string;
 }
 
@@ -1215,7 +1162,7 @@ export interface OnThisDayEcho {
 }
 
 export interface RecallRouletteItem {
-  kind: 'chapter' | 'mistake';
+  kind: 'chapter';
   id: string;
   subjectCode: string;
   subjectName: string;

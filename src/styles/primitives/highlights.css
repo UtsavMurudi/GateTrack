@@ -1,4 +1,29 @@
-/* Highlights: GATE Wrapped (#5), Letterboxd Stats Poster (#16), Wikipedia On This Day (#40) */
+/* Highlights: GATE Wrapped (#5), Stats Poster (#16), Wikipedia On This Day (#40) */
+
+@keyframes wrapOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wrapShellIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wrapSlideNext {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes wrapSlidePrev {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes wrapItemReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 /* --- GATE Wrapped Modal --- */
 .wrap-overlay {
@@ -10,6 +35,7 @@
   justify-content: center;
   padding: 16px;
   background: rgba(0, 0, 0, 0.78);
+  animation: wrapOverlayIn 180ms ease-out both;
 }
 
 .wrap-shell {
@@ -20,9 +46,10 @@
   padding: 18px;
   border-radius: 16px;
   border: 1px solid var(--surface-line);
-  background: var(--surface);
-  color: var(--text-h);
+  background: var(--bg-container-solid);
+  color: var(--text-primary);
   box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+  animation: wrapShellIn 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .wrap-progress-row {
@@ -32,17 +59,28 @@
 }
 
 .wrap-progress-seg {
+  position: relative;
   height: 3px;
   border: none;
   padding: 0;
   cursor: pointer;
+  overflow: hidden;
   background: color-mix(in srgb, var(--surface-line) 55%, transparent);
-  transition: background-color 150ms ease;
 }
 
-.wrap-progress-seg.is-done,
-.wrap-progress-seg.is-active {
+.wrap-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
   background: #ffe066;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.wrap-progress-seg.is-done .wrap-progress-fill,
+.wrap-progress-seg.is-active .wrap-progress-fill {
+  transform: scaleX(1);
 }
 
 .wrap-slide {
@@ -54,7 +92,58 @@
   justify-content: space-between;
   gap: 16px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  transition: background-color 220ms ease, transform 220ms ease;
+}
+
+.wrap-slide.is-enter-next {
+  animation: wrapSlideNext 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.wrap-slide.is-enter-prev {
+  animation: wrapSlidePrev 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.wrap-stagger-1 { animation: wrapItemReveal 240ms 40ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.wrap-stagger-2 { animation: wrapItemReveal 260ms 90ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.wrap-stagger-3 { animation: wrapItemReveal 260ms 140ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+.wrap-mini-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 58px;
+  padding: 8px 10px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.wrap-mini-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+}
+
+.wrap-mini-bar {
+  width: 100%;
+  max-width: 24px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  transition: height 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.wrap-mini-bar.is-active {
+  background: #ffe066;
+}
+
+.wrap-mini-lbl {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.8;
 }
 
 .wrap-slide--yellow {
@@ -184,7 +273,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  box-shadow: 3px 3px 0 var(--text-h);
+  box-shadow: 3px 3px 0 var(--text-primary);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -194,19 +283,19 @@
 
 .wrap-btn-pop:hover {
   transform: translate(1px, 1px);
-  box-shadow: 2px 2px 0 var(--text-h);
+  box-shadow: 2px 2px 0 var(--text-primary);
 }
 
 .wrap-btn-pop:active {
   transform: translate(3px, 3px);
-  box-shadow: 0 0 0 var(--text-h);
+  box-shadow: 0 0 0 var(--text-primary);
 }
 
-/* --- Letterboxd-Inspired Stats Poster (NO Diary) --- */
+/* --- Stats Poster --- */
 .poster-shell {
   border: 1px solid var(--surface-line);
   border-radius: 16px;
-  background: var(--surface);
+  background: var(--bg-container);
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -243,7 +332,7 @@
   font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--text-h);
+  color: var(--text-primary);
   line-height: 1.1;
 }
 
@@ -253,7 +342,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--text-tertiary);
 }
 
 .poster-fav-grid {
@@ -266,7 +355,7 @@
   padding: 14px 12px;
   border: 1px solid var(--surface-line);
   border-top-width: 3px;
-  background: var(--bg);
+  background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -284,14 +373,14 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--text-tertiary);
 }
 
 .poster-fav-title {
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-h);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -300,7 +389,7 @@
 .poster-fav-meta {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text);
+  color: var(--text-secondary);
 }
 
 .poster-charts-grid {
@@ -369,7 +458,7 @@
 .poster-wk-lbl {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--muted);
+  color: var(--text-tertiary);
 }
 
 /* --- Wikipedia "On This Day" & Recall Roulette --- */
@@ -390,7 +479,7 @@
   padding: 10px 12px;
   border: 1px solid var(--surface-line);
   border-left: 3px solid #60a5fa;
-  background: var(--bg);
+  background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -442,8 +531,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .wrap-overlay,
+  .wrap-shell,
+  .wrap-slide,
+  .wrap-slide.is-enter-next,
+  .wrap-slide.is-enter-prev,
+  .wrap-stagger-1,
+  .wrap-stagger-2,
+  .wrap-stagger-3 {
+    animation: none !important;
+  }
   .wrap-slide,
   .wrap-progress-seg,
+  .wrap-progress-fill,
+  .wrap-mini-bar,
   .wrap-btn-pop,
   .poster-bar-fill {
     transition: none !important;

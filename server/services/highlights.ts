@@ -1,7 +1,6 @@
 import type {
   AppDatabase,
   ConfidenceLevel,
-  MistakeBucket,
   OnThisDayEcho,
   OnThisDayResponse,
   RecallRouletteItem,
@@ -11,10 +10,19 @@ import type {
   WrappedSummary,
 } from '../types.js';
 import { buildActivityHeatmap } from './activity.js';
-import { MISTAKE_BUCKET_LABELS } from './analysis.js';
 import { daysInMonth, isoDay, offsetToMinutes } from './dateUtils.js';
 import { computeOverallMastery } from './mastery.js';
 import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatProseLabel(label: string): string {
+  if (/^YEAR\s+(\d{4})$/i.test(label)) return label.replace(/^YEAR\s+/i, '');
+  return label
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (ch) => ch.toUpperCase())
+    .replace(/\bQ([1-4])\b/i, 'Q$1');
+}
 
 const MONTH_LONG = [
   'JANUARY',
@@ -130,10 +138,6 @@ function collectAllActivityDates(db: AppDatabase, tzOffset: string): Set<string>
       const d = isoDay(h.date, tzOffset);
       if (d) dates.add(d);
     }
-  }
-  for (const m of db.mistakes ?? []) {
-    const d = isoDay(m.createdAt, tzOffset);
-    if (d) dates.add(d);
   }
   return dates;
 }
@@ -373,31 +377,127 @@ export function buildWrappedSummary(
       }
     : null;
 
-  // Signature nemesis trap from F/C/S/T mistakes in period (or all-time fallback if period empty)
-  const periodMistakes = (db.mistakes ?? []).filter((m) =>
-    inRange(isoDay(m.createdAt, tzOffset), start, end),
-  );
-  const mistakePool = periodMistakes.length > 0 ? periodMistakes : db.mistakes ?? [];
-  let signatureTrap: WrappedSummary['signatureTrap'] = null;
-  if (mistakePool.length > 0) {
-    const counts = new Map<MistakeBucket, { count: number; resolved: number; fixRule?: string }>();
-    for (const m of mistakePool) {
-      const cur = counts.get(m.bucket) ?? { count: 0, resolved: 0 };
-      cur.count += 1;
-      if (m.resolved) cur.resolved += 1;
-      if (m.fixRule?.trim()) cur.fixRule = m.fixRule.trim();
-      counts.set(m.bucket, cur);
-    }
-    const sorted = [...counts.entries()].sort((a, b) => b[1].count - a[1].count);
-    const [bucket, info] = sorted[0];
-    signatureTrap = {
-      bucket,
-      label: MISTAKE_BUCKET_LABELS[bucket],
-      count: info.count,
-      resolvedCount: info.resolved,
-      topFixRule: info.fixRule,
-    };
+  const totalDaysInPeriod = Math.max(1, diffDays(start, end) + 1);
+  const activeDaysInPeriod = activeDatesInPeriod.size;
+  const activeCoveragePct = Math.round((activeDaysInPeriod / totalDaysInPeriod) * 100);
+  const proseLabel = formatProseLabel(label);
+
+  // Build timeframe-specific miniBreakdown so Month / Quarter / Year show distinct scopes
+  const minutesByDate = new Map<string, number>();
+  for (const s of sessions) {
+    minutesByDate.set(s.date, (minutesByDate.get(s.date) ?? 0) + s.durationMinutes);
   }
+  const actionsByDate = new Map<string, number>();
+  for (const d of activeDatesInPeriod) actionsByDate.set(d, (actionsByDate.get(d) ?? 0) + 1);
+  for (const subj of db.subjects) {
+    for (const ch of subj.chapters ?? []) {
+      for (const lec of ch.lectures ?? []) {
+        if (!lec.completed) continue;
+        const d = isoDay(lec.completedAt, tzOffset);
+        if (d && inRange(d, start, end)) actionsByDate.set(d, (actionsByDate.get(d) ?? 0) + 1);
+      }
+    }
+    for (const dpp of subj.dpps ?? []) {
+      if (!dpp.completed) continue;
+      const d = isoDay(dpp.completedAt, tzOffset);
+      if (d && inRange(d, start, end)) actionsByDate.set(d, (actionsByDate.get(d) ?? 0) + 1);
+    }
+    for (const log of subj.pyqLogs ?? []) {
+      const d = isoDay(log.date, tzOffset);
+      if (d && inRange(d, start, end) && (log.count || 0) > 0) {
+        actionsByDate.set(d, (actionsByDate.get(d) ?? 0) + 1);
+      }
+    }
+  }
+
+  let miniBreakdown: WrappedSummary['miniBreakdown'] = [];
+  if (period === 'month') {
+    const endDay = Number(end.slice(8, 10)) || 30;
+    const weekRanges = [
+      { label: 'W1', lo: 1, hi: 7 },
+      { label: 'W2', lo: 8, hi: 14 },
+      { label: 'W3', lo: 15, hi: 21 },
+      { label: 'W4', lo: 22, hi: 28 },
+    ];
+    if (endDay > 28) weekRanges.push({ label: 'W5', lo: 29, hi: endDay });
+    miniBreakdown = weekRanges.map((wr) => {
+      let activeDays = 0;
+      let minutes = 0;
+      for (const d of activeDatesInPeriod) {
+        const dayNum = Number(d.slice(8, 10));
+        if (dayNum >= wr.lo && dayNum <= wr.hi) {
+          activeDays += 1;
+          minutes += minutesByDate.get(d) ?? 0;
+        }
+      }
+      return { label: wr.label, activeDays, minutes };
+    });
+  } else if (period === 'quarter') {
+    const startM = Number(start.slice(5, 7)) || 1;
+    miniBreakdown = [0, 1, 2].map((offset) => {
+      const mo = startM + offset;
+      const moStr = String(mo).padStart(2, '0');
+      let activeDays = 0;
+      let minutes = 0;
+      for (const d of activeDatesInPeriod) {
+        if (d.slice(5, 7) === moStr) {
+          activeDays += 1;
+          minutes += minutesByDate.get(d) ?? 0;
+        }
+      }
+      return { label: MONTH_SHORT[mo - 1] ?? `M${mo}`, activeDays, minutes };
+    });
+  } else {
+    miniBreakdown = MONTH_SHORT.map((lbl, idx) => {
+      const moStr = String(idx + 1).padStart(2, '0');
+      let activeDays = 0;
+      let minutes = 0;
+      for (const d of activeDatesInPeriod) {
+        if (d.slice(5, 7) === moStr) {
+          activeDays += 1;
+          minutes += minutesByDate.get(d) ?? 0;
+        }
+      }
+      return { label: lbl, activeDays, minutes };
+    });
+  }
+
+  const distinctMonths = new Set([...activeDatesInPeriod].map((d) => d.slice(0, 7)));
+  let sharesSameDataNote: string | undefined;
+  if (period !== 'month' && distinctMonths.size === 1) {
+    const onlyMonth = [...distinctMonths][0];
+    const [oy, om] = onlyMonth.split('-').map(Number);
+    const onlyMonthName = `${MONTH_SHORT[(om || 1) - 1]} ${oy}`;
+    sharesSameDataNote = `All ${activeDaysInPeriod} active day${activeDaysInPeriod === 1 ? '' : 's'} so far fall in ${onlyMonthName} — keep logging to compare periods.`;
+  }
+
+  // Peak day study rhythm for Slide 4
+  let peakDayLabel: string | null = null;
+  let peakDayMinutes = 0;
+  let peakDayActions = 0;
+  for (const d of activeDatesInPeriod) {
+    const m = minutesByDate.get(d) ?? 0;
+    const a = actionsByDate.get(d) ?? 0;
+    const isBetter =
+      totalMinutes > 0
+        ? m > peakDayMinutes || (m === peakDayMinutes && a > peakDayActions)
+        : a > peakDayActions;
+    if (isBetter || !peakDayLabel) {
+      const [py, pm, pd] = d.split('-').map(Number);
+      peakDayLabel = `${MONTH_SHORT[(pm || 1) - 1]} ${pd || 1}, ${py || 2026}`;
+      peakDayMinutes = m;
+      peakDayActions = a;
+    }
+  }
+
+  const studyRhythm: WrappedSummary['studyRhythm'] = {
+    activeDays: activeDaysInPeriod,
+    totalDays: totalDaysInPeriod,
+    coveragePct: activeCoveragePct,
+    peakDayLabel,
+    peakDayMinutes,
+    peakDayActions,
+  };
 
   const bestStreakDays = longestStreakInSet(activeDatesInPeriod, start, end);
   const hasData =
@@ -432,13 +532,13 @@ export function buildWrappedSummary(
     persona = {
       title: 'THE DEEP SPECIALIST',
       subtitle: `Locked in ruthlessly on ${topSubject.name} until it bent.`,
-      statLine: `${topSubject.sharePct}% of your ${label.toLowerCase()} output centered on ${topSubject.code}.`,
+      statLine: `${topSubject.sharePct}% of your ${proseLabel} output centered on ${topSubject.code}.`,
     };
   } else if (bestStreakDays >= 14) {
     persona = {
       title: 'THE IRON GRINDER',
       subtitle: 'Consistency beats intensity. You showed up day after relentless day.',
-      statLine: `${bestStreakDays}-day unbroken streak inside ${label.toLowerCase()}.`,
+      statLine: `${bestStreakDays}-day unbroken streak inside ${proseLabel}.`,
     };
   } else {
     persona = {
@@ -449,7 +549,7 @@ export function buildWrappedSummary(
   }
 
   const hrsText = `${Math.round((effectiveMinutes / 60) * 10) / 10}h`;
-  const shareLine = `${label} · ${hrsText} · ${totalPyqs} PYQs · ${bestStreakDays}d streak`;
+  const shareLine = `${proseLabel} · ${hrsText} · ${totalPyqs} PYQs · ${bestStreakDays}d streak`;
 
   return {
     period,
@@ -466,10 +566,15 @@ export function buildWrappedSummary(
     totalPyqs,
     totalRevisions,
     bestStreakDays,
+    activeDaysInPeriod,
+    totalDaysInPeriod,
+    activeCoveragePct,
+    sharesSameDataNote,
+    miniBreakdown,
     persona,
     topSubject,
     comebackChapter,
-    signatureTrap,
+    studyRhythm,
     shareLine,
   };
 }
@@ -597,9 +702,9 @@ export function buildStatsPoster(
     }
   }
 
-  const mocksCompleted =
-    (db.gateGrindSnapshot?.tests ?? []).filter((t) => t.status === 'completed').length ||
-    (db.mockPostMortems ?? []).filter((m) => m.status === 'done').length;
+  const mocksCompleted = (db.gateGrindSnapshot?.tests ?? []).filter(
+    (t) => t.status === 'completed',
+  ).length;
 
   const heatmap = buildActivityHeatmap(db, today, 365, tzOffset);
   let longestStreak = 0;
@@ -639,7 +744,6 @@ export function buildStatsPoster(
     .sort((a, b) => b.masteryPct - a.masteryPct || b.hours - a.hours);
 
   const topSubj = bySubject[0];
-  const resolvedMistakes = (db.mistakes ?? []).filter((m) => m.resolved).length;
   const bestMock = (db.gateGrindSnapshot?.tests ?? [])
     .filter((t) => t.status === 'completed' && typeof t.score === 'number')
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
@@ -653,16 +757,8 @@ export function buildStatsPoster(
     },
     {
       slot: 'Biggest Win',
-      title:
-        resolvedMistakes > 0
-          ? `${resolvedMistakes} Mistakes Fixed`
-          : pyqs > 0
-            ? `${pyqs} PYQs Solved`
-            : 'Ready to Begin',
-      meta:
-        resolvedMistakes > 0
-          ? 'Resolved inside Error Notebook'
-          : `${lectures} lectures completed`,
+      title: pyqs > 0 ? `${pyqs} PYQs Solved` : lectures > 0 ? `${lectures} Lectures Done` : 'Ready to Begin',
+      meta: mocksCompleted > 0 ? `${lectures} lectures · ${mocksCompleted} mocks` : `${lectures} lectures completed`,
       accent: 'sky',
     },
     {
@@ -830,22 +926,6 @@ export function buildOnThisDay(
         `${rev.actionMethod} · Last rated ${rev.confidence.toUpperCase()} (${rev.daysSinceRevision}d ago).`,
       daysSinceTouched: rev.daysSinceRevision,
       targetTab: 'revision',
-    });
-  }
-
-  for (const m of db.mistakes ?? []) {
-    const createdDay = isoDay(m.createdAt, tzOffset) ?? today;
-    const daysSince = Math.max(0, diffDaysIso(today, createdDay));
-    candidates.push({
-      kind: 'mistake',
-      id: `mistake:${m.id}`,
-      subjectCode: m.subjectCode ?? 'ERR',
-      subjectName: (m.subjectId && subjMap.get(m.subjectId)?.name) || 'Error Notebook',
-      title: `[${m.bucket}] ${MISTAKE_BUCKET_LABELS[m.bucket]} Trap`,
-      prompt: m.prompt,
-      answerReveal: m.fixRule?.trim() || 'Add a pre-submit fix rule in Analysis Workbench.',
-      daysSinceTouched: daysSince,
-      targetTab: 'pyq',
     });
   }
 

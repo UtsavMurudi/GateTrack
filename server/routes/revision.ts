@@ -6,6 +6,7 @@ import {
   addDays,
   applyFsrsRevisionReview,
   blockMatchesRevisionRow,
+  buildInterleavedDrill,
   createRevisionRow,
   enrichRevisionRow,
   intervalForStage,
@@ -13,7 +14,6 @@ import {
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
 import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
-import { buildInterleavedDrill, enrichRevisionsWithPrereqs } from '../services/prereqs.js';
 import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 
@@ -22,7 +22,7 @@ export const revisionRouter = Router();
 revisionRouter.get('/', (_req, res) => {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
-  const rows = enrichRevisionsWithPrereqs(db, today);
+  const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
   res.json({
     today,
     rows,

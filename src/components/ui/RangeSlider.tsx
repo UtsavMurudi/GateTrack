@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import type { StatusTone } from './StatusDot';
 
 export interface RangeSliderProps {
@@ -7,6 +7,7 @@ export interface RangeSliderProps {
   step?: number;
   value: number;
   onChange: (value: number) => void;
+  onCommit?: (value: number) => void;
   label?: string;
   labelEnd?: React.ReactNode;
   valueDisplay?: string;
@@ -36,6 +37,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   step = 1,
   value,
   onChange,
+  onCommit,
   label,
   labelEnd,
   valueDisplay,
@@ -46,9 +48,50 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   className = '',
 }) => {
   const inputId = useId();
+  const dirtyRef = useRef(false);
+  const latestValRef = useRef(value);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+  latestValRef.current = value;
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const flushCommit = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (!dirtyRef.current || !onCommitRef.current) return;
+    dirtyRef.current = false;
+    onCommitRef.current(latestValRef.current);
+  };
+
+  const scheduleCommit = () => {
+    if (!dirtyRef.current || !onCommitRef.current) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      if (!dirtyRef.current || !onCommitRef.current) return;
+      dirtyRef.current = false;
+      onCommitRef.current(latestValRef.current);
+    }, 250);
+  };
+
   const safeRange = max - min;
   const clamped = Math.min(max, Math.max(min, value));
-  const percent = safeRange > 0 ? ((clamped - min) / safeRange) * 100 : 0;
+  // Match native <input type="range" step={step}> thumb snapping so the gradient fill never drifts past the thumb.
+  const snapped =
+    step > 0
+      ? Math.min(max, Math.max(min, Math.round((clamped - min) / step) * step + min))
+      : clamped;
+  const percent = safeRange > 0 ? ((snapped - min) / safeRange) * 100 : 0;
+  const thumbRadius = 8;
+  const fillStop = `calc(${percent}% + ${thumbRadius - (percent / 100) * (thumbRadius * 2)}px)`;
   const accent = fillVar(accentColor);
 
   return (
@@ -79,10 +122,18 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
         step={step}
         value={clamped}
         disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          latestValRef.current = next;
+          dirtyRef.current = true;
+          onChange(next);
+        }}
+        onPointerUp={flushCommit}
+        onKeyUp={scheduleCommit}
+        onBlur={flushCommit}
         className="slider-input"
         style={{
-          background: `linear-gradient(90deg, ${accent} 0%, ${accent} ${percent}%, var(--track-bg) ${percent}%, var(--track-bg) 100%)`,
+          background: `linear-gradient(90deg, ${accent} 0%, ${accent} ${fillStop}, var(--track-bg) ${fillStop}, var(--track-bg) 100%)`,
         }}
         {...(label ? {} : { 'aria-label': 'Slider control' })}
       />

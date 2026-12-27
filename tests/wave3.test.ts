@@ -1,27 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEmptyDatabase } from '../server/store.js';
-import {
-  buildInterleavedDrill,
-  computeActivePrereqWarnings,
-  computeRecommendedSubjectOrder,
-} from '../server/services/prereqs.js';
-
-test('prereq graph sorts DL before COA and warns when active subject lacks prerequisites', () => {
-  const db = createEmptyDatabase('+0530');
-  db.subjects = [
-    { id: 'coa', code: 'COA', name: 'Computer Org', order: 1, chapters: [{ id: 'c1', subjectId: 'coa', title: 'Cache', order: 1, lectures: [{ id: 'l1', title: 'L1', order: 1, durationMinutes: 60, completed: false }] }], dpps: [], pyqTarget: 50, pyqSolved: 0, pyqLogs: [] },
-    { id: 'dl', code: 'DL', name: 'Digital Logic', order: 2, chapters: [{ id: 'c2', subjectId: 'dl', title: 'Gates', order: 1, lectures: [{ id: 'l2', title: 'L2', order: 1, durationMinutes: 60, completed: false }] }], dpps: [], pyqTarget: 50, pyqSolved: 0, pyqLogs: [] },
-  ];
-  db.settings.activeSubjectIds = ['coa'];
-
-  const ordered = computeRecommendedSubjectOrder(db.subjects);
-  assert.deepEqual(ordered.map((s) => s.code), ['DL', 'COA']);
-
-  const warnings = computeActivePrereqWarnings(db);
-  assert.equal(warnings.length, 1);
-  assert.deepEqual(warnings[0].missingPrereqCodes, ['DL']);
-});
+import { buildInterleavedDrill } from '../server/services/spacedRepetition.js';
 
 test('buildInterleavedDrill mixes distinct subjects and distributes quota evenly', () => {
   const db = createEmptyDatabase('+0530');

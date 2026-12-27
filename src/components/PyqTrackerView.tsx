@@ -20,7 +20,6 @@ import {
   ProgressRing,
 } from './ui';
 import { Check, ExternalLink, Plus, RefreshCw, Target, Upload } from 'lucide-react';
-import { AnalysisWorkbench } from './pyq/AnalysisWorkbench';
 
 function formatLocalSyncTime(iso?: string): string {
   return formatLocalDateTime(iso, 'Never');
@@ -374,7 +373,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         onOpenAutoSync && (
           <div className="flex-between flex-wrap gap-2" style={{ padding: '6px 2px' }}>
             <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-              Use the GATE Grind bookmarklet or companion extension in your signed-in tab to sync authenticated API progress.
+              Configure your GATE Grind access key (pyq_...) in Settings for Direct Sync of authenticated API progress.
             </span>
             <button type="button" className="btn-rect hit-expand" onClick={onOpenAutoSync}>
               GATE Grind Sync
@@ -390,7 +389,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             Connect The GATE Grind or add a subject
           </h3>
           <p className="ui-empty-desc" style={{ color: 'inherit', opacity: 0.9 }}>
-            Use the Zen Browser extension or bookmarklet on thegategrind.online, or paste PYQ ratios/JSON in Sync Preview.
+            Configure Direct Sync in Settings with your pyq_... key, or paste PYQ ratios/JSON in Smart Import.
           </p>
           <ActionButton variant="primary" size="sm" onClick={() => onOpenSyncModal('paste')}>
             Open Smart Import
@@ -664,14 +663,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             </SurfaceCard>
             </div>
           )}
-          <div data-tour="pyq-analysis">
-          <AnalysisWorkbench
-            subjects={subjects}
-            syncStamp={gateGrindSnapshot?.capturedAt}
-            onRefresh={onRefresh}
-            onNotify={onNotify}
-          />
-          </div>
         </>
       )}
     </div>

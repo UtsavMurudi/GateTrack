@@ -35,8 +35,6 @@ function createEmptyDb(): AppDatabase {
     revisions: [],
     timetable: {},
     ticktickCache: { sessions: [], taskTitles: {} },
-    mistakes: [],
-    mockPostMortems: [],
     studySessions: [],
   };
 }
@@ -146,30 +144,6 @@ function createRichDb(): AppDatabase {
       fsrs: { stability: 34.5, difficulty: 4.8, reps: 3, lapses: 1 },
     },
   ];
-  db.mistakes = [
-    {
-      id: 'm-1',
-      bucket: 'S',
-      subjectId: 'sub-os',
-      subjectCode: 'OS',
-      prompt: 'Mixed up bits vs bytes in page table size',
-      fixRule: 'Always underline unit before multiplying',
-      resolved: true,
-      createdAt: '2026-12-12T12:00:00.000Z',
-      reviewedCount: 2,
-    },
-    {
-      id: 'm-2',
-      bucket: 'S',
-      subjectId: 'sub-cn',
-      subjectCode: 'CN',
-      prompt: 'Forgot header length in MTU fragmentation',
-      fixRule: 'Subtract 20B IP header before dividing',
-      resolved: false,
-      createdAt: '2026-12-14T12:00:00.000Z',
-      reviewedCount: 1,
-    },
-  ];
   // 3 late-night sessions (>22:00 IST => >=16:30 UTC)
   db.studySessions = [
     {
@@ -227,7 +201,7 @@ test('buildWrappedSummary handles empty database safely', () => {
   assert.equal(res.totalMinutes, 0);
   assert.equal(res.topSubject, null);
   assert.equal(res.comebackChapter, null);
-  assert.equal(res.signatureTrap, null);
+  assert.equal(res.studyRhythm.activeDays, 0);
   assert.equal(res.persona.title, 'AWAITING SIGNAL');
   assert.ok(res.availableKeys.length >= 1);
 });
@@ -244,8 +218,9 @@ test('buildWrappedSummary detects midnight persona, top subject, comeback chapte
   assert.equal(res.persona.title, 'THE MIDNIGHT ARCHITECT');
   assert.equal(res.topSubject?.code, 'OS');
   assert.equal(res.comebackChapter?.chapterTitle, 'Virtual Memory');
-  assert.equal(res.signatureTrap?.bucket, 'S');
-  assert.equal(res.signatureTrap?.count, 2);
+  assert.ok(res.studyRhythm.activeDays > 0);
+  assert.ok(res.miniBreakdown.length >= 4);
+  assert.ok(res.studyRhythm.peakDayLabel);
 });
 
 test('buildStatsPoster aggregates totals, weekday distribution, and 4 favorites without diary', () => {
@@ -297,6 +272,24 @@ test('buildStatsPoster all-time fallback sums every completed lecture when no st
 
 test('buildOnThisDay finds 30d/90d echoes with grace window and rotates roulette', () => {
   const db = createRichDb();
+  // Add a second revision chapter so roulette rotation has two candidates
+  db.revisions.push({
+    id: 'rev-2',
+    subjectId: 'sub-cn',
+    subjectName: 'Computer Networks',
+    chapterId: 'ch-tcp',
+    chapterTitle: 'TCP Congestion Control',
+    stageIndex: 1,
+    intervalDays: 7,
+    lastRevisedDate: '2026-12-10',
+    nextDueDate: '2026-12-17',
+    confidence: 'medium',
+    totalRevisions: 1,
+    autoAdded: true,
+    actionMethod: 'Review AIMD sawtooth',
+    history: [],
+    fsrs: { stability: 7, difficulty: 5, reps: 1, lapses: 0 },
+  });
   const first = buildOnThisDay(db, '2026-12-26');
   assert.ok(first.echoes.some((e) => e.offsetDays === 30));
   assert.ok(first.echoes.some((e) => e.offsetDays === 90));

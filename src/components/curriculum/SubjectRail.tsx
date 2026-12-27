@@ -5,7 +5,7 @@ import type {
   Subject,
 } from '@shared/types';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
-import { BookOpen, Plus, Upload } from 'lucide-react';
+import { BookOpen, Plus } from 'lucide-react';
 
 export function testKindLabel(kind: PlannedTest['kind']): string {
   if (kind === 'full_syllabus') return 'Full Syllabus';
@@ -31,7 +31,6 @@ export interface SubjectRailProps {
   onNewSubjectCodeChange: (value: string) => void;
   onSelectSubject: (id: string) => void;
   onAddSubject: (e: React.FormEvent) => void;
-  onOpenSyncModal: () => void;
 }
 
 export const SubjectRail: React.FC<SubjectRailProps> = ({
@@ -48,7 +47,6 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
   onNewSubjectCodeChange,
   onSelectSubject,
   onAddSubject,
-  onOpenSyncModal,
 }) => (
   <div className="col-span-4" data-tour="curr-subject-rail" style={{ display: 'flex', flexDirection: 'column' }}>
   <SurfaceCard
@@ -56,14 +54,6 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
     code="SUBJECT BANK"
     title="Subjects"
     status="cobalt"
-    headerRight={
-      <div className="flex-row gap-2">
-        <ActionButton size="sm" status="cobalt" onClick={onOpenSyncModal}>
-          <Upload size={12} />
-          Import PYQs
-        </ActionButton>
-      </div>
-    }
   >
     <PanelFrame padding="sm" className="flex-col gap-2">
       {sortedSubjects.length === 0 ? (

@@ -385,7 +385,8 @@
   border-color: var(--control-selected-line, #9ac5ff);
 }
 .conf-btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--text-primary) !important;
 }
 .conf-btn:focus-visible {
   outline: 2px solid var(--control-selected-line, #9ac5ff);
@@ -395,23 +396,62 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+.conf-btn-low:not(.is-selected) {
+  border-color: color-mix(in srgb, #e5484d 45%, var(--control-line, #8a9db4));
+  color: color-mix(in srgb, #f87171 80%, var(--text-primary));
+}
+.conf-btn-medium:not(.is-selected) {
+  border-color: color-mix(in srgb, #ffe066 45%, var(--control-line, #8a9db4));
+  color: color-mix(in srgb, #ffe066 80%, var(--text-primary));
+}
+.conf-btn-high:not(.is-selected) {
+  border-color: color-mix(in srgb, #34d399 45%, var(--control-line, #8a9db4));
+  color: color-mix(in srgb, #34d399 80%, var(--text-primary));
+}
+[data-theme="light"] .conf-btn-low:not(.is-selected) {
+  border-color: #f5a3a6;
+  color: #b91c1c;
+}
+[data-theme="light"] .conf-btn-medium:not(.is-selected) {
+  border-color: #eab308;
+  color: #854d0e;
+}
+[data-theme="light"] .conf-btn-high:not(.is-selected) {
+  border-color: #34d399;
+  color: #047857;
+}
 .conf-btn-low.is-selected {
   background: #dc2626;
-  border-color: #f87171;
+  border-color: #000000;
   color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.28);
+  box-shadow: 2px 2px 0 var(--text-primary);
+  animation: conf-pop 190ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .conf-btn-medium.is-selected {
   background: #ffe066;
   border-color: #000000;
   color: #000000;
   box-shadow: 2px 2px 0 var(--text-primary);
+  animation: conf-pop 190ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .conf-btn-high.is-selected {
   background: #047857;
-  border-color: #34d399;
+  border-color: #000000;
   color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.28);
+  box-shadow: 2px 2px 0 var(--text-primary);
+  animation: conf-pop 190ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes conf-pop {
+  0% { transform: scale(0.93); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conf-btn-low.is-selected,
+  .conf-btn-medium.is-selected,
+  .conf-btn-high.is-selected {
+    animation: none;
+  }
 }
 .conf-btn.is-pending {
   opacity: 0.85;

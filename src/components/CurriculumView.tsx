@@ -58,7 +58,6 @@ export interface CurriculumViewProps {
   activeSubjectIds: string[];
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
-  onOpenSyncModal: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -68,7 +67,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   activeSubjectIds,
   gateGrindSnapshot,
   onRefresh,
-  onOpenSyncModal,
   onNotify,
 }) => {
   const activeOrder = useMemo(
@@ -936,7 +934,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         onNewSubjectCodeChange={setNewSubjectCode}
         onSelectSubject={selectSubject}
         onAddSubject={(e) => void handleAddSubject(e)}
-        onOpenSyncModal={onOpenSyncModal}
       />
 
       {/* Right pane: Subject Mastery Breakdown + Chapters/Lectures + Subject DPPs */}

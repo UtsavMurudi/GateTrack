@@ -78,16 +78,6 @@ test('mechanical coding standards: no removed themes, Pomodoro UI labels, pw.liv
   assert.deepEqual(violations, []);
 });
 
-test('version parity across package.json, extension manifest, and userscript generator', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string };
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8')) as { version: string };
-  const generator = fs.readFileSync(path.join(ROOT, 'scripts/build-extension-core.mjs'), 'utf8');
-  const match = /@version\s+(\d+\.\d+\.\d+)/.exec(generator);
-  assert.ok(match, 'Missing @version in scripts/build-extension-core.mjs');
-  assert.equal(manifest.version, pkg.version, 'extension/manifest.json version mismatch');
-  assert.equal(match[1], pkg.version, 'userscript @version mismatch');
-});
-
 test('verify-ui.mjs NAV_KEYS stays in sync with src/App.tsx NAV_KEYS', () => {
   const extractKeys = (source: string): string[] => {
     const match = /const NAV_KEYS(?::\s*NavKey\[\])?\s*=\s*\[([\s\S]*?)\]/.exec(source);

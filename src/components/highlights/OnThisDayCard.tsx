@@ -71,7 +71,7 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({ onNavigate }) => {
             </span>
             {data.echoes.length === 0 ? (
               <div className="otd-echo-item">
-                <span className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-h)' }}>
+                <span className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                   First echo unlocks in {daysUntilFirstEcho} day{daysUntilFirstEcho === 1 ? '' : 's'}
                 </span>
                 <span className="font-mono-tech text-secondary" style={{ fontSize: '11px' }}>
@@ -87,18 +87,18 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({ onNavigate }) => {
                   className={`otd-echo-item otd-echo-item--${echo.offsetDays}`}
                 >
                   <div className="flex-between gap-2">
-                    <span className="font-mono-tech" style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--muted)' }}>
+                    <span className="font-mono-tech" style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--text-tertiary)' }}>
                       {echo.offsetDays} DAYS AGO · {formatDateShort(echo.date)}
                     </span>
                     {echo.subjectCode && (
                       <span className="badge badge-neutral">{echo.subjectCode}</span>
                     )}
                   </div>
-                  <span className="font-mono-tech" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-h)' }}>
+                  <span className="font-mono-tech" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     {echo.headline}
                   </span>
                   <span className="font-mono-tech text-secondary" style={{ fontSize: '11px' }}>
-                    Then: {echo.thenSummary} · Now: <strong style={{ color: 'var(--text-h)' }}>{echo.nowSummary}</strong>
+                    Then: {echo.thenSummary} · Now: <strong style={{ color: 'var(--text-primary)' }}>{echo.nowSummary}</strong>
                   </span>
                 </div>
               ))

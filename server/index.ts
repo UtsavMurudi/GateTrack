@@ -12,7 +12,7 @@ import {
   buildDoneList,
   computeNextNearestWins,
 } from './services/activity.js';
-import { enrichRevisionsWithPrereqs } from './services/prereqs.js';
+import { sortRevisionsByUrgency } from './services/spacedRepetition.js';
 import { readGateGrindKey } from './services/gateGrindDirect.js';
 import {
   buildTickTickFocusResponse,
@@ -26,7 +26,6 @@ import { timetableRouter } from './routes/timetable.js';
 import { revisionRouter } from './routes/revision.js';
 import { ticktickRouter } from './routes/ticktick.js';
 import { settingsRouter } from './routes/settings.js';
-import { analysisRouter } from './routes/analysis.js';
 import { highlightsRouter } from './routes/highlights.js';
 
 const HOST = '127.0.0.1';
@@ -196,7 +195,7 @@ export function createApp(): express.Express {
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
     const goalSummary = computeGoalSummary(db, today);
-    const revisions = enrichRevisionsWithPrereqs(db, today);
+    const revisions = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
     const focus = buildTickTickFocusResponse(db, today, 'cache');
     const hasToken = Boolean(readTickTickToken());
     const hasGateGrindKey = Boolean(readGateGrindKey());
@@ -257,7 +256,6 @@ export function createApp(): express.Express {
   app.use('/api/revision', revisionRouter);
   app.use('/api/ticktick', ticktickRouter);
   app.use('/api/settings', settingsRouter);
-  app.use('/api/analysis', analysisRouter);
   app.use('/api/highlights', highlightsRouter);
 
   // Unknown API route handler

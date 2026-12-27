@@ -450,8 +450,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       raw.gateGrindSnapshot && typeof raw.gateGrindSnapshot === 'object'
         ? raw.gateGrindSnapshot
         : undefined,
-    mistakes: Array.isArray(raw.mistakes) ? raw.mistakes : [],
-    mockPostMortems: Array.isArray(raw.mockPostMortems) ? raw.mockPostMortems : [],
     syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
     studySessions: Array.isArray(raw.studySessions) ? raw.studySessions : [],
   };

@@ -299,6 +299,9 @@
 }
 
 .rpt-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   appearance: none;
   border: 0;
   border-right: 1px solid var(--border-subtle);
@@ -307,9 +310,10 @@
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 4px 9px;
+  padding: 5px 10px;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 150ms var(--spring), color 150ms var(--spring);

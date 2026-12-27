@@ -1126,28 +1126,6 @@ describe('HTTP routes & store security/integrity integration', () => {
       assert.equal(restoredRow.history.length, revReviewed.row.history.length);
       assert.equal(restoredRow.fsrs.stability, revReviewed.row.fsrs.stability);
       assert.equal(restoredRow.notes, 'Solid');
-
-      // Analysis HTTP routes: mistake CRUD, pyq-passes, and war-sheet
-      const mstRes = await req('/api/analysis/mistakes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bucket: 'S', subjectId: 's-min', prompt: 'Sign error', fixRule: 'Double check minus' }),
-      });
-      assert.equal(mstRes.status, 201);
-      const mstId = (mstRes.json() as { mistake: { id: string } }).mistake.id;
-      assert.equal((await req(`/api/analysis/mistakes/${mstId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resolved: true }),
-      })).status, 200);
-      assert.equal((await req('/api/analysis/subjects/s-min/pyq-passes', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pass1Done: 10, pass2Done: 4, pass3Done: 1 }),
-      })).status, 200);
-      const warSheet = await req('/api/analysis/war-sheet');
-      assert.equal(warSheet.status, 200);
-      assert.equal((await req(`/api/analysis/mistakes/${mstId}`, { method: 'DELETE' })).status, 200);
   });
 
   it('bug-hunter fixes: rejects non-string filename and trim fields with 400, clears subjectId orphans on delete', async () => {
@@ -1165,27 +1143,12 @@ describe('HTTP routes & store security/integrity integration', () => {
       body: JSON.stringify({ name: 123 }),
     });
     assert.equal(badSubj.status, 400);
-    const badMistake = await req('/api/analysis/mistakes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bucket: 'S', prompt: { bad: true } }),
-    });
-    assert.equal(badMistake.status, 400);
     const badRev = await req('/api/revision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chapterTitle: 42 }),
     });
     assert.equal(badRev.status, 400);
-
-    // Nonexistent subjectId on mistake creation is dropped instead of stored as an orphan
-    const orphanMistake = await req('/api/analysis/mistakes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bucket: 'S', subjectId: 'subj-does-not-exist', prompt: 'Drop orphan id' }),
-    });
-    assert.equal(orphanMistake.status, 201);
-    assert.equal((orphanMistake.json() as { mistake: { subjectId?: string } }).mistake.subjectId, undefined);
 
     // Deleting a subject clears dangling subjectId references across linked records
     const subjRes = await req('/api/curriculum/subjects', {
@@ -1195,13 +1158,6 @@ describe('HTTP routes & store security/integrity integration', () => {
     });
     assert.equal(subjRes.status, 201);
     const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
-
-    const mstRes = await req('/api/analysis/mistakes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bucket: 'C', subjectId: subjId, prompt: 'Linked mistake' }),
-    });
-    assert.equal(mstRes.status, 201);
 
     await req('/api/sync/apply/gategrind', {
       method: 'POST',
@@ -1217,16 +1173,6 @@ describe('HTTP routes & store security/integrity integration', () => {
 
     const delRes = await req(`/api/curriculum/subjects/${subjId}`, { method: 'DELETE' });
     assert.equal(delRes.status, 200);
-
-    const analysis = (await req('/api/analysis')).json() as {
-      mistakes: Array<{ prompt: string; subjectId?: string; subjectCode?: string }>;
-      postMortems: Array<{ testTitle: string; subjectId?: string }>;
-    };
-    const m = analysis.mistakes.find((x) => x.prompt === 'Linked mistake')!;
-    assert.equal(m.subjectId, undefined);
-    assert.equal(m.subjectCode, undefined);
-    const pm = analysis.postMortems.find((x) => x.testTitle === 'ORC Test')!;
-    assert.equal(pm.subjectId, undefined);
 
     const bootRes = await req('/api/bootstrap');
     assert.equal(bootRes.status, 200);
@@ -1296,13 +1242,6 @@ describe('HTTP routes & store security/integrity integration', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Round3 Subj', code: 'R3S' }),
     })).json() as { subject: { id: string } };
-
-    const badPassTarget = await req(`/api/analysis/subjects/${s3.subject.id}/pyq-passes`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pass2Target: 'abc' }),
-    });
-    assert.equal(badPassTarget.status, 400);
 
     const badFsrsRestore = await req('/api/revision/restore', {
       method: 'POST',

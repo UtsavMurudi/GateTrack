@@ -21,6 +21,7 @@ import {
   StatusDot,
   ActionButton,
   ProgressRing,
+  InfoTip,
 } from './ui';
 import { ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Lock, Play, Sparkles, Upload, X } from 'lucide-react';
 import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
@@ -70,6 +71,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [dayClock, setDayClock] = useState<StudyClockResponse | null>(null);
   const [dayClockLoading, setDayClockLoading] = useState(true);
   const [dayClockError, setDayClockError] = useState<string | null>(null);
+  const [draftCapacityMin, setDraftCapacityMin] = useState(settings.weekdayCapacityMinutes);
+
+  useEffect(() => {
+    setDraftCapacityMin(settings.weekdayCapacityMinutes);
+  }, [settings.weekdayCapacityMinutes]);
 
   const todayCompletedCount = todayPlan
     ? todayPlan.blocks.filter((b) => b.status === 'completed').length
@@ -121,7 +127,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const isEmpty = data.subjects.length === 0 && revisions.length === 0;
-  const capacityHours = +(settings.weekdayCapacityMinutes / 60).toFixed(1);
+  const capacityHours = +(draftCapacityMin / 60).toFixed(1);
   const effortPct =
     settings.dailyEffortTargetMinutes > 0
       ? Math.min(100, Math.round((effortSummary.dailyTotalMinutes / settings.dailyEffortTargetMinutes) * 100))
@@ -226,29 +232,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <div
               className="flex-row flex-wrap"
-              style={{ minWidth: 0, flex: '1 1 260px', alignItems: 'baseline', gap: '4px 12px' }}
+              style={{ minWidth: 0, flex: '1 1 260px', alignItems: 'center', gap: '4px 12px' }}
             >
-              <h1
-                style={{
-                  margin: 0,
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '15px',
-                  fontWeight: 700,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  color: '#ffffff',
-                  lineHeight: 1.2,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Dashboard
-              </h1>
               <span
                 className="tabular-nums"
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: '12px',
-                  color: 'rgba(255,255,255,0.9)',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: '#ffffff',
                   lineHeight: 1.3,
                 }}
               >
@@ -778,7 +770,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="tabular-nums"
               style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
             >
-              {mastery.dppsDone}/{mastery.dppsTotal} DPPs · {Math.round(mastery.overallPct)}% mastery
+              {mastery.pyqSolved}/{mastery.pyqTarget} PYQs · {Math.round(mastery.overallPct)}% mastery
               {data.gateGrindSnapshot?.aptitude?.topics?.length
                 ? ` · ${data.gateGrindSnapshot.aptitude.topics.length} apt`
                 : data.gateGrindSnapshot?.tests?.length
@@ -945,7 +937,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             max={8}
             step={0.5}
             value={capacityHours}
-            onChange={(val) => void onCapacityChange(Math.round(val * 60))}
+            onChange={(val) => setDraftCapacityMin(Math.round(val * 60))}
+            onCommit={(val) => void onCapacityChange(Math.round(val * 60))}
             label={`Daily Capacity · ${capacityHours.toFixed(1)} hrs`}
             valueDisplay={`Pace: ${meta.currentPaceFactor.toFixed(2)}×`}
             footerLeft="Whole blocks only · Never split"
@@ -981,7 +974,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     +{revisions.length - topRevisions.length} more →
                   </button>
                 )}
-                <span className="text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>{dueCount} due</span>
+                <span
+                  className={
+                    dueCount === 0
+                      ? 'text-muted'
+                      : dueCount <= 2
+                        ? 'text-olive'
+                        : dueCount <= 4
+                          ? 'text-amber'
+                          : 'text-red'
+                  }
+                  style={{ fontSize: '11px', fontWeight: 600 }}
+                >
+                  {dueCount} due
+                </span>
               </div>
             </div>
           }
@@ -1020,9 +1026,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           : !row.isDue
                             ? 'row-focus-dimmed'
                             : '';
+                      const rowAccentStyle = {
+                        boxShadow:
+                          row.daysOverdue > 0 || row.confidence === 'low'
+                            ? 'inset 3px 0 0 #e5484d'
+                            : row.confidence === 'medium'
+                              ? 'inset 3px 0 0 #ffe066'
+                              : 'inset 3px 0 0 #34d399',
+                      };
                       return (
                         <React.Fragment key={row.id}>
-                          <tr className={rowCls}>
+                          <tr className={rowCls} style={rowAccentStyle}>
                             <td className="text-bright" style={{ fontWeight: 600 }}>
                               {row.chapterTitle}{' '}
                               <span className="text-muted font-mono-tech" style={{ fontSize: '11px', fontWeight: 400 }}>
@@ -1030,7 +1044,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               </span>
                             </td>
                             <td
-                              className={`font-mono-tech ${row.isDue ? 'text-amber' : 'text-body'}`}
+                              className={`font-mono-tech ${row.daysOverdue > 0 ? 'text-red' : row.isDue ? 'text-amber' : 'text-body'}`}
                               style={{ fontWeight: 600 }}
                             >
                               {row.daysSinceRevision}d
@@ -1084,16 +1098,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
 
             <div
-              className="flex-between"
+              className="flex-between flex-wrap gap-2"
               style={{
                 paddingTop: '10px',
                 borderTop: '1px solid var(--border-subtle)',
               }}
             >
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                QUEUE LOAD: {dueCount} DUE BLOCK{dueCount === 1 ? '' : 'S'} · STEP-BACK PROTOCOL ACTIVE
+              <span className="flex-row gap-1 font-mono-tech text-dim" style={{ fontSize: '10px', alignItems: 'center', minWidth: 0 }}>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  QUEUE LOAD:{' '}
+                  <strong
+                    className={
+                      dueCount === 0
+                        ? 'text-muted'
+                        : dueCount <= 2
+                          ? 'text-olive'
+                          : dueCount <= 4
+                            ? 'text-amber'
+                            : 'text-red'
+                    }
+                  >
+                    {dueCount} DUE BLOCK{dueCount === 1 ? '' : 'S'}
+                  </strong>{' '}
+                  · STEP-BACK PROTOCOL ACTIVE
+                </span>
+                <InfoTip
+                  label="About the queue load meter"
+                  align="start"
+                  placement="above"
+                  text="Queue load meter: 1–2 low (green) · 3–4 moderate (amber) · 5–6+ heavy (red)."
+                />
               </span>
-              <div className="meter-strip" aria-hidden="true">
+              <div className="meter-strip" aria-hidden="true" style={{ flexShrink: 0 }}>
                 {Array.from({ length: 6 }).map((_, idx) => {
                   const active = idx < Math.min(6, dueCount);
                   const tone = idx < 2 ? 'olive' : idx < 4 ? 'amber' : 'red';

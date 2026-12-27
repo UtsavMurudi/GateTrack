@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type {
@@ -134,17 +132,6 @@ function sendCsv(res: import('express').Response, scope: string): void {
   res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
   res.send(file.content);
 }
-
-syncRouter.get('/userscript/gategrind.user.js', (_req, res) => {
-  const scriptPath = path.join(process.cwd(), 'extension', 'gcc-gategrind-autosync.user.js');
-  if (!fs.existsSync(scriptPath)) {
-    res.status(404).type('text/plain').send('Userscript not built. Run npm run build:extension.');
-    return;
-  }
-  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.sendFile(scriptPath);
-});
 
 syncRouter.get('/pending-previews', (_req, res) => {
   res.json({

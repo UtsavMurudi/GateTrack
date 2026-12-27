@@ -61,7 +61,7 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
           <h3 className="rpt-title-underline" style={{ fontSize: '16px', paddingBottom: '6px' }}>
             Stats Poster · {poster?.periodLabel ?? 'LOADING'}
           </h3>
-          <InfoTip text="Distilled annual/monthly summary inspired by Letterboxd Stats — hero totals, top 4 milestones, subject mastery distribution, and weekday rhythm." />
+          <InfoTip text="Distilled annual and monthly prep summary — hero totals, top 4 milestones, subject mastery distribution, and weekday rhythm." />
         </div>
 
         <div className="flex-row gap-2 flex-wrap poster-print-hide" style={{ alignItems: 'center' }}>
@@ -156,14 +156,14 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
                 <div className="flex-col" style={{ gap: '8px' }}>
                   {poster.bySubject.map((s, idx) => (
                     <div key={s.subjectId} className="poster-bar-row">
-                      <span style={{ fontWeight: 700, color: 'var(--text-h)' }}>{s.code}</span>
+                      <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{s.code}</span>
                       <div className="poster-bar-track" title={`${s.name}: ${s.masteryPct}% mastery · ${s.confidenceScore}% conf · ${s.hours}h`}>
                         <div
                           className={`poster-bar-fill ${idx === 0 ? 'poster-bar-fill--top' : ''}`}
                           style={{ width: `${Math.max(2, Math.min(100, s.masteryPct))}%` }}
                         />
                       </div>
-                      <span className="tabular-nums" style={{ textAlign: 'right', color: 'var(--text)' }}>
+                      <span className="tabular-nums" style={{ textAlign: 'right', color: 'var(--text-secondary)' }}>
                         {s.masteryPct}%
                       </span>
                     </div>

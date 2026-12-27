@@ -107,7 +107,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
   const handlePreviewJson = async () => {
     if (!jsonText.trim()) {
-      setError('Paste JSON exported from the GATE Grind extension, userscript, or bookmarklet.');
+      setError('Paste a valid GATE Grind sync JSON payload.');
       return;
     }
     setError(null);
@@ -366,7 +366,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
                   <StatusDot color="off" />
                   <h3 className="ui-empty-title">No active sync preview</h3>
                   <p className="ui-empty-desc">
-                    Trigger a sync from the GATE Grind userscript, bookmarklet, or extension, or paste PYQ counts / JSON in the adjacent tabs.
+                    Use Direct Sync in Settings, or paste PYQ counts / JSON in the adjacent tabs.
                   </p>
                   <div className="flex-row gap-2">
                     <ActionButton size="sm" onClick={() => setTab('paste')}>

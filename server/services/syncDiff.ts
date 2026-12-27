@@ -16,7 +16,6 @@ import type {
 } from '../types.js';
 import { deriveSubjectCode, normalizeText, resolveSubject } from './subjectMatch.js';
 import { isGateGrindApiPayload } from './gateGrindPayload.js';
-import { syncPostMortemsFromSnapshot } from './analysis.js';
 
 const ACCENT_CYCLE: LedAccent[] = ['amber', 'olive', 'cobalt', 'red'];
 
@@ -700,6 +699,7 @@ export function applyGateGrindSync(
     if (Array.isArray(payload.tests)) {
       for (const inTest of payload.tests) {
         if (!inTest.title || !inTest.title.trim()) continue;
+        if (inTest.kind === 'aptitude_daily') continue;
         const key = testMapKey(inTest);
         const explicitSubj = inTest.subjectId
           ? db.subjects.find((s) => s.id === inTest.subjectId)
@@ -751,7 +751,6 @@ export function applyGateGrindSync(
       tests: [...mergedTestsMap.values()],
     };
     db.gateGrindSnapshot = nextSnapshot;
-    syncPostMortemsFromSnapshot(db);
   }
 
   db.meta.lastGateGrindSyncAt = nowIso;

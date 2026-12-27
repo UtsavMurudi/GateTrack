@@ -463,18 +463,6 @@ curriculumRouter.delete('/subjects/:subjectId', (req, res) => {
         sess.autoMatchedBy = undefined;
       }
     }
-    for (const m of db.mistakes ?? []) {
-      if (m.subjectId === removedId) {
-        m.subjectId = undefined;
-        m.subjectCode = undefined;
-      }
-    }
-    for (const pm of db.mockPostMortems ?? []) {
-      if (pm.subjectId === removedId) {
-        pm.subjectId = undefined;
-        pm.subjectName = undefined;
-      }
-    }
     if (db.gateGrindSnapshot) {
       for (const l of db.gateGrindSnapshot.lists ?? []) {
         if (l.subjectId === removedId) {

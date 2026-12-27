@@ -82,6 +82,13 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
   const [pickSubjectId, setPickSubjectId] = useState('');
   const [daysDraft, setDaysDraft] = useState('');
   const [daysError, setDaysError] = useState<string | null>(null);
+  const [draftWeekdayMin, setDraftWeekdayMin] = useState(settings.weekdayCapacityMinutes);
+  const [draftWeekendMin, setDraftWeekendMin] = useState(settings.weekendCapacityMinutes);
+
+  React.useEffect(() => {
+    setDraftWeekdayMin(settings.weekdayCapacityMinutes);
+    setDraftWeekendMin(settings.weekendCapacityMinutes);
+  }, [settings.weekdayCapacityMinutes, settings.weekendCapacityMinutes]);
 
   const goal = settings.timetableGoal ?? {
     mode: 'hours_per_day' as const,
@@ -94,8 +101,8 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
   const activeSet = useMemo(() => new Set(activeIds), [activeIds]);
   const pace = meta.currentPaceFactor || 1;
 
-  const weekdayHours = +(settings.weekdayCapacityMinutes / 60).toFixed(1);
-  const weekendHours = +(settings.weekendCapacityMinutes / 60).toFixed(1);
+  const weekdayHours = +(draftWeekdayMin / 60).toFixed(1);
+  const weekendHours = +(draftWeekendMin / 60).toFixed(1);
 
   const inactiveSubjects = useMemo(
     () =>
@@ -424,7 +431,8 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
             max={12}
             step={0.5}
             value={weekdayHours}
-            onChange={(val) =>
+            onChange={(val) => setDraftWeekdayMin(Math.round(val * 60))}
+            onCommit={(val) =>
               void onUpdateSettings({ weekdayCapacityMinutes: Math.round(val * 60) })
             }
             label="Weekday Capacity"
@@ -438,7 +446,8 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
             max={12}
             step={0.5}
             value={weekendHours}
-            onChange={(val) =>
+            onChange={(val) => setDraftWeekendMin(Math.round(val * 60))}
+            onCommit={(val) =>
               void onUpdateSettings({ weekendCapacityMinutes: Math.round(val * 60) })
             }
             label="Weekend Capacity"

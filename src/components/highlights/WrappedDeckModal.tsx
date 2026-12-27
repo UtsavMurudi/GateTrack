@@ -20,6 +20,30 @@ const PERIOD_OPTIONS: Array<{ id: WrappedPeriod; label: string }> = [
   { id: 'year', label: 'Year' },
 ];
 
+function useCountUp(target: number, resetKey: string, durationMs = 360): number {
+  const [val, setVal] = useState(target);
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || target === 0) {
+      setVal(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setVal(Math.round(target * eased));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, resetKey, durationMs]);
+  return val;
+}
+
 function exportWrappedPng(data: WrappedSummary): void {
   const w = 1080;
   const h = 600;
@@ -107,10 +131,25 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   const [period, setPeriod] = useState<WrappedPeriod>('month');
   const [periodKey, setPeriodKey] = useState<string>('');
   const [slideIdx, setSlideIdx] = useState(0);
+  const [dir, setDir] = useState<'next' | 'prev'>('next');
   const [data, setData] = useState<WrappedSummary | null>(null);
   const [loading, setLoading] = useState(false);
 
   const dialogRef = useDialogFocus(open, onClose);
+  const slideKey = `${period}:${periodKey}:${slideIdx}`;
+  const animPyqs = useCountUp(data?.totalPyqs ?? 0, slideKey);
+  const animMinutes = useCountUp(data?.totalMinutes ?? 0, slideKey);
+  const animStreak = useCountUp(data?.bestStreakDays ?? 0, slideKey);
+  const animSharePct = useCountUp(data?.topSubject?.sharePct ?? 0, slideKey);
+  const animCoveragePct = useCountUp(data?.studyRhythm?.coveragePct ?? 0, slideKey);
+
+  const goSlide = useCallback((nextIdx: number) => {
+    setSlideIdx((prev) => {
+      const clamped = Math.max(0, Math.min(TOTAL_SLIDES - 1, nextIdx));
+      setDir(clamped >= prev ? 'next' : 'prev');
+      return clamped;
+    });
+  }, []);
 
   const loadWrapped = useCallback(async (targetPeriod: WrappedPeriod, targetKey?: string) => {
     setLoading(true);
@@ -130,20 +169,48 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setSlideIdx(0);
+    setDir('next');
     void loadWrapped(period);
   }, [open, period, loadWrapped]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') setSlideIdx((i) => Math.min(TOTAL_SLIDES - 1, i + 1));
-      else if (e.key === 'ArrowLeft') setSlideIdx((i) => Math.max(0, i - 1));
+      if (e.key === 'ArrowRight') goSlide(slideIdx + 1);
+      else if (e.key === 'ArrowLeft') goSlide(slideIdx - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, slideIdx, goSlide]);
 
   if (!open) return null;
+
+  const slideAnimClass = dir === 'prev' ? 'is-enter-prev' : 'is-enter-next';
+
+  const renderMiniBreakdown = (summary: WrappedSummary) => {
+    const rows = summary.miniBreakdown ?? [];
+    if (rows.length === 0) return null;
+    const useMin = rows.some((r) => r.minutes > 0);
+    const maxVal = Math.max(1, ...rows.map((r) => (useMin ? r.minutes : r.activeDays)));
+    return (
+      <div className="wrap-mini-bars" role="img" aria-label={`${summary.period} activity breakdown`}>
+        {rows.map((bar) => {
+          const val = useMin ? bar.minutes : bar.activeDays;
+          const pct = val > 0 ? Math.max(12, Math.round((val / maxVal) * 100)) : 4;
+          return (
+            <div
+              key={bar.label}
+              className="wrap-mini-col"
+              title={`${bar.label}: ${bar.activeDays}d active · ${formatMinutes(bar.minutes)}`}
+            >
+              <div className={`wrap-mini-bar ${val > 0 ? 'is-active' : ''}`} style={{ height: `${pct}%` }} />
+              <span className="wrap-mini-lbl">{bar.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   const renderSlide = () => {
     if (loading && !data) {
@@ -158,14 +225,21 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
 
     if (slideIdx === 0) {
       return (
-        <div className="wrap-slide wrap-slide--yellow">
-          <span className="wrap-eyebrow">PERSONA · {data.periodLabel}</span>
-          <h2 className="wrap-hero">{data.persona.title}</h2>
-          <div className="flex-col" style={{ gap: '8px' }}>
+        <div key={slideKey} className={`wrap-slide wrap-slide--yellow ${slideAnimClass}`}>
+          <span className="wrap-eyebrow wrap-stagger-1">
+            PERSONA · {data.periodLabel} · {data.activeDaysInPeriod}/{data.totalDaysInPeriod}D ACTIVE
+          </span>
+          <h2 className="wrap-hero wrap-stagger-2">{data.persona.title}</h2>
+          <div className="flex-col wrap-stagger-3" style={{ gap: '8px' }}>
             <p className="wrap-body">{data.persona.subtitle}</p>
             <span className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700 }}>
               {data.persona.statLine}
             </span>
+            {data.sharesSameDataNote && (
+              <span className="font-mono-tech" style={{ fontSize: '11px', opacity: 0.78 }}>
+                {data.sharesSameDataNote}
+              </span>
+            )}
           </div>
         </div>
       );
@@ -174,15 +248,15 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
     if (slideIdx === 1) {
       const top = data.topSubject;
       return (
-        <div className="wrap-slide wrap-slide--steel">
-          <span className="wrap-eyebrow">TOP SUBJECT · {data.periodLabel}</span>
+        <div key={slideKey} className={`wrap-slide wrap-slide--steel ${slideAnimClass}`}>
+          <span className="wrap-eyebrow wrap-stagger-1">TOP SUBJECT · {data.periodLabel}</span>
           {top ? (
             <>
-              <div className="flex-col" style={{ gap: '6px' }}>
+              <div className="flex-col wrap-stagger-2" style={{ gap: '6px' }}>
                 <h2 className="wrap-hero">{top.name.toUpperCase()}</h2>
-                <span className="wrap-stat-big">{top.sharePct}% share</span>
+                <span className="wrap-stat-big">{animSharePct}% share</span>
               </div>
-              <div className="wrap-kv-row">
+              <div className="wrap-kv-row wrap-stagger-3">
                 <div className="wrap-kv">
                   <span className="wrap-kv-num">{formatMinutes(top.minutes)}</span>
                   <span className="wrap-kv-lbl">Time</span>
@@ -198,7 +272,7 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
               </div>
             </>
           ) : (
-            <p className="wrap-body">No subject activity logged yet in {data.periodLabel}.</p>
+            <p className="wrap-body wrap-stagger-2">No subject activity logged yet in {data.periodLabel}.</p>
           )}
         </div>
       );
@@ -207,24 +281,24 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
     if (slideIdx === 2) {
       const cb = data.comebackChapter;
       return (
-        <div className="wrap-slide wrap-slide--emerald">
-          <span className="wrap-eyebrow">BIGGEST COMEBACK CHAPTER</span>
+        <div key={slideKey} className={`wrap-slide wrap-slide--emerald ${slideAnimClass}`}>
+          <span className="wrap-eyebrow wrap-stagger-1">BIGGEST COMEBACK CHAPTER</span>
           {cb ? (
             <>
-              <div className="flex-col" style={{ gap: '8px' }}>
+              <div className="flex-col wrap-stagger-2" style={{ gap: '8px' }}>
                 <h2 className="wrap-hero">{cb.chapterTitle.toUpperCase()}</h2>
                 <span className="wrap-stat-big">
                   {cb.prevStabilityDays}d → {cb.currentStabilityDays}d
                 </span>
               </div>
-              <p className="wrap-body">
+              <p className="wrap-body wrap-stagger-3">
                 {cb.subjectCode} · {cb.revisionsCount} review{cb.revisionsCount === 1 ? '' : 's'} pushed your FSRS memory stability higher.
               </p>
             </>
           ) : (
             <>
-              <h2 className="wrap-hero">BUILD YOUR BASELINE</h2>
-              <p className="wrap-body">
+              <h2 className="wrap-hero wrap-stagger-2">BUILD YOUR BASELINE</h2>
+              <p className="wrap-body wrap-stagger-3">
                 Complete spaced-repetition reviews to track which chapter climbs fastest in memory stability.
               </p>
             </>
@@ -234,56 +308,48 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
     }
 
     if (slideIdx === 3) {
-      const trap = data.signatureTrap;
+      const rhythm = data.studyRhythm;
       return (
-        <div className="wrap-slide wrap-slide--ice">
-          <span className="wrap-eyebrow">SIGNATURE NEMESIS TRAP</span>
-          {trap ? (
-            <>
-              <div className="flex-col" style={{ gap: '8px' }}>
-                <h2 className="wrap-hero">
-                  [{trap.bucket}] {trap.label.toUpperCase()}
-                </h2>
-                <span className="wrap-stat-big">
-                  {trap.count} logged · {trap.resolvedCount} fixed
-                </span>
-              </div>
-              <p className="wrap-body">
-                {trap.topFixRule
-                  ? `Top fix rule: "${trap.topFixRule}"`
-                  : 'Add a pre-submit fix rule inside the Error Notebook to neutralize this trap.'}
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="wrap-hero">CLEAN SHEET</h2>
-              <p className="wrap-body">
-                No F/C/S/T mistakes logged yet. Track exam traps in Analysis Workbench to surface your #1 leak.
-              </p>
-            </>
-          )}
+        <div key={slideKey} className={`wrap-slide wrap-slide--ice ${slideAnimClass}`}>
+          <span className="wrap-eyebrow wrap-stagger-1">
+            STUDY RHYTHM &amp; CONSISTENCY · {data.periodLabel}
+          </span>
+          <div className="flex-col wrap-stagger-2" style={{ gap: '6px' }}>
+            <h2 className="wrap-hero">
+              {rhythm.activeDays}/{rhythm.totalDays} DAYS ACTIVE
+            </h2>
+            <span className="wrap-stat-big">{animCoveragePct}% consistency</span>
+          </div>
+          <div className="flex-col wrap-stagger-3" style={{ gap: '10px' }}>
+            {renderMiniBreakdown(data)}
+            <p className="wrap-body">
+              {rhythm.peakDayLabel
+                ? `Peak day: ${rhythm.peakDayLabel} (${rhythm.peakDayMinutes > 0 ? formatMinutes(rhythm.peakDayMinutes) : `${rhythm.peakDayActions} actions`}).`
+                : 'Log a session, lecture, or PYQ batch to reveal your peak study day.'}
+            </p>
+          </div>
         </div>
       );
     }
 
     return (
-      <div className="wrap-slide wrap-slide--metal">
-        <span className="wrap-eyebrow">GATE WRAPPED · {data.periodLabel}</span>
-        <div className="flex-col" style={{ gap: '6px' }}>
+      <div key={slideKey} className={`wrap-slide wrap-slide--metal ${slideAnimClass}`}>
+        <span className="wrap-eyebrow wrap-stagger-1">GATE WRAPPED · {data.periodLabel}</span>
+        <div className="flex-col wrap-stagger-2" style={{ gap: '6px' }}>
           <h2 className="wrap-hero">{data.persona.title}</h2>
           <p className="wrap-body">{data.shareLine}</p>
         </div>
-        <div className="wrap-kv-row">
+        <div className="wrap-kv-row wrap-stagger-3">
           <div className="wrap-kv">
-            <span className="wrap-kv-num">{formatMinutes(data.totalMinutes)}</span>
+            <span className="wrap-kv-num">{formatMinutes(animMinutes)}</span>
             <span className="wrap-kv-lbl">Timed</span>
           </div>
           <div className="wrap-kv">
-            <span className="wrap-kv-num">{data.totalPyqs}</span>
+            <span className="wrap-kv-num">{animPyqs}</span>
             <span className="wrap-kv-lbl">PYQs</span>
           </div>
           <div className="wrap-kv">
-            <span className="wrap-kv-num">{data.bestStreakDays}d</span>
+            <span className="wrap-kv-num">{animStreak}d</span>
             <span className="wrap-kv-lbl">Best Streak</span>
           </div>
         </div>
@@ -315,6 +381,7 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
                   onClick={() => {
                     setPeriod(opt.id);
                     setSlideIdx(0);
+                    setDir('next');
                   }}
                 >
                   {opt.label}
@@ -355,8 +422,10 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
               aria-selected={slideIdx === idx}
               aria-label={`Slide ${idx + 1} of ${TOTAL_SLIDES}`}
               className={`wrap-progress-seg ${idx < slideIdx ? 'is-done' : ''} ${idx === slideIdx ? 'is-active' : ''}`}
-              onClick={() => setSlideIdx(idx)}
-            />
+              onClick={() => goSlide(idx)}
+            >
+              <span className="wrap-progress-fill" />
+            </button>
           ))}
         </div>
 
@@ -366,7 +435,7 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
           <ActionButton
             size="sm"
             disabled={slideIdx === 0}
-            onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
+            onClick={() => goSlide(slideIdx - 1)}
           >
             <ChevronLeft size={13} aria-hidden="true" />
             Prev
@@ -392,7 +461,7 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
             <button
               type="button"
               className="wrap-btn-pop"
-              onClick={() => setSlideIdx((i) => Math.min(TOTAL_SLIDES - 1, i + 1))}
+              onClick={() => goSlide(slideIdx + 1)}
             >
               Next
               <ChevronRight size={13} aria-hidden="true" />

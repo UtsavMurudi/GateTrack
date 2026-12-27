@@ -34,11 +34,16 @@ export function normalizeWeights(raw: Partial<MasteryWeights> | undefined): Mast
   if (!Number.isFinite(sum) || sum <= 0) {
     return { ...DEFAULT_MASTERY_WEIGHTS };
   }
-  return {
-    lectures: round1((lectures / sum) * 100),
-    dpps: round1((dpps / sum) * 100),
-    pyqs: round1((pyqs / sum) * 100),
-  };
+  const wL = round1((lectures / sum) * 100);
+  const wD = round1((dpps / sum) * 100);
+  const wP = round1((pyqs / sum) * 100);
+  const drift = round1(100 - (wL + wD + wP));
+  if (drift !== 0) {
+    if (wL >= wD && wL >= wP) return { lectures: round1(wL + drift), dpps: wD, pyqs: wP };
+    if (wD >= wL && wD >= wP) return { lectures: wL, dpps: round1(wD + drift), pyqs: wP };
+    return { lectures: wL, dpps: wD, pyqs: round1(wP + drift) };
+  }
+  return { lectures: wL, dpps: wD, pyqs: wP };
 }
 
 /**

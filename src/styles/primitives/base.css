@@ -257,17 +257,18 @@ html {
 }
 
 .status-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: var(--radius-pill, 9999px);
   display: inline-block;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.status-amber { background: var(--status-warning); box-shadow: 0 0 0 2px var(--status-warning-soft); }
-.status-olive { background: var(--status-positive); box-shadow: 0 0 0 2px var(--status-positive-soft); }
-.status-cobalt { background: var(--sky-pop, var(--accent-primary)); box-shadow: 0 0 0 2px var(--accent-soft); }
-.status-red { background: var(--status-negative); box-shadow: 0 0 0 2px var(--status-negative-soft); }
+.status-amber { background: var(--status-warning); outline: 2px solid var(--status-warning-soft); }
+.status-olive { background: var(--status-positive); outline: 2px solid var(--status-positive-soft); }
+.status-cobalt { background: var(--sky-pop, var(--accent-primary)); outline: 2px solid var(--accent-soft); }
+.status-red { background: var(--status-negative); outline: 2px solid var(--status-negative-soft); }
 .status-off { background: var(--status-off); }
 
 .status-pulse { animation: dot-pulse 2s ease-in-out infinite; }

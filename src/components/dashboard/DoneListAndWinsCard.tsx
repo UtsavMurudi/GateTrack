@@ -35,8 +35,8 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
         </span>
       }
     >
-      <PanelFrame padding="sm" className="grid-2" style={{ gap: '16px', alignItems: 'start' }}>
-        <div className="flex-col gap-1">
+      <PanelFrame padding="sm" className="grid-2" style={{ gap: '16px', alignItems: 'stretch' }}>
+        <div className="flex-col gap-1" style={{ minHeight: 0 }}>
           <div className="section-label-muted" style={{ fontSize: '9.5px' }}>
             TODAY&apos;S DONE LIST
           </div>
@@ -50,7 +50,7 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex-col gap-1" style={{ maxHeight: '148px', overflowY: 'auto' }}>
+            <div className="flex-col gap-1" style={{ maxHeight: '260px', overflowY: 'auto', flex: '1 1 auto' }}>
               {doneList.slice(0, 8).map((item) => (
                 <div key={item.id} className="ui-list-item" style={{ padding: '7px 10px' }}>
                   <div className="flex-row gap-2 flex-1" style={{ minWidth: 0 }}>

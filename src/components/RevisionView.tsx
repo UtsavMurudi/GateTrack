@@ -205,7 +205,7 @@ const ForgettingCurve: React.FC<ForgettingCurveProps> = ({
                 x={padL - 6}
                 y={y + 3}
                 textAnchor="end"
-                fill="var(--text-muted)"
+                fill="var(--text-secondary)"
                 style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}
               >
                 {tick}%
@@ -305,13 +305,13 @@ const ForgettingCurve: React.FC<ForgettingCurveProps> = ({
 
         {/* X-axis ticks */}
         <line x1={padL} y1={baseLineY} x2={width - padR} y2={baseLineY} stroke="var(--border-subtle)" strokeWidth={1} />
-        <text x={padL} y={height - 7} textAnchor="start" fill="var(--text-muted)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
+        <text x={padL} y={height - 7} textAnchor="start" fill="var(--text-secondary)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
           Reviewed (0d)
         </text>
-        <text x={padL + plotW / 2} y={height - 7} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
+        <text x={padL + plotW / 2} y={height - 7} textAnchor="middle" fill="var(--text-secondary)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
           {midDay}d
         </text>
-        <text x={width - padR} y={height - 7} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
+        <text x={width - padR} y={height - 7} textAnchor="end" fill="var(--text-secondary)" style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)' }}>
           {horizonDays}d
         </text>
       </svg>
@@ -732,16 +732,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           >
             Export TSV (Sheets)
           </button>
-          <a
-            href="/api/analysis/war-sheet"
-            target="_blank"
-            rel="noreferrer"
-            className="btn-rect"
-            title="Open the printable Final War Sheet summary in a new tab"
-            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
-          >
-            Final War Sheet
-          </a>
           <button
             type="button"
             className="btn-rect"
@@ -849,14 +839,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
               <div className="font-mono-tech text-muted" style={{ fontSize: '12.5px' }}>
                 Method: {nextDueRow.actionMethod}
               </div>
-              {(nextDueRow.lastStepBack || nextDueRow.confidence === 'low') &&
-                ((nextDueRow as EnrichedRevisionRow & { prereqCodes?: string[] }).prereqCodes?.length ?? 0) > 0 && (
-                  <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '4px' }}>
-                    <span className="badge badge-amber" style={{ fontSize: '10px' }}>
-                      Prereq repair: revisit {(nextDueRow as EnrichedRevisionRow & { prereqCodes?: string[] }).prereqCodes!.join(', ')}
-                    </span>
-                  </div>
-                )}
               {nextDueRow.notes && (
                 <div className="font-mono-tech text-body" style={{ fontSize: '12px', marginTop: '4px' }}>
                   Notes: {nextDueRow.notes}
@@ -1251,7 +1233,17 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                       .join(' ');
                     return (
                       <React.Fragment key={row.id}>
-                        <tr className={rowCls}>
+                        <tr
+                          className={rowCls}
+                          style={{
+                            boxShadow:
+                              row.daysOverdue > 0 || row.confidence === 'low'
+                                ? 'inset 3px 0 0 #e5484d'
+                                : row.confidence === 'medium'
+                                  ? 'inset 3px 0 0 #ffe066'
+                                  : 'inset 3px 0 0 #34d399',
+                          }}
+                        >
                           <td>
                             <div className="text-bright" style={{ fontWeight: 600 }}>
                               {row.chapterTitle}
@@ -1311,7 +1303,19 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                             </span>
                             {row.retrievabilityPct !== undefined && (
                               <div className="text-dim tabular-nums" style={{ fontSize: '10px', marginTop: '3px', whiteSpace: 'nowrap' }}>
-                                R {row.retrievabilityPct}% · S {row.fsrsStabilityDays ?? row.intervalDays}d
+                                <span
+                                  className={
+                                    row.retrievabilityPct >= 90
+                                      ? 'text-olive'
+                                      : row.retrievabilityPct >= 75
+                                        ? 'text-amber'
+                                        : 'text-red'
+                                  }
+                                  style={{ fontWeight: 700 }}
+                                >
+                                  R {row.retrievabilityPct}%
+                                </span>{' '}
+                                · S {row.fsrsStabilityDays ?? row.intervalDays}d
                               </div>
                             )}
                           </td>

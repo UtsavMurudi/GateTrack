@@ -14,7 +14,6 @@ import { api } from '@/utils/api';
 import {
   ConfirmModal,
   SurfaceCard,
-  FieldInput,
   PanelFrame,
   StatusDot,
   ActionButton,
@@ -22,35 +21,16 @@ import {
 } from './ui';
 import { listsForSubject } from '@/utils/gategrind';
 import { SubjectRail, formatHoursInput } from './curriculum/SubjectRail';
+import { SubjectSourcePanel, type SourceDraft } from './curriculum/SubjectSourcePanel';
+import { ChaptersPanel, type LectureEditDraft } from './curriculum/ChaptersPanel';
 import { DppsPanel, type DppEditDraft } from './curriculum/DppsPanel';
 import { PlannedTestsPanel, type TestEditDraft } from './curriculum/PlannedTestsPanel';
 import { TargetHoursPanel } from './curriculum/TargetHoursPanel';
 import {
-  CalendarDays,
   Check,
-  ChevronDown,
-  Clock,
   ExternalLink,
-  Pencil,
-  Plus,
-  Save,
   Trash2,
-  X,
 } from 'lucide-react';
-
-interface SourceDraft {
-  kind: SourceKind;
-  facultyName: string;
-  programLabel: string;
-  sourceUrl: string;
-}
-
-interface LectureEditDraft {
-  title: string;
-  minutes: string;
-  plannedDate: string;
-  notes: string;
-}
 
 export interface CurriculumViewProps {
   subjects: Subject[];
@@ -1009,101 +989,13 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                   />
                 </div>
               </PanelFrame>
-              {(() => {
-                const sectionCount = activeSubject.planSections?.length ?? 0;
-                const totalHours =
-                  (activeSubject.planSections ?? []).reduce(
-                    (sum, section) => sum + Number(section.targetHours || 0),
-                    0
-                  ) || (activeSubject.targetLectureMinutes ?? 0) / 60;
-                const isKhazana = sourceDraft.kind === 'khazana';
-                return (
-                  <PanelFrame padding="sm" className="flex-col gap-2">
-                    <div data-tour="curr-source-panel" className="flex-col gap-2">
-                    <div className="flex-between flex-wrap gap-2">
-                      <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                        <span className="section-label-muted" style={{ fontSize: '10px' }}>
-                          SOURCE
-                        </span>
-                        <span className={`badge ${isKhazana ? 'badge-amber' : 'badge-olive'}`}>
-                          <StatusDot color={isKhazana ? 'amber' : 'olive'} />
-                          {isKhazana ? 'Khazana' : 'Current Batch'}
-                        </span>
-                        {totalHours > 0 && (
-                          <span className="badge badge-neutral tabular-nums">
-                            <Clock size={10} />
-                            {formatHoursInput(totalHours)}h target
-                          </span>
-                        )}
-                        {sectionCount > 0 && (
-                          <span className="badge badge-neutral">
-                            {sectionCount} section{sectionCount === 1 ? '' : 's'}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex-row gap-1 flex-wrap">
-                        <ActionButton
-                          size="sm"
-                          status={sourceDraft.kind === 'batch' ? 'olive' : 'off'}
-                          disabled={busy || sourceDraft.kind === 'batch'}
-                          onClick={() => void handleSaveSource('batch')}
-                        >
-                          Batch
-                        </ActionButton>
-                        <ActionButton
-                          size="sm"
-                          status={sourceDraft.kind === 'khazana' ? 'amber' : 'off'}
-                          disabled={busy || sourceDraft.kind === 'khazana'}
-                          onClick={() => void handleSaveSource('khazana')}
-                        >
-                          Khazana
-                        </ActionButton>
-                      </div>
-                    </div>
-                    <div className="grid-3" style={{ gap: '8px' }}>
-                      <FieldInput
-                        label="Faculty / Teacher"
-                        placeholder={isKhazana ? 'e.g. Rahul Sir' : 'Batch faculty (optional)'}
-                        value={sourceDraft.facultyName}
-                        onChange={(e) =>
-                          setSourceDraft((prev) => ({ ...prev, facultyName: e.target.value }))
-                        }
-                      />
-                      <FieldInput
-                        label="Program / Batch Label"
-                        placeholder="e.g. Parakram 3.0 2027"
-                        value={sourceDraft.programLabel}
-                        onChange={(e) =>
-                          setSourceDraft((prev) => ({ ...prev, programLabel: e.target.value }))
-                        }
-                      />
-                      <FieldInput
-                        label="Source URL"
-                        placeholder="Optional link"
-                        value={sourceDraft.sourceUrl}
-                        onChange={(e) =>
-                          setSourceDraft((prev) => ({ ...prev, sourceUrl: e.target.value }))
-                        }
-                      />
-                    </div>
-                    <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                      <ActionButton
-                        size="sm"
-                        status="olive"
-                        disabled={busy}
-                        onClick={() => void handleSaveSource()}
-                      >
-                        <Save size={12} />
-                        Save Source
-                      </ActionButton>
-                      <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
-                        Batch / Khazana labels keep your existing chapters, lectures, and progress intact.
-                      </span>
-                    </div>
-                    </div>
-                  </PanelFrame>
-                );
-              })()}
+              <SubjectSourcePanel
+                subject={activeSubject}
+                sourceDraft={sourceDraft}
+                busy={busy}
+                onChangeSourceDraft={setSourceDraft}
+                onSaveSource={(kindOverride) => void handleSaveSource(kindOverride)}
+              />
               {(() => {
                 const pinnedLists = listsForSubject(activeSubject, gateGrindSnapshot);
                 if (pinnedLists.length === 0) return null;
@@ -1138,402 +1030,52 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             </div>
 
             {/* Chapters & Lectures */}
-            <div data-tour="curr-chapters-card">
-            <SurfaceCard
-              code="CHAPTERS & LECTURES"
-              title={`Chapters (${activeSubject.chapters.length})`}
-              status="cobalt"
-              headerRight={
-                activeSubject.chapters.length > 0 ? (
-                  <div className="flex-row gap-2">
-                    <button
-                      type="button"
-                      className="btn-rect"
-                      onClick={() => {
-                        const allOpen = activeSubject.chapters.every((c) => isChapterExpanded(c));
-                        const next: Record<string, boolean> = {};
-                        for (const c of activeSubject.chapters) next[c.id] = !allOpen;
-                        setChapterOpenOverrides(next);
-                      }}
-                    >
-                      {activeSubject.chapters.every((c) => isChapterExpanded(c)) ? 'Collapse All' : 'Expand All'}
-                    </button>
-                  </div>
-                ) : undefined
+            <ChaptersPanel
+              subject={activeSubject}
+              chapterQuery={chapterQuery}
+              newChapterTitle={newChapterTitle}
+              pendingOnly={pendingOnly}
+              editingChapterId={editingChapterId}
+              chapterTitleDraft={chapterTitleDraft}
+              editingLectureId={editingLectureId}
+              lectureEditDraft={lectureEditDraft}
+              lectureDrafts={lectureDrafts}
+              actualDrafts={actualDrafts}
+              savedFlashId={savedFlashId}
+              isChapterExpanded={isChapterExpanded}
+              onChapterQueryChange={setChapterQuery}
+              onNewChapterTitleChange={setNewChapterTitle}
+              onAddChapter={(e) => void handleAddChapter(e)}
+              onToggleAllChapters={() => {
+                const allOpen = activeSubject.chapters.every((c) => isChapterExpanded(c));
+                const next: Record<string, boolean> = {};
+                for (const c of activeSubject.chapters) next[c.id] = !allOpen;
+                setChapterOpenOverrides(next);
+              }}
+              onToggleChapter={toggleChapter}
+              onStartEditChapter={(ch) => {
+                setEditingChapterId(ch.id);
+                setChapterTitleDraft(ch.title);
+              }}
+              onCancelEditChapter={() => setEditingChapterId(null)}
+              onChapterTitleDraftChange={setChapterTitleDraft}
+              onSaveChapterTitle={(ch) => void handleSaveChapterTitle(ch)}
+              onDeleteChapter={(ch) => void handleDeleteChapter(ch)}
+              onStartEditLecture={startEditLecture}
+              onCancelEditLecture={() => setEditingLectureId(null)}
+              onChangeLectureEditDraft={setLectureEditDraft}
+              onSaveLectureEdit={(ch, lec) => void handleSaveLectureEdit(ch, lec)}
+              onToggleLecture={(ch, lec) => void handleToggleLecture(ch, lec)}
+              onChangeActualDraft={(lectureId, value) =>
+                setActualDrafts((prev) => ({ ...prev, [lectureId]: value }))
               }
-            >
-              <div className="grid-2" style={{ gap: '8px', alignItems: 'end' }}>
-                <FieldInput
-                  placeholder="Filter chapters or lectures…"
-                  value={chapterQuery}
-                  onChange={(e) => setChapterQuery(e.target.value)}
-                  aria-label="Filter chapters or lectures"
-                />
-                <form onSubmit={(e) => void handleAddChapter(e)} data-tour="curr-add-chapter" className="flex-row gap-2">
-                  <div className="flex-1" style={{ minWidth: '140px' }}>
-                    <FieldInput
-                      placeholder="Add chapter title (e.g. Memory Management)"
-                      value={newChapterTitle}
-                      onChange={(e) => setNewChapterTitle(e.target.value)}
-                    />
-                  </div>
-                  <ActionButton type="submit" size="sm" variant="primary" disabled={!newChapterTitle.trim()}>
-                    <Plus size={13} />
-                    Add Chapter
-                  </ActionButton>
-                </form>
-              </div>
-
-              <div className="flex-col gap-3">
-                {activeSubject.chapters.length === 0 ? (
-                  <PanelFrame padding="md">
-                    <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
-                      No chapters yet. Add a chapter above.
-                    </span>
-                  </PanelFrame>
-                ) : (
-                  activeSubject.chapters
-                    .filter((ch) => {
-                      const q = chapterQuery.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        ch.title.toLowerCase().includes(q) ||
-                        ch.lectures.some((l) => l.title.toLowerCase().includes(q))
-                      );
-                    })
-                    .map((ch) => {
-                    const draft = lectureDrafts[ch.id] ?? { title: '', min: '90' };
-                    const doneCount = ch.lectures.filter((l) => l.completed).length;
-                    const isCompleted = ch.lectures.length > 0 && doneCount === ch.lectures.length;
-                    const isStarted = doneCount > 0;
-                    const isExpanded = isChapterExpanded(ch);
-                    return (
-                      <PanelFrame key={ch.id} padding="sm" className="flex-col gap-2 virtual-chapter-row">
-                        <div className="flex-between flex-wrap gap-2">
-                          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
-                            <button
-                              type="button"
-                              className="btn-expand hit-expand"
-                              aria-expanded={isExpanded}
-                              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} chapter ${ch.title}`}
-                              onClick={() => toggleChapter(ch.id, isExpanded)}
-                              style={{ padding: '3px 6px' }}
-                            >
-                              <ChevronDown size={13} className="expand-chevron" />
-                            </button>
-                            <StatusDot color={isCompleted ? 'olive' : isStarted ? 'cobalt' : 'off'} />
-                            {editingChapterId === ch.id ? (
-                              <div className="flex-row gap-1" style={{ alignItems: 'center' }}>
-                                <input
-                                  className="field-input"
-                                  style={{ padding: '4px 6px', fontSize: '12px', minWidth: '180px' }}
-                                  value={chapterTitleDraft}
-                                  onChange={(e) => setChapterTitleDraft(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      void handleSaveChapterTitle(ch);
-                                    } else if (e.key === 'Escape') {
-                                      setEditingChapterId(null);
-                                    }
-                                  }}
-                                  autoFocus
-                                />
-                                <ActionButton
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={!chapterTitleDraft.trim()}
-                                  onClick={() => void handleSaveChapterTitle(ch)}
-                                  aria-label={`Save chapter ${ch.title}`}
-                                >
-                                  <Save size={12} />
-                                </ActionButton>
-                                <ActionButton
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setEditingChapterId(null)}
-                                  aria-label="Cancel chapter rename"
-                                >
-                                  <X size={12} />
-                                </ActionButton>
-                              </div>
-                            ) : (
-                              <>
-                                <strong
-                                  style={{ fontSize: '13px', cursor: 'pointer' }}
-                                  onClick={() => toggleChapter(ch.id, isExpanded)}
-                                >
-                                  {ch.title}
-                                </strong>
-                                <ActionButton
-                                  variant="ghost"
-                                  size="sm"
-                                  className="hit-expand"
-                                  onClick={() => {
-                                    setEditingChapterId(ch.id);
-                                    setChapterTitleDraft(ch.title);
-                                  }}
-                                  aria-label={`Edit chapter ${ch.title}`}
-                                >
-                                  <Pencil size={11} />
-                                </ActionButton>
-                              </>
-                            )}
-                            <span className="badge badge-neutral">
-                              {doneCount}/{ch.lectures.length} Lec
-                            </span>
-                            {ch.originTag && (
-                              <span className="badge badge-amber">{ch.originTag}</span>
-                            )}
-                            {ch.autoAddedToRevision && (
-                              <span className="badge badge-olive">In SR Queue</span>
-                            )}
-                          </div>
-                          <ActionButton
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void handleDeleteChapter(ch)}
-                            aria-label={`Delete chapter ${ch.title}`}
-                          >
-                            <Trash2 size={12} />
-                          </ActionButton>
-                        </div>
-
-                        {isExpanded && ch.lectures.length > 0 && (() => {
-                          const visibleLectures = pendingOnly
-                            ? ch.lectures.filter((l) => !l.completed)
-                            : ch.lectures;
-                          if (visibleLectures.length === 0) {
-                            return (
-                              <span className="font-mono-tech text-olive" style={{ fontSize: '11px', padding: '4px 6px' }}>
-                                All {ch.lectures.length} lecture(s) complete — hidden by Pending only.
-                              </span>
-                            );
-                          }
-                          return (
-                            <div className="flex-col gap-1">
-                              {visibleLectures.map((lec) =>
-                                editingLectureId === lec.id ? (
-                                  <div
-                                    key={lec.id}
-                                    className="flex-col gap-2"
-                                    style={{
-                                      padding: '8px 10px',
-                                      border: '1px solid var(--border-subtle)',
-                                      borderRadius: 'var(--radius-panel)',
-                                    }}
-                                  >
-                                    <FieldInput
-                                      label="Lecture title"
-                                      value={lectureEditDraft.title}
-                                      onChange={(e) =>
-                                        setLectureEditDraft((prev) => ({ ...prev, title: e.target.value }))
-                                      }
-                                    />
-                                    <div className="grid-3" style={{ gap: '8px' }}>
-                                      <FieldInput
-                                        label="Planned min"
-                                        type="number"
-                                        min={5}
-                                        max={600}
-                                        value={lectureEditDraft.minutes}
-                                        onChange={(e) =>
-                                          setLectureEditDraft((prev) => ({ ...prev, minutes: e.target.value }))
-                                        }
-                                      />
-                                      <FieldInput
-                                        label="Planner ref date"
-                                        type="date"
-                                        value={lectureEditDraft.plannedDate}
-                                        onChange={(e) =>
-                                          setLectureEditDraft((prev) => ({ ...prev, plannedDate: e.target.value }))
-                                        }
-                                      />
-                                      <FieldInput
-                                        label="Notes"
-                                        placeholder="Optional notes"
-                                        value={lectureEditDraft.notes}
-                                        onChange={(e) =>
-                                          setLectureEditDraft((prev) => ({ ...prev, notes: e.target.value }))
-                                        }
-                                      />
-                                    </div>
-                                    <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-                                      <ActionButton
-                                        size="sm"
-                                        status="olive"
-                                        disabled={!lectureEditDraft.title.trim()}
-                                        onClick={() => void handleSaveLectureEdit(ch, lec)}
-                                      >
-                                        <Save size={12} />
-                                        Save Lecture
-                                      </ActionButton>
-                                      <ActionButton
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => setEditingLectureId(null)}
-                                      >
-                                        <X size={12} />
-                                        Cancel
-                                      </ActionButton>
-                                      <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
-                                        Manual minutes are protected from future PW sync. Planner date is reference only.
-                                      </span>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div
-                                    key={lec.id}
-                                    className={`ui-list-item ${lec.completed ? 'ui-list-item-done' : ''}`}
-                                    style={{ padding: '8px 10px' }}
-                                  >
-                                    <button
-                                      type="button"
-                                      className={`ui-checkbox hit-expand ${lec.completed ? 'ui-checkbox-checked' : ''}`}
-                                      aria-label={`Mark ${lec.title} ${lec.completed ? 'incomplete' : 'complete'}`}
-                                      onClick={() => void handleToggleLecture(ch, lec)}
-                                    >
-                                      {lec.completed && <Check size={12} strokeWidth={3} className="check-morph" />}
-                                    </button>
-                                    <div className="flex-1" style={{ minWidth: 0 }}>
-                                      <div className="ui-list-item-title">{lec.title}</div>
-                                      <div className="ui-list-item-meta">
-                                        {lec.durationMinutes}m planned
-                                        {lec.durationOverride ? ' (manual)' : ''}
-                                        {lec.actualMinutes !== undefined ? ` · ${lec.actualMinutes}m actual` : ''}
-                                        {savedFlashId === lec.id && (
-                                          <span className="text-olive" style={{ marginLeft: '6px', fontWeight: 700 }}>
-                                            ✓ Saved
-                                          </span>
-                                        )}
-                                        {lec.plannedDate ? (
-                                          <>
-                                            {' · '}
-                                            <CalendarDays size={10} style={{ verticalAlign: '-1px' }} />{' '}
-                                            {lec.plannedDate}
-                                          </>
-                                        ) : (
-                                          ''
-                                        )}
-                                      </div>
-                                    </div>
-                                    <div className="flex-row gap-1">
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        max={600}
-                                        className="field-input"
-                                        style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
-                                        placeholder={`${lec.durationMinutes}m`}
-                                        value={actualDrafts[lec.id] ?? (lec.actualMinutes !== undefined ? String(lec.actualMinutes) : '')}
-                                        onChange={(e) =>
-                                          setActualDrafts((prev) => ({
-                                            ...prev,
-                                            [lec.id]: e.target.value,
-                                          }))
-                                        }
-                                        onBlur={() => void handleSaveActualMinutes(ch, lec)}
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            e.currentTarget.blur();
-                                          }
-                                        }}
-                                        title="Actual minutes watched"
-                                      />
-                                      <ActionButton
-                                        variant="ghost"
-                                        size="sm"
-                                        className="hit-expand"
-                                        onClick={() => startEditLecture(lec)}
-                                        aria-label={`Edit lecture ${lec.title}`}
-                                      >
-                                        <Pencil size={11} />
-                                      </ActionButton>
-                                      <ActionButton
-                                        variant="ghost"
-                                        size="sm"
-                                        className="hit-expand"
-                                        onClick={() => void handleDeleteLecture(ch, lec)}
-                                        aria-label={`Delete lecture ${lec.title}`}
-                                      >
-                                        <Trash2 size={11} />
-                                      </ActionButton>
-                                    </div>
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          );
-                        })()}
-
-                        {isExpanded && (
-                        <div className="flex-row gap-2 flex-wrap" style={{ paddingTop: '4px' }}>
-                          <div className="flex-1" style={{ minWidth: '170px' }}>
-                            <FieldInput
-                              placeholder="New lecture title"
-                              value={draft.title}
-                              onChange={(e) =>
-                                setLectureDrafts((prev) => ({
-                                  ...prev,
-                                  [ch.id]: { ...draft, title: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                          <div style={{ width: '78px' }}>
-                            <FieldInput
-                              type="number"
-                              min={5}
-                              max={600}
-                              placeholder="90"
-                              value={draft.min}
-                              onChange={(e) =>
-                                setLectureDrafts((prev) => ({
-                                  ...prev,
-                                  [ch.id]: { ...draft, min: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                          <ActionButton
-                            size="sm"
-                            disabled={!draft.title.trim()}
-                            onClick={() => void handleAddLecture(ch)}
-                          >
-                            <Plus size={12} />
-                            Add Lec
-                          </ActionButton>
-                        </div>
-                        )}
-                      </PanelFrame>
-                    );
-                  })
-                )}
-              </div>
-
-              {activeSubject.archivedChapters && activeSubject.archivedChapters.length > 0 && (
-                <details style={{ marginTop: '8px' }}>
-                  <summary className="font-mono-tech text-muted" style={{ fontSize: '11px', cursor: 'pointer' }}>
-                    Archived Faculty Chapters ({activeSubject.archivedChapters.length}) — excluded from Timetable & Mastery %
-                  </summary>
-                  <PanelFrame padding="sm" className="flex-col gap-2" style={{ marginTop: '8px' }}>
-                    {activeSubject.archivedChapters.map((ch) => (
-                      <div key={ch.id} className="ui-list-item">
-                        <div className="flex-1">
-                          <div className="ui-list-item-title">{ch.title}</div>
-                          <div className="ui-list-item-meta">
-                            {ch.originTag ?? 'Previous source'} · {ch.lectures.length} lecture(s)
-                          </div>
-                        </div>
-                        <span className="badge badge-neutral">Archived</span>
-                      </div>
-                    ))}
-                  </PanelFrame>
-                </details>
-              )}
-            </SurfaceCard>
-            </div>
+              onSaveActualMinutes={(ch, lec) => void handleSaveActualMinutes(ch, lec)}
+              onDeleteLecture={(ch, lec) => void handleDeleteLecture(ch, lec)}
+              onChangeLectureDraft={(chapterId, draft) =>
+                setLectureDrafts((prev) => ({ ...prev, [chapterId]: draft }))
+              }
+              onAddLecture={(ch) => void handleAddLecture(ch)}
+            />
 
             <div data-tour="curr-dpps-panel">
             <DppsPanel

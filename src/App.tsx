@@ -557,7 +557,11 @@ export const App: React.FC = () => {
     if (prevConn.current === 'offline' && connection === 'online') {
       void flushPendingStudySessions();
       void loadBootstrap();
-      notify('Reconnected to local server (127.0.0.1:3001).', 'olive');
+      const hostLabel =
+        typeof window !== 'undefined' && window.location.host
+          ? window.location.host
+          : '127.0.0.1:3001';
+      notify(`Reconnected to local server (${hostLabel}).`, 'olive');
     } else if (prevConn.current === 'connecting' && connection === 'online') {
       void flushPendingStudySessions();
     }

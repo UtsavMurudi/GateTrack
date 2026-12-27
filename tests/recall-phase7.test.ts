@@ -354,6 +354,15 @@ test('two-pass generator parses qa+mcq, citations, Free-Tier 403 fallback, auto 
       interactions: {
         async create(params) {
           calls += 1;
+          assert.equal(
+            params.max_output_tokens,
+            undefined,
+            'max_output_tokens must be nested under generation_config for Interactions API',
+          );
+          assert.equal(
+            (params.generation_config as { max_output_tokens?: number } | undefined)?.max_output_tokens,
+            1400,
+          );
           const tools = Array.isArray(params.tools) ? params.tools : [];
           if (tools.some((t) => (t as { type?: string }).type === 'google_search')) {
             const err = new Error('HTTP 403 google_search requires Paid Tier');

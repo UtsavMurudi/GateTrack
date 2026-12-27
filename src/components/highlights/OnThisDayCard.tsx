@@ -94,7 +94,7 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({ onNavigate, onNoti
           warning?: string;
           deck?: RecallCardDeck;
           status: RecallStatusResponse;
-        }>('/highlights/recall/generate', { chapterKey, mode });
+        }>('/highlights/recall/generate', { chapterKey, mode }, { timeoutMs: 65_000 });
         setRecallStatus(res.status);
         if (res.warning) setInlineWarning(res.warning);
         if (!res.skipped && res.deck) {

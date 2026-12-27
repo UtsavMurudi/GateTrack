@@ -186,6 +186,17 @@ export interface IndexResourcesResult {
 }
 
 let indexingInFlight: Promise<IndexResourcesResult> | null = null;
+let activeIndexingProgress: { done: number; total: number; currentFile?: string } | null = null;
+
+export function getIndexingState(): {
+  isIndexing: boolean;
+  indexingProgress?: { done: number; total: number; currentFile?: string };
+} {
+  return {
+    isIndexing: indexingInFlight !== null,
+    ...(activeIndexingProgress ? { indexingProgress: { ...activeIndexingProgress } } : {}),
+  };
+}
 
 function resolveDataDir(): string {
   return process.env.GCC_DATA_DIR
@@ -808,7 +819,11 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
   let offlineHit = false;
   let runningBytes = alreadyIndexedBytes;
 
-  for (const item of toUpload) {
+  activeIndexingProgress = { done: 0, total: toUpload.length };
+
+  for (let idx = 0; idx < toUpload.length; idx += 1) {
+    const item = toUpload[idx];
+    activeIndexingProgress = { done: idx, total: toUpload.length, currentFile: item.relativePath };
     const projectedMB = estimateIndexedMB(runningBytes + item.sizeBytes);
     if (projectedMB > budgetCapMB) {
       budgetExceeded = true;
@@ -863,6 +878,17 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
       });
       uploadedCount += 1;
       runningBytes += item.sizeBytes;
+      // Persist incrementally so long uploads never lose already-indexed files
+      savePyqIndexManifest({
+        version: uploadedCount > 0 && !reindex ? currentManifest.version : version,
+        storeName,
+        embeddingModel: EMBEDDING_MODEL,
+        sourceDir: scan.sourceDir,
+        lastScannedAt: new Date().toISOString(),
+        lastIndexedAt: new Date().toISOString(),
+        lastAutoIndexRun: currentManifest.lastAutoIndexRun,
+        files: nextFiles,
+      });
     } catch (err) {
       errorCount += 1;
       if (isOfflineNetworkError(err)) {
@@ -882,6 +908,7 @@ async function executeIndexRun(options: IndexResourcesOptions): Promise<IndexRes
         break;
       }
     }
+    activeIndexingProgress = { done: idx + 1, total: toUpload.length, currentFile: item.relativePath };
   }
 
   // Delete previous store best-effort on successful reindex when we created a brand new store
@@ -959,6 +986,7 @@ export function indexGateResources(options: IndexResourcesOptions = {}): Promise
   }
   indexingInFlight = executeIndexRun(options).finally(() => {
     indexingInFlight = null;
+    activeIndexingProgress = null;
   });
   return indexingInFlight;
 }

@@ -810,6 +810,7 @@ export function buildOnThisDay(
   today: string,
   excludeId?: string,
   cardIndex?: number,
+  chapterKey?: string,
 ): OnThisDayResponse {
   const tzOffset = db.settings.timezoneOffset || '+0530';
   const allDates = [...collectAllActivityDates(db, tzOffset)].sort();
@@ -959,14 +960,19 @@ export function buildOnThisDay(
   candidates.sort((a, b) => b.daysSinceTouched - a.daysSinceTouched || a.id.localeCompare(b.id));
   let roulette: RecallRouletteItem | null = null;
   if (candidates.length > 0) {
-    const filtered = excludeId ? candidates.filter((c) => c.id !== excludeId) : candidates;
-    const pool = filtered.length > 0 ? filtered : candidates;
-    // Rotate deterministically around excludeId index so clicking Shuffle cycles through forgotten topics smoothly
-    const prevIdx = excludeId ? candidates.findIndex((c) => c.id === excludeId) : -1;
-    if (prevIdx >= 0 && filtered.length > 0) {
-      roulette = candidates[(prevIdx + 1) % candidates.length];
+    const pinned = chapterKey ? candidates.find((c) => c.id === chapterKey) : undefined;
+    if (pinned) {
+      roulette = pinned;
     } else {
-      roulette = pool[0];
+      const filtered = excludeId ? candidates.filter((c) => c.id !== excludeId) : candidates;
+      const pool = filtered.length > 0 ? filtered : candidates;
+      // Rotate deterministically around excludeId index so clicking Shuffle cycles through forgotten topics smoothly
+      const prevIdx = excludeId ? candidates.findIndex((c) => c.id === excludeId) : -1;
+      if (prevIdx >= 0 && filtered.length > 0) {
+        roulette = candidates[(prevIdx + 1) % candidates.length];
+      } else {
+        roulette = pool[0];
+      }
     }
   }
 

@@ -504,6 +504,11 @@ test('two-pass generator parses qa+mcq, citations, Free-Tier 403 fallback, auto 
     assert.equal(otd1.roulette?.deckIndex, 1);
     assert.equal(otd1.roulette?.activeCard?.format, 'mcq');
 
+    // chapterKey pins Shuffle cleanly onto a non-first topic without resetting to topic #1
+    const otdPinned = buildOnThisDay(db, today, undefined, 1, 'rev:rev-em');
+    assert.equal(otdPinned.roulette?.id, 'rev:rev-em');
+    assert.equal(otdPinned.roulette?.deckIndex, 1);
+
     // Mutate note on the top roulette revision to verify outdated badge detection
     const topRevId = otd0.roulette!.id.slice(4);
     const topRev = db.revisions.find((r) => r.id === topRevId)!;

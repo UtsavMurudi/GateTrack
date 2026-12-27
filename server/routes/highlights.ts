@@ -56,8 +56,12 @@ highlightsRouter.get('/on-this-day', (req, res) => {
     typeof rawCardIndex === 'string' && rawCardIndex.trim() !== '' && /^\d+$/.test(rawCardIndex.trim())
       ? Number(rawCardIndex.trim())
       : undefined;
+  const chapterKey =
+    typeof req.query.chapterKey === 'string' && req.query.chapterKey.trim()
+      ? req.query.chapterKey.trim()
+      : undefined;
 
-  res.json(buildOnThisDay(db, today, excludeId, cardIndex));
+  res.json(buildOnThisDay(db, today, excludeId, cardIndex, chapterKey));
 });
 
 highlightsRouter.get('/recall/status', (_req, res) => {

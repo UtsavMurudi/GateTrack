@@ -100,7 +100,10 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({ onNavigate, onNoti
         if (!res.skipped && res.deck) {
           setRevealed(false);
           setSelectedOption(null);
-          await load(undefined, 0);
+          const refreshed = await api.get<OnThisDayResponse>(
+            `/highlights/on-this-day?chapterKey=${encodeURIComponent(chapterKey)}&cardIndex=0`,
+          );
+          setData(refreshed);
           if (mode === 'manual') {
             onNotify?.(
               res.warning
@@ -148,16 +151,11 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({ onNavigate, onNoti
       const nextIdx = ((roulette.deckIndex ?? 0) + 1) % roulette.deckSize!;
       setShuffling(true);
       try {
-        // Re-fetch at exact cardIndex without excluding this topic
+        // Pin to the exact active chapterKey so Shuffle advances 1/5 -> 2/5 -> ... even after Next Topic
         const res = await api.get<OnThisDayResponse>(
-          `/highlights/on-this-day?cardIndex=${nextIdx}`,
+          `/highlights/on-this-day?chapterKey=${encodeURIComponent(roulette.id)}&cardIndex=${nextIdx}`,
         );
-        if (res.roulette?.id === roulette.id) {
-          setData(res);
-          return;
-        }
-        // If ordering changed, fall back cleanly to rotating topic
-        await load(roulette.id, 0);
+        setData(res);
       } finally {
         setShuffling(false);
       }

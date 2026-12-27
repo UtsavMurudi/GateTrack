@@ -387,6 +387,28 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({ onNavigate, onNoti
                     {inlineError}
                   </span>
                 )}
+                {recallStatus && !recallStatus.keyConfigured && roulette.source === 'fallback' && (
+                  <span className="font-mono-tech" style={{ fontSize: '10.5px', opacity: 0.8 }}>
+                    Showing fallback prompt —{' '}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('settings')}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: 'inherit',
+                        font: 'inherit',
+                        fontWeight: 700,
+                        textDecoration: 'underline',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      add Gemini API key in Settings → Recall AI
+                    </button>{' '}
+                    for grounded cards.
+                  </span>
+                )}
 
                 <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                   <ActionButton

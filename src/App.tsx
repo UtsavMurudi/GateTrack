@@ -53,6 +53,9 @@ import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
 import { WalkthroughSpotlight } from '@/components/WalkthroughSpotlight';
 import {
+  DEMO_QUICK_TOUR,
+  hasSeenDemoTour,
+  markDemoTourSeen,
   readCompletedWalkthroughs,
   WALKTHROUGHS,
   writeCompletedWalkthroughs,
@@ -163,6 +166,7 @@ export const App: React.FC = () => {
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingAutoShownRef = useRef(false);
+  const demoTourAutoShownRef = useRef(false);
   const [walkthroughHubOpen, setWalkthroughHubOpen] = useState(false);
   const [activeWalkthrough, setActiveWalkthrough] = useState<WalkthroughItem | null>(null);
   const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
@@ -359,6 +363,21 @@ export const App: React.FC = () => {
     }
   }, [loading, data]);
 
+  useEffect(() => {
+    if (!IS_DEMO_MODE || loading || !data || demoTourAutoShownRef.current) return;
+    if (hasSeenDemoTour()) return;
+    demoTourAutoShownRef.current = true;
+    const timer = window.setTimeout(() => {
+      markDemoTourSeen();
+      setWalkthroughHubOpen(false);
+      setTourSequence(null);
+      setActiveWalkthrough(DEMO_QUICK_TOUR);
+      setWalkthroughStepIndex(0);
+      setActiveTab(DEMO_QUICK_TOUR.tab);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [loading, data, setActiveTab]);
+
   const handleLoadDemo = async () => {
     setBusyAction('demo');
     try {
@@ -468,9 +487,12 @@ export const App: React.FC = () => {
   }, []);
 
   const handleCloseWalkthrough = useCallback(() => {
+    if (activeWalkthrough?.id === DEMO_QUICK_TOUR.id) {
+      markDemoTourSeen();
+    }
     setActiveWalkthrough(null);
     setTourSequence(null);
-  }, []);
+  }, [activeWalkthrough]);
 
   const handleBackToWalkthroughHub = useCallback(() => {
     setActiveWalkthrough(null);
@@ -507,6 +529,13 @@ export const App: React.FC = () => {
       setActiveWalkthrough(null);
       setTourSequence(null);
       notify(`All ${tourSequence.length} feature walkthroughs completed! Replay anytime from Guide.`, 'olive');
+      return;
+    }
+
+    if (walkthroughId === DEMO_QUICK_TOUR.id) {
+      markDemoTourSeen();
+      setActiveWalkthrough(null);
+      notify('Quick tour finished! Replay anytime from the demo banner.', 'olive');
       return;
     }
 
@@ -811,6 +840,7 @@ export const App: React.FC = () => {
           <DemoBanner
             resetting={busyAction === 'demo'}
             onReset={() => void handleLoadDemo()}
+            onStartTour={() => handleStartWalkthrough(DEMO_QUICK_TOUR)}
           />
         )}
 

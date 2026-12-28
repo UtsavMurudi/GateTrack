@@ -1,13 +1,18 @@
 import React from 'react';
-import { ExternalLink, RotateCcw } from 'lucide-react';
+import { Compass, ExternalLink, RotateCcw } from 'lucide-react';
 import { ActionButton, StatusDot } from './ui';
 
 export interface DemoBannerProps {
   resetting?: boolean;
   onReset: () => void;
+  onStartTour?: () => void;
 }
 
-export const DemoBanner: React.FC<DemoBannerProps> = ({ resetting = false, onReset }) => {
+export const DemoBanner: React.FC<DemoBannerProps> = ({
+  resetting = false,
+  onReset,
+  onStartTour,
+}) => {
   return (
     <div
       role="status"
@@ -36,6 +41,16 @@ export const DemoBanner: React.FC<DemoBannerProps> = ({ resetting = false, onRes
         </span>
       </div>
       <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+        {onStartTour && (
+          <ActionButton
+            size="sm"
+            onClick={onStartTour}
+            aria-label="Start quick tour"
+          >
+            <Compass size={12} aria-hidden="true" />
+            Quick Tour
+          </ActionButton>
+        )}
         <ActionButton
           size="sm"
           disabled={resetting}

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   ComparisonBucket,
   DaySessionLogItem,
-  PeriodComparison,
   RidgelineWeekRow,
   StudyClockRange,
   StudyClockResponse,
@@ -16,62 +15,19 @@ import { StatsPosterCard } from './highlights/StatsPosterCard';
 import { WrappedDeckModal } from './highlights/WrappedDeckModal';
 import { StudyClockWheel, formatHourRange } from './reports/StudyClockWheel';
 import { StudyRidgelineChart, formatHourStart } from './reports/StudyRidgelineChart';
+import { PeriodComparisonCard, type ComparisonMode } from './reports/PeriodComparisonCard';
+import {
+  BLOCK_KIND_LABELS,
+  inlineDeltaClass,
+  inlineDeltaText,
+  inlineMinuteDeltaClass,
+  inlineMinuteDeltaText,
+} from './reports/reportFormatters';
 
 export interface ReportsViewProps {
   today: string;
   timezoneOffset: string;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
-}
-
-type ComparisonMode = 'week' | 'month';
-
-const BLOCK_KIND_LABELS: Record<string, string> = {
-  lecture: 'Lecture',
-  dpp: 'DPP',
-  pyq: 'PYQ',
-  revision: 'Revision',
-};
-
-const WEEKDAY_FULL: Record<string, string> = {
-  Mon: 'MONDAY',
-  Tue: 'TUESDAY',
-  Wed: 'WEDNESDAY',
-  Thu: 'THURSDAY',
-  Fri: 'FRIDAY',
-  Sat: 'SATURDAY',
-  Sun: 'SUNDAY',
-};
-
-function formatSignedMinutes(mins: number): string {
-  if (mins === 0) return '0m';
-  return mins > 0 ? `+${formatMinutes(mins)}` : `−${formatMinutes(Math.abs(mins))}`;
-}
-
-function inlineDeltaText(current: number, previous: number, deltaPct: number | null): string {
-  if (current === 0 && previous === 0) return '0';
-  if (deltaPct === null) return 'NEW';
-  if (deltaPct > 0) return `↑ ${deltaPct}%`;
-  if (deltaPct < 0) return `↓ ${Math.abs(deltaPct)}%`;
-  return '0%';
-}
-
-function inlineDeltaClass(current: number, previous: number, deltaPct: number | null): string {
-  if (current === 0 && previous === 0) return 'rpt-fact-delta rpt-fact-delta-flat';
-  if (deltaPct === null) return 'rpt-fact-delta rpt-fact-delta-flat';
-  if (deltaPct > 0) return 'rpt-fact-delta rpt-fact-delta-up';
-  if (deltaPct < 0) return 'rpt-fact-delta rpt-fact-delta-down';
-  return 'rpt-fact-delta rpt-fact-delta-flat';
-}
-
-function inlineMinuteDeltaText(diff: number): string {
-  if (diff === 0) return '0';
-  return diff > 0 ? `↑ ${formatMinutes(diff)}` : `↓ ${formatMinutes(Math.abs(diff))}`;
-}
-
-function inlineMinuteDeltaClass(diff: number): string {
-  if (diff > 0) return 'rpt-fact-delta rpt-fact-delta-up';
-  if (diff < 0) return 'rpt-fact-delta rpt-fact-delta-down';
-  return 'rpt-fact-delta rpt-fact-delta-flat';
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
@@ -147,220 +103,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     report && report.clockTotalMinutes > 0
       ? Math.round((focusedHourMinutes / report.clockTotalMinutes) * 100)
       : 0;
-
-  // Single GateTrack source — full-height crisp emerald bars on the 12a-12a tape.
-
-  // Full-width Last.fm-style paired bar chart (previous left, current right)
-  const renderComparisonChart = (comp: PeriodComparison) => {
-    const svgW = 820;
-    const svgH = 264;
-    const padL = 8;
-    const padR = 88;
-    const padT = 18;
-    const padB = 30;
-    const plotW = svgW - padL - padR;
-    const plotH = svgH - padT - padB;
-    const maxVal = Math.max(
-      ...comp.buckets.flatMap((b) => [b.currentMinutes, b.previousMinutes]),
-      comp.avgMinutes,
-      60,
-    );
-    const yFor = (mins: number) => padT + plotH - (mins / maxVal) * plotH;
-    const count = comp.buckets.length || 1;
-    const groupW = plotW / count;
-    const barW = Math.min(34, Math.max(16, groupW * 0.34));
-    const pairGap = 4;
-
-    const yBest = comp.bestMinutes > 0 ? yFor(comp.bestMinutes) : null;
-    const yAvg = comp.avgMinutes > 0 ? yFor(comp.avgMinutes) : null;
-    const closeLines = yBest !== null && yAvg !== null && Math.abs(yAvg - yBest) < 16;
-    const avgLabelY = yAvg !== null ? (closeLines ? Math.min(padT + plotH - 4, yAvg + 13) : yAvg) : null;
-
-    return (
-      <svg
-        viewBox={`0 0 ${svgW} ${svgH}`}
-        width="100%"
-        style={{ display: 'block', maxHeight: '280px' }}
-        role="img"
-        aria-label={`${compMode === 'week' ? 'Weekly' : 'Monthly'} study time comparison bar chart`}
-      >
-        {/* Minimal horizontal hairline gridlines like Last.fm */}
-        {[0, 0.5, 1].map((frac) => {
-          const y = padT + plotH * (1 - frac);
-          return (
-            <line
-              key={frac}
-              x1={padL}
-              y1={y}
-              x2={padL + plotW}
-              y2={y}
-              stroke="var(--surface-line)"
-              strokeOpacity={frac === 0 ? 0.5 : 0.22}
-              strokeWidth={1}
-            />
-          );
-        })}
-
-        {/* Paired vertical bars: Previous (left, muted maroon), Current (right, bright coral-red) */}
-        {comp.buckets.map((b, i) => {
-          const gx = padL + i * groupW;
-          const cx = gx + groupW / 2;
-          const curH = b.currentMinutes > 0 ? Math.max(3, (b.currentMinutes / maxVal) * plotH) : 0;
-          const prevH = b.previousMinutes > 0 ? Math.max(3, (b.previousMinutes / maxVal) * plotH) : 0;
-          const prevX = cx - barW - pairGap / 2;
-          const curX = cx + pairGap / 2;
-          const isSelectedDay = compMode === 'week' && b.date === date;
-          const isHovered = hoveredBucket?.key === b.key;
-
-          return (
-            <g
-              key={b.key}
-              className="rpt-bar-hit"
-              tabIndex={0}
-              role={compMode === 'week' && b.date ? 'button' : undefined}
-              aria-label={`${b.label} (${b.detailLabel}): ${formatMinutes(b.currentMinutes)} current vs ${formatMinutes(b.previousMinutes)} previous`}
-              onMouseEnter={() => setHoveredBucket(b)}
-              onMouseLeave={() => setHoveredBucket(null)}
-              onFocus={() => setHoveredBucket(b)}
-              onBlur={() => setHoveredBucket(null)}
-              onClick={() => {
-                if (compMode === 'week' && b.date) setDate(b.date);
-              }}
-              onKeyDown={(e) => {
-                if (compMode === 'week' && b.date && (e.key === 'Enter' || e.key === ' ')) {
-                  e.preventDefault();
-                  setDate(b.date);
-                }
-              }}
-            >
-              <rect
-                className="rpt-hit-bg"
-                x={gx + 1}
-                y={padT - 2}
-                width={Math.max(10, groupW - 2)}
-                height={plotH + 26}
-                fill={isHovered ? 'var(--bg-hover)' : 'transparent'}
-                stroke="none"
-              />
-              {/* Current period bar */}
-              {curH > 0 ? (
-                <rect
-                  x={curX}
-                  y={padT + plotH - curH}
-                  width={barW}
-                  height={curH}
-                  fill="var(--rpt-bar-cur)"
-                  fillOpacity={b.isFuture ? 0.35 : 1}
-                />
-              ) : (
-                <rect
-                  x={curX}
-                  y={padT + plotH - 2}
-                  width={barW}
-                  height={2}
-                  fill="var(--surface-line)"
-                  fillOpacity={b.isFuture ? 0.14 : 0.3}
-                />
-              )}
-              {/* Previous period bar */}
-              {prevH > 0 ? (
-                <rect
-                  x={prevX}
-                  y={padT + plotH - prevH}
-                  width={barW}
-                  height={prevH}
-                  fill="var(--rpt-bar-prev)"
-                />
-              ) : (
-                <rect
-                  x={prevX}
-                  y={padT + plotH - 2}
-                  width={barW}
-                  height={2}
-                  fill="var(--surface-line)"
-                  fillOpacity={0.18}
-                />
-              )}
-
-              {/* X-axis label */}
-              <text
-                x={cx}
-                y={padT + plotH + 17}
-                textAnchor="middle"
-                fontFamily="var(--font-mono)"
-                fontSize={10.5}
-                fontWeight={isSelectedDay || b.isToday ? 700 : 400}
-                fill={isSelectedDay || b.isToday ? 'var(--text-primary)' : 'var(--text-tertiary)'}
-              >
-                {b.label}
-              </text>
-              {isSelectedDay && (
-                <rect x={cx - 10} y={padT + plotH + 22} width={20} height={2} fill="var(--rpt-bar-cur)" />
-              )}
-            </g>
-          );
-        })}
-
-        {/* Quiet AVG dashed reference line */}
-        {yAvg !== null && avgLabelY !== null && (
-          <g pointerEvents="none">
-            <line
-              x1={padL}
-              y1={yAvg}
-              x2={padL + plotW + 6}
-              y2={yAvg}
-              stroke="var(--rpt-avg-line)"
-              strokeDasharray="4 4"
-              strokeWidth={1}
-              strokeOpacity={0.85}
-            />
-            <text
-              x={padL + plotW + 10}
-              y={avgLabelY + 3.5}
-              fontFamily="var(--font-mono)"
-              fontSize={9.5}
-              fontWeight={700}
-              fill="var(--rpt-avg-line)"
-            >
-              AVG {formatMinutes(comp.avgMinutes)}
-            </text>
-          </g>
-        )}
-
-        {/* Quiet BEST dotted reference line */}
-        {yBest !== null && (
-          <g pointerEvents="none">
-            <line
-              x1={padL}
-              y1={yBest}
-              x2={padL + plotW + 6}
-              y2={yBest}
-              stroke="var(--rpt-best-line)"
-              strokeDasharray="2 3"
-              strokeWidth={1}
-              strokeOpacity={0.85}
-            />
-            <text
-              x={padL + plotW + 10}
-              y={yBest + 3.5}
-              fontFamily="var(--font-mono)"
-              fontSize={9.5}
-              fontWeight={700}
-              fill="var(--rpt-best-line)"
-            >
-              BEST {formatMinutes(comp.bestMinutes)}
-            </text>
-          </g>
-        )}
-      </svg>
-    );
-  };
-
-  const busiestPeriodText = activeComparison?.bestLabel
-    ? compMode === 'week'
-      ? (WEEKDAY_FULL[activeComparison.bestLabel] ?? activeComparison.bestLabel.toUpperCase())
-      : activeComparison.bestLabel
-    : '—';
 
   const selectedDayBucket = report?.weekComparison.buckets.find((b) => b.date === report.date) ?? null;
   const selectedDayCur = selectedDayBucket?.currentMinutes ?? report?.dayStudiedMinutes ?? 0;
@@ -556,103 +298,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Side-by-side Last.fm Charts Row (NO nested card soup) */}
       <div className="rpt-charts-grid">
-        {/* Left: Weekly / Monthly Bar Chart */}
-        <section className="rpt-chart-section" aria-label="Period study comparison">
-          <div className="rpt-section-head">
-            <h3 className="rpt-section-title">
-              {compMode === 'week' ? 'Weekly Study Time' : 'Monthly Study Time'}
-            </h3>
-            <div className="rpt-seg" role="group" aria-label="Comparison period">
-              <button
-                type="button"
-                className="rpt-seg-btn"
-                aria-pressed={compMode === 'week'}
-                onClick={() => {
-                  setHoveredBucket(null);
-                  setCompMode('week');
-                }}
-              >
-                Week
-              </button>
-              <button
-                type="button"
-                className="rpt-seg-btn"
-                aria-pressed={compMode === 'month'}
-                onClick={() => {
-                  setHoveredBucket(null);
-                  setCompMode('month');
-                }}
-              >
-                Month
-              </button>
-            </div>
-          </div>
-
-          <div className="rpt-legend">
-            <span className="rpt-legend-item">
-              <span className="rpt-swatch" style={{ background: 'var(--rpt-bar-prev)' }} />
-              {compMode === 'week' ? 'Last week' : 'Last month'}
-            </span>
-            <span className="rpt-legend-item">
-              <span className="rpt-swatch" style={{ background: 'var(--rpt-bar-cur)' }} />
-              {compMode === 'week' ? 'This week' : 'This month'}
-            </span>
-          </div>
-
-          {loading && !activeComparison ? (
-            <div className="rpt-skel" style={{ height: '240px' }} />
-          ) : activeComparison ? (
-            <>
-              <div className="rpt-chart-body">
-                <div>{renderComparisonChart(activeComparison)}</div>
-                <div className="rpt-side-stats">
-                  <div className="rpt-side-stat">
-                    <span className="rpt-side-label">
-                      {compMode === 'week' ? 'Busiest day' : 'Busiest week'}
-                    </span>
-                    <span className="rpt-side-value">{busiestPeriodText}</span>
-                  </div>
-                  <div className="rpt-side-stat">
-                    <span className="rpt-side-label">
-                      {compMode === 'week' ? 'Best day total' : 'Best week total'}
-                    </span>
-                    <span className="rpt-side-value">
-                      {formatMinutes(activeComparison.bestMinutes)}
-                    </span>
-                    <span className="rpt-side-sub">
-                      prev {formatMinutes(activeComparison.prevBestMinutes)}
-                    </span>
-                  </div>
-                  <div className="rpt-side-stat">
-                    <span className="rpt-side-label">
-                      {compMode === 'week' ? 'Daily average' : 'Weekly average'}
-                    </span>
-                    <span className="rpt-side-value">
-                      {formatMinutes(activeComparison.avgMinutes)}
-                    </span>
-                    <span className="rpt-side-sub">
-                      prev {formatMinutes(activeComparison.prevAvgMinutes)} · {activeComparison.daysStudied}/{activeComparison.periodDays} active
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {(hoveredBucket || compMode === 'week') && (
-                <div className="rpt-inline-readout">
-                  {hoveredBucket ? (
-                    <>
-                      <strong>{hoveredBucket.label}</strong> ({hoveredBucket.detailLabel}) ·{' '}
-                      <strong>{formatMinutes(hoveredBucket.currentMinutes)}</strong> vs{' '}
-                      {formatMinutes(hoveredBucket.previousMinutes)} ({formatSignedMinutes(hoveredBucket.deltaMinutes)})
-                    </>
-                  ) : (
-                    'Click any day bar for its day tape.'
-                  )}
-                </div>
-              )}
-            </>
-          ) : null}
-        </section>
+        <PeriodComparisonCard
+          compMode={compMode}
+          activeComparison={activeComparison}
+          loading={loading}
+          date={date}
+          hoveredBucket={hoveredBucket}
+          onCompModeChange={setCompMode}
+          onHoverBucket={setHoveredBucket}
+          onSelectDate={setDate}
+        />
 
         {/* Right: Iconic 24-slice Listening Clock */}
         <section className="rpt-chart-section" aria-label="Study clock">

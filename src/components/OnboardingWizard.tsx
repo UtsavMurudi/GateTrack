@@ -7,34 +7,18 @@ import type {
 import { api } from '@/utils/api';
 import {
   diffDays,
-  formatDateShort,
-  formatMinutes,
   getBrowserTimezoneOffset,
   isIsoDateInput,
 } from '@/utils/format';
-import { WALKTHROUGHS } from '@/data/walkthroughs';
 import type { ThemeMode } from '@/utils/theme';
-import {
-  ActionButton,
-  FieldInput,
-  RangeSlider,
-  StatusDot,
-  ThemeSwitch,
-} from './ui';
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Check,
-  ChevronDown,
-  KeyRound,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-  X,
-} from 'lucide-react';
+import { ActionButton, StatusDot } from './ui';
+import { StartPathStep, type StartPath } from './onboarding/StartPathStep';
+import { ExamRhythmStep } from './onboarding/ExamRhythmStep';
+import { IntegrationsStep } from './onboarding/IntegrationsStep';
+import { ReviewStep } from './onboarding/ReviewStep';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 
-export type StartPath = 'keep' | 'template' | 'demo' | 'blank';
+export type { StartPath };
 
 export interface OnboardingWizardProps {
   open: boolean;
@@ -45,12 +29,6 @@ export interface OnboardingWizardProps {
   onSkip: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
-
-const RHYTHM_PRESETS = [
-  { key: 'light', label: 'Light · 2.5h / 4h', weekdayMin: 150, weekendMin: 240 },
-  { key: 'balanced', label: 'Balanced · 4h / 6h', weekdayMin: 240, weekendMin: 360 },
-  { key: 'intense', label: 'Intense · 6h / 8h', weekdayMin: 360, weekendMin: 480 },
-] as const;
 
 const STARTER_CODES = ['EM', 'DL', 'PDS'];
 
@@ -476,522 +454,80 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         )}
 
         {step === 0 && (
-          <div key="step-0" className="onboarding-step-content">
-            <div className="blueprint-panel onboarding-hero-strip">
-              <div className="flex-between flex-wrap gap-2">
-                <div>
-                  <h1 id={titleId} className="onboarding-title">
-                    Welcome to GATE Command Center
-                  </h1>
-                  <p className="onboarding-subtitle">
-                    Local-first study workbench — adaptive timetable, FSRS revision, PYQs &amp; effort rings. Takes ~45 seconds.
-                  </p>
-                </div>
-                <span className="badge onboarding-local-badge">
-                  <ShieldCheck size={12} aria-hidden="true" />
-                  100% Local · Zero Cloud
-                </span>
-              </div>
-            </div>
-
-            <div className="onboarding-path-list" role="radiogroup" aria-label="Choose how to start">
-              {hasExisting && (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={startPath === 'keep'}
-                  className="onboarding-path-card"
-                  onClick={() => handleSelectPath('keep')}
-                >
-                  <div className="flex-1">
-                    <div className="onboarding-path-title">
-                      Keep my existing workspace
-                      <span className="badge badge-cobalt">Current</span>
-                    </div>
-                    <div className="onboarding-path-desc">
-                      Preserves your {data.subjects.length} loaded subject{data.subjects.length === 1 ? '' : 's'} and progress while updating exam date, pace, and starter queue.
-                    </div>
-                  </div>
-                  <span className="onboarding-radio-dot" aria-hidden="true">
-                    {startPath === 'keep' && <Check size={11} strokeWidth={3} />}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                role="radio"
-                aria-checked={startPath === 'template'}
-                className="onboarding-path-card"
-                onClick={() => handleSelectPath('template')}
-              >
-                <div className="flex-1">
-                  <div className="onboarding-path-title">
-                    <BookOpen size={14} aria-hidden="true" />
-                    {hasExisting
-                      ? 'Merge missing GATE CS/IT template subjects'
-                      : 'Start with GATE CS/IT Syllabus Template'}
-                    {!hasExisting && <span className="badge badge-olive">Recommended</span>}
-                  </div>
-                  <div className="onboarding-path-desc">
-                    {templateTotals.subjects > 0
-                      ? `${templateTotals.subjects} subjects · ${templateTotals.chapters} chapters · ${templateTotals.lectures} lectures · ${templateTotals.dpps} DPPs · ${templateTotals.tests} planned tests — zero personal progress.`
-                      : 'Sanitized 11-subject CS/IT catalog with chapters, lectures, DPPs, and planned tests — zero personal progress.'}
-                  </div>
-                </div>
-                <span className="onboarding-radio-dot" aria-hidden="true">
-                  {startPath === 'template' && <Check size={11} strokeWidth={3} />}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="radio"
-                aria-checked={startPath === 'demo'}
-                className="onboarding-path-card"
-                onClick={() => handleSelectPath('demo')}
-              >
-                <div className="flex-1">
-                  <div className="onboarding-path-title">
-                    <Sparkles size={14} aria-hidden="true" />
-                    Explore Demo Workspace first
-                    <span className="badge badge-amber">Preview</span>
-                  </div>
-                  <div className="onboarding-path-desc">
-                    Try sample subjects, due FSRS revisions, pace history, and effort rings right away. Wipe cleanly in one click from Settings.
-                  </div>
-                </div>
-                <span className="onboarding-radio-dot" aria-hidden="true">
-                  {startPath === 'demo' && <Check size={11} strokeWidth={3} />}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="radio"
-                aria-checked={startPath === 'blank'}
-                className="onboarding-path-card"
-                onClick={() => handleSelectPath('blank')}
-              >
-                <div className="flex-1">
-                  <div className="onboarding-path-title">
-                    <Upload size={14} aria-hidden="true" />
-                    Start blank or restore a JSON backup
-                  </div>
-                  <div className="onboarding-path-desc">
-                    Skip templates to add your own branch/subjects manually, or restore an exported <code>db.json</code> backup file.
-                  </div>
-                </div>
-                <span className="onboarding-radio-dot" aria-hidden="true">
-                  {startPath === 'blank' && <Check size={11} strokeWidth={3} />}
-                </span>
-              </button>
-            </div>
-
-            {startPath === 'blank' && (
-              <div className="flex-row gap-2 flex-wrap" style={{ paddingLeft: '4px' }}>
-                <ActionButton
-                  size="sm"
-                  disabled={busy === 'restore'}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload size={13} aria-hidden="true" />
-                  {busy === 'restore' ? 'Restoring...' : 'Restore JSON Backup'}
-                </ActionButton>
-                <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-                  Optional — you can also click Continue to set your exam target first.
-                </span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/json"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleRestoreBackupFile(e)}
-                />
-              </div>
-            )}
-          </div>
+          <StartPathStep
+            titleId={titleId}
+            hasExisting={hasExisting}
+            existingSubjectCount={data.subjects.length}
+            startPath={startPath}
+            templateTotals={templateTotals}
+            busy={busy}
+            fileInputRef={fileInputRef}
+            onSelectPath={handleSelectPath}
+            onRestoreBackupFile={(e) => void handleRestoreBackupFile(e)}
+          />
         )}
 
         {step === 1 && (
-          <div key="step-1" className="onboarding-step-content">
-            <div>
-              <h1 id={titleId} className="onboarding-title">
-                Set your exam target &amp; daily rhythm
-              </h1>
-              <p className="onboarding-subtitle">
-                Drives your countdown, adaptive daily queue, and pace calibration. You can tweak everything anytime.
-              </p>
-            </div>
-
-            <div className="grid-2" style={{ gap: '12px' }}>
-              <div>
-                <FieldInput
-                  label="Target Exam Date"
-                  type="date"
-                  value={examDate}
-                  onChange={(e) => setExamDate(e.target.value)}
-                  hint="Default: Feb 5, 2028"
-                />
-                <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '8px' }}>
-                  <span className="countdown-pill">
-                    {daysLeft !== null ? `${daysLeft}d remaining` : '—'}
-                  </span>
-                  <span className="badge badge-neutral">{phaseName}</span>
-                </div>
-              </div>
-
-              <div>
-                <FieldInput
-                  label="Local Timezone Offset"
-                  value={timezoneOffset}
-                  onChange={(e) => setTimezoneOffset(e.target.value)}
-                  placeholder="+0530"
-                  hint="Used for daily cutoffs & TickTick sync"
-                />
-                {browserOffset !== timezoneOffset && (
-                  <div style={{ marginTop: '8px' }}>
-                    <ActionButton
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setTimezoneOffset(browserOffset)}
-                    >
-                      Use detected offset ({browserOffset})
-                    </ActionButton>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex-col gap-2">
-              <div className="field-label">Realistic study capacity</div>
-              <div className="onboarding-preset-row">
-                {RHYTHM_PRESETS.map((preset) => {
-                  const active =
-                    weekdayMin === preset.weekdayMin && weekendMin === preset.weekendMin;
-                  return (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      className="onboarding-chip"
-                      aria-pressed={active}
-                      onClick={() => {
-                        setWeekdayMin(preset.weekdayMin);
-                        setWeekendMin(preset.weekendMin);
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="grid-2" style={{ gap: '12px', marginTop: '4px' }}>
-                <RangeSlider
-                  min={2}
-                  max={10}
-                  step={0.5}
-                  value={+(weekdayMin / 60).toFixed(1)}
-                  onChange={(v) => setWeekdayMin(Math.round(v * 60))}
-                  label="Weekday Capacity"
-                  valueDisplay={`${(weekdayMin / 60).toFixed(1)}h`}
-                  accentColor="cobalt"
-                />
-                <RangeSlider
-                  min={2}
-                  max={12}
-                  step={0.5}
-                  value={+(weekendMin / 60).toFixed(1)}
-                  onChange={(v) => setWeekendMin(Math.round(v * 60))}
-                  label="Weekend Capacity"
-                  valueDisplay={`${(weekendMin / 60).toFixed(1)}h`}
-                  accentColor="amber"
-                />
-              </div>
-            </div>
-
-            <div className="onboarding-mode-row">
-              <div className="flex-col gap-2">
-                <div className="field-label">Planning mode</div>
-                <div className="onboarding-seg" role="group" aria-label="Planning mode">
-                  {([
-                    { key: 'hours_per_day', label: 'Daily Hours' },
-                    { key: 'active_in_days', label: 'Finish Active' },
-                    { key: 'syllabus_in_days', label: 'Finish Syllabus' },
-                  ] as Array<{ key: TimetableGoalMode; label: string }>).map((m) => (
-                    <button
-                      key={m.key}
-                      type="button"
-                      className="onboarding-seg-btn"
-                      aria-pressed={goalMode === m.key}
-                      onClick={() => setGoalMode(m.key)}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex-col gap-2">
-                <div className="field-label">Appearance</div>
-                <div style={{ display: 'inline-flex', width: 'fit-content' }}>
-                  <ThemeSwitch mode={themeMode} onChange={onThemeChange} label="Choose theme" />
-                </div>
-              </div>
-            </div>
-          </div>
+          <ExamRhythmStep
+            titleId={titleId}
+            examDate={examDate}
+            timezoneOffset={timezoneOffset}
+            browserOffset={browserOffset}
+            daysLeft={daysLeft}
+            phaseName={phaseName}
+            weekdayMin={weekdayMin}
+            weekendMin={weekendMin}
+            goalMode={goalMode}
+            themeMode={themeMode}
+            onExamDateChange={setExamDate}
+            onTimezoneOffsetChange={setTimezoneOffset}
+            onWeekdayMinChange={setWeekdayMin}
+            onWeekendMinChange={setWeekendMin}
+            onGoalModeChange={setGoalMode}
+            onThemeChange={onThemeChange}
+          />
         )}
 
         {step === 2 && (
-          <div key="step-2" className="onboarding-step-content">
-            <div>
-              <h1 id={titleId} className="onboarding-title">
-                {candidateSubjects.length > 0
-                  ? 'Pick 2–3 starter subjects & optional sync'
-                  : 'Connect optional tools (or skip)'}
-              </h1>
-              <p className="onboarding-subtitle">
-                {candidateSubjects.length > 0
-                  ? 'Your daily queue interleaves only your active subjects so you never feel buried under the full syllabus.'
-                  : 'Everything works 100% offline. You can connect these anytime later in Settings.'}
-              </p>
-            </div>
-
-            {candidateSubjects.length > 0 && (
-              <div className="flex-col gap-2">
-                <div className="flex-between flex-wrap gap-2">
-                  <span className="badge badge-cobalt tabular-nums">
-                    {selectedSubjectIds.length} active selected
-                  </span>
-                  <div className="flex-row gap-2">
-                    <ActionButton size="sm" variant="ghost" onClick={applyStarterTrio}>
-                      Starter trio (EM · DL · PDS)
-                    </ActionButton>
-                    {selectedSubjectIds.length > 0 && (
-                      <ActionButton
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setSelectedSubjectIds([])}
-                      >
-                        Clear
-                      </ActionButton>
-                    )}
-                  </div>
-                </div>
-                <div className="onboarding-subject-grid">
-                  {candidateSubjects.map((subj) => {
-                    const active = selectedSubjectIds.includes(subj.id);
-                    return (
-                      <button
-                        key={subj.id}
-                        type="button"
-                        className="onboarding-subject-pill"
-                        aria-pressed={active}
-                        onClick={() => toggleSubjectId(subj.id)}
-                      >
-                        <div className="flex-between" style={{ width: '100%' }}>
-                          <span style={{ fontWeight: 700, fontSize: '12.5px' }}>{subj.code}</span>
-                          {active && <Check size={13} aria-hidden="true" />}
-                        </div>
-                        <span
-                          className="text-muted"
-                          style={{
-                            fontSize: '11px',
-                            lineHeight: 1.3,
-                            display: '-webkit-box',
-                            WebkitLineClamp: 1,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {subj.name}
-                        </span>
-                        <span className="text-dim" style={{ fontSize: '10px' }}>
-                          {subj.meta}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex-col gap-2">
-              <div className="field-label">Optional sync integrations</div>
-
-              <details className="onboarding-disclosure">
-                <summary>
-                  <span className="flex-row gap-2">
-                    <KeyRound size={13} aria-hidden="true" />
-                    GATE Grind Direct Sync
-                  </span>
-                  <span className="flex-row gap-2">
-                    <span className={`badge ${ggSaved ? 'badge-olive' : 'badge-neutral'}`}>
-                      {ggSaved ? 'Connected' : 'Optional'}
-                    </span>
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </span>
-                </summary>
-                <div className="onboarding-disclosure-body">
-                  <p className="onboarding-path-desc" style={{ margin: 0 }}>
-                    Pull solved PYQ counts, accuracy, and mock attempts automatically. Saved exclusively to <code>server/.env</code> — never in <code>db.json</code>.
-                  </p>
-                  <div className="flex-row gap-2 flex-wrap">
-                    <div className="flex-1" style={{ minWidth: '200px' }}>
-                      <FieldInput
-                        type="password"
-                        aria-label="GATE Grind access key"
-                        placeholder="Paste GATE Grind key (pyq_...)..."
-                        value={ggKeyDraft}
-                        onChange={(e) => setGgKeyDraft(e.target.value)}
-                      />
-                    </div>
-                    <ActionButton
-                      size="sm"
-                      variant="primary"
-                      disabled={busy === 'gg' || !ggKeyDraft.trim()}
-                      onClick={() => void handleSaveGgKey()}
-                    >
-                      {busy === 'gg' ? 'Saving...' : 'Save to .env'}
-                    </ActionButton>
-                  </div>
-                </div>
-              </details>
-
-              <details className="onboarding-disclosure">
-                <summary>
-                  <span className="flex-row gap-2">
-                    <KeyRound size={13} aria-hidden="true" />
-                    TickTick Stopwatch Telemetry
-                  </span>
-                  <span className="flex-row gap-2">
-                    <span className={`badge ${ttSaved ? 'badge-olive' : 'badge-neutral'}`}>
-                      {ttSaved ? 'Connected' : 'Optional'}
-                    </span>
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </span>
-                </summary>
-                <div className="onboarding-disclosure-body">
-                  <p className="onboarding-path-desc" style={{ margin: 0 }}>
-                    Feed your daily effort ring using Stopwatch (<code>type=1</code>) focus sessions. Stored only in <code>server/.env</code>.
-                  </p>
-                  <div className="flex-row gap-2 flex-wrap">
-                    <div className="flex-1" style={{ minWidth: '200px' }}>
-                      <FieldInput
-                        type="password"
-                        aria-label="TickTick Personal API Token"
-                        placeholder="Paste TickTick Personal API token..."
-                        value={ttTokenDraft}
-                        onChange={(e) => setTtTokenDraft(e.target.value)}
-                      />
-                    </div>
-                    <ActionButton
-                      size="sm"
-                      variant="primary"
-                      disabled={busy === 'tt' || !ttTokenDraft.trim()}
-                      onClick={() => void handleSaveTtToken()}
-                    >
-                      {busy === 'tt' ? 'Saving...' : 'Save to .env'}
-                    </ActionButton>
-                  </div>
-                </div>
-              </details>
-            </div>
-          </div>
+          <IntegrationsStep
+            titleId={titleId}
+            candidateSubjects={candidateSubjects}
+            selectedSubjectIds={selectedSubjectIds}
+            ggKeyDraft={ggKeyDraft}
+            ggSaved={ggSaved}
+            ttTokenDraft={ttTokenDraft}
+            ttSaved={ttSaved}
+            busy={busy}
+            onApplyStarterTrio={applyStarterTrio}
+            onClearSubjects={() => setSelectedSubjectIds([])}
+            onToggleSubjectId={toggleSubjectId}
+            onGgKeyDraftChange={setGgKeyDraft}
+            onSaveGgKey={() => void handleSaveGgKey()}
+            onTtTokenDraftChange={setTtTokenDraft}
+            onSaveTtToken={() => void handleSaveTtToken()}
+          />
         )}
 
         {step === 3 && (
-          <div key="step-3" className="onboarding-step-content">
-            <div>
-              <h1 id={titleId} className="onboarding-title">
-                Your workbench is ready
-              </h1>
-              <p className="onboarding-subtitle">
-                Review your setup below. Nothing locks you in — replay this wizard anytime from Settings.
-              </p>
-            </div>
-
-            <div className="onboarding-summary-grid">
-              <div className="onboarding-summary-cell">
-                <span className="onboarding-summary-k">Workspace</span>
-                <span className="onboarding-summary-v">
-                  {startPath === 'template'
-                    ? `${templateTotals.subjects || 11} GATE CS/IT subjects`
-                    : startPath === 'keep'
-                      ? `${data.subjects.length} existing subject${data.subjects.length === 1 ? '' : 's'}`
-                      : 'Clean empty slate'}
-                </span>
-              </div>
-
-              <div className="onboarding-summary-cell">
-                <span className="onboarding-summary-k">Starter Queue</span>
-                <span className="onboarding-summary-v">
-                  {selectedCodes.length > 0
-                    ? selectedCodes.join(' · ')
-                    : 'Choose later in Timetable'}
-                </span>
-              </div>
-
-              <div className="onboarding-summary-cell">
-                <span className="onboarding-summary-k">Exam Target</span>
-                <span className="onboarding-summary-v">
-                  {examDateValid ? `${formatDateShort(examDate)} · ${daysLeft}d left` : 'Invalid date'}
-                </span>
-              </div>
-
-              <div className="onboarding-summary-cell">
-                <span className="onboarding-summary-k">Daily Rhythm</span>
-                <span className="onboarding-summary-v">
-                  {formatMinutes(weekdayMin)} wk / {formatMinutes(weekendMin)} we · {goalModeLabel}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex-row gap-2 flex-wrap">
-              <span className={`badge ${ggSaved ? 'badge-olive' : 'badge-neutral'}`}>
-                <StatusDot color={ggSaved ? 'olive' : 'off'} />
-                GATE Grind: {ggSaved ? 'Connected' : 'Configure later'}
-              </span>
-              <span className={`badge ${ttSaved ? 'badge-olive' : 'badge-neutral'}`}>
-                <StatusDot color={ttSaved ? 'olive' : 'off'} />
-                TickTick: {ttSaved ? 'Connected' : 'Configure later'}
-              </span>
-              <span className="badge badge-neutral">
-                TZ {timezoneOffset} · Theme {themeMode}
-              </span>
-            </div>
-
-            <div className="feedback-callout" style={{ padding: '14px 16px', borderRadius: '14px' }}>
-              <div style={{ fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
-                Suggested first win
-              </div>
-              <div style={{ fontSize: '12px', lineHeight: 1.55 }}>
-                {selectedCodes.length > 0
-                  ? `Clicking Open Today's Plan takes you straight to your ${selectedCodes[0]} block and starts the interactive one-by-one feature walkthrough.`
-                  : startPath === 'blank'
-                    ? 'Launching opens your clean workbench and walks you through every tool step by step so nothing is hidden.'
-                    : 'Launching opens your Timetable and walks you through every day-to-day action one by one.'}
-              </div>
-              <label
-                className="flex-row gap-2"
-                style={{
-                  marginTop: '10px',
-                  paddingTop: '10px',
-                  borderTop: '1px solid var(--feedback-line)',
-                  cursor: 'pointer',
-                  alignItems: 'center',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={startGuidedTour}
-                  onChange={(e) => setStartGuidedTour(e.target.checked)}
-                />
-                <span>Start one-by-one guided walkthrough right after launching (all {WALKTHROUGHS.length} tours)</span>
-              </label>
-            </div>
-          </div>
+          <ReviewStep
+            titleId={titleId}
+            startPath={startPath}
+            templateSubjectCount={templateTotals.subjects}
+            existingSubjectCount={data.subjects.length}
+            selectedCodes={selectedCodes}
+            examDate={examDate}
+            examDateValid={examDateValid}
+            daysLeft={daysLeft}
+            weekdayMin={weekdayMin}
+            weekendMin={weekendMin}
+            goalModeLabel={goalModeLabel}
+            ggSaved={ggSaved}
+            ttSaved={ttSaved}
+            timezoneOffset={timezoneOffset}
+            themeMode={themeMode}
+            startGuidedTour={startGuidedTour}
+            onStartGuidedTourChange={setStartGuidedTour}
+          />
         )}
       </div>
 

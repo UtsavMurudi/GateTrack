@@ -1,3 +1,4 @@
+import { handleDemoRequest } from '@demo-api';
 import { IS_DEMO_MODE } from '@/demo/isDemoMode';
 
 export const API_BASE = '/api';
@@ -175,7 +176,6 @@ export async function apiRequest<T>(
 ): Promise<T> {
   if (IS_DEMO_MODE) {
     try {
-      const { handleDemoRequest } = await import('@/demo/demoApi');
       const data = await handleDemoRequest<T>(method, path, body);
       notifyStatus('online');
       return data;
@@ -309,7 +309,6 @@ export function apiDelete<T>(path: string, options?: ApiRequestOptions): Promise
 export async function apiDownloadText(path: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
   if (IS_DEMO_MODE) {
     try {
-      const { handleDemoRequest } = await import('@/demo/demoApi');
       const text = await handleDemoRequest<string>('GET', path);
       notifyStatus('online');
       return typeof text === 'string' ? text : JSON.stringify(text, null, 2);

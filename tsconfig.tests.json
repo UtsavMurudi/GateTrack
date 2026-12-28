@@ -16,7 +16,8 @@
     "types": ["node"],
     "paths": {
       "@/*": ["./src/*"],
-      "@shared/*": ["./server/*"]
+      "@shared/*": ["./server/*"],
+      "@demo-api": ["./src/demo/demoApiStub.ts"]
     }
   },
   "include": ["tests/**/*.ts", "scripts/**/*.ts", "server/types.ts"]

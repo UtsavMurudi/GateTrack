@@ -19,6 +19,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@shared/*": ["./server/*"],
+      "@demo-api": ["./src/demo/demoApiStub.ts"],
       "node:crypto": ["./src/demo/cryptoShim.ts"]
     }
   },

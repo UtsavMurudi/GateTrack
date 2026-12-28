@@ -82,7 +82,18 @@ export function getDemoDatabase(): AppDatabase {
     const raw = readStringPref(DEMO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AppDatabase;
-      if (parsed && Array.isArray(parsed.subjects) && parsed.settings && parsed.meta) {
+      if (
+        parsed &&
+        Array.isArray(parsed.subjects) &&
+        Array.isArray(parsed.revisions) &&
+        parsed.timetable &&
+        typeof parsed.timetable === 'object' &&
+        parsed.ticktickCache &&
+        Array.isArray(parsed.ticktickCache.sessions) &&
+        parsed.settings &&
+        parsed.meta &&
+        Array.isArray(parsed.meta.paceHistory)
+      ) {
         memoryDb = parsed;
         return memoryDb;
       }

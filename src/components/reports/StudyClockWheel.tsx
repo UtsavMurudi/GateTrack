@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatMinutes } from '@/utils/format';
 
 export function formatHourRange(hour: number): string {
@@ -37,6 +37,27 @@ function annularWedgePath(
   ].join(' ');
 }
 
+const WHEEL_SIZE = 256;
+const WHEEL_CX = WHEEL_SIZE / 2;
+const WHEEL_CY = WHEEL_SIZE / 2;
+const INNER_R = 46;
+const OUTER_MAX_R = 122;
+const MORPH_MS = 220;
+const SWEEP_STAGGER_MS = 40; // Total animation caps at 260ms per DESIGN.md motion grammar.
+
+function computeTargetRadii(hourlyMinutes: number[], clockMax: number): number[] {
+  const safeMax = Math.max(clockMax, 1);
+  return Array.from({ length: 24 }, (_, h) => {
+    const mins = hourlyMinutes[h] ?? 0;
+    if (mins <= 0) return INNER_R;
+    return INNER_R + Math.max(10, (mins / safeMax) * (OUTER_MAX_R - INNER_R));
+  });
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
+
 export interface StudyClockWheelProps {
   hourlyMinutes: number[];
   clockMax: number;
@@ -53,11 +74,72 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
   hoveredHour,
   onHoverHour,
 }) => {
-  const size = 256;
-  const cx = size / 2;
-  const cy = size / 2;
-  const innerR = 46;
-  const outerMaxR = 122;
+  const targetRadii = useMemo(
+    () => computeTargetRadii(hourlyMinutes, clockMax),
+    [hourlyMinutes, clockMax],
+  );
+  const targetKey = targetRadii.map((r) => r.toFixed(2)).join(',');
+  const [displayRadii, setDisplayRadii] = useState<number[]>(() => targetRadii);
+  const currentRadiiRef = useRef<number[]>(targetRadii);
+  const prevKeyRef = useRef<string>(targetKey);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (targetKey === prevKeyRef.current) return;
+    prevKeyRef.current = targetKey;
+
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) {
+      currentRadiiRef.current = targetRadii;
+      setDisplayRadii(targetRadii);
+      return;
+    }
+
+    const fromRadii = currentRadiiRef.current.slice();
+    const startTs = performance.now();
+
+    const step = (now: number) => {
+      const elapsed = now - startTs;
+      let done = true;
+      const next = targetRadii.map((toR, h) => {
+        const delay = (h / 23) * SWEEP_STAGGER_MS;
+        const localT = (elapsed - delay) / MORPH_MS;
+        if (localT <= 0) {
+          done = false;
+          return fromRadii[h] ?? INNER_R;
+        }
+        if (localT >= 1) return toR;
+        done = false;
+        const eased = easeOutCubic(localT);
+        const startR = fromRadii[h] ?? INNER_R;
+        return startR + (toR - startR) * eased;
+      });
+      currentRadiiRef.current = next;
+      setDisplayRadii(next);
+      if (!done) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(step);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [targetKey, targetRadii]);
 
   const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
   const hourColor = (h: number): string => {
@@ -74,7 +156,7 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
 
   return (
     <svg
-      viewBox={`0 0 ${size} ${size}`}
+      viewBox={`0 0 ${WHEEL_SIZE} ${WHEEL_SIZE}`}
       width="100%"
       style={{ maxWidth: '308px', display: 'block' }}
       role="img"
@@ -87,7 +169,7 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
         return (
           <path
             key={`bg-${h}`}
-            d={annularWedgePath(cx, cy, innerR, outerMaxR, startDeg, endDeg)}
+            d={annularWedgePath(WHEEL_CX, WHEEL_CY, INNER_R, OUTER_MAX_R, startDeg, endDeg)}
             fill="var(--rpt-wheel-empty)"
             stroke="var(--rpt-wheel-gap)"
             strokeWidth={1.4}
@@ -96,11 +178,11 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
       })}
 
       {/* Active slices colored by exact Last.fm time-of-day cosine sweep */}
-      {hourlyMinutes.map((mins, h) => {
+      {Array.from({ length: 24 }, (_, h) => {
+        const mins = hourlyMinutes[h] ?? 0;
         const startDeg = h * 15;
         const endDeg = (h + 1) * 15;
-        const ratio = mins > 0 ? mins / clockMax : 0;
-        const outerR = mins > 0 ? innerR + Math.max(10, ratio * (outerMaxR - innerR)) : innerR;
+        const outerR = displayRadii[h] ?? INNER_R;
         const dimmed = hoveredHour !== null && hoveredHour !== h;
 
         return (
@@ -117,12 +199,12 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
             onBlur={() => onHoverHour(null)}
           >
             <path
-              d={annularWedgePath(cx, cy, innerR, outerMaxR, startDeg, endDeg)}
+              d={annularWedgePath(WHEEL_CX, WHEEL_CY, INNER_R, OUTER_MAX_R, startDeg, endDeg)}
               fill="transparent"
             />
-            {mins > 0 && (
+            {outerR > INNER_R + 0.35 && (
               <path
-                d={annularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg)}
+                d={annularWedgePath(WHEEL_CX, WHEEL_CY, INNER_R, outerR, startDeg, endDeg)}
                 fill={hourColor(h)}
                 stroke="var(--rpt-wheel-gap)"
                 strokeWidth={1.4}
@@ -133,10 +215,10 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
       })}
 
       {/* Clean inner hub with minimal 00 / 06 / 12 / 18 numerals just like Last.fm */}
-      <circle cx={cx} cy={cy} r={innerR - 0.5} fill="var(--rpt-hub-bg)" />
+      <circle cx={WHEEL_CX} cy={WHEEL_CY} r={INNER_R - 0.5} fill="var(--rpt-hub-bg)" />
       <text
-        x={cx}
-        y={cy - 26}
+        x={WHEEL_CX}
+        y={WHEEL_CY - 26}
         textAnchor="middle"
         fontFamily="var(--font-mono)"
         fontSize={10}
@@ -146,8 +228,8 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
         00
       </text>
       <text
-        x={cx + 28}
-        y={cy + 3.5}
+        x={WHEEL_CX + 28}
+        y={WHEEL_CY + 3.5}
         textAnchor="middle"
         fontFamily="var(--font-mono)"
         fontSize={10}
@@ -157,8 +239,8 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
         06
       </text>
       <text
-        x={cx}
-        y={cy + 33}
+        x={WHEEL_CX}
+        y={WHEEL_CY + 33}
         textAnchor="middle"
         fontFamily="var(--font-mono)"
         fontSize={10}
@@ -168,8 +250,8 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
         12
       </text>
       <text
-        x={cx - 28}
-        y={cy + 3.5}
+        x={WHEEL_CX - 28}
+        y={WHEEL_CY + 3.5}
         textAnchor="middle"
         fontFamily="var(--font-mono)"
         fontSize={10}

@@ -131,6 +131,14 @@ test('classifyChronotype identifies dawn, morning, midday, evening, night, midni
 
   const allDay = Array.from({ length: 24 }, (_, h) => (h === 9 || h === 14 || h === 19 ? 60 : 0));
   assert.equal(classifyChronotype(allDay), 'All-Day Engine');
+
+  // Predominantly evening (60.2% in 17..21, peak 18) must not be masked by overlapping 17:00 in afternoon (39.8%).
+  const eveningHeavy = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 49, 60, 100, 30, 33, 47, 122, 83, 94, 62, 0, 0];
+  assert.equal(classifyChronotype(eveningHeavy), 'Evening Scholar');
+
+  // Afternoon-dominant session should still classify as Afternoon Sprinter.
+  const afternoon = Array.from({ length: 24 }, (_, h) => (h === 16 ? 120 : h === 19 ? 20 : 0));
+  assert.equal(classifyChronotype(afternoon), 'Afternoon Sprinter');
 });
 
 test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges overlaps, preserves 1440m total, and skips date-only markers', async () => {
@@ -242,6 +250,53 @@ test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges ov
   assert.equal(res.ridgelineActiveWeeks, 1);
   assert.equal(res.ridgelineYearTotalMinutes, 90);
   assert.equal(res.ridgelinePeakHour, 9); // 09:00-10:00 has 60m vs 10:00-11:00 has 30m
+  assert.equal(
+    res.hourlyMinutes.reduce((acc, m) => acc + m, 0),
+    res.clockTotalMinutes,
+  );
+});
+
+test('buildStudyClockResponse reconciles rounded hourlyMinutes sum with clockTotalMinutes', async () => {
+  const { createEmptyDatabase } = await import('../server/store.js');
+  const db = createEmptyDatabase('+0530');
+  db.studySessions = [
+    {
+      id: 'frac-1',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'Frac 1',
+      startTime: '2026-12-26T12:00:00+05:30',
+      endTime: '2026-12-26T12:10:40+05:30', // 10.67m
+      durationMinutes: 11,
+      date: '2026-12-26',
+    },
+    {
+      id: 'frac-2',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'Frac 2',
+      startTime: '2026-12-26T13:00:00+05:30',
+      endTime: '2026-12-26T13:10:40+05:30', // 10.67m
+      durationMinutes: 11,
+      date: '2026-12-26',
+    },
+    {
+      id: 'frac-3',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'Frac 3',
+      startTime: '2026-12-26T14:00:00+05:30',
+      endTime: '2026-12-26T14:10:40+05:30', // 10.67m (total = 32.0m, independent round = 33m)
+      durationMinutes: 11,
+      date: '2026-12-26',
+    },
+  ];
+  const res = buildStudyClockResponse(db, '2026-12-26', 'week', '2026-12-26T16:00:00+05:30');
+  assert.equal(res.clockTotalMinutes, 32);
+  assert.equal(
+    res.hourlyMinutes.reduce((acc, m) => acc + m, 0),
+    res.clockTotalMinutes,
+  );
 });
 
 test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and flag >6h', async () => {

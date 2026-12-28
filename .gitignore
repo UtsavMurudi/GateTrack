@@ -7,9 +7,10 @@ dist-server/
 
 # Local secrets & runtime data
 server/.env
-server/data/db.json
-server/data/db.json.tmp
-server/data/backups/
+server/data/
+
+# Local audit scratch output
+.bug-hunter/
 
 # Logs & local hook cache
 *.log

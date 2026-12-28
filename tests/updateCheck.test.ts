@@ -412,7 +412,8 @@ describe('apply-update helpers', () => {
       const expected = `sha256:${crypto.createHash('sha256').update(data).digest('hex')}`;
       assert.equal(verifyFileSha256(file, expected), true);
       assert.equal(verifyFileSha256(file, `sha256:${'0'.repeat(64)}`), false);
-      assert.equal(verifyFileSha256(file, null), true);
+      assert.equal(verifyFileSha256(file, null), false);
+      assert.equal(verifyFileSha256(file, 'sha512:deadbeef'), false);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

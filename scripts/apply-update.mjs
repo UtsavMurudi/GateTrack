@@ -65,11 +65,18 @@ function normalizeVer(raw) {
   return String(raw || '').trim().replace(/^v/i, '');
 }
 
+const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/i;
+
 function writeJsonAtomic(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, filePath);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    retryFsSync(() => fs.renameSync(tmp, filePath));
+  } catch (err) {
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw err;
+  }
 }
 
 function appendLog(logPath, message) {
@@ -110,12 +117,62 @@ async function waitForExit(pid, timeoutMs = EXIT_WAIT_TIMEOUT_MS) {
 }
 
 export function verifyFileSha256(filePath, expectedDigest) {
-  if (!expectedDigest || !expectedDigest.startsWith('sha256:')) return true;
-  const expectedHex = expectedDigest.slice('sha256:'.length).trim().toLowerCase();
+  if (typeof expectedDigest !== 'string' || !SHA256_DIGEST_RE.test(expectedDigest.trim())) {
+    return false;
+  }
+  const expectedHex = expectedDigest.trim().slice('sha256:'.length).toLowerCase();
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(filePath));
   const actualHex = hash.digest('hex').toLowerCase();
-  return actualHex === expectedHex;
+  const a = Buffer.from(actualHex, 'hex');
+  const b = Buffer.from(expectedHex, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function validateArchiveEntryName(rawName) {
+  const name = String(rawName ?? '');
+  if (!name || name.includes('\0')) {
+    throw new Error(`Unsafe archive entry name (empty or null byte): ${JSON.stringify(name)}`);
+  }
+  if (/^[\\/]/.test(name)) {
+    throw new Error(`Unsafe archive entry with absolute path: ${name}`);
+  }
+  if (/^[A-Za-z]:/.test(name)) {
+    throw new Error(`Unsafe archive entry with drive prefix: ${name}`);
+  }
+  const segments = name.split(/[\\/]+/);
+  if (segments.some((seg) => seg === '..')) {
+    throw new Error(`Unsafe archive entry with path traversal: ${name}`);
+  }
+}
+
+export function assertNoEscapingSymlinks(stageDir) {
+  const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const rootReal = norm(fs.realpathSync(stageDir));
+  const rootPrefix = rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`;
+  const stack = [stageDir];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    const entries = fs.readdirSync(current, { withFileTypes: true });
+    for (const dirent of entries) {
+      const fullPath = path.join(current, dirent.name);
+      const lstat = fs.lstatSync(fullPath);
+      if (lstat.isSymbolicLink()) {
+        throw new Error(
+          `Extracted archive contains a symbolic link or reparse point: ${path.relative(stageDir, fullPath)}`,
+        );
+      }
+      const resolved = norm(fs.realpathSync(fullPath));
+      if (resolved !== rootReal && !resolved.startsWith(rootPrefix)) {
+        throw new Error(
+          `Extracted archive entry escapes staging directory: ${path.relative(stageDir, fullPath)}`,
+        );
+      }
+      if (lstat.isDirectory()) {
+        stack.push(fullPath);
+      }
+    }
+  }
 }
 
 export function validateStagedPortableDir(stageDir) {
@@ -131,13 +188,36 @@ export function validateStagedPortableDir(stageDir) {
   }
 }
 
-function moveOrCopy(src, dst) {
+function moveOrCopy(src, dst, onCopied) {
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   try {
     retryFsSync(() => fs.renameSync(src, dst));
+    if (onCopied) onCopied();
   } catch {
     retryFsSync(() => fs.cpSync(src, dst, { recursive: true, force: true }));
+    if (onCopied) onCopied();
     fs.rmSync(src, RM_RETRY_OPTS);
+  }
+}
+
+export function restorePortableBackup(appRoot, backupDir, appliedEntries) {
+  for (const entry of [...appliedEntries].reverse()) {
+    const dst = path.join(appRoot, entry.rel);
+    const bak = path.join(backupDir, entry.rel);
+    try {
+      if (entry.hadExisting) {
+        if (entry.backupComplete && fs.existsSync(bak)) {
+          if (fs.existsSync(dst)) {
+            fs.rmSync(dst, RM_RETRY_OPTS);
+          }
+          moveOrCopy(bak, dst);
+        }
+      } else if (fs.existsSync(dst)) {
+        fs.rmSync(dst, RM_RETRY_OPTS);
+      }
+    } catch {
+      // Best-effort rollback
+    }
   }
 }
 
@@ -159,10 +239,13 @@ export function replacePortableTree(appRoot, stageDir, backupDir) {
 
       const bak = path.join(backupDir, rel);
       const hadExisting = fs.existsSync(dst);
+      const entry = { rel, isDir: true, hadExisting, backupComplete: false };
+      applied.push(entry);
       if (hadExisting) {
-        moveOrCopy(dst, bak);
+        moveOrCopy(dst, bak, () => {
+          entry.backupComplete = true;
+        });
       }
-      applied.push({ rel, isDir: true, hadExisting });
       moveOrCopy(src, dst);
     }
 
@@ -173,30 +256,19 @@ export function replacePortableTree(appRoot, stageDir, backupDir) {
 
       const bak = path.join(backupDir, rel);
       const hadExisting = fs.existsSync(dst);
+      const entry = { rel, isDir: false, hadExisting, backupComplete: false };
+      applied.push(entry);
       if (hadExisting) {
         fs.mkdirSync(path.dirname(bak), { recursive: true });
         fs.copyFileSync(dst, bak);
+        entry.backupComplete = true;
       }
-      applied.push({ rel, isDir: false, hadExisting });
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.copyFileSync(src, dst);
     }
+    return applied;
   } catch (err) {
-    // Roll back in reverse order.
-    for (const entry of applied.reverse()) {
-      const dst = path.join(appRoot, entry.rel);
-      const bak = path.join(backupDir, entry.rel);
-      try {
-        if (fs.existsSync(dst)) {
-          fs.rmSync(dst, RM_RETRY_OPTS);
-        }
-        if (entry.hadExisting && fs.existsSync(bak)) {
-          moveOrCopy(bak, dst);
-        }
-      } catch {
-        // Best-effort rollback
-      }
-    }
+    restorePortableBackup(appRoot, backupDir, applied);
     throw err;
   }
 }
@@ -227,25 +299,80 @@ async function downloadFile(url, destPath) {
   }
 }
 
-function escapePsSingle(str) {
-  return String(str).replace(/'/g, "''");
+function inspectArchiveEntries(zipPath) {
+  if (process.platform === 'win32') {
+    const psInspect = [
+      "$ErrorActionPreference = 'Stop'",
+      'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+      '$zip = [System.IO.Compression.ZipFile]::OpenRead($env:GCC_ZIP_PATH)',
+      'try {',
+      '  foreach ($entry in $zip.Entries) {',
+      '    $name = $entry.FullName',
+      '    $mode = (($entry.ExternalAttributes -shr 16) -band 0xF000)',
+      "    if ($mode -eq 0xA000) { throw ('Unsafe archive symlink entry: ' + $name) }",
+      "    if ([string]::IsNullOrEmpty($name) -or $name.Contains([char]0)) { throw 'Unsafe archive entry (empty or null byte)' }",
+      "    if ($name -match '^[\\\\/]') { throw ('Unsafe archive entry with absolute path: ' + $name) }",
+      "    if ($name -match '^[A-Za-z]:') { throw ('Unsafe archive entry with drive prefix: ' + $name) }",
+      "    if (($name -split '[\\\\/]+') -contains '..') { throw ('Unsafe archive entry with path traversal: ' + $name) }",
+      '  }',
+      '} finally { $zip.Dispose() }',
+    ].join('\n');
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psInspect],
+      {
+        stdio: 'pipe',
+        timeout: 60_000,
+        env: { ...process.env, GCC_ZIP_PATH: zipPath },
+      },
+    );
+    return;
+  }
+
+  const namesOutput = execFileSync('unzip', ['-Z1', zipPath], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 60_000,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  for (const line of namesOutput.split(/\r?\n/)) {
+    if (!line) continue;
+    validateArchiveEntryName(line);
+  }
+  const infoOutput = execFileSync('unzip', ['-Z', '-l', zipPath], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 60_000,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  for (const line of infoOutput.split(/\r?\n/)) {
+    if (/^l[rwxst-]{9}\s/.test(line)) {
+      throw new Error(`Unsafe archive symlink entry: ${line}`);
+    }
+  }
 }
 
 function extractArchive(zipPath, stageDir) {
   fs.mkdirSync(stageDir, { recursive: true });
+  inspectArchiveEntries(zipPath);
   if (process.platform === 'win32') {
-    const cmd = `Expand-Archive -LiteralPath '${escapePsSingle(zipPath)}' -DestinationPath '${escapePsSingle(stageDir)}' -Force`;
+    const cmd = 'Expand-Archive -LiteralPath $env:GCC_ZIP_PATH -DestinationPath $env:GCC_STAGE_DIR -Force';
     execFileSync(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', cmd],
-      { stdio: 'pipe', timeout: 120_000 },
+      {
+        stdio: 'pipe',
+        timeout: 120_000,
+        env: { ...process.env, GCC_ZIP_PATH: zipPath, GCC_STAGE_DIR: stageDir },
+      },
     );
-    return;
+  } else {
+    execFileSync('unzip', ['-q', '-o', zipPath, '-d', stageDir], {
+      stdio: 'pipe',
+      timeout: 120_000,
+    });
   }
-  execFileSync('unzip', ['-q', '-o', zipPath, '-d', stageDir], {
-    stdio: 'pipe',
-    timeout: 120_000,
-  });
+  assertNoEscapingSymlinks(stageDir);
 }
 
 function runShellCommand(command, args, cwd, timeout = 300_000) {
@@ -282,22 +409,59 @@ function applyGitUpdate(job, setStatus) {
     changedFiles.includes('package-lock.json') ||
     changedFiles.includes('package.json');
 
-  if (needsInstall) {
-    setStatus('installing', 'Installing updated dependencies…');
-    appendLog(logPath, 'Running npm install');
-    if (process.platform === 'win32') {
-      runShellCommand('cmd.exe', ['/c', 'npm install'], appRoot, 300_000);
-    } else {
-      runShellCommand('npm', ['install'], appRoot, 300_000);
+  const distBackupDir = path.join(os.tmpdir(), `gcc-git-build-bak-${crypto.randomBytes(4).toString('hex')}`);
+  const buildTargets = ['dist', 'dist-server'];
+  const backedUpTargets = [];
+  for (const rel of buildTargets) {
+    const target = path.join(appRoot, rel);
+    if (fs.existsSync(target)) {
+      fs.cpSync(target, path.join(distBackupDir, rel), { recursive: true, force: true });
+      backedUpTargets.push(rel);
     }
   }
 
-  setStatus('building', 'Rebuilding client and server bundles…');
-  appendLog(logPath, 'Running npm run build');
-  if (process.platform === 'win32') {
-    runShellCommand('cmd.exe', ['/c', 'npm run build'], appRoot, 300_000);
-  } else {
-    runShellCommand('npm', ['run', 'build'], appRoot, 300_000);
+  try {
+    if (needsInstall) {
+      setStatus('installing', 'Installing updated dependencies…');
+      appendLog(logPath, 'Running npm install');
+      if (process.platform === 'win32') {
+        runShellCommand('cmd.exe', ['/c', 'npm install'], appRoot, 300_000);
+      } else {
+        runShellCommand('npm', ['install'], appRoot, 300_000);
+      }
+    }
+
+    setStatus('building', 'Rebuilding client and server bundles…');
+    appendLog(logPath, 'Running npm run build');
+    if (process.platform === 'win32') {
+      runShellCommand('cmd.exe', ['/c', 'npm run build'], appRoot, 300_000);
+    } else {
+      runShellCommand('npm', ['run', 'build'], appRoot, 300_000);
+    }
+  } catch (err) {
+    appendLog(logPath, 'Git update install/build failed; rolling back HEAD and build outputs…');
+    if (remoteHead && prevHead && prevHead !== remoteHead) {
+      try {
+        runShellCommand('git', ['reset', '--hard', prevHead], appRoot, 30_000);
+      } catch (resetErr) {
+        appendLog(logPath, `WARN: Failed to reset HEAD to ${prevHead}: ${resetErr instanceof Error ? resetErr.message : String(resetErr)}`);
+      }
+    }
+    for (const rel of backedUpTargets) {
+      const target = path.join(appRoot, rel);
+      const bak = path.join(distBackupDir, rel);
+      try {
+        if (fs.existsSync(target)) fs.rmSync(target, RM_RETRY_OPTS);
+        moveOrCopy(bak, target);
+      } catch (restoreErr) {
+        appendLog(logPath, `WARN: Failed to restore ${rel}: ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`);
+      }
+    }
+    throw err;
+  } finally {
+    if (fs.existsSync(distBackupDir)) {
+      try { fs.rmSync(distBackupDir, RM_RETRY_OPTS); } catch {}
+    }
   }
 }
 
@@ -355,19 +519,29 @@ function relaunchServer(job) {
   const outLog = path.join(dataDir, 'server.log');
   const errLog = path.join(dataDir, 'server.err.log');
   fs.mkdirSync(dataDir, { recursive: true });
-  const outFd = fs.openSync(outLog, 'a');
-  const errFd = fs.openSync(errLog, 'a');
-  appendLog(logPath, `Relaunching via ${nodePath || process.execPath} ${distEntry}`);
-  const child = spawn(nodePath || process.execPath, [distEntry], {
-    detached: true,
-    stdio: ['ignore', outFd, errFd],
-    cwd: appRoot,
-    windowsHide: true,
-    env: buildRelaunchEnv(job),
-  });
-  child.unref();
-  try { fs.closeSync(outFd); } catch {}
-  try { fs.closeSync(errFd); } catch {}
+  let outFd = null;
+  let errFd = null;
+  try {
+    outFd = fs.openSync(outLog, 'a');
+    errFd = fs.openSync(errLog, 'a');
+    appendLog(logPath, `Relaunching via ${nodePath || process.execPath} ${distEntry}`);
+    const child = spawn(nodePath || process.execPath, [distEntry], {
+      detached: true,
+      stdio: ['ignore', outFd, errFd],
+      cwd: appRoot,
+      windowsHide: true,
+      env: buildRelaunchEnv(job),
+    });
+    child.unref();
+    return child.pid ?? null;
+  } finally {
+    if (outFd !== null) {
+      try { fs.closeSync(outFd); } catch {}
+    }
+    if (errFd !== null) {
+      try { fs.closeSync(errFd); } catch {}
+    }
+  }
 }
 
 export async function waitForHealth(
@@ -457,6 +631,10 @@ export async function runUpdateJob(job) {
   };
 
   let tempRoot = null;
+  let backupDir = null;
+  let appliedEntries = null;
+  let portableSwapped = false;
+  let lastSpawnedPid = null;
   let updateSucceeded = false;
 
   try {
@@ -474,21 +652,22 @@ export async function runUpdateJob(job) {
         throw new Error('Missing release download URL.');
       }
       tempRoot = path.join(os.tmpdir(), `gcc-update-work-${crypto.randomBytes(4).toString('hex')}`);
-      const zipPath = path.join(tempRoot, job.assetName || 'update.zip');
+      const zipPath = path.join(tempRoot, 'update.zip');
       const stageDir = path.join(tempRoot, 'stage');
-      const backupDir = path.join(tempRoot, 'backup');
+      backupDir = path.join(tempRoot, 'backup');
 
       setStatus('downloading', `Downloading v${targetVersion}…`);
       appendLog(logPath, `Downloading ${assetUrl}`);
       await downloadFile(assetUrl, zipPath);
 
-      if (assetDigest) {
-        setStatus('verifying', 'Verifying archive checksum…');
-        if (!verifyFileSha256(zipPath, assetDigest)) {
-          throw new Error('Downloaded archive failed SHA-256 checksum verification.');
-        }
-        appendLog(logPath, 'SHA-256 checksum verified.');
+      if (typeof assetDigest !== 'string' || !SHA256_DIGEST_RE.test(assetDigest.trim())) {
+        throw new Error('Release asset is missing a valid SHA-256 digest; refusing to install unverified archive.');
       }
+      setStatus('verifying', 'Verifying archive checksum…');
+      if (!verifyFileSha256(zipPath, assetDigest)) {
+        throw new Error('Downloaded archive failed SHA-256 checksum verification.');
+      }
+      appendLog(logPath, 'SHA-256 checksum verified.');
 
       setStatus('extracting', 'Extracting release files…');
       appendLog(logPath, `Extracting to ${stageDir}`);
@@ -496,7 +675,8 @@ export async function runUpdateJob(job) {
 
       setStatus('installing', 'Replacing app files (preserving server/data & .env)…');
       appendLog(logPath, `Swapping files into ${appRoot}`);
-      replacePortableTree(appRoot, stageDir, backupDir);
+      appliedEntries = replacePortableTree(appRoot, stageDir, backupDir);
+      portableSwapped = true;
     }
 
     // Give any Windows hidden supervisor (run-server-hidden.ps1) a moment to
@@ -506,11 +686,15 @@ export async function runUpdateJob(job) {
     }
 
     setStatus('restarting', `Restarting GATE Command Center v${targetVersion}…`);
-    relaunchServer(job);
+    lastSpawnedPid = relaunchServer(job) ?? null;
     const health = await waitForHealth(port || 3001, targetVersion, HEALTH_WAIT_TIMEOUT_MS, {
       onRetryRelaunch: (attempt) => {
+        if (!shouldUseHiddenLauncher(job) && lastSpawnedPid && isProcessAlive(lastSpawnedPid)) {
+          appendLog(logPath, `Health check still unreachable, but spawned server (pid=${lastSpawnedPid}) is still running; skipping duplicate relaunch.`);
+          return;
+        }
         appendLog(logPath, `Health check still unreachable; retrying server relaunch (attempt ${attempt})…`);
-        relaunchServer(job);
+        lastSpawnedPid = relaunchServer(job) ?? null;
       },
     });
     if (health.versionMismatch) {
@@ -529,13 +713,27 @@ export async function runUpdateJob(job) {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     appendLog(logPath, `ERROR: ${message}`);
+    if (portableSwapped && backupDir && appliedEntries && appliedEntries.length > 0) {
+      if (lastSpawnedPid && isProcessAlive(lastSpawnedPid)) {
+        try { process.kill(lastSpawnedPid); } catch {}
+        await waitForExit(lastSpawnedPid, 5000);
+        lastSpawnedPid = null;
+      }
+      appendLog(logPath, `Rolling back app files from ${backupDir} after post-swap failure…`);
+      restorePortableBackup(appRoot, backupDir, appliedEntries);
+    }
     setStatus('error', `Update failed: ${message}`, { error: message });
     // Bring the server back up if the old process is gone so the user isn't stranded.
     if (!isProcessAlive(parentPid)) {
       try {
-        relaunchServer(job);
+        if (!lastSpawnedPid || !isProcessAlive(lastSpawnedPid)) {
+          lastSpawnedPid = relaunchServer(job) ?? null;
+        }
         await waitForHealth(port || 3001, null, 20_000, {
-          onRetryRelaunch: () => relaunchServer(job),
+          onRetryRelaunch: () => {
+            if (!shouldUseHiddenLauncher(job) && lastSpawnedPid && isProcessAlive(lastSpawnedPid)) return;
+            lastSpawnedPid = relaunchServer(job) ?? null;
+          },
         });
       } catch {
         appendLog(logPath, 'WARN: Could not automatically relaunch server after failure.');
@@ -544,6 +742,9 @@ export async function runUpdateJob(job) {
   } finally {
     if (tempRoot && fs.existsSync(tempRoot)) {
       try { fs.rmSync(tempRoot, RM_RETRY_OPTS); } catch {}
+    }
+    if (job.lockPath && fs.existsSync(job.lockPath)) {
+      try { fs.rmSync(job.lockPath, { force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
     }
     if (job.jobFilePath && fs.existsSync(job.jobFilePath)) {
       try { fs.rmSync(job.jobFilePath, { force: true, maxRetries: 5, retryDelay: 200 }); } catch {}

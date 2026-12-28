@@ -19,6 +19,10 @@ export default defineConfig(({ mode }) => {
       alias: {
         '@': path.resolve(__dirname, 'src'),
         '@shared': path.resolve(__dirname, 'server'),
+        '@demo-api': path.resolve(
+          __dirname,
+          isDemo ? 'src/demo/demoApi.ts' : 'src/demo/demoApiStub.ts',
+        ),
         'node:crypto': path.resolve(__dirname, 'src/demo/cryptoShim.ts'),
       },
     },

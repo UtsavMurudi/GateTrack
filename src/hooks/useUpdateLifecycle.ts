@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UpdateCheckStatus, UpdateJobState, UpdateJobStatus } from '@shared/types';
+import { IS_DEMO_MODE } from '@/demo/isDemoMode';
 import { api } from '@/utils/api';
 import { readStringPref, writeStringPref } from '@/utils/theme';
 
@@ -50,6 +51,10 @@ export function useUpdateLifecycle(notify: NotifyFn) {
 
   const checkForUpdates = useCallback(
     async (force = false) => {
+      if (IS_DEMO_MODE) {
+        if (force) notify('Updates are disabled in the browser demo.', 'cobalt');
+        return;
+      }
       setCheckingUpdates(true);
       try {
         const res = await api.get<UpdateCheckStatus>(
@@ -147,7 +152,7 @@ export function useUpdateLifecycle(notify: NotifyFn) {
 
   // Poll updater status whenever an update is actively running (including after page refresh).
   useEffect(() => {
-    if (!updatingTarget) return;
+    if (IS_DEMO_MODE || !updatingTarget) return;
     let cancelled = false;
     let sawRestartGap = false;
     const pollBeganAt = Date.now();
@@ -219,6 +224,7 @@ export function useUpdateLifecycle(notify: NotifyFn) {
 
   // Resume tracking once on mount if the server is already mid-update or has a persisted error.
   useEffect(() => {
+    if (IS_DEMO_MODE) return;
     if (updatingTarget) return;
     if (hasCheckedUpdateResumeRef.current) return;
     hasCheckedUpdateResumeRef.current = true;

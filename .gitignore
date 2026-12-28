@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 dist-server/
+dist-demo/
 
 # Local secrets & runtime data
 server/.env

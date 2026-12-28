@@ -7,8 +7,10 @@ import type {
   ListPassRule,
   OverallMasterySummary,
   Subject,
+  SyncPreviewResult,
 } from '@shared/types';
 import { readBoolPref, writeBoolPref } from '@/utils/theme';
+import { IS_DEMO_MODE } from '@/demo/isDemoMode';
 import { api } from '@/utils/api';
 import { formatLocalDateTime, normalizeMatchText as normMatch } from '@/utils/format';
 import { formatGateGrindSyncMessage, listsForSubject, pullGateGrind } from '@/utils/gategrind';
@@ -44,6 +46,7 @@ export interface PyqTrackerViewProps {
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
   onOpenSyncModal: (initialTab?: 'preview' | 'paste' | 'json') => void;
+  onOpenSyncPreview?: (preview: SyncPreviewResult) => void;
   onOpenAutoSync?: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
@@ -54,6 +57,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   gateGrindSnapshot,
   onRefresh,
   onOpenSyncModal,
+  onOpenSyncPreview,
   onOpenAutoSync,
   onNotify,
 }) => {
@@ -86,6 +90,23 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   }, [loadDirectStatus]);
 
   const handleSyncNow = async () => {
+    if (IS_DEMO_MODE) {
+      setSyncingDirect(true);
+      try {
+        const preview = await api.post<SyncPreviewResult>('/sync/preview/gategrind', {});
+        if (onOpenSyncPreview) {
+          onOpenSyncPreview(preview);
+        } else {
+          onOpenSyncModal('preview');
+        }
+        onNotify('Generated a sample GATE Grind sync diff preview.', 'cobalt');
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : 'Sample sync failed.', 'red');
+      } finally {
+        setSyncingDirect(false);
+      }
+      return;
+    }
     if (!directStatus?.configured) {
       if (onOpenAutoSync) onOpenAutoSync();
       else onOpenSyncModal('json');
@@ -232,9 +253,11 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             <RefreshCw size={12} />
             {syncingDirect
               ? 'Syncing...'
-              : directStatus?.configured
-                ? 'Sync Now'
-                : 'GATE Grind Sync'}
+              : IS_DEMO_MODE
+                ? 'Run Sample Sync'
+                : directStatus?.configured
+                  ? 'Sync Now'
+                  : 'GATE Grind Sync'}
           </ActionButton>
           <ActionButton size="sm" onClick={() => onOpenSyncModal('paste')}>
             <Upload size={12} />

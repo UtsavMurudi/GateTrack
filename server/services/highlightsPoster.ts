@@ -135,9 +135,15 @@ export function buildStatsPoster(
     }
   }
 
-  const mocksCompleted = (db.gateGrindSnapshot?.tests ?? []).filter(
-    (t) => t.status === 'completed',
-  ).length;
+  const isMockKind = (kind: string) =>
+    kind === 'regular_mock' || kind === 'custom_mock' || kind === 'subject_test';
+  const scopedCompletedMocks = (db.gateGrindSnapshot?.tests ?? []).filter((t) => {
+    if (t.status !== 'completed' || !isMockKind(t.kind)) return false;
+    if (scope === 'all') return true;
+    const d = isoDay(t.dateHint, tzOffset);
+    return within(d);
+  });
+  const mocksCompleted = scopedCompletedMocks.length;
 
   const heatmap = buildActivityHeatmap(db, today, 365, tzOffset);
   let longestStreak = 0;
@@ -177,8 +183,8 @@ export function buildStatsPoster(
     .sort((a, b) => b.masteryPct - a.masteryPct || b.hours - a.hours);
 
   const topSubj = bySubject[0];
-  const completedWithScore = (db.gateGrindSnapshot?.tests ?? []).filter(
-    (t) => t.status === 'completed' && typeof t.score === 'number',
+  const completedWithScore = scopedCompletedMocks.filter(
+    (t) => typeof t.score === 'number',
   );
   const withMaxScore = completedWithScore.filter((t) => typeof t.maxScore === 'number' && t.maxScore > 0);
   const bestMockPool = withMaxScore.length > 0 ? withMaxScore : completedWithScore;

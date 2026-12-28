@@ -8,7 +8,8 @@ import type {
   DiagnosticsReport,
   Subject,
 } from './types.js';
-import { DEFAULT_MASTERY_WEIGHTS } from './services/mastery.js';
+import { createDefaultSettings, createEmptyDatabase } from './services/dbDefaults.js';
+export { createDefaultSettings, createEmptyDatabase };
 import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.js';
 import { toLocalDateString } from './services/ticktick.js';
 import { isoWeekKeyFromYmd } from './services/dateUtils.js';
@@ -103,58 +104,6 @@ export function selectGfsBackupsToKeep(
 
 export function getTodayLocal(tzOffset = '+0530'): string {
   return toLocalDateString(new Date().toISOString(), tzOffset);
-}
-
-export function createDefaultSettings(): AppSettings {
-  return {
-    examDate: '2028-02-05',
-    timezoneOffset: '+0530',
-    weekdayCapacityMinutes: 240,
-    weekendCapacityMinutes: 360,
-    dppDefaultMinutes: 45,
-    pyqBlockMinutes: 60,
-    revisionBlockMinutes: 40,
-    masteryWeights: { ...DEFAULT_MASTERY_WEIGHTS },
-    paceEwmaAlpha: 0.35,
-    themeMode: 'auto',
-    dailyEffortTargetMinutes: 240,
-    weeklyEffortTargetMinutes: 1680,
-    autoApplyGateGrindApi: false,
-    activeSubjectIds: [],
-    subjectTargetDates: {},
-    srDesiredRetention: 0.9,
-    timetableGoal: {
-      mode: 'hours_per_day',
-      includeDpps: true,
-      includePyqs: false,
-      includeRevisions: true,
-      includeTests: false,
-    },
-  };
-}
-
-export function createEmptyDatabase(tzOffset = '+0530'): AppDatabase {
-  const today = getTodayLocal(tzOffset);
-  return {
-    meta: {
-      schemaVersion: 1,
-      isDemo: false,
-      prepStartDate: today,
-      lastDateOpened: today,
-      currentPaceFactor: 1.0,
-      paceHistory: [],
-      setupDismissed: false,
-    },
-    settings: createDefaultSettings(),
-    subjects: [],
-    revisions: [],
-    timetable: {},
-    ticktickCache: {
-      sessions: [],
-      taskTitles: {},
-    },
-    studySessions: [],
-  };
 }
 
 function ensureDirs(): void {

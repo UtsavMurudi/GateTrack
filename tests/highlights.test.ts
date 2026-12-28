@@ -189,7 +189,7 @@ function createRichDb(): AppDatabase {
     aptitude: { topics: [] },
     lists: [],
     tests: [
-      { title: 'OS Subject Mock 1', kind: 'subject_test', score: 74, maxScore: 100, status: 'completed' },
+      { title: 'OS Subject Mock 1', kind: 'subject_test', score: 74, maxScore: 100, status: 'completed', dateHint: '2026-12-18' },
     ],
   };
   return db;
@@ -391,4 +391,21 @@ test('buildStatsPoster scope=all includes undated pyqLogs consistently with lect
   assert.equal(poster.totals.lectures, 1);
   assert.equal(poster.totals.dpps, 1);
   assert.equal(poster.totals.pyqs, 15);
+});
+
+test('buildStatsPoster excludes checkpoints and aptitude drills from mocks and scopes by date', () => {
+  const db = createRichDb();
+  db.gateGrindSnapshot!.tests.push(
+    { title: 'CP1', kind: 'checkpoint', score: 20, maxScore: 20, status: 'completed', dateHint: '2026-12-19' },
+    { title: 'Apt Timed', kind: 'aptitude_timed', score: 15, maxScore: 15, status: 'completed', dateHint: '2026-12-20' },
+    { title: 'Old Full Mock', kind: 'regular_mock', score: 82, maxScore: 100, status: 'completed', dateHint: '2026-10-05' },
+  );
+
+  const monthPoster = buildStatsPoster(db, '2026-12-26', 'month');
+  assert.equal(monthPoster.totals.mocksCompleted, 1);
+  assert.equal(monthPoster.favorites[2].title, 'OS Subject Mock 1');
+
+  const yearPoster = buildStatsPoster(db, '2026-12-26', 'year');
+  assert.equal(yearPoster.totals.mocksCompleted, 2);
+  assert.equal(yearPoster.favorites[2].title, 'Old Full Mock');
 });

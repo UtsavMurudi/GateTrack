@@ -1,12 +1,14 @@
 # GATE Command Center
 
 [![CI](https://github.com/UtsavMurudi/GateTrack/actions/workflows/ci.yml/badge.svg)](https://github.com/UtsavMurudi/GateTrack/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-gatetrack.pages.dev-21569f)](https://gatetrack.pages.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
-A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Study Reports** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, earned-foil activity heatmap, F/C/S/T mistake notebook & mock post-mortems, authenticated GATE Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
+A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Study Reports** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, earned-foil activity heatmap, PYQ Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
 
-> All study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
+> **[Try the Live Interactive Demo → `gatetrack.pages.dev`](https://gatetrack.pages.dev/)** (runs 100% in your browser with full-year fake data — no install or account required).  
+> In local installs, all study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
 ![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)
 
@@ -23,7 +25,7 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
   - [Adaptive Timetable & Goal Planner](#adaptive-timetable--goal-planner)
   - [Curriculum & DPPs Manager](#curriculum--dpps-manager)
   - [FSRS-6 Spaced Repetition Queue](#fsrs-6-spaced-repetition-queue)
-  - [PYQ Grind, Error Notebook & Analysis Workbench](#pyq-grind-error-notebook--analysis-workbench)
+  - [PYQ Grind Tracker](#pyq-grind-tracker)
   - [Onboarding, Effort Telemetry & Local Durability](#onboarding-effort-telemetry--local-durability)
 - [Quick Start](#quick-start)
   - [Option 1: One-Line PowerShell Install](#option-1-one-line-powershell-install-windows-recommended)
@@ -85,13 +87,11 @@ Adaptive DSR scheduler with configurable desired retention (`85%–94%`, default
 
 ![FSRS-6 Revision Queue with Live Previews](docs/screenshots/revision.png)
 
-### PYQ Grind, Error Notebook & Analysis Workbench
+### PYQ Grind Tracker
 
-Quick `+1` / `+5` / `+10` logging, saved lists, mock attempts, 3-pass PYQ tracking, an **F/C/S/T** mistake notebook (`Formula`, `Concept`, `Silly`, `Time-Trap`, plus `Pre-Mock S+T` filter), mock post-mortems, confidence-vs-accuracy calibration, printable **Final War Sheet**, and GATE Grind sync via the companion browser extension, userscript, or bookmarklet.
+Quick `+1` / `+5` / `+10` logging, per-subject mastery rings and accuracy tracking, saved lists with pass-rule mapping (`All`, `2+`, `3+`), aptitude readiness, test attempts, and GATE Grind sync (direct API key, paste/CSV import, JSON import, or **Run Sample Sync** inside the demo).
 
-| PYQ Grind Tracker | Error Notebook & Post-Mortems |
-| :---: | :---: |
-| ![PYQ Grind Tracker](docs/screenshots/pyq.png) | ![Error Notebook & Post-Mortem Workbench](docs/screenshots/analysis-workbench.png) |
+![PYQ Grind Tracker](docs/screenshots/pyq.png)
 
 ### Onboarding, Effort Telemetry & Local Durability
 

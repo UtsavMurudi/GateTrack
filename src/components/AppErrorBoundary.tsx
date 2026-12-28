@@ -26,7 +26,6 @@ export class AppErrorBoundary extends React.Component<
 
   private handleResetDemoAndReload = (): void => {
     writeStringPref('gcc-demo-db:v1', '');
-    writeStringPref('gcc-demo-tour-seen-v1', '');
     writeStringPref('gcc-snapshot:bootstrap', '');
     window.location.reload();
   };

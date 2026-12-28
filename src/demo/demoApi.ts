@@ -546,13 +546,38 @@ export async function handleDemoRequest<T = unknown>(
     return { entries: db.syncAuditLog ?? [] } as T;
   }
   if (method === 'GET' && pathname === '/sync/gategrind/canary') {
-    return {
-      ok: true,
-      driftDetected: false,
-      lastCheckedAt: new Date().toISOString(),
-      missingKeys: [],
-      message: 'Demo Mode: sync schema canary is healthy.',
-    } as T;
+    const db = getDemoDatabase();
+    const snap = db.gateGrindSnapshot;
+    const checks = [
+      {
+        name: 'snapshot_present',
+        ok: Boolean(snap),
+        detail: snap ? `Captured ${snap.capturedAt.slice(0, 10)}` : 'No GATE Grind sync yet',
+      },
+      {
+        name: 'api_v1_schema',
+        ok: Boolean(snap && snap.apiVersion === 1),
+        detail: snap?.apiVersion === 1 ? 'api-v1 validated (demo)' : 'Legacy or missing apiVersion',
+      },
+      {
+        name: 'routes_scanned',
+        ok: Boolean(snap && snap.routesScanned.length >= 4),
+        detail: `${snap?.routesScanned.length ?? 0} routes recorded`,
+      },
+      {
+        name: 'pyq_totals',
+        ok: Boolean(snap && (snap.overallPyqTotal ?? 0) > 0),
+        detail: snap ? `${snap.overallPyqSolved ?? 0}/${snap.overallPyqTotal ?? 0} PYQs` : 'Missing totals',
+      },
+      {
+        name: 'test_history',
+        ok: Boolean(snap && Array.isArray(snap.tests)),
+        detail: `${snap?.tests?.length ?? 0} test attempts`,
+      },
+    ];
+    const healthy = checks.every((c) => c.ok);
+    const driftWarnings = checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`);
+    return { healthy, checks, driftWarnings, lastSyncedAt: db.meta.lastGateGrindSyncAt } as T;
   }
   params = matchPath('/sync/gategrind/lists/:id', pathname);
   if (params && method === 'PATCH') {

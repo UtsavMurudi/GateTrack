@@ -65,6 +65,16 @@ describe('demoApi (in-browser static demo adapter)', () => {
     const subjCsv = await handleDemoRequest<string>('GET', '/sync/export-csv');
     assert.ok(subjCsv.startsWith('Code,Subject,Lectures Done'));
 
+    // Settings canary response matches GateGrindSyncCard contract.
+    const canary = await handleDemoRequest<{
+      healthy: boolean;
+      checks: Array<{ name: string; ok: boolean; detail: string }>;
+      driftWarnings: string[];
+    }>('GET', '/sync/gategrind/canary');
+    assert.equal(canary.healthy, true);
+    assert.ok(Array.isArray(canary.checks) && canary.checks.length >= 4);
+    assert.deepEqual(canary.driftWarnings, []);
+
     // Local-only updater endpoint reports no update cleanly; token endpoint shows friendly notice.
     const updateCheck = await handleDemoRequest<{ updateAvailable: boolean }>(
       'GET',

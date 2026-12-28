@@ -6,6 +6,7 @@ export type WalkthroughTab =
   | 'timetable'
   | 'pyq'
   | 'revision'
+  | 'reports'
   | 'ticktick'
   | 'settings';
 
@@ -580,6 +581,83 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
 ];
 
 export const WALKTHROUGH_STORAGE_KEY = 'gcc-walkthroughs-done-v1';
+export const DEMO_TOUR_SEEN_KEY = 'gcc-demo-tour-seen-v1';
+
+/**
+ * Shortened core-feature tour auto-launched once for first-time visitors on the public demo site.
+ */
+export const DEMO_QUICK_TOUR: WalkthroughItem = {
+  id: 'demo-quick-tour',
+  title: 'GateTrack Quick Tour',
+  summary: '7-step overview of GateTrack’s core modules with live fake data.',
+  category: 'Getting Started',
+  tab: 'dashboard',
+  durationLabel: '~1 min',
+  keywords: ['demo', 'tour', 'overview', 'quick'],
+  steps: [
+    {
+      id: 'demo-dash-rings',
+      tab: 'dashboard',
+      target: 'dash-today-ring',
+      title: '1. Command Deck & Progress Rings',
+      description: 'See today’s scheduled blocks, daily focus effort, and weighted subject mastery at a glance — all computed live from your study log.',
+      tip: 'Everything you edit in this demo stays privately inside your own browser.',
+    },
+    {
+      id: 'demo-dash-heatmap',
+      tab: 'dashboard',
+      target: 'dash-heatmap',
+      title: '2. 365-Day Earned-Foil Heatmap',
+      description: 'Tracks a full year of study consistency with overachievement tiers (+1 to +5+) and missed-block penalty tiles.',
+      action: 'Click any tile later to inspect that day’s exact breakdown.',
+    },
+    {
+      id: 'demo-timetable',
+      tab: 'timetable',
+      target: 'tt-today-card',
+      title: '3. Adaptive Timetable & Stopwatch',
+      description: 'Interleaves active subjects automatically, calibrates future estimates from your EWMA pace, and lets you lock, defer, or time any block.',
+    },
+    {
+      id: 'demo-curriculum',
+      tab: 'curriculum',
+      target: 'curr-blueprint',
+      title: '4. Curriculum, DPPs & Planned Tests',
+      description: 'Pre-loaded with 11 sanitized PW GATE CS/IT subjects (82 chapters, 464 lectures, 90 DPPs, 63 planned tests) with lived-in demo progress.',
+    },
+    {
+      id: 'demo-pyq',
+      tab: 'pyq',
+      target: 'pyq-header-controls',
+      title: '5. PYQ Grind & Sample Sync',
+      description: 'Track PYQ accuracy, saved lists, and aptitude readiness across every subject.',
+      action: 'Click "Run Sample Sync" to preview a real diff merge inside SyncDiffModal.',
+    },
+    {
+      id: 'demo-revision',
+      tab: 'revision',
+      target: 'rev-queue-list',
+      title: '6. FSRS-6 Spaced Repetition Queue',
+      description: 'Adaptive memory scheduling with live Low / Med / High next-interval previews, lapse-repair workflows, and forgetting curves.',
+    },
+    {
+      id: 'demo-reports',
+      tab: 'reports',
+      target: 'reports-overview',
+      title: '7. Study Reports & GATE Wrapped',
+      description: 'Explore Quick Facts, the 24-hour polar Study Clock, the 52-week hourly ridgeline, Stats Poster, and the 5-slide GATE Wrapped recap.',
+      action: 'Click "GATE Wrapped" after finishing this tour to see your year-in-review deck.',
+    },
+  ],
+};
+
+export function hasSeenDemoTour(): boolean {
+  return readStringPref(DEMO_TOUR_SEEN_KEY) === '1';
+}
+
+export function markDemoTourSeen(): void {
+  writeStringPref(DEMO_TOUR_SEEN_KEY, '1');
+}
 
 export function readCompletedWalkthroughs(): Set<string> {
   try {

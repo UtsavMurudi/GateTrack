@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   AppMeta,
   AppSettings,
@@ -81,6 +81,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
 }) => {
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [goalBusy, setGoalBusy] = useState(false);
+  const goalPatchInFlightRef = useRef(false);
   const [reopenBusy, setReopenBusy] = useState(false);
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [expandedBlockIds, setExpandedBlockIds] = useState<Set<string>>(() => new Set());
@@ -146,6 +147,8 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   };
 
   const handlePatchGoal = async (patch: GoalPatchPayload) => {
+    if (goalPatchInFlightRef.current) return;
+    goalPatchInFlightRef.current = true;
     setGoalBusy(true);
     try {
       await api.patch('/timetable/goal', patch);
@@ -153,6 +156,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update study goal.', 'red');
     } finally {
+      goalPatchInFlightRef.current = false;
       setGoalBusy(false);
     }
   };

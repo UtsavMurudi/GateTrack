@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppMeta,
   AppSettings,
@@ -18,6 +18,7 @@ import {
   PanelFrame,
   StatusDot,
   ActionButton,
+  ConfirmModal,
 } from './ui';
 import { GateGrindSyncCard } from './settings/GateGrindSyncCard';
 import { BackupsDiagnosticsCard } from './settings/BackupsDiagnosticsCard';
@@ -33,7 +34,7 @@ export interface SettingsViewProps {
   checkingUpdates: boolean;
   onCheckForUpdates: () => Promise<void>;
   onApplyUpdate: () => Promise<void>;
-  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onRefresh: () => Promise<void>;
   onLoadDemo: () => Promise<void>;
   onWipeDemo: () => Promise<void>;
@@ -78,6 +79,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   } | null>(null);
   const [syncRefreshToken, setSyncRefreshToken] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [statusWarning, setStatusWarning] = useState<string | null>(null);
+  const [pendingRestoreFilename, setPendingRestoreFilename] = useState<string | null>(null);
+  const restoreInFlightRef = useRef(false);
 
   useEffect(() => {
     setExamDate(settings.examDate);
@@ -98,18 +102,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   ]);
 
   const loadBackups = useCallback(async () => {
-    try {
-      const [bRes, dRes, hRes] = await Promise.all([
-        api.get<{ backups: BackupInfo[] }>('/sync/backups'),
-        api.get<DiagnosticsReport>('/settings/diagnostics'),
-        api.get<{ version?: string; gitSha?: string | null; startedAt?: string; distServerMtime?: string | null }>('/health'),
-      ]);
-      setBackups(bRes.backups);
-      setDiagnostics(dRes);
-      setHealthInfo(hRes);
-    } catch {
-      // Ignore offline backup listing errors
-    }
+    const [bRes, dRes, hRes] = await Promise.allSettled([
+      api.get<{ backups: BackupInfo[] }>('/sync/backups'),
+      api.get<DiagnosticsReport>('/settings/diagnostics'),
+      api.get<{ version?: string; gitSha?: string | null; startedAt?: string; distServerMtime?: string | null }>('/health'),
+    ]);
+    const failed: string[] = [];
+    if (bRes.status === 'fulfilled') setBackups(bRes.value.backups);
+    else failed.push('backups');
+    if (dRes.status === 'fulfilled') setDiagnostics(dRes.value);
+    else failed.push('diagnostics');
+    if (hRes.status === 'fulfilled') setHealthInfo(hRes.value);
+    else failed.push('health');
+    setStatusWarning(
+      failed.length > 0 ? `Could not refresh ${failed.join(', ')} status right now.` : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -119,8 +126,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleSaveTarget = async () => {
     setBusy('target');
     try {
-      await onUpdateSettings({ examDate, timezoneOffset });
-      onNotify('Exam date & timezone saved.', 'olive');
+      const ok = await onUpdateSettings({ examDate, timezoneOffset });
+      if (ok !== false) {
+        onNotify('Exam date & timezone saved.', 'olive');
+      }
     } finally {
       setBusy(null);
     }
@@ -168,7 +177,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const requestRestoreServerBackup = async (filename: string) => {
+    if (restoreInFlightRef.current) return;
+    setPendingRestoreFilename(filename);
+  };
+
   const handleRestoreServerBackup = async (filename: string) => {
+    if (restoreInFlightRef.current) return;
+    restoreInFlightRef.current = true;
+    setPendingRestoreFilename(null);
+    setBusy('restore');
     try {
       await api.post('/sync/restore', { filename });
       await Promise.all([onRefresh(), loadBackups()]);
@@ -176,6 +194,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onNotify(`Restored snapshot ${filename}.`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to restore snapshot.', 'red');
+    } finally {
+      restoreInFlightRef.current = false;
+      setBusy(null);
     }
   };
 
@@ -239,6 +260,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : `Up to date · checked ${formatLocalDateTime(updateStatus.checkedAt)}`}
                 </span>
               ) : null}
+            </div>
+          )}
+          {statusWarning && (
+            <div className="font-mono-tech text-amber" style={{ fontSize: '10.5px' }}>
+              {statusWarning}
             </div>
           )}
         </div>
@@ -519,9 +545,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <GateGrindSyncCard
         refreshToken={syncRefreshToken}
+        restoreBusy={busy === 'restore'}
         onRefresh={onRefresh}
         onDataChanged={loadBackups}
-        onRestoreBackup={handleRestoreServerBackup}
+        onRestoreBackup={requestRestoreServerBackup}
         onNotify={onNotify}
       />
 
@@ -532,13 +559,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         healthInfo={healthInfo}
         updateStatus={updateStatus}
         backupBusy={busy === 'backup'}
+        restoreBusy={busy === 'restore'}
         onCreateBackup={handleBackup}
         onDownloadJson={handleDownloadJson}
-        onRestoreServerBackup={handleRestoreServerBackup}
+        onRestoreServerBackup={requestRestoreServerBackup}
+        onDataChanged={loadBackups}
         onRefresh={onRefresh}
         onLoadDemo={onLoadDemo}
         onWipeDemo={onWipeDemo}
         onNotify={onNotify}
+      />
+      <ConfirmModal
+        open={pendingRestoreFilename !== null}
+        onClose={() => setPendingRestoreFilename(null)}
+        danger
+        title="Restore Server Snapshot?"
+        confirmLabel={busy === 'restore' ? 'Restoring…' : 'Restore Snapshot'}
+        description={
+          <>
+            This replaces your current workspace data with{' '}
+            <strong>{pendingRestoreFilename}</strong>. The server keeps a safety backup before restoring.
+          </>
+        }
+        onConfirm={() => {
+          if (pendingRestoreFilename) {
+            void handleRestoreServerBackup(pendingRestoreFilename);
+          }
+        }}
       />
     </div>
   );

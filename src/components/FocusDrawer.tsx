@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ConfidenceLevel, EnrichedRevisionRow, ScheduledBlock } from '@shared/types';
 import {
   blockBadgeClass,
@@ -57,6 +57,10 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   const [justCompleted, setJustCompleted] = useState<number | null>(null);
   const [renderedBlock, setRenderedBlock] = useState<ScheduledBlock | null>(block);
   const [closing, setClosing] = useState(false);
+  const latestBlockIdRef = useRef<string | null>(block?.id ?? null);
+  latestBlockIdRef.current = block?.id ?? null;
+  const justCompletedBlockIdRef = useRef<string | null>(null);
+  const prevSyncedBlockIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (block) {
@@ -81,14 +85,25 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
     if (!block) {
       setElapsedSeconds(0);
       setRunning(false);
+      setBusy(false);
       setJustCompleted(null);
+      justCompletedBlockIdRef.current = null;
+      prevSyncedBlockIdRef.current = null;
       return;
     }
+    const blockChanged = prevSyncedBlockIdRef.current !== block.id;
+    prevSyncedBlockIdRef.current = block.id;
     const state = readStopwatch(block.id, syncedActual);
     setElapsedSeconds(state.elapsedSeconds);
     setRunning(state.running);
-    setConfidence(loggedConfidence ?? 'medium');
-    setJustCompleted(null);
+    if (blockChanged) {
+      setBusy(false);
+      setConfidence(loggedConfidence ?? 'medium');
+    }
+    if (justCompletedBlockIdRef.current !== block.id) {
+      justCompletedBlockIdRef.current = null;
+      setJustCompleted(null);
+    }
   }, [block?.id, syncedActual]);
 
   useEffect(() => {
@@ -120,49 +135,69 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   const pendingActualPreview = elapsedToActualMinutes(elapsedSeconds);
 
   const handleToggleRun = () => {
+    if (!block) return;
     if (running) {
-      const latest = readStopwatch(activeBlock.id).elapsedSeconds;
-      const segment = pauseStopwatch(activeBlock.id, latest);
-      if (segment) void recordStudySegment(activeBlock, segment);
+      const latest = readStopwatch(block.id).elapsedSeconds;
+      const segment = pauseStopwatch(block.id, latest);
+      if (segment) void recordStudySegment(block, segment);
       setElapsedSeconds(latest);
       setRunning(false);
     } else {
-      startStopwatch(activeBlock.id, elapsedSeconds);
+      startStopwatch(block.id, elapsedSeconds);
       setRunning(true);
     }
   };
 
   const handleReset = () => {
-    resetStopwatch(activeBlock.id, syncedActual);
+    if (!block) return;
+    resetStopwatch(block.id, syncedActual);
     setRunning(false);
     setElapsedSeconds(0);
   };
 
   const handleToggle = async () => {
+    if (!block) return;
+    const targetBlock = block;
+    const targetBlockId = targetBlock.id;
     setBusy(true);
     try {
       const latestSeconds = running
-        ? readStopwatch(activeBlock.id).elapsedSeconds
+        ? readStopwatch(targetBlockId).elapsedSeconds
         : elapsedSeconds;
       if (!done) {
         const loggedMinutes = elapsedToActualMinutes(latestSeconds);
+        justCompletedBlockIdRef.current = targetBlockId;
         const ok = await onToggleComplete(
           date,
-          activeBlock,
+          targetBlock,
           loggedMinutes,
-          activeBlock.type === 'revision' ? confidence : undefined,
+          targetBlock.type === 'revision' ? confidence : undefined,
         );
-        if (!ok) return;
+        if (!ok) {
+          if (justCompletedBlockIdRef.current === targetBlockId) {
+            justCompletedBlockIdRef.current = null;
+          }
+          return;
+        }
+        if (latestBlockIdRef.current !== targetBlockId) return;
         setRunning(false);
         setElapsedSeconds(loggedMinutes !== undefined ? loggedMinutes * 60 : latestSeconds);
-        setJustCompleted(loggedMinutes ?? activeBlock.plannedMinutes);
+        setJustCompleted(loggedMinutes ?? targetBlock.plannedMinutes);
       } else {
-        const ok = await onToggleComplete(date, activeBlock);
-        if (!ok) return;
+        const ok = await onToggleComplete(date, targetBlock);
+        if (!ok || latestBlockIdRef.current !== targetBlockId) return;
+        justCompletedBlockIdRef.current = null;
         setJustCompleted(null);
       }
+    } catch (err) {
+      if (justCompletedBlockIdRef.current === targetBlockId) {
+        justCompletedBlockIdRef.current = null;
+      }
+      throw err;
     } finally {
-      setBusy(false);
+      if (latestBlockIdRef.current === targetBlockId) {
+        setBusy(false);
+      }
     }
   };
 
@@ -411,13 +446,20 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
                           setConfidence(lvl);
                           return;
                         }
-                        if (!onUpdateConfidence || selected) return;
+                        if (!onUpdateConfidence || selected || !block) return;
+                        const targetBlockId = block.id;
                         setBusy(true);
-                        void onUpdateConfidence(date, activeBlock, lvl)
+                        void onUpdateConfidence(date, block, lvl)
                           .then((ok) => {
-                            if (ok) setConfidence(lvl);
+                            if (ok && latestBlockIdRef.current === targetBlockId) {
+                              setConfidence(lvl);
+                            }
                           })
-                          .finally(() => setBusy(false));
+                          .finally(() => {
+                            if (latestBlockIdRef.current === targetBlockId) {
+                              setBusy(false);
+                            }
+                          });
                       }}
                     >
                       {selected && <Check size={11} />}

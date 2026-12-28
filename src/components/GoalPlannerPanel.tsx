@@ -156,6 +156,7 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
   };
 
   const handleApplyTargetDays = () => {
+    if (busy) return;
     const n = Math.round(Number(daysDraft));
     if (!Number.isFinite(n) || n < 1 || n > 730) {
       setDaysError('Enter a whole number between 1 and 730 days.');

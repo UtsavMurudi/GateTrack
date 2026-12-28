@@ -39,7 +39,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={busy ? () => {} : onClose}
       title={title}
       code={danger ? 'CONFIRM ACTION' : 'CONFIRM'}
       status={danger ? 'red' : 'amber'}

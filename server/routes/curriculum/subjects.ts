@@ -172,15 +172,17 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
     res.status(400).json({ error: 'sections array is required.' });
     return;
   }
+  const parsedHoursByIndex: Array<number | undefined> = [];
   for (const incoming of body.sections) {
-    if (
-      incoming.targetHours !== undefined &&
-      (!Number.isFinite(Number(incoming.targetHours)) ||
-        Number(incoming.targetHours) < 0 ||
-        Number(incoming.targetHours) > 2000)
-    ) {
-      res.status(400).json({ error: 'targetHours must be a number between 0 and 2000.' });
-      return;
+    if (incoming.targetHours !== undefined) {
+      const parsedHours = parseFiniteFloat(incoming.targetHours, 0, 2000, false);
+      if (parsedHours === null) {
+        res.status(400).json({ error: 'targetHours must be a number between 0 and 2000.' });
+        return;
+      }
+      parsedHoursByIndex.push(parsedHours);
+    } else {
+      parsedHoursByIndex.push(undefined);
     }
   }
   const updated = mutateDatabase((db) => {
@@ -189,13 +191,15 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
     const sections: SubjectPlanSection[] = Array.isArray(subj.planSections)
       ? [...subj.planSections]
       : [];
-    for (const incoming of body.sections!) {
+    for (let i = 0; i < body.sections!.length; i += 1) {
+      const incoming = body.sections![i];
+      const parsedHours = parsedHoursByIndex[i];
       const existing = incoming.id ? sections.find((section) => section.id === incoming.id) : undefined;
       if (existing) {
         const cleanLabel = cleanTrimmedString(incoming.label);
         if (cleanLabel) existing.label = cleanLabel;
-        if (incoming.targetHours !== undefined) {
-          existing.targetHours = Math.round(Number(incoming.targetHours) * 100) / 100;
+        if (parsedHours !== undefined) {
+          existing.targetHours = Math.round(parsedHours * 100) / 100;
         }
         if (incoming.sourceFile !== undefined) existing.sourceFile = cleanTrimmedString(incoming.sourceFile);
         if (Array.isArray(incoming.chapterIds)) {
@@ -204,7 +208,7 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
               typeof chapterId === 'string' && subj.chapters.some((chapter) => chapter.id === chapterId),
           );
         }
-      } else if (incoming.id && cleanTrimmedString(incoming.label) && incoming.targetHours !== undefined) {
+      } else if (incoming.id && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
         const chapterIds = Array.isArray(incoming.chapterIds)
           ? incoming.chapterIds.filter(
               (chapterId): chapterId is string =>
@@ -215,7 +219,7 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
         sections.push({
           id: incoming.id,
           label: cleanTrimmedString(incoming.label)!,
-          targetHours: Math.round(Number(incoming.targetHours) * 100) / 100,
+          targetHours: Math.round(parsedHours * 100) / 100,
           sourceFile: cleanTrimmedString(incoming.sourceFile),
           chapterIds,
         });

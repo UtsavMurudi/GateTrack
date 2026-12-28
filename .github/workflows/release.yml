@@ -43,10 +43,39 @@ jobs:
 
           $zip = "release/GateTrack-$tag-win-portable.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
-          Write-Output "Built $zip"
+          $sha = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  GateTrack-$tag-win-portable.zip" | Set-Content -Path "$zip.sha256" -NoNewline -Encoding ascii
+          Write-Output "Built $zip (sha256:$sha)"
+          "ASSET_SHA256=sha256:$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: release/GateTrack-*-win-portable.zip
+          files: |
+            release/GateTrack-*-win-portable.zip
+            release/GateTrack-*-win-portable.zip.sha256
+
+      - name: Verify portable release asset exposes matching sha256 digest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $expected = $env:ASSET_SHA256.ToLowerInvariant()
+          if ($expected -notmatch '^sha256:[0-9a-f]{64}$') {
+            throw "Invalid computed digest: $expected"
+          }
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object { $_.name -eq "GateTrack-$tag-win-portable.zip" } | Select-Object -First 1
+          if (-not $asset) {
+            throw "Portable release asset GateTrack-$tag-win-portable.zip not found on release $tag."
+          }
+          $actual = if ($asset.digest) { $asset.digest.ToLowerInvariant() } else { "" }
+          if ($actual -notmatch '^sha256:[0-9a-f]{64}$') {
+            throw "Portable release asset is missing a valid sha256 digest (got '$actual'). apply-update.mjs fails closed without it."
+          }
+          if ($actual -ne $expected) {
+            throw "Release asset digest mismatch: expected $expected, got $actual."
+          }
+          Write-Output "Verified release asset digest: $actual"

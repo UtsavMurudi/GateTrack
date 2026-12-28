@@ -20,6 +20,7 @@ export interface DppsPanelProps {
   dppEditDraft: DppEditDraft;
   dppActualDrafts: Record<string, string>;
   savedFlashId: string | null;
+  busyKeys?: Set<string>;
   newDppTitle: string;
   newDppTag: string;
   newDppDate: string;
@@ -50,6 +51,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
   dppEditDraft,
   dppActualDrafts,
   savedFlashId,
+  busyKeys,
   newDppTitle,
   newDppTag,
   newDppDate,
@@ -155,7 +157,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
                 <ActionButton
                   size="sm"
                   status="olive"
-                  disabled={!dppEditDraft.title.trim()}
+                  disabled={!dppEditDraft.title.trim() || Boolean(busyKeys?.has(`dpp:${dpp.id}`))}
                   onClick={() => onSaveDppEdit(dpp)}
                 >
                   <Save size={12} />
@@ -173,6 +175,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
                 type="button"
                 className={`ui-checkbox hit-expand ${dpp.completed ? 'ui-checkbox-checked' : ''}`}
                 aria-label={`Toggle ${dpp.title}`}
+                disabled={Boolean(busyKeys?.has(`dpp:${dpp.id}`))}
                 onClick={() => onToggleDpp(dpp)}
               >
                 {dpp.completed && <Check size={12} strokeWidth={3} className="check-morph" />}
@@ -233,6 +236,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
                 variant="ghost"
                 size="sm"
                 className="hit-expand"
+                disabled={Boolean(busyKeys?.has(`dpp:${dpp.id}`))}
                 onClick={() => onDeleteDpp(dpp)}
                 aria-label={`Delete DPP ${dpp.title}`}
               >
@@ -292,7 +296,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
             onChange={(e) => onNewDppSyllabusChange(e.target.value)}
           />
         </div>
-        <ActionButton type="submit" size="sm" variant="primary" disabled={!newDppTitle.trim()}>
+        <ActionButton type="submit" size="sm" variant="primary" disabled={!newDppTitle.trim() || Boolean(busyKeys?.has('dpp-add'))}>
           <Plus size={13} />
           Add DPP
         </ActionButton>

@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import type {
   StudyClockGap,
   StudyClockInterval,
@@ -44,6 +44,10 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
 }) => {
   const [tapeHover, setTapeHover] = useState<TapeSelection | null>(null);
   const hatchId = useId();
+
+  useEffect(() => {
+    setTapeHover(null);
+  }, [date, report]);
 
   const renderTimingTape = (data: StudyClockResponse) => {
     const svgW = 960;

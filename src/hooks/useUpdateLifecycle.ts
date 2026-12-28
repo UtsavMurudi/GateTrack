@@ -33,9 +33,20 @@ export function useUpdateLifecycle(notify: NotifyFn) {
   });
   const updatingStartedAtRef = useRef<string | null>(readStringPref(UPDATING_STARTED_AT_KEY));
   const hasCheckedUpdateResumeRef = useRef(false);
+  const reloadTimerRef = useRef<number | null>(null);
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() =>
     readStringPref(DISMISSED_UPDATE_KEY),
   );
+
+  // Clean up any pending post-update reload timer only on unmount.
+  useEffect(() => {
+    return () => {
+      if (reloadTimerRef.current !== null) {
+        window.clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const checkForUpdates = useCallback(
     async (force = false) => {
@@ -139,7 +150,6 @@ export function useUpdateLifecycle(notify: NotifyFn) {
     if (!updatingTarget) return;
     let cancelled = false;
     let sawRestartGap = false;
-    let reloadTimer: number | null = null;
     const pollBeganAt = Date.now();
     const stuckTimer = window.setTimeout(() => {
       if (!cancelled) setUpdatePollStuck(true);
@@ -165,9 +175,12 @@ export function useUpdateLifecycle(notify: NotifyFn) {
         setUpdateJob(job);
 
         if (job.state === 'done') {
+          const version = job.targetVersion ?? updatingTarget;
           clearUpdatingTracking();
-          notify(`Updated to v${job.targetVersion ?? updatingTarget}! Reloading…`, 'olive');
-          reloadTimer = window.setTimeout(() => {
+          notify(`Updated to v${version}! Reloading…`, 'olive');
+          if (reloadTimerRef.current !== null) window.clearTimeout(reloadTimerRef.current);
+          reloadTimerRef.current = window.setTimeout(() => {
+            reloadTimerRef.current = null;
             window.location.reload();
           }, 900);
           return;
@@ -201,15 +214,14 @@ export function useUpdateLifecycle(notify: NotifyFn) {
       cancelled = true;
       window.clearInterval(interval);
       window.clearTimeout(stuckTimer);
-      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
     };
   }, [updatingTarget, clearUpdatingTracking, notify]);
 
   // Resume tracking once on mount if the server is already mid-update or has a persisted error.
   useEffect(() => {
+    if (updatingTarget) return;
     if (hasCheckedUpdateResumeRef.current) return;
     hasCheckedUpdateResumeRef.current = true;
-    if (updatingTarget) return;
     let active = true;
     void api
       .get<UpdateJobStatus>('/settings/update/status')
@@ -231,6 +243,7 @@ export function useUpdateLifecycle(notify: NotifyFn) {
       });
     return () => {
       active = false;
+      hasCheckedUpdateResumeRef.current = false;
     };
   }, [updatingTarget, clearUpdatingTracking]);
 

@@ -155,6 +155,12 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         pyqTarget: nextTarget,
       });
       await onRefresh();
+      setTargetDrafts((prev) => {
+        if (!(subject.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[subject.id];
+        return next;
+      });
       onNotify(`Updated ${subject.code} PYQ target to ${nextTarget}.`, 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update target.', 'red');

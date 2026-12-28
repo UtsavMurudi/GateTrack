@@ -1,6 +1,16 @@
 import type { CloseDayLectureOverride, ScheduledBlock } from '@shared/types';
 
 /**
+ * Parses a positive minute override string, falling back when blank, non-positive, or non-finite.
+ */
+export function parsePositiveMinutesOrFallback(raw: string | undefined, fallback: number): number {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return fallback;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n)) : fallback;
+}
+
+/**
  * Builds Close Day blockOverrides without stamping plannedMinutes onto unfinished blocks.
  */
 export function buildCloseDayOverrides(
@@ -15,7 +25,7 @@ export function buildCloseDayOverrides(
     if (showOverrides) {
       return {
         blockId: b.id,
-        actualMinutes: Math.max(1, Math.round(Number(blockMinutes[b.id]) || b.plannedMinutes)),
+        actualMinutes: parsePositiveMinutesOrFallback(blockMinutes[b.id], b.plannedMinutes),
         completed: true,
       };
     }

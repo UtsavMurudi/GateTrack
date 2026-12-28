@@ -87,6 +87,7 @@ export function buildWrappedSummary(
   let totalDpps = 0;
   let totalPyqs = 0;
   const activeDatesInPeriod = new Set<string>(sessions.map((s) => s.date));
+  const fallbackMinutesByDate = new Map<string, number>();
 
   for (const subj of db.subjects) {
     for (const ch of subj.chapters ?? []) {
@@ -96,11 +97,15 @@ export function buildWrappedSummary(
         if (!inRange(d, start, end)) continue;
         totalLectures += 1;
         activeDatesInPeriod.add(d!);
+        const lecMins = lec.actualMinutes ?? lec.durationMinutes ?? 0;
+        if (totalMinutes === 0) {
+          fallbackMinutesByDate.set(d!, (fallbackMinutesByDate.get(d!) ?? 0) + lecMins);
+        }
         const a = ensureAgg(subj.id);
         if (a) {
           a.lecturesDone += 1;
           if (totalMinutes === 0) {
-            a.minutes += lec.actualMinutes ?? lec.durationMinutes ?? 0;
+            a.minutes += lecMins;
           }
         }
       }
@@ -150,7 +155,15 @@ export function buildWrappedSummary(
     const first = entries[0];
     const last = entries[entries.length - 1];
     const prevStab = first.prevFsrs?.stability ?? first.prevIntervalDays ?? 0;
-    const curStab = rev.fsrs?.stability ?? last.nextIntervalDays ?? prevStab;
+    const allHistory = rev.history ?? [];
+    const lastGlobalIdx = allHistory.indexOf(last);
+    const nextAfterPeriod =
+      lastGlobalIdx !== -1 && lastGlobalIdx < allHistory.length - 1
+        ? allHistory[lastGlobalIdx + 1]
+        : undefined;
+    const curStab = nextAfterPeriod
+      ? (nextAfterPeriod.prevFsrs?.stability ?? last.nextIntervalDays ?? prevStab)
+      : (rev.fsrs?.stability ?? last.nextIntervalDays ?? prevStab);
     const gain = curStab - prevStab;
     if (gain > bestGain && curStab > 0) {
       bestGain = gain;
@@ -197,8 +210,14 @@ export function buildWrappedSummary(
 
   // Build timeframe-specific miniBreakdown so Month / Quarter / Year show distinct scopes
   const minutesByDate = new Map<string, number>();
-  for (const s of sessions) {
-    minutesByDate.set(s.date, (minutesByDate.get(s.date) ?? 0) + s.durationMinutes);
+  if (totalMinutes > 0) {
+    for (const s of sessions) {
+      minutesByDate.set(s.date, (minutesByDate.get(s.date) ?? 0) + s.durationMinutes);
+    }
+  } else {
+    for (const [d, mins] of fallbackMinutesByDate) {
+      minutesByDate.set(d, mins);
+    }
   }
   const actionsByDate = new Map<string, number>();
   for (const d of activeDatesInPeriod) actionsByDate.set(d, (actionsByDate.get(d) ?? 0) + 1);

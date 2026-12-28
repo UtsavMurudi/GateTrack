@@ -24,6 +24,7 @@ interface SyncAuditEntry {
 
 export interface GateGrindSyncCardProps {
   refreshToken: number;
+  restoreBusy?: boolean;
   onRefresh: () => Promise<void>;
   onDataChanged: () => Promise<void>;
   onRestoreBackup: (filename: string) => Promise<void>;
@@ -32,6 +33,7 @@ export interface GateGrindSyncCardProps {
 
 export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
   refreshToken,
+  restoreBusy = false,
   onRefresh,
   onDataChanged,
   onRestoreBackup,
@@ -42,20 +44,24 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
   const [canary, setCanary] = useState<CanaryHealth | null>(null);
   const [syncAudit, setSyncAudit] = useState<SyncAuditEntry[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [statusWarning, setStatusWarning] = useState<string | null>(null);
 
   const loadSyncState = useCallback(async () => {
-    try {
-      const [cRes, aRes, ggRes] = await Promise.all([
-        api.get<CanaryHealth>('/sync/gategrind/canary'),
-        api.get<{ entries: SyncAuditEntry[] }>('/sync/audit'),
-        api.get<GateGrindDirectStatus>('/sync/gategrind/status'),
-      ]);
-      setCanary(cRes);
-      setSyncAudit(aRes.entries ?? []);
-      setGgStatus(ggRes);
-    } catch {
-      // Ignore offline sync status errors
-    }
+    const [cRes, aRes, ggRes] = await Promise.allSettled([
+      api.get<CanaryHealth>('/sync/gategrind/canary'),
+      api.get<{ entries: SyncAuditEntry[] }>('/sync/audit'),
+      api.get<GateGrindDirectStatus>('/sync/gategrind/status'),
+    ]);
+    const failed: string[] = [];
+    if (cRes.status === 'fulfilled') setCanary(cRes.value);
+    else failed.push('canary');
+    if (aRes.status === 'fulfilled') setSyncAudit(aRes.value.entries ?? []);
+    else failed.push('audit log');
+    if (ggRes.status === 'fulfilled') setGgStatus(ggRes.value);
+    else failed.push('sync status');
+    setStatusWarning(
+      failed.length > 0 ? `Could not refresh GATE Grind ${failed.join(', ')}.` : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -183,6 +189,11 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
                 Last synced: {formatLocalDateTime(ggStatus.lastSyncedAt)}
               </span>
             )}
+            {statusWarning && (
+              <span className="font-mono-tech text-amber" style={{ fontSize: '10px', lineHeight: 1.4 }}>
+                {statusWarning}
+              </span>
+            )}
           </div>
         </PanelFrame>
 
@@ -219,6 +230,7 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
                   <ActionButton
                     size="sm"
                     variant="ghost"
+                    disabled={restoreBusy}
                     onClick={() => void onRestoreBackup(entry.snapshotBackupFilename!)}
                   >
                     Rollback

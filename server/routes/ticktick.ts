@@ -17,7 +17,8 @@ import {
 } from '../services/ticktick.js';
 
 const VALID_CLOCK_RANGES: StudyClockRange[] = ['week', '30d', 'all'];
-const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision'];
+const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
+const syncedWindowAt = new Map<string, number>();
 
 export const ticktickRouter = Router();
 
@@ -70,9 +71,13 @@ ticktickRouter.get('/focus', async (req, res) => {
     return;
   }
 
-  // Only call live API on explicit refresh or when cache is empty/stale (> 5 min)
+  // Only call live API on explicit refresh or when this date window is empty/stale (> 5 min)
+  const fromDate = addDays(date, -6);
+  const windowKey = `${fromDate}:${date}`;
   const lastMs = db.ticktickCache.lastSyncedAt ? Date.parse(db.ticktickCache.lastSyncedAt) : 0;
-  const shouldFetch = refresh || Date.now() - lastMs > 5 * 60_000;
+  if (lastMs === 0) syncedWindowAt.clear();
+  const windowMs = lastMs > 0 ? (syncedWindowAt.get(windowKey) ?? 0) : 0;
+  const shouldFetch = refresh || Date.now() - windowMs > 5 * 60_000;
 
   if (!shouldFetch) {
     res.json(buildTickTickFocusResponse(db, date, 'cache'));
@@ -80,7 +85,6 @@ ticktickRouter.get('/focus', async (req, res) => {
   }
 
   try {
-    const fromDate = addDays(date, -6);
     const live = await fetchTickTickFocusRecords(
       token,
       fromDate,
@@ -89,7 +93,7 @@ ticktickRouter.get('/focus', async (req, res) => {
       db.ticktickCache.taskTitles,
     );
     const payload = mutateDatabase((mut) => {
-      mut.ticktickCache.taskTitles = live.taskTitles;
+      mut.ticktickCache.taskTitles = { ...mut.ticktickCache.taskTitles, ...live.taskTitles };
       mut.ticktickCache.sessions = mergeTickTickSessions(
         mut.ticktickCache.sessions,
         live.sessions,
@@ -99,6 +103,7 @@ ticktickRouter.get('/focus', async (req, res) => {
       const nowIso = new Date().toISOString();
       mut.ticktickCache.lastSyncedAt = nowIso;
       mut.meta.lastTickTickSyncAt = nowIso;
+      syncedWindowAt.set(windowKey, Date.now());
       return buildTickTickFocusResponse(mut, date, 'live');
     });
     res.json(payload);
@@ -106,7 +111,7 @@ ticktickRouter.get('/focus', async (req, res) => {
     const message = err instanceof Error ? err.message : 'Unable to reach TickTick Open API.';
     res.json(
       buildTickTickFocusResponse(
-        db,
+        getDatabase(),
         date,
         'cache_fallback',
         `${message} Serving cached sessions.`,
@@ -123,6 +128,10 @@ ticktickRouter.post('/assign', (req, res) => {
   };
   if (!sessionId) {
     res.status(400).json({ error: 'sessionId is required.' });
+    return;
+  }
+  if (date !== undefined && date !== '' && !isValidIsoDate(date)) {
+    res.status(400).json({ error: 'date must be a valid YYYY-MM-DD date.' });
     return;
   }
 

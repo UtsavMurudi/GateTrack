@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ConfidenceLevel,
   EnrichedRevisionRow,
@@ -67,9 +67,27 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [dateDrafts, setDateDrafts] = useState<
     Record<string, { completedDate: string; lastRevisedDate: string; reviewDate: string }>
   >({});
-  const [historyDrafts, setHistoryDrafts] = useState<Record<string, string>>({});
+  const [historyDrafts, setHistoryDrafts] = useState<
+    Record<string, { value: string; originalDate: string }>
+  >({});
   const [focusDateRowId, setFocusDateRowId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyRowIds, setBusyRowIds] = useState<Set<string>>(() => new Set());
+  const inFlightRowsRef = useRef<Set<string>>(new Set());
+
+  const startRowBusy = (rowId: string): boolean => {
+    if (inFlightRowsRef.current.has(rowId)) return false;
+    inFlightRowsRef.current.add(rowId);
+    setBusyRowIds(new Set(inFlightRowsRef.current));
+    setBusyId(rowId);
+    return true;
+  };
+
+  const endRowBusy = (rowId: string) => {
+    inFlightRowsRef.current.delete(rowId);
+    setBusyRowIds(new Set(inFlightRowsRef.current));
+    setBusyId((prev) => (prev === rowId ? null : prev));
+  };
   const [pendingReview, setPendingReview] = useState<{
     id: string;
     confidence: ConfidenceLevel;
@@ -136,6 +154,37 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     }
   }, [effectiveToday, addDateTouched]);
 
+  const historySignature = useMemo(
+    () =>
+      rows
+        .map((r) => `${r.id}:${(r.history ?? []).length}:${(r.history ?? []).map((h) => h.date).join(',')}`)
+        .join('|'),
+    [rows],
+  );
+
+  // Drop stale index-based history drafts whenever a row's history array shifts (CV-12).
+  useEffect(() => {
+    setHistoryDrafts((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.length === 0) return prev;
+      let changed = false;
+      const next: Record<string, { value: string; originalDate: string }> = {};
+      for (const k of keys) {
+        const sepIdx = k.lastIndexOf(':');
+        const rId = sepIdx >= 0 ? k.slice(0, sepIdx) : k;
+        const idx = sepIdx >= 0 ? Number(k.slice(sepIdx + 1)) : -1;
+        const row = rows.find((r) => r.id === rId);
+        const entry = row?.history?.[idx];
+        if (entry && entry.date === prev[k].originalDate) {
+          next[k] = prev[k];
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [historySignature, rows]);
+
   useEffect(() => {
     if (!focusDateRowId || !expandedIds.has(focusDateRowId)) return;
     const el = document.getElementById(`rev-completed-${focusDateRowId}`);
@@ -197,7 +246,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     if (completedChanged) payload.completedDate = draft.completedDate;
     if (lastRevisedChanged) payload.lastRevisedDate = draft.lastRevisedDate;
 
-    setBusyId(`dates:${row.id}`);
+    if (!startRowBusy(row.id)) return;
     try {
       await api.patch(`/revision/${row.id}`, payload);
       setDateDrafts((prev) => {
@@ -210,18 +259,30 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update dates.', 'red');
     } finally {
-      setBusyId(null);
+      endRowBusy(row.id);
     }
   };
 
   const handleSaveHistoryDate = async (row: EnrichedRevisionRow, index: number) => {
     const key = `${row.id}:${index}`;
-    const nextDate = historyDrafts[key] ?? row.history[index]?.date ?? '';
+    const entry = row.history[index];
+    const draft = historyDrafts[key];
+    if (!entry) return;
+    if (draft && draft.originalDate !== entry.date) {
+      setHistoryDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      onNotify('Revision history changed — please review and save again.', 'amber');
+      return;
+    }
+    const nextDate = draft?.value ?? entry.date;
     if (!isIsoDateInput(nextDate)) {
       onNotify('Please enter a valid YYYY-MM-DD history date.', 'red');
       return;
     }
-    setBusyId(`hist:${key}`);
+    if (!startRowBusy(row.id)) return;
     try {
       await api.patch(`/revision/${row.id}`, {
         historyDateUpdate: { index, date: nextDate },
@@ -236,7 +297,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update history date.', 'red');
     } finally {
-      setBusyId(null);
+      endRowBusy(row.id);
     }
   };
 
@@ -258,7 +319,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       onNotify('Please enter a valid YYYY-MM-DD review date.', 'red');
       return;
     }
-    setBusyId(row.id);
+    if (!startRowBusy(row.id)) return;
     setPendingReview({ id: row.id, confidence: nextConf });
     try {
       const payload: { confidence: ConfidenceLevel; date?: string } = { confidence: nextConf };
@@ -284,7 +345,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to log revision.', 'red');
     } finally {
-      setBusyId(null);
+      endRowBusy(row.id);
       setPendingReview(null);
     }
   };
@@ -321,6 +382,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   };
 
   const handleDelete = async (row: EnrichedRevisionRow) => {
+    if (!startRowBusy(row.id)) return;
     try {
       await api.delete(`/revision/${row.id}`);
       await onRefresh();
@@ -341,6 +403,8 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to remove row.', 'red');
+    } finally {
+      endRowBusy(row.id);
     }
   };
 
@@ -457,6 +521,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         effectiveToday={effectiveToday}
         gateGrindSnapshot={gateGrindSnapshot}
         busyId={busyId}
+        rowBusy={nextDueRow ? busyRowIds.has(nextDueRow.id) : false}
         pendingReview={pendingReview}
         onReview={(row, level) => void handleReview(row, level)}
         onExpandRow={(id) =>
@@ -828,7 +893,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                                     type="button"
                                     className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
                                     aria-pressed={isSelected}
-                                    disabled={busyId === row.id}
+                                    disabled={busyRowIds.has(row.id)}
                                     onClick={() => void handleReview(row, opt.level)}
                                     title={gradeTooltip(row, opt)}
                                     style={{ padding: '0 7px', fontSize: '10.5px', gap: '3px' }}
@@ -845,6 +910,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                               size="sm"
                               variant="ghost"
                               className="hit-expand"
+                              disabled={busyRowIds.has(row.id)}
                               onClick={() => void handleDelete(row)}
                               aria-label={`Remove ${row.chapterTitle}`}
                             >
@@ -862,11 +928,15 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                             historyDrafts={historyDrafts}
                             rowLists={rowLists}
                             busyId={busyId}
+                            rowBusy={busyRowIds.has(row.id)}
                             onUpdateRowDraft={updateRowDraft}
                             onSaveDates={(r) => void handleSaveDates(r)}
                             onReview={(r, level, reviewDate) => void handleReview(r, level, reviewDate)}
-                            onChangeHistoryDraft={(key, value) =>
-                              setHistoryDrafts((prev) => ({ ...prev, [key]: value }))
+                            onChangeHistoryDraft={(key, value, originalDate) =>
+                              setHistoryDrafts((prev) => ({
+                                ...prev,
+                                [key]: { value, originalDate },
+                              }))
                             }
                             onSaveHistoryDate={(r, idx) => void handleSaveHistoryDate(r, idx)}
                           />

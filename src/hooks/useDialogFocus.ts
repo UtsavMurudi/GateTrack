@@ -15,6 +15,8 @@ export function useDialogFocus(
 ): React.RefObject<HTMLDivElement | null> {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -23,8 +25,8 @@ export function useDialogFocus(
       ? document.activeElement
       : null;
 
-    const container = containerRef.current;
     const focusTimer = window.setTimeout(() => {
+      const container = containerRef.current;
       if (!container) return;
       if (container.contains(document.activeElement)) return;
       const focusables = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
@@ -38,9 +40,10 @@ export function useDialogFocus(
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
+      const container = containerRef.current;
       if (event.key !== 'Tab' || !container) return;
 
       const focusables = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
@@ -72,7 +75,7 @@ export function useDialogFocus(
         restoreRef.current.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   return containerRef;
 }

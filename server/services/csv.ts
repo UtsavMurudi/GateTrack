@@ -1,8 +1,8 @@
-const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX_RE = /^[\s=+\-@]/;
 
 /**
  * Neutralizes spreadsheet formula injection (Excel/Sheets evaluate cells starting
- * with =, +, -, @, tab, or CR as formulas).
+ * with =, +, -, @, or leading whitespace followed by formula tokens as formulas).
  */
 export function sanitizeSpreadsheetCell(value: unknown): string {
   const str = String(value ?? '');

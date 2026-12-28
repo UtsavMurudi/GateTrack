@@ -169,7 +169,9 @@ export function rebalanceSubjectDurations(
       .flatMap((chapter) => [...chapter.lectures].sort((a, b) => a.order - b.order));
     const completed = lectures.filter((lecture) => lecture.completed);
     const incomplete = lectures.filter((lecture) => !lecture.completed);
-    const targetMinutes = Math.max(0, Math.round(Number(section.targetHours) * 60));
+    const rawTargetHours = Number(section.targetHours);
+    if (!Number.isFinite(rawTargetHours) || rawTargetHours < 0) continue;
+    const targetMinutes = Math.max(0, Math.round(rawTargetHours * 60));
     const fixedMinutes = completed.reduce((sum, lecture) => sum + lecture.durationMinutes, 0);
 
     let sectionChanged = 0;
@@ -212,10 +214,10 @@ export function rebalanceSubjectDurations(
 }
 
 export function getSubjectTargetMinutes(subject: Subject): number {
-  return (subject.planSections ?? []).reduce(
-    (sum, section) => sum + Math.max(0, Math.round(Number(section.targetHours) * 60)),
-    0,
-  );
+  return (subject.planSections ?? []).reduce((sum, section) => {
+    const rawHours = Number(section.targetHours);
+    return Number.isFinite(rawHours) && rawHours > 0 ? sum + Math.round(rawHours * 60) : sum;
+  }, 0);
 }
 
 function ensureBatchBinding(subject: Subject): void {

@@ -99,6 +99,7 @@ export const StudyRidgelineChart: React.FC<StudyRidgelineChartProps> = ({
     const svg = e.currentTarget.ownerSVGElement;
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const viewX = ((e.clientX - rect.left) / rect.width) * svgW;
     const rawH = startH + Math.round(((viewX - padL) / plotW) * (hourCount - 1));
     const hour = Math.max(startH, Math.min(endH, rawH));

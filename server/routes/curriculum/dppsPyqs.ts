@@ -92,8 +92,13 @@ curriculumDppsPyqsRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) =>
     if (body.originTag !== undefined) item.originTag = cleanTrimmedString(body.originTag);
     if (body.chapterId !== undefined) item.chapterId = cleanTrimmedString(body.chapterId);
     if (body.completed !== undefined) {
+      const wasCompleted = Boolean(item.completed);
       item.completed = Boolean(body.completed);
-      item.completedAt = item.completed ? new Date().toISOString() : undefined;
+      item.completedAt = item.completed
+        ? wasCompleted
+          ? (item.completedAt ?? new Date().toISOString())
+          : new Date().toISOString()
+        : undefined;
     }
     if (
       body.actualMinutes !== undefined ||

@@ -16,6 +16,7 @@ import {
   recomputeDayTotals,
   removeBlockFromDate,
   reopenDay,
+  syncBlocksForEntity,
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { addDays } from '../services/spacedRepetition.js';
@@ -296,6 +297,7 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
       status,
       updateActualMinutes: actualMinutes !== undefined,
       confidence,
+      syncOtherPlans: syncBlocksForEntity,
     });
 
     // Notice: we NEVER re-pack today's frozen plan here!
@@ -379,7 +381,10 @@ timetableRouter.post('/days/:date/reopen', (req, res) => {
     return;
   }
   try {
-    const result = mutateDatabase((db) => reopenDay(db, req.params.date, 14));
+    const result = mutateDatabase((db) => {
+      const today = getTodayLocal(db.settings.timezoneOffset);
+      return reopenDay(db, req.params.date, 14, today);
+    });
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reopen day.' });

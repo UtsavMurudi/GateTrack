@@ -10,7 +10,7 @@ import type {
   UpdateJobState,
   UpdateJobStatus,
 } from '../types.js';
-import { writeFileDurable } from './fsUtils.js';
+import { acquireExclusiveLockFile, writeFileDurable } from './fsUtils.js';
 
 export const GITHUB_REPO = 'UtsavMurudi/GateTrack';
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
@@ -68,10 +68,35 @@ export interface CheckForUpdatesOptions {
 
 let cachedEntry: CacheEntry | null = null;
 let inFlightPromise: Promise<UpdateCheckStatus> | null = null;
+let checkGeneration = 0;
+const activeTriggerDataDirs = new Set<string>();
 
 export function clearUpdateCheckCache(): void {
   cachedEntry = null;
   inFlightPromise = null;
+  checkGeneration += 1;
+}
+
+export function getUpdateLockPath(dataDir: string): string {
+  return path.join(dataDir, 'update.lock');
+}
+
+function acquireUpdateLock(dataDir: string): { ok: true; lockPath: string } | { ok: false } {
+  const lockPath = getUpdateLockPath(dataDir);
+  const acquired = acquireExclusiveLockFile(
+    lockPath,
+    JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }),
+    ACTIVE_JOB_STALE_MS,
+  );
+  return acquired ? { ok: true, lockPath } : { ok: false };
+}
+
+function releaseUpdateLock(lockPath: string): void {
+  try {
+    fs.rmSync(lockPath, { force: true });
+  } catch {
+    // Best-effort lock cleanup
+  }
 }
 
 export function getAppRoot(): string {
@@ -278,7 +303,10 @@ export async function checkForUpdates(
     return inFlightPromise;
   }
 
+  const generation = isDefaultCall ? ++checkGeneration : -1;
+
   const run = async (): Promise<UpdateCheckStatus> => {
+    const isLatest = () => isDefaultCall && generation === checkGeneration;
     const checkedAt = new Date(nowFn()).toISOString();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -309,7 +337,7 @@ export async function checkForUpdates(
                 ? 'GitHub API rate limit reached. Try again later.'
                 : `GitHub returned HTTP ${res.status}.`,
         };
-        if (isDefaultCall) {
+        if (isLatest()) {
           cachedEntry = { status, expiresAt: nowFn() + ERROR_CACHE_TTL_MS };
         }
         return status;
@@ -327,7 +355,7 @@ export async function checkForUpdates(
           checkedAt,
           source: 'live',
         };
-        if (isDefaultCall) {
+        if (isLatest()) {
           cachedEntry = { status, expiresAt: nowFn() + SUCCESS_CACHE_TTL_MS };
         }
         return status;
@@ -358,7 +386,7 @@ export async function checkForUpdates(
         checkedAt,
         source: 'live',
       };
-      if (isDefaultCall) {
+      if (isLatest()) {
         cachedEntry = { status, expiresAt: nowFn() + SUCCESS_CACHE_TTL_MS };
       }
       return status;
@@ -377,13 +405,13 @@ export async function checkForUpdates(
           ? 'Timed out while checking GitHub Releases.'
           : 'Could not reach GitHub Releases (offline or network blocked).',
       };
-      if (isDefaultCall) {
+      if (isLatest()) {
         cachedEntry = { status, expiresAt: nowFn() + ERROR_CACHE_TTL_MS };
       }
       return status;
     } finally {
       clearTimeout(timer);
-      if (isDefaultCall) {
+      if (isLatest()) {
         inFlightPromise = null;
       }
     }
@@ -462,6 +490,7 @@ export function dismissUpdateJobStatus(
   const statusPath = getUpdateStatusPath(dataDir);
   try {
     fs.rmSync(statusPath, { force: true });
+    releaseUpdateLock(getUpdateLockPath(dataDir));
   } catch {
     // Best-effort clear; if file couldn't be removed, report failure cleanly.
     return {
@@ -535,8 +564,9 @@ export async function triggerSelfUpdate(
   options: TriggerUpdateOptions,
 ): Promise<TriggerUpdateResult> {
   const repoRoot = options.repoRoot ?? getAppRoot();
+  const dataDirKey = path.resolve(options.dataDir);
   const currentJob = readUpdateJobStatus(options.dataDir);
-  if (isUpdateJobActive(currentJob)) {
+  if (isUpdateJobActive(currentJob) || activeTriggerDataDirs.has(dataDirKey)) {
     return {
       httpStatus: 409,
       body: { error: 'An update is already in progress.', status: currentJob },
@@ -544,151 +574,173 @@ export async function triggerSelfUpdate(
     };
   }
 
-  const check = await checkForUpdates({
-    ...options.checkOptions,
-    repoRoot,
-    force: true,
-  });
-
-  if (check.source === 'error') {
-    return {
-      httpStatus: 503,
-      body: { error: check.error ?? 'Could not check GitHub Releases.' },
-      shouldExitServer: false,
-    };
-  }
-  if (!check.updateAvailable || !check.latestVersion) {
-    return {
-      httpStatus: 409,
-      body: { error: `Already up to date on v${check.currentVersion}.` },
-      shouldExitServer: false,
-    };
-  }
-  if (!check.autoUpdateSupported) {
-    return {
-      httpStatus: 400,
-      body: { error: check.autoUpdateReason ?? 'One-click update is not supported for this install.' },
-      shouldExitServer: false,
-    };
-  }
-
-  if (check.installMode === 'git') {
-    const preflight = preflightGitUpdate(repoRoot);
-    if (!preflight.ok) {
+  activeTriggerDataDirs.add(dataDirKey);
+  let lockPath: string | null = null;
+  let spawned = false;
+  try {
+    const acquired = acquireUpdateLock(options.dataDir);
+    if (!acquired.ok) {
       return {
         httpStatus: 409,
-        body: { error: preflight.error },
+        body: { error: 'An update is already in progress.', status: readUpdateJobStatus(options.dataDir) },
         shouldExitServer: false,
       };
     }
-  } else if (!check.assetUrl) {
-    return {
-      httpStatus: 400,
-      body: { error: 'No portable Windows zip asset found for the latest release.' },
-      shouldExitServer: false,
-    };
-  }
+    lockPath = acquired.lockPath;
 
-  const updaterSrc = path.join(repoRoot, 'scripts', 'apply-update.mjs');
-  if (!fs.existsSync(updaterSrc)) {
-    return {
-      httpStatus: 500,
-      body: { error: 'Missing scripts/apply-update.mjs updater script.' },
-      shouldExitServer: false,
-    };
-  }
+    const check = await checkForUpdates({
+      ...options.checkOptions,
+      repoRoot,
+      force: true,
+    });
 
-  const runId = randomUUID().slice(0, 8);
-  const tempScriptPath = path.join(os.tmpdir(), `gcc-apply-update-${runId}.mjs`);
-  const jobFilePath = path.join(os.tmpdir(), `gcc-update-job-${runId}.json`);
-  const nowIso = new Date().toISOString();
-
-  const initialStatus: UpdateJobStatus = {
-    state: 'starting',
-    mode: check.installMode,
-    currentVersion: check.currentVersion,
-    targetVersion: check.latestVersion,
-    message: `Preparing update to v${check.latestVersion}…`,
-    startedAt: nowIso,
-    updatedAt: nowIso,
-  };
-
-  const resolvedDataDirOverride =
-    options.gccDataDir !== undefined
-      ? options.gccDataDir
-      : process.env.GCC_DATA_DIR
-        ? path.resolve(process.env.GCC_DATA_DIR)
-        : null;
-  const resolvedEnvFileOverride =
-    options.gccEnvFile !== undefined
-      ? options.gccEnvFile
-      : process.env.GCC_ENV_FILE
-        ? path.resolve(process.env.GCC_ENV_FILE)
-        : null;
-
-  const jobPayload = {
-    appRoot: repoRoot,
-    dataDir: options.dataDir,
-    statusPath: getUpdateStatusPath(options.dataDir),
-    logPath: path.join(options.dataDir, 'update.log'),
-    parentPid: process.pid,
-    port: options.port,
-    gccDataDir: resolvedDataDirOverride,
-    gccEnvFile: resolvedEnvFileOverride,
-    mode: check.installMode,
-    currentVersion: check.currentVersion,
-    targetVersion: check.latestVersion,
-    assetUrl: check.assetUrl ?? null,
-    assetName: check.assetName ?? null,
-    assetDigest: check.assetDigest ?? null,
-    nodePath: process.execPath,
-    selfScriptPath: tempScriptPath,
-    jobFilePath,
-    startedAt: nowIso,
-  };
-
-  fs.copyFileSync(updaterSrc, tempScriptPath);
-  writeFileDurable(jobFilePath, JSON.stringify(jobPayload, null, 2));
-  writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(initialStatus, null, 2));
-
-  try {
-    if (options.spawnWorker) {
-      options.spawnWorker(tempScriptPath, jobFilePath);
-    } else {
-      const child = spawn(process.execPath, [tempScriptPath, jobFilePath], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-        cwd: os.tmpdir(),
-      });
-      child.unref();
+    if (check.source === 'error') {
+      return {
+        httpStatus: 503,
+        body: { error: check.error ?? 'Could not check GitHub Releases.' },
+        shouldExitServer: false,
+      };
     }
-  } catch (err) {
-    try { fs.rmSync(tempScriptPath, { force: true }); } catch {}
-    try { fs.rmSync(jobFilePath, { force: true }); } catch {}
-    const failedStatus: UpdateJobStatus = {
-      ...initialStatus,
-      state: 'error',
-      updatedAt: new Date().toISOString(),
-      error: err instanceof Error ? err.message : 'Failed to launch updater process.',
-      message: 'Could not start updater.',
-    };
-    writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(failedStatus, null, 2));
-    return {
-      httpStatus: 500,
-      body: { error: failedStatus.error, status: failedStatus },
-      shouldExitServer: false,
-    };
-  }
+    if (!check.updateAvailable || !check.latestVersion) {
+      return {
+        httpStatus: 409,
+        body: { error: `Already up to date on v${check.currentVersion}.` },
+        shouldExitServer: false,
+      };
+    }
+    if (!check.autoUpdateSupported) {
+      return {
+        httpStatus: 400,
+        body: { error: check.autoUpdateReason ?? 'One-click update is not supported for this install.' },
+        shouldExitServer: false,
+      };
+    }
 
-  return {
-    httpStatus: 202,
-    body: {
-      started: true,
-      targetVersion: check.latestVersion,
+    if (check.installMode === 'git') {
+      const preflight = preflightGitUpdate(repoRoot);
+      if (!preflight.ok) {
+        return {
+          httpStatus: 409,
+          body: { error: preflight.error },
+          shouldExitServer: false,
+        };
+      }
+    } else if (!check.assetUrl) {
+      return {
+        httpStatus: 400,
+        body: { error: 'No portable Windows zip asset found for the latest release.' },
+        shouldExitServer: false,
+      };
+    }
+
+    const updaterSrc = path.join(repoRoot, 'scripts', 'apply-update.mjs');
+    if (!fs.existsSync(updaterSrc)) {
+      return {
+        httpStatus: 500,
+        body: { error: 'Missing scripts/apply-update.mjs updater script.' },
+        shouldExitServer: false,
+      };
+    }
+
+    const runId = randomUUID().slice(0, 8);
+    const tempScriptPath = path.join(os.tmpdir(), `gcc-apply-update-${runId}.mjs`);
+    const jobFilePath = path.join(os.tmpdir(), `gcc-update-job-${runId}.json`);
+    const nowIso = new Date().toISOString();
+
+    const initialStatus: UpdateJobStatus = {
+      state: 'starting',
       mode: check.installMode,
-      status: initialStatus,
-    },
-    shouldExitServer: true,
-  };
+      currentVersion: check.currentVersion,
+      targetVersion: check.latestVersion,
+      message: `Preparing update to v${check.latestVersion}…`,
+      startedAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const resolvedDataDirOverride =
+      options.gccDataDir !== undefined
+        ? options.gccDataDir
+        : process.env.GCC_DATA_DIR
+          ? path.resolve(process.env.GCC_DATA_DIR)
+          : null;
+    const resolvedEnvFileOverride =
+      options.gccEnvFile !== undefined
+        ? options.gccEnvFile
+        : process.env.GCC_ENV_FILE
+          ? path.resolve(process.env.GCC_ENV_FILE)
+          : null;
+
+    const jobPayload = {
+      appRoot: repoRoot,
+      dataDir: options.dataDir,
+      statusPath: getUpdateStatusPath(options.dataDir),
+      lockPath,
+      logPath: path.join(options.dataDir, 'update.log'),
+      parentPid: process.pid,
+      port: options.port,
+      gccDataDir: resolvedDataDirOverride,
+      gccEnvFile: resolvedEnvFileOverride,
+      mode: check.installMode,
+      currentVersion: check.currentVersion,
+      targetVersion: check.latestVersion,
+      assetUrl: check.assetUrl ?? null,
+      assetName: check.assetName ?? null,
+      assetDigest: check.assetDigest ?? null,
+      nodePath: process.execPath,
+      selfScriptPath: tempScriptPath,
+      jobFilePath,
+      startedAt: nowIso,
+    };
+
+    fs.copyFileSync(updaterSrc, tempScriptPath);
+    writeFileDurable(jobFilePath, JSON.stringify(jobPayload, null, 2));
+    writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(initialStatus, null, 2));
+
+    try {
+      if (options.spawnWorker) {
+        options.spawnWorker(tempScriptPath, jobFilePath);
+      } else {
+        const child = spawn(process.execPath, [tempScriptPath, jobFilePath], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+          cwd: os.tmpdir(),
+        });
+        child.unref();
+      }
+      spawned = true;
+    } catch (err) {
+      try { fs.rmSync(tempScriptPath, { force: true }); } catch {}
+      try { fs.rmSync(jobFilePath, { force: true }); } catch {}
+      const failedStatus: UpdateJobStatus = {
+        ...initialStatus,
+        state: 'error',
+        updatedAt: new Date().toISOString(),
+        error: err instanceof Error ? err.message : 'Failed to launch updater process.',
+        message: 'Could not start updater.',
+      };
+      writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(failedStatus, null, 2));
+      return {
+        httpStatus: 500,
+        body: { error: failedStatus.error, status: failedStatus },
+        shouldExitServer: false,
+      };
+    }
+
+    return {
+      httpStatus: 202,
+      body: {
+        started: true,
+        targetVersion: check.latestVersion,
+        mode: check.installMode,
+        status: initialStatus,
+      },
+      shouldExitServer: true,
+    };
+  } finally {
+    activeTriggerDataDirs.delete(dataDirKey);
+    if (!spawned && lockPath) {
+      releaseUpdateLock(lockPath);
+    }
+  }
 }

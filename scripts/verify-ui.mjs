@@ -85,6 +85,12 @@ function connectCdp(wsUrl) {
         errors.push(`exception: ${msg.params?.exceptionDetails?.text || 'unknown'}`);
       } else if (msg.method === 'Log.entryAdded' && msg.params?.entry?.level === 'error') {
         errors.push(`console: ${msg.params.entry.text}`);
+      } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
+        const text = (msg.params.args || [])
+          .map((arg) => arg?.value ?? arg?.description ?? '')
+          .filter(Boolean)
+          .join(' ');
+        errors.push(`console.error: ${text || 'unknown'}`);
       }
     });
 
@@ -99,6 +105,8 @@ async function main() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-verify-ui-'));
   const tempDataDir = path.join(tempDir, 'server', 'data');
   fs.mkdirSync(tempDataDir, { recursive: true });
+  const tempEnvFile = path.join(tempDir, '.env');
+  fs.writeFileSync(tempEnvFile, '', 'utf8');
   const liveDb = path.join(ROOT, 'server', 'data', 'db.json');
   if (fs.existsSync(liveDb)) {
     fs.copyFileSync(liveDb, path.join(tempDataDir, 'db.json'));
@@ -120,14 +128,18 @@ async function main() {
         PORT: String(port),
         NODE_ENV: 'production',
         GCC_DATA_DIR: tempDataDir,
+        GCC_ENV_FILE: tempEnvFile,
         GCC_DIST_DIR: path.join(ROOT, 'dist'),
+        PYQ_AUTO_INDEX: 'false',
       },
-      stdio: 'pipe',
+      stdio: 'ignore',
     });
 
     const baseUrl = `http://127.0.0.1:${port}`;
     const health = await waitForJson(`${baseUrl}/api/health`);
+    assert.equal(serverProc.exitCode, null, 'Spawned server exited unexpectedly before passing healthcheck');
     assert.equal(health.ok, true, 'health.ok should be true');
+    assert.equal(health.service, 'gate-command-center', 'health.service should be gate-command-center');
     assert.ok(health.startedAt, 'health.startedAt missing');
 
     const boot = await waitForJson(`${baseUrl}/api/bootstrap`);
@@ -218,7 +230,7 @@ async function main() {
     if (browserProc) browserProc.kill();
     if (serverProc) serverProc.kill();
     await new Promise((r) => setTimeout(r, 200));
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 

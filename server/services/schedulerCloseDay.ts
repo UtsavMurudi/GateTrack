@@ -372,12 +372,21 @@ export function runCloseDay(
 
   // Only completed blocks are excluded from future scheduling; unfinished pending blocks roll smoothly forward.
   const completedKeys = deps.assignedKeysForDay(plan);
+  const rawNextToday = addDays(targetDate, 1);
+  const rebuildStart =
+    targetDate < defaultToday ? addDays(defaultToday, 1) : rawNextToday;
+  const alreadyAssignedKeys = new Set<string>(completedKeys);
+  if (targetDate < defaultToday) {
+    for (const k of deps.assignedKeysForDay(db.timetable[defaultToday])) {
+      alreadyAssignedKeys.add(k);
+    }
+  }
 
-  const nextToday = addDays(targetDate, 1);
+  const nextToday = rebuildStart;
   const futurePlans = deps.buildScheduleFromDate(db, nextToday, horizonDays, {
     paceFactor: db.meta.currentPaceFactor,
     preserveExistingLocked: true,
-    alreadyAssignedKeys: completedKeys,
+    alreadyAssignedKeys,
   });
 
   return {
@@ -406,6 +415,7 @@ export function runReopenDay(
   targetDate: string,
   horizonDays: number,
   deps: Pick<CloseDayDeps, 'assignedKeysForDay' | 'buildScheduleFromDate'>,
+  defaultToday?: string,
 ): ReopenDayResult {
   const plan = db.timetable[targetDate];
   if (!plan || !plan.closed) {
@@ -448,14 +458,23 @@ export function runReopenDay(
   recomputeDayTotals(plan);
 
   const todayKeys = deps.assignedKeysForDay(plan);
+  const rawNext = addDays(targetDate, 1);
+  const rebuildStart =
+    defaultToday && targetDate < defaultToday ? addDays(defaultToday, 1) : rawNext;
+  const alreadyAssignedKeys = new Set<string>(todayKeys);
+  if (defaultToday && targetDate < defaultToday) {
+    for (const k of deps.assignedKeysForDay(db.timetable[defaultToday])) {
+      alreadyAssignedKeys.add(k);
+    }
+  }
   const futurePlans = deps.buildScheduleFromDate(
     db,
-    addDays(targetDate, 1),
+    rebuildStart,
     Math.max(1, horizonDays - 1),
     {
       paceFactor: restoredEwma,
       preserveExistingLocked: true,
-      alreadyAssignedKeys: todayKeys,
+      alreadyAssignedKeys,
     },
   );
 

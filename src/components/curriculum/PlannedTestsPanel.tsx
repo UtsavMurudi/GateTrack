@@ -15,6 +15,7 @@ export interface PlannedTestsPanelProps {
   subject: Subject;
   editingTestId: string | null;
   testEditDraft: TestEditDraft;
+  busyKeys?: Set<string>;
   newTestTitle: string;
   newTestKind: PlannedTest['kind'];
   newTestDate: string;
@@ -36,6 +37,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
   subject,
   editingTestId,
   testEditDraft,
+  busyKeys,
   newTestTitle,
   newTestKind,
   newTestDate,
@@ -112,7 +114,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
                   <ActionButton
                     size="sm"
                     status="olive"
-                    disabled={!testEditDraft.title.trim() || !testEditDraft.plannedDate}
+                    disabled={!testEditDraft.title.trim() || !testEditDraft.plannedDate || Boolean(busyKeys?.has(`test:${test.id}`))}
                     onClick={() => onSaveTestEdit(test)}
                   >
                     <Save size={12} />
@@ -130,6 +132,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
                   type="button"
                   className={`ui-checkbox hit-expand ${test.completed ? 'ui-checkbox-checked' : ''}`}
                   aria-label={`Toggle planned test ${test.title}`}
+                  disabled={Boolean(busyKeys?.has(`test:${test.id}`))}
                   onClick={() => onToggleTest(test)}
                 >
                   {test.completed && <Check size={12} strokeWidth={3} className="check-morph" />}
@@ -159,6 +162,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
                   variant="ghost"
                   size="sm"
                   className="hit-expand"
+                  disabled={Boolean(busyKeys?.has(`test:${test.id}`))}
                   onClick={() => onDeleteTest(test)}
                   aria-label={`Delete planned test ${test.title}`}
                 >
@@ -193,7 +197,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
           value={newTestDate}
           onChange={(e) => onNewTestDateChange(e.target.value)}
         />
-        <ActionButton type="submit" size="sm" variant="primary" disabled={!newTestTitle.trim() || !newTestDate}>
+        <ActionButton type="submit" size="sm" variant="primary" disabled={!newTestTitle.trim() || !newTestDate || Boolean(busyKeys?.has('test-add'))}>
           <Plus size={13} />
           Add Test
         </ActionButton>

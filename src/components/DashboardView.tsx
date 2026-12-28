@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppBootstrapResponse,
   ConfidenceLevel,
@@ -73,6 +73,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [dayClockLoading, setDayClockLoading] = useState(true);
   const [dayClockError, setDayClockError] = useState<string | null>(null);
   const [draftCapacityMin, setDraftCapacityMin] = useState(settings.weekdayCapacityMinutes);
+  const dayClockSeqRef = useRef(0);
 
   useEffect(() => {
     setDraftCapacityMin(settings.weekdayCapacityMinutes);
@@ -83,6 +84,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     : 0;
 
   const loadDayClock = useCallback(async (targetDate: string) => {
+    const seq = ++dayClockSeqRef.current;
     setDayClockLoading(true);
     setDayClockError(null);
     try {
@@ -90,11 +92,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         `/ticktick/clock?date=${encodeURIComponent(targetDate)}&clockRange=week`,
         { snapshotKey: `reports:${targetDate}:week`, useSnapshotOnOffline: true },
       );
+      if (seq !== dayClockSeqRef.current) return;
       setDayClock(res);
     } catch (err) {
+      if (seq !== dayClockSeqRef.current) return;
       setDayClockError(err instanceof Error ? err.message : 'Failed to load day timeline.');
     } finally {
-      setDayClockLoading(false);
+      if (seq === dayClockSeqRef.current) {
+        setDayClockLoading(false);
+      }
     }
   }, []);
 

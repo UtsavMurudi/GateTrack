@@ -152,17 +152,14 @@ export function computeOverallMastery(
   if (denom > 0) {
     const lPct = lecturesTotal > 0 ? clampPct((lecturesDone / lecturesTotal) * 100) : 0;
     const dPct = dppsTotal > 0 ? clampPct((dppsDone / dppsTotal) * 100) : 0;
-    const anyHasAccuracy = breakdowns.some((b) => b.pyqAccuracyPct !== undefined);
     const pPct =
       pyqTarget > 0
-        ? anyHasAccuracy
-          ? clampPct(
-              breakdowns.reduce(
-                (sum, b) => sum + (b.pyqTarget > 0 ? b.pyqPct * b.pyqTarget : 0),
-                0,
-              ) / pyqTarget,
-            )
-          : clampPct((pyqSolved / pyqTarget) * 100)
+        ? clampPct(
+            breakdowns.reduce(
+              (sum, b) => sum + (b.pyqTarget > 0 ? b.pyqPct * b.pyqTarget : 0),
+              0,
+            ) / pyqTarget,
+          )
         : 0;
     overallPct = round1(
       (activeLectures / denom) * lPct +

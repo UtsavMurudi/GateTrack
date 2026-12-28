@@ -290,6 +290,15 @@ export async function apiDownloadText(path: string, timeoutMs = DEFAULT_TIMEOUT_
   try {
     response = await fetchWithTimeout(url, { method: 'GET' }, timeoutMs);
   } catch (err) {
+    const isClientTimeout = err instanceof Error && err.name === 'AbortError';
+    if (isClientTimeout) {
+      throw new ApiError(
+        `Export timed out after ${Math.round(timeoutMs / 1000)}s — the server may still be working.`,
+        408,
+        false,
+        err
+      );
+    }
     notifyStatus('offline');
     throw new ApiError('Local server unreachable for export.', 0, true, err);
   }

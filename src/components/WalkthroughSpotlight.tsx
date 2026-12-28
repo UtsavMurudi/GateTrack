@@ -172,6 +172,23 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
   useEffect(() => {
     if (!walkthrough || !step) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const target = e.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable ||
+          target.getAttribute('role') === 'slider' ||
+          Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]'))
+        ) {
+          return;
+        }
+      }
+      if (document.querySelector('[aria-modal="true"]')) return;
+
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();

@@ -193,20 +193,22 @@ function assertValidSubjectArray(subjects: unknown): Subject[] {
 }
 
 function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDatabase {
-  const base = createEmptyDatabase(raw.settings?.timezoneOffset);
+  const isPlain = Boolean(raw) && typeof raw === 'object' && !Array.isArray(raw);
+  if (strict && !isPlain) {
+    throw new Error('Invalid backup JSON: expected a top-level object.');
+  }
+  const safeRaw: Partial<AppDatabase> = isPlain ? raw : {};
+  const base = createEmptyDatabase(safeRaw.settings?.timezoneOffset);
   if (strict) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      throw new Error('Invalid backup JSON: expected a top-level object.');
-    }
-    if (raw.subjects !== undefined) {
-      assertValidSubjectArray(raw.subjects);
+    if (safeRaw.subjects !== undefined) {
+      assertValidSubjectArray(safeRaw.subjects);
     } else {
       throw new Error('Invalid backup schema: missing "subjects" array.');
     }
   }
   const rawSettings =
-    raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings)
-      ? (raw.settings as unknown as Record<string, unknown>)
+    safeRaw.settings && typeof safeRaw.settings === 'object' && !Array.isArray(safeRaw.settings)
+      ? (safeRaw.settings as unknown as Record<string, unknown>)
       : {};
   const restSettings = { ...rawSettings };
   delete restSettings.showScrews;
@@ -505,7 +507,7 @@ export function loadDatabase(): AppDatabase {
         const raw = JSON.parse(
           fs.readFileSync(path.join(BACKUPS_DIR, b.filename), 'utf-8'),
         ) as Partial<AppDatabase>;
-        cachedDb = normalizeLoadedDb(raw);
+        cachedDb = normalizeLoadedDb(raw, true);
         saveDatabase(cachedDb);
         console.warn(`[GCC] Recovered database from backup: ${b.filename}`);
         return cachedDb;
@@ -740,10 +742,6 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
 
 export function restoreBackup(input: { filename?: string; data?: Partial<AppDatabase> }): AppDatabase {
   ensureDirs();
-  // Take safety snapshot of current state before restoring
-  if (fs.existsSync(DB_PATH)) {
-    createBackup('pre-restore', false);
-  }
 
   let parsed: Partial<AppDatabase>;
   if (input.filename) {
@@ -760,6 +758,12 @@ export function restoreBackup(input: { filename?: string; data?: Partial<AppData
   }
 
   const next = normalizeLoadedDb(parsed, true);
+
+  // Take safety snapshot of current state only after validating the restore payload
+  if (fs.existsSync(DB_PATH)) {
+    createBackup('pre-restore', false);
+  }
+
   saveDatabase(next);
   return next;
 }

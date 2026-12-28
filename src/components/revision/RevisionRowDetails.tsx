@@ -39,13 +39,14 @@ export interface RevisionRowDetailsProps {
   effectiveToday: string;
   effectiveDesiredRetention: number;
   draft: RevisionRowDateDraft;
-  historyDrafts: Record<string, string>;
+  historyDrafts: Record<string, { value: string; originalDate: string }>;
   rowLists: GateGrindSavedList[];
   busyId: string | null;
+  rowBusy?: boolean;
   onUpdateRowDraft: (row: EnrichedRevisionRow, patch: Partial<RevisionRowDateDraft>) => void;
   onSaveDates: (row: EnrichedRevisionRow) => void;
   onReview: (row: EnrichedRevisionRow, level: ConfidenceLevel, reviewDate?: string) => void;
-  onChangeHistoryDraft: (key: string, value: string) => void;
+  onChangeHistoryDraft: (key: string, value: string, originalDate: string) => void;
   onSaveHistoryDate: (row: EnrichedRevisionRow, index: number) => void;
 }
 
@@ -58,12 +59,14 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
   historyDrafts,
   rowLists,
   busyId,
+  rowBusy,
   onUpdateRowDraft,
   onSaveDates,
   onReview,
   onChangeHistoryDraft,
   onSaveHistoryDate,
 }) => {
+  const isRowBusy = rowBusy ?? busyId === row.id;
   const currentCompleted = row.completedDate ?? row.lastRevisedDate;
   const completedChanged = draft.completedDate !== currentCompleted;
   const lastRevisedChanged = draft.lastRevisedDate !== row.lastRevisedDate;
@@ -73,7 +76,7 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
   const canSaveDates =
     (completedChanged || lastRevisedChanged) &&
     datesValid &&
-    busyId !== `dates:${row.id}`;
+    !isRowBusy;
 
   const stability = Math.max(0.5, row.fsrs?.stability ?? row.fsrsStabilityDays ?? row.intervalDays);
   const elapsed = Math.max(0, row.daysSinceRevision);
@@ -233,7 +236,7 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
                   disabled={!canSaveDates}
                   onClick={() => onSaveDates(row)}
                 >
-                  {busyId === `dates:${row.id}` ? 'Saving…' : 'Save dates'}
+                  {isRowBusy ? 'Saving…' : 'Save dates'}
                 </ActionButton>
               </div>
             </div>
@@ -257,7 +260,7 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
                     key={opt.level}
                     type="button"
                     className={`conf-btn conf-btn-${opt.level}`}
-                    disabled={busyId === row.id || !isIsoDateInput(draft.reviewDate)}
+                    disabled={isRowBusy || !isIsoDateInput(draft.reviewDate)}
                     onClick={() => onReview(row, opt.level, draft.reviewDate)}
                     title={`Log ${opt.fullLabel} on ${draft.reviewDate}`}
                   >
@@ -282,7 +285,8 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
               <div className="flex-col gap-1">
                 {row.history.map((h, hIdx) => {
                   const hKey = `${row.id}:${hIdx}`;
-                  const hValue = historyDrafts[hKey] ?? h.date;
+                  const hDraft = historyDrafts[hKey];
+                  const hValue = hDraft && hDraft.originalDate === h.date ? hDraft.value : h.date;
                   const hChanged = hValue !== h.date;
                   const hValid = isIsoDateInput(hValue);
                   const hBadge = confidenceBadge(h.confidence);
@@ -297,7 +301,7 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
                         className="field-input"
                         aria-label={`History entry ${hIdx + 1} date for ${row.chapterTitle}`}
                         value={hValue}
-                        onChange={(e) => onChangeHistoryDraft(hKey, e.target.value)}
+                        onChange={(e) => onChangeHistoryDraft(hKey, e.target.value, h.date)}
                         style={{ width: '165px', padding: '5px 10px', fontSize: '12px' }}
                       />
                       <span className={hBadge.cls}>
@@ -310,10 +314,10 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
                       <ActionButton
                         size="sm"
                         variant="default"
-                        disabled={!hChanged || !hValid || busyId === `hist:${hKey}`}
+                        disabled={!hChanged || !hValid || isRowBusy}
                         onClick={() => onSaveHistoryDate(row, hIdx)}
                       >
-                        {busyId === `hist:${hKey}` ? 'Saving…' : 'Save'}
+                        {isRowBusy ? 'Saving…' : 'Save'}
                       </ActionButton>
                     </div>
                   );

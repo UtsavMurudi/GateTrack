@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { WrappedPeriod, WrappedSummary } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatMinutes } from '@/utils/format';
@@ -134,6 +134,8 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   const [dir, setDir] = useState<'next' | 'prev'>('next');
   const [data, setData] = useState<WrappedSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const dialogRef = useDialogFocus(open, onClose);
   const slideKey = `${period}:${periodKey}:${slideIdx}`;
@@ -152,22 +154,34 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   }, []);
 
   const loadWrapped = useCallback(async (targetPeriod: WrappedPeriod, targetKey?: string) => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
+    setLoadError(null);
     try {
       const qs = new URLSearchParams({ period: targetPeriod });
       if (targetKey) qs.set('key', targetKey);
       const res = await api.get<WrappedSummary>(`/highlights/wrapped?${qs.toString()}`);
+      if (seq !== loadSeqRef.current) return;
       setData(res);
       setPeriodKey(res.periodKey);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to load GATE Wrapped.', 'red');
+      if (seq !== loadSeqRef.current) return;
+      const message = err instanceof Error ? err.message : 'Failed to load GATE Wrapped.';
+      setData(null);
+      setLoadError(message);
+      onNotify(message, 'red');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [onNotify]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      loadSeqRef.current += 1;
+      return;
+    }
     setSlideIdx(0);
     setDir('next');
     void loadWrapped(period);
@@ -176,6 +190,13 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input, textarea, select, [contenteditable="true"], [role="tab"]')
+      ) {
+        return;
+      }
       if (e.key === 'ArrowRight') goSlide(slideIdx + 1);
       else if (e.key === 'ArrowLeft') goSlide(slideIdx - 1);
     };
@@ -184,6 +205,10 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   }, [open, slideIdx, goSlide]);
 
   if (!open) return null;
+
+  const isSelectionMismatch =
+    !data || data.period !== period || (periodKey !== '' && data.periodKey !== periodKey);
+  const exportDisabled = loading || isSelectionMismatch;
 
   const slideAnimClass = dir === 'prev' ? 'is-enter-prev' : 'is-enter-next';
 
@@ -213,11 +238,19 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   };
 
   const renderSlide = () => {
-    if (loading && !data) {
+    if (loading && isSelectionMismatch) {
       return (
         <div className="wrap-slide wrap-slide--ice">
           <span className="wrap-eyebrow">GENERATING DECK</span>
           <p className="wrap-body">Aggregating your local study timeline…</p>
+        </div>
+      );
+    }
+    if (loadError && !data) {
+      return (
+        <div className="wrap-slide wrap-slide--ice">
+          <span className="wrap-eyebrow">LOAD ERROR</span>
+          <p className="wrap-body">{loadError}</p>
         </div>
       );
     }
@@ -380,6 +413,7 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
                   className="seg-btn"
                   onClick={() => {
                     setPeriod(opt.id);
+                    setPeriodKey('');
                     setSlideIdx(0);
                     setDir('next');
                   }}
@@ -449,7 +483,9 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
             <button
               type="button"
               className="wrap-btn-pop"
+              disabled={exportDisabled}
               onClick={() => {
+                if (exportDisabled || !data) return;
                 exportWrappedPng(data);
                 onNotify('Saved GATE Wrapped PNG card.', 'olive');
               }}

@@ -2,14 +2,18 @@ import type {
   AppBootstrapResponse,
   AppSettings,
   BlockStatus,
+  BlockType,
   CloseDayRequest,
   ConfidenceLevel,
   GateGrindSyncPayload,
   ListPassRule,
   PendingPreviewSummary,
+  SourceKind,
+  SourceSwitchMode,
   StatsPosterScope,
   StudyClockRange,
   StudySession,
+  SubjectPlanSection,
   SyncApplyRequest,
   SyncPreviewResult,
   TimetableGoalMode,
@@ -26,6 +30,7 @@ import {
   ensureTimetableInitialized,
   getEffectiveGoal,
   mirrorBlockToEntity,
+  pruneBlocksFromUnclosedPlans,
   rebuildTodayPlan,
   recalculateFutureOnly,
   recomputeDayTotals,
@@ -33,6 +38,16 @@ import {
   reopenDay,
   syncBlocksForEntity,
 } from '@shared/services/scheduler';
+import {
+  getSubjectTargetMinutes,
+  rebalanceSubjectDurations,
+} from '@shared/services/plannerImport';
+import {
+  cleanTrimmedString,
+  isValidIsoDate,
+  parseFiniteFloat,
+  parseFiniteInt,
+} from '@shared/services/validation';
 import {
   buildActivityHeatmap,
   buildDoneList,
@@ -320,18 +335,83 @@ export async function handleDemoRequest<T = unknown>(
     return { today: getDemoTodayLocal(db.settings.timezoneOffset), settings: db.settings, meta: db.meta } as T;
   }
   if (method === 'PATCH' && pathname === '/settings') {
-    const patch = b as Partial<AppSettings>;
+    const body = b as Partial<AppSettings>;
+    const numericPatch: Partial<AppSettings> = {};
+    const intFields: Array<[keyof AppSettings, number, number]> = [
+      ['weekdayCapacityMinutes', 60, 720],
+      ['weekendCapacityMinutes', 60, 840],
+      ['dppDefaultMinutes', 15, 180],
+      ['pyqBlockMinutes', 20, 180],
+      ['revisionBlockMinutes', 15, 120],
+      ['dailyEffortTargetMinutes', 30, 720],
+      ['weeklyEffortTargetMinutes', 60, 5040],
+    ];
+    for (const [key, min, max] of intFields) {
+      if (body[key] !== undefined) {
+        const parsed = parseFiniteInt(body[key], min, max, false);
+        if (parsed === null) {
+          throw new DemoHttpError(`${key} must be a finite integer between ${min} and ${max}.`, 400);
+        }
+        (numericPatch as Record<string, number>)[key] = parsed;
+      }
+    }
+    if (body.paceEwmaAlpha !== undefined) {
+      const parsed = parseFiniteFloat(body.paceEwmaAlpha, 0.05, 0.95, false);
+      if (parsed === null) {
+        throw new DemoHttpError('paceEwmaAlpha must be between 0.05 and 0.95.', 400);
+      }
+      numericPatch.paceEwmaAlpha = parsed;
+    }
+    if (body.srDesiredRetention !== undefined) {
+      const parsed = parseFiniteFloat(body.srDesiredRetention, 0.85, 0.94, false);
+      if (parsed === null) {
+        throw new DemoHttpError('srDesiredRetention must be between 0.85 and 0.94.', 400);
+      }
+      numericPatch.srDesiredRetention = Math.round(parsed * 100) / 100;
+    }
+    let validatedWeights: AppSettings['masteryWeights'] | undefined;
+    if (body.masteryWeights !== undefined) {
+      if (!body.masteryWeights || typeof body.masteryWeights !== 'object' || Array.isArray(body.masteryWeights)) {
+        throw new DemoHttpError('masteryWeights must be an object.', 400);
+      }
+      const wL = parseFiniteFloat(body.masteryWeights.lectures, 0, 1000, false);
+      const wD = parseFiniteFloat(body.masteryWeights.dpps, 0, 1000, false);
+      const wP = parseFiniteFloat(body.masteryWeights.pyqs, 0, 1000, false);
+      if (wL === null || wD === null || wP === null) {
+        throw new DemoHttpError('masteryWeights values must be between 0 and 1000.', 400);
+      }
+      validatedWeights = normalizeWeights({ lectures: wL, dpps: wD, pyqs: wP });
+    }
+    if (body.examDate !== undefined && !isValidIsoDate(body.examDate)) {
+      throw new DemoHttpError('examDate must be a valid YYYY-MM-DD date.', 400);
+    }
+
     return mutateDemoDatabase((db) => {
-      if (patch.masteryWeights) {
-        db.settings.masteryWeights = normalizeWeights(patch.masteryWeights);
+      let shouldRecalcFuture = false;
+      const recalcKeys = new Set<keyof AppSettings>([
+        'weekdayCapacityMinutes',
+        'weekendCapacityMinutes',
+        'dppDefaultMinutes',
+        'pyqBlockMinutes',
+        'revisionBlockMinutes',
+      ]);
+      if (body.examDate !== undefined) db.settings.examDate = body.examDate;
+      if (typeof body.timezoneOffset === 'string') {
+        db.settings.timezoneOffset = normalizeOffset(body.timezoneOffset);
       }
-      const next: AppSettings = { ...db.settings, ...patch, masteryWeights: db.settings.masteryWeights };
-      if (patch.srDesiredRetention !== undefined) {
-        next.srDesiredRetention = clampDesiredRetention(patch.srDesiredRetention);
+      for (const [key, val] of Object.entries(numericPatch) as Array<[keyof AppSettings, number]>) {
+        (db.settings as unknown as Record<string, unknown>)[key] = val;
+        if (recalcKeys.has(key)) shouldRecalcFuture = true;
       }
-      db.settings = next;
+      if (validatedWeights) db.settings.masteryWeights = validatedWeights;
+      if (body.themeMode && ['auto', 'light', 'dark'].includes(body.themeMode)) {
+        db.settings.themeMode = body.themeMode;
+      }
+      if (typeof body.autoApplyGateGrindApi === 'boolean') {
+        db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
+      }
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      recalculateFutureOnly(db, today, 14);
+      if (shouldRecalcFuture) recalculateFutureOnly(db, today, 13);
       return { today, settings: db.settings, meta: db.meta };
     }) as T;
   }
@@ -583,10 +663,22 @@ export async function handleDemoRequest<T = unknown>(
   if (params && method === 'PATCH') {
     const listId = params.id;
     const rule = b.showOnPass as ListPassRule | undefined;
+    if (rule !== undefined && !['all', '2plus', '3plus'].includes(rule)) {
+      throw new DemoHttpError('showOnPass must be one of: all, 2plus, 3plus.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const list = db.gateGrindSnapshot?.lists.find((l) => l.id === listId);
       if (!list) throw new DemoHttpError('Saved list not found.', 404);
-      if (rule === 'all' || rule === '2plus' || rule === '3plus') {
+      if (b.subjectId === null || b.subjectId === '') {
+        list.subjectId = undefined;
+        list.subjectName = undefined;
+      } else if (typeof b.subjectId === 'string') {
+        const subj = db.subjects.find((s) => s.id === b.subjectId);
+        if (!subj) throw new DemoHttpError('Target subject not found.', 404);
+        list.subjectId = subj.id;
+        list.subjectName = subj.name;
+      }
+      if (rule !== undefined) {
         list.showOnPass = rule;
       }
       return { list, gateGrindSnapshot: db.gateGrindSnapshot };
@@ -661,32 +753,56 @@ export async function handleDemoRequest<T = unknown>(
     return buildStudyClockResponse(db, date, clockRange) as T;
   }
   if (method === 'POST' && pathname === '/ticktick/study-sessions') {
+    const validKinds: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
+    if (typeof b.startTime !== 'string' || typeof b.endTime !== 'string') {
+      throw new DemoHttpError('startTime and endTime ISO strings are required.', 400);
+    }
+    const startMs = Date.parse(b.startTime);
+    const endMs = Date.parse(b.endTime);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      throw new DemoHttpError('endTime must be a valid timestamp after startTime.', 400);
+    }
+    const durationSeconds = Math.floor((endMs - startMs) / 1000);
+    if (durationSeconds < 60) {
+      throw new DemoHttpError('Stopwatch segments under 60 seconds are not recorded.', 400);
+    }
+    const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
+    const kind: BlockType =
+      typeof b.kind === 'string' && validKinds.includes(b.kind as BlockType)
+        ? (b.kind as BlockType)
+        : 'lecture';
+    const blockId = typeof b.blockId === 'string' && b.blockId.trim() ? b.blockId.trim() : undefined;
+    const subjectId = typeof b.subjectId === 'string' && b.subjectId.trim() ? b.subjectId.trim() : undefined;
+    const subjectCode = typeof b.subjectCode === 'string' && b.subjectCode.trim() ? b.subjectCode.trim() : undefined;
+    const title = typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 160) : 'Study Session';
+    const startIso = new Date(startMs).toISOString();
+    const endIso = new Date(endMs).toISOString();
+
     return mutateDemoDatabase((db) => {
-      const startTime = String(b.startTime ?? '');
-      const endTime = String(b.endTime ?? '');
-      const startMs = Date.parse(startTime);
-      const endMs = Date.parse(endTime);
-      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-        throw new DemoHttpError('endTime must be a valid timestamp after startTime.', 400);
+      const list = db.studySessions ?? (db.studySessions = []);
+      const duplicate = list.find((s) => {
+        if (Math.abs(Date.parse(s.startTime) - startMs) >= 1000) return false;
+        if (blockId) return s.blockId === blockId;
+        return !s.blockId && s.title === title && s.subjectId === subjectId;
+      });
+      if (duplicate) {
+        return { session: duplicate, exceedsSixHours: duplicate.durationMinutes > 360 };
       }
-      const durationMinutes = Math.max(1, Math.round((endMs - startMs) / 60_000));
       const session: StudySession = {
         id: `ss-${randomUUID().slice(0, 8)}`,
         source: 'stopwatch',
-        blockId: typeof b.blockId === 'string' ? b.blockId : undefined,
-        subjectId: typeof b.subjectId === 'string' ? b.subjectId : undefined,
-        subjectCode: typeof b.subjectCode === 'string' ? b.subjectCode : undefined,
-        kind: (['lecture', 'dpp', 'pyq', 'revision', 'test'].includes(String(b.kind))
-          ? b.kind
-          : 'lecture') as StudySession['kind'],
-        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : 'Study Session',
-        startTime,
-        endTime,
+        blockId,
+        subjectId,
+        subjectCode,
+        kind,
+        title,
+        startTime: startIso,
+        endTime: endIso,
         durationMinutes,
-        date: toLocalDateString(startTime, db.settings.timezoneOffset),
+        date: toLocalDateString(startIso, db.settings.timezoneOffset),
       };
-      db.studySessions = [...(db.studySessions ?? []), session];
-      return { session };
+      list.push(session);
+      return { session, exceedsSixHours: session.durationMinutes > 360 };
     }) as T;
   }
   params = matchPath('/ticktick/study-sessions/:id', pathname);
@@ -788,12 +904,52 @@ export async function handleDemoRequest<T = unknown>(
     }) as T;
   }
   if (method === 'POST' && pathname === '/revision/restore') {
+    const cleanRestoreTitle = cleanTrimmedString(b.chapterTitle);
+    if (typeof b.id !== 'string' || !cleanRestoreTitle || !isValidIsoDate(b.lastRevisedDate)) {
+      throw new DemoHttpError('Valid revision row with id, chapterTitle, and lastRevisedDate is required.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const row = b.row as typeof db.revisions[number] | undefined;
-      if (!row?.id) throw new DemoHttpError('Revision snapshot required.', 400);
-      if (!db.revisions.some((r) => r.id === row.id)) {
-        db.revisions.push(row);
+      const existing = db.revisions.find((r) => r.id === b.id);
+      if (existing) {
+        return { row: existing, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
+      }
+      const stageIndex = parseFiniteInt(b.stageIndex, 0, 7) ?? 0;
+      const rawFsrs = b.fsrs as { stability?: unknown; difficulty?: unknown; reps?: unknown; lapses?: unknown; desiredRetention?: unknown } | undefined;
+      const row = {
+        id: b.id as string,
+        subjectId: typeof b.subjectId === 'string' ? b.subjectId : 'general',
+        subjectName: typeof b.subjectName === 'string' ? b.subjectName : 'General',
+        chapterId: typeof b.chapterId === 'string' ? b.chapterId : undefined,
+        chapterTitle: cleanRestoreTitle,
+        stageIndex,
+        intervalDays: parseFiniteInt(b.intervalDays, 1, 365) ?? intervalForStage(stageIndex),
+        completedDate: isValidIsoDate(b.completedDate) ? b.completedDate : (b.lastRevisedDate as string),
+        lastRevisedDate: b.lastRevisedDate as string,
+        nextDueDate: isValidIsoDate(b.nextDueDate) ? b.nextDueDate : addDays(b.lastRevisedDate as string, 3),
+        confidence: (b.confidence && ['low', 'medium', 'high'].includes(String(b.confidence)) ? b.confidence : 'medium') as ConfidenceLevel,
+        totalRevisions: parseFiniteInt(b.totalRevisions, 0) ?? 0,
+        autoAdded: Boolean(b.autoAdded),
+        lastStepBack: Boolean(b.lastStepBack),
+        actionMethod: typeof b.actionMethod === 'string' ? b.actionMethod : '',
+        notes: typeof b.notes === 'string' ? b.notes : undefined,
+        history: Array.isArray(b.history) ? (b.history as typeof db.revisions[number]['history']) : [],
+        fsrs:
+          rawFsrs &&
+          typeof rawFsrs === 'object' &&
+          typeof rawFsrs.stability === 'number' &&
+          Number.isFinite(rawFsrs.stability) &&
+          rawFsrs.stability > 0 &&
+          typeof rawFsrs.difficulty === 'number' &&
+          Number.isFinite(rawFsrs.difficulty) &&
+          rawFsrs.difficulty > 0
+            ? (rawFsrs as typeof db.revisions[number]['fsrs'])
+            : undefined,
+      };
+      db.revisions.push(row);
+      if (row.chapterId) {
+        const ch = db.subjects.find((s) => s.id === row.subjectId)?.chapters.find((c) => c.id === row.chapterId);
+        if (ch) ch.autoAddedToRevision = true;
       }
       return { row, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
     }) as T;
@@ -801,22 +957,57 @@ export async function handleDemoRequest<T = unknown>(
   params = matchPath('/revision/:id', pathname);
   if (params && method === 'PATCH') {
     const revId = params.id;
+    if (b.completedDate !== undefined && !isValidIsoDate(b.completedDate)) {
+      throw new DemoHttpError('completedDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    if (b.lastRevisedDate !== undefined && !isValidIsoDate(b.lastRevisedDate)) {
+      throw new DemoHttpError('lastRevisedDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    const historyUpdate = b.historyDateUpdate as { index?: unknown; date?: unknown } | undefined;
+    if (historyUpdate !== undefined) {
+      if (
+        !historyUpdate ||
+        typeof historyUpdate !== 'object' ||
+        !Number.isInteger(historyUpdate.index) ||
+        (historyUpdate.index as number) < 0 ||
+        !isValidIsoDate(historyUpdate.date)
+      ) {
+        throw new DemoHttpError('historyDateUpdate must include a non-negative integer index and valid YYYY-MM-DD date.', 400);
+      }
+    }
     return mutateDemoDatabase((db) => {
       const row = db.revisions.find((r) => r.id === revId);
       if (!row) throw new DemoHttpError('Revision row not found.', 404);
+      if (historyUpdate !== undefined) {
+        const idx = historyUpdate.index as number;
+        if (idx >= (row.history?.length ?? 0)) {
+          throw new DemoHttpError('historyDateUpdate.index is out of range.', 400);
+        }
+        row.history[idx].date = historyUpdate.date as string;
+      }
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      if (typeof b.chapterTitle === 'string') row.chapterTitle = b.chapterTitle.trim();
-      if (typeof b.subjectName === 'string') row.subjectName = b.subjectName.trim();
+      if (typeof b.chapterTitle === 'string' && b.chapterTitle.trim()) row.chapterTitle = b.chapterTitle.trim();
+      if (typeof b.subjectName === 'string' && b.subjectName.trim()) row.subjectName = b.subjectName.trim();
       if (typeof b.notes === 'string') row.notes = b.notes;
-      if (typeof b.completedDate === 'string') row.completedDate = b.completedDate;
+      let recalcDue = false;
+      if (typeof b.completedDate === 'string') {
+        row.completedDate = b.completedDate;
+        if ((row.totalRevisions || 0) === 0 && b.lastRevisedDate === undefined) {
+          row.lastRevisedDate = b.completedDate;
+          recalcDue = true;
+        }
+      }
       if (typeof b.lastRevisedDate === 'string') {
         row.lastRevisedDate = b.lastRevisedDate;
-        row.nextDueDate = addDays(row.lastRevisedDate, row.intervalDays);
+        recalcDue = true;
       }
       if (typeof b.stageIndex === 'number') {
         row.stageIndex = Math.max(0, Math.min(7, Math.round(b.stageIndex)));
         row.intervalDays = intervalForStage(row.stageIndex);
-        row.nextDueDate = addDays(row.lastRevisedDate, row.intervalDays);
+        recalcDue = true;
+      }
+      if (recalcDue) {
+        row.nextDueDate = addDays(row.lastRevisedDate, Math.max(1, row.intervalDays || intervalForStage(row.stageIndex)));
       }
       if (Array.isArray(b.history)) row.history = b.history as typeof row.history;
       return { row, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
@@ -920,8 +1111,12 @@ export async function handleDemoRequest<T = unknown>(
   if (params && method === 'POST') {
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const targetDate = typeof b.targetDate === 'string' ? b.targetDate : addDays(params!.date, 1);
-      return { ...deferBlockToDate(db, params!.date, params!.blockId, targetDate), today };
+      const targetDate = typeof b.toDate === 'string' && isValidIsoDate(b.toDate)
+        ? b.toDate
+        : addDays(params!.date, 1);
+      const deferred = deferBlockToDate(db, params!.date, params!.blockId, targetDate);
+      recalculateFutureOnly(db, today, 13);
+      return { ...deferred, today };
     }) as T;
   }
   params = matchPath('/timetable/days/:date/blocks/:blockId', pathname);
@@ -1012,16 +1207,171 @@ export async function handleDemoRequest<T = unknown>(
     }) as T;
   }
   if (params && method === 'DELETE') {
+    const removedId = params.subjectId;
     return mutateDemoDatabase((db) => {
-      db.subjects = db.subjects.filter((s) => s.id !== params!.subjectId);
-      db.revisions = db.revisions.filter((r) => r.subjectId !== params!.subjectId);
+      db.subjects = db.subjects.filter((s) => s.id !== removedId);
+      db.revisions = db.revisions.filter((r) => r.subjectId !== removedId);
+      for (const sess of db.ticktickCache.sessions) {
+        if (sess.subjectId === removedId) {
+          sess.subjectId = undefined;
+          sess.manualAssignment = false;
+          sess.autoMatchedBy = undefined;
+        }
+      }
+      if (db.gateGrindSnapshot) {
+        for (const l of db.gateGrindSnapshot.lists ?? []) {
+          if (l.subjectId === removedId) {
+            l.subjectId = undefined;
+            l.subjectName = undefined;
+          }
+        }
+        for (const t of db.gateGrindSnapshot.tests ?? []) {
+          if (t.subjectId === removedId) {
+            t.subjectId = undefined;
+            t.subjectName = undefined;
+          }
+        }
+      }
+      if (Array.isArray(db.settings.activeSubjectIds)) {
+        db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter((x) => x !== removedId);
+      }
+      if (db.settings.subjectTargetDates && removedId in db.settings.subjectTargetDates) {
+        delete db.settings.subjectTargetDates[removedId];
+      }
+      pruneBlocksFromUnclosedPlans(db, (blk) => blk.subjectId === removedId);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, ...buildCurriculumSummary() };
+    }) as T;
+  }
+  params = matchPath('/curriculum/subjects/:subjectId/source', pathname);
+  if (params && method === 'PATCH') {
+    const subjectId = params.subjectId;
+    if (b.kind !== undefined && b.kind !== 'batch' && b.kind !== 'khazana') {
+      throw new DemoHttpError('kind must be either "batch" or "khazana".', 400);
+    }
+    if (
+      b.switchMode !== undefined &&
+      !['merge_keep_progress', 'switch_archive_old', 'supplementary'].includes(String(b.switchMode))
+    ) {
+      throw new DemoHttpError('Invalid switchMode.', 400);
+    }
+    let validatedSourceUrl: string | undefined;
+    if (b.sourceUrl !== undefined) {
+      const cleaned = cleanTrimmedString(b.sourceUrl);
+      if (cleaned) {
+        try {
+          const parsed = new URL(cleaned);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            throw new DemoHttpError('sourceUrl must be a valid http:// or https:// URL.', 400);
+          }
+          validatedSourceUrl = parsed.toString();
+        } catch {
+          throw new DemoHttpError('sourceUrl must be a valid http:// or https:// URL.', 400);
+        }
+      }
+    }
+    return mutateDemoDatabase((db) => {
+      const subj = db.subjects.find((s) => s.id === subjectId);
+      if (!subj) throw new DemoHttpError('Subject not found.', 404);
+      const prev = subj.sourceBinding ?? {
+        kind: 'batch' as SourceKind,
+        switchMode: 'merge_keep_progress' as SourceSwitchMode,
+      };
+      const next = { ...prev };
+      if (b.kind !== undefined) next.kind = b.kind as SourceKind;
+      if (b.facultyName !== undefined) next.facultyName = cleanTrimmedString(b.facultyName);
+      if (b.programLabel !== undefined) next.programLabel = cleanTrimmedString(b.programLabel);
+      if (b.sourceUrl !== undefined) next.sourceUrl = validatedSourceUrl;
+      if (b.switchMode !== undefined) next.switchMode = b.switchMode as SourceSwitchMode;
+      subj.sourceBinding = next;
+      return { subject: subj, ...buildCurriculumSummary() };
+    }) as T;
+  }
+  params = matchPath('/curriculum/subjects/:subjectId/plan', pathname);
+  if (params && method === 'PATCH') {
+    const subjectId = params.subjectId;
+    if (!Array.isArray(b.sections)) {
+      throw new DemoHttpError('sections array is required.', 400);
+    }
+    const incomingSections = b.sections as Array<{
+      id?: string;
+      label?: string;
+      targetHours?: number;
+      sourceFile?: string | null;
+      chapterIds?: string[];
+    }>;
+    const parsedHoursByIndex: Array<number | undefined> = [];
+    for (const incoming of incomingSections) {
+      if (incoming.targetHours !== undefined) {
+        const parsed = parseFiniteFloat(incoming.targetHours, 0, 2000, false);
+        if (parsed === null) {
+          throw new DemoHttpError('targetHours must be a number between 0 and 2000.', 400);
+        }
+        parsedHoursByIndex.push(parsed);
+      } else {
+        parsedHoursByIndex.push(undefined);
+      }
+    }
+    return mutateDemoDatabase((db) => {
+      const subj = db.subjects.find((s) => s.id === subjectId);
+      if (!subj) throw new DemoHttpError('Subject not found.', 404);
+      const sections: SubjectPlanSection[] = Array.isArray(subj.planSections) ? [...subj.planSections] : [];
+      for (let i = 0; i < incomingSections.length; i += 1) {
+        const incoming = incomingSections[i];
+        const parsedHours = parsedHoursByIndex[i];
+        const existing = incoming.id ? sections.find((s) => s.id === incoming.id) : undefined;
+        if (existing) {
+          const cleanLabel = cleanTrimmedString(incoming.label);
+          if (cleanLabel) existing.label = cleanLabel;
+          if (parsedHours !== undefined) existing.targetHours = Math.round(parsedHours * 100) / 100;
+          if (incoming.sourceFile !== undefined) existing.sourceFile = cleanTrimmedString(incoming.sourceFile);
+          if (Array.isArray(incoming.chapterIds)) {
+            existing.chapterIds = incoming.chapterIds.filter(
+              (cid): cid is string => typeof cid === 'string' && subj.chapters.some((c) => c.id === cid),
+            );
+          }
+        } else if (incoming.id && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
+          const chapterIds = Array.isArray(incoming.chapterIds)
+            ? incoming.chapterIds.filter(
+                (cid): cid is string => typeof cid === 'string' && subj.chapters.some((c) => c.id === cid),
+              )
+            : [];
+          sections.push({
+            id: incoming.id,
+            label: cleanTrimmedString(incoming.label)!,
+            targetHours: Math.round(parsedHours * 100) / 100,
+            sourceFile: cleanTrimmedString(incoming.sourceFile),
+            chapterIds,
+          });
+        }
+      }
+      subj.planSections = sections;
+      subj.targetLectureMinutes = getSubjectTargetMinutes(subj);
+      return { subject: subj, ...buildCurriculumSummary() };
+    }) as T;
+  }
+  params = matchPath('/curriculum/subjects/:subjectId/rebalance', pathname);
+  if (params && method === 'POST') {
+    const subjectId = params.subjectId;
+    const dbRead = getDemoDatabase();
+    const existing = dbRead.subjects.find((s) => s.id === subjectId);
+    if (!existing) throw new DemoHttpError('Subject not found.', 404);
+    if (!b.confirm) {
+      throw new DemoHttpError('Rebalancing will overwrite planned durations for incomplete lectures. Confirm to continue.', 409);
+    }
+    return mutateDemoDatabase((db) => {
+      const subj = db.subjects.find((s) => s.id === subjectId)!;
+      subj.targetLectureMinutes = getSubjectTargetMinutes(subj);
+      const outcome = rebalanceSubjectDurations(subj, { markOverride: true, updateTimestamp: true });
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
+      return { subject: subj, ...outcome };
     }) as T;
   }
   params = matchPath('/curriculum/subjects/:subjectId/chapters', pathname);
   if (params && method === 'POST') {
+    const subjectId = params.subjectId;
     return mutateDemoDatabase((db) => {
-      const subj = db.subjects.find((s) => s.id === params!.subjectId);
+      const subj = db.subjects.find((s) => s.id === subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
       const chapter = {
         id: `ch-${randomUUID().slice(0, 8)}`,
@@ -1031,7 +1381,47 @@ export async function handleDemoRequest<T = unknown>(
         lectures: [],
       };
       subj.chapters.push(chapter);
+      if (Array.isArray(subj.planSections) && subj.planSections.length > 0) {
+        const firstSection = subj.planSections[0];
+        if (!Array.isArray(firstSection.chapterIds)) firstSection.chapterIds = [];
+        if (!firstSection.chapterIds.includes(chapter.id)) firstSection.chapterIds.push(chapter.id);
+      }
       return { chapter, subject: subj, ...buildCurriculumSummary() };
+    }) as T;
+  }
+  params = matchPath('/curriculum/subjects/:subjectId/chapters/:chapterId', pathname);
+  if (params && method === 'PATCH') {
+    const { subjectId, chapterId } = params;
+    const order = b.order !== undefined ? parseFiniteInt(b.order) : undefined;
+    if (order === null) throw new DemoHttpError('order must be a valid finite number.', 400);
+    return mutateDemoDatabase((db) => {
+      const subj = db.subjects.find((s) => s.id === subjectId);
+      const ch = subj?.chapters.find((c) => c.id === chapterId);
+      if (!ch) throw new DemoHttpError('Chapter not found.', 404);
+      const cleanTitle = cleanTrimmedString(b.title);
+      if (cleanTitle) ch.title = cleanTitle;
+      if (b.notes !== undefined) ch.notes = String(b.notes);
+      if (order !== undefined) ch.order = order;
+      return { chapter: ch, subject: subj, ...buildCurriculumSummary() };
+    }) as T;
+  }
+  if (params && method === 'DELETE') {
+    const { subjectId, chapterId } = params;
+    return mutateDemoDatabase((db) => {
+      const subj = db.subjects.find((s) => s.id === subjectId);
+      if (!subj) throw new DemoHttpError('Subject not found.', 404);
+      const before = subj.chapters.length;
+      subj.chapters = subj.chapters.filter((c) => c.id !== chapterId);
+      if (subj.chapters.length === before) throw new DemoHttpError('Chapter not found.', 404);
+      db.revisions = db.revisions.filter((r) => r.chapterId !== chapterId);
+      for (const section of subj.planSections ?? []) {
+        if (Array.isArray(section.chapterIds)) {
+          section.chapterIds = section.chapterIds.filter((cid) => cid !== chapterId);
+        }
+      }
+      pruneBlocksFromUnclosedPlans(db, (blk) => blk.chapterId === chapterId);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
+      return { deleted: true, subject: subj, ...buildCurriculumSummary() };
     }) as T;
   }
   params = matchPath('/curriculum/subjects/:subjectId/chapters/:chapterId/lectures', pathname);
@@ -1081,11 +1471,14 @@ export async function handleDemoRequest<T = unknown>(
     }) as T;
   }
   if (params && method === 'DELETE') {
+    const { subjectId, chapterId, lectureId } = params;
     return mutateDemoDatabase((db) => {
-      const subj = db.subjects.find((s) => s.id === params!.subjectId);
-      const ch = subj?.chapters.find((c) => c.id === params!.chapterId);
+      const subj = db.subjects.find((s) => s.id === subjectId);
+      const ch = subj?.chapters.find((c) => c.id === chapterId);
       if (!subj || !ch) throw new DemoHttpError('Chapter not found.', 404);
-      ch.lectures = ch.lectures.filter((l) => l.id !== params!.lectureId);
+      ch.lectures = ch.lectures.filter((l) => l.id !== lectureId);
+      pruneBlocksFromUnclosedPlans(db, (blk) => blk.lectureId === lectureId);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
     }) as T;
   }
@@ -1128,10 +1521,13 @@ export async function handleDemoRequest<T = unknown>(
     }) as T;
   }
   if (params && method === 'DELETE') {
+    const { subjectId, dppId } = params;
     return mutateDemoDatabase((db) => {
-      const subj = db.subjects.find((s) => s.id === params!.subjectId);
+      const subj = db.subjects.find((s) => s.id === subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      subj.dpps = subj.dpps.filter((d) => d.id !== params!.dppId);
+      subj.dpps = subj.dpps.filter((d) => d.id !== dppId);
+      pruneBlocksFromUnclosedPlans(db, (blk) => blk.dppId === dppId);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
     }) as T;
   }
@@ -1178,10 +1574,12 @@ export async function handleDemoRequest<T = unknown>(
     }) as T;
   }
   if (params && method === 'DELETE') {
+    const { subjectId, testId } = params;
     return mutateDemoDatabase((db) => {
-      const subj = db.subjects.find((s) => s.id === params!.subjectId);
+      const subj = db.subjects.find((s) => s.id === subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      subj.plannedTests = (subj.plannedTests ?? []).filter((t) => t.id !== params!.testId);
+      subj.plannedTests = (subj.plannedTests ?? []).filter((t) => t.id !== testId);
+      pruneBlocksFromUnclosedPlans(db, (blk) => blk.testId === testId);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
     }) as T;
   }

@@ -18,7 +18,15 @@ import {
 
 const VALID_CLOCK_RANGES: StudyClockRange[] = ['week', '30d', 'all'];
 const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
+const WINDOW_CACHE_TTL_MS = 5 * 60_000;
 const syncedWindowAt = new Map<string, number>();
+
+function pruneSyncedWindowCache(nowMs = Date.now()): void {
+  const cutoff = nowMs - WINDOW_CACHE_TTL_MS;
+  for (const [key, ts] of syncedWindowAt) {
+    if (ts < cutoff) syncedWindowAt.delete(key);
+  }
+}
 
 export const ticktickRouter = Router();
 
@@ -75,9 +83,11 @@ ticktickRouter.get('/focus', async (req, res) => {
   const fromDate = addDays(date, -6);
   const windowKey = `${fromDate}:${date}`;
   const lastMs = db.ticktickCache.lastSyncedAt ? Date.parse(db.ticktickCache.lastSyncedAt) : 0;
+  const nowMs = Date.now();
   if (lastMs === 0) syncedWindowAt.clear();
+  else pruneSyncedWindowCache(nowMs);
   const windowMs = lastMs > 0 ? (syncedWindowAt.get(windowKey) ?? 0) : 0;
-  const shouldFetch = refresh || Date.now() - windowMs > 5 * 60_000;
+  const shouldFetch = refresh || nowMs - windowMs > WINDOW_CACHE_TTL_MS;
 
   if (!shouldFetch) {
     res.json(buildTickTickFocusResponse(db, date, 'cache'));

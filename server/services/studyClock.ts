@@ -176,9 +176,25 @@ export function classifyChronotype(
   if (morningCore >= 0.28 && lateEvening >= 0.28 && lunchBand <= 0.22) return 'Split-Shift';
   if (morning >= 0.42) return 'Early Bird';
   if (midday >= 0.42) return 'Midday Grinder';
+  if (evening >= 0.4 && evening >= afternoon) return 'Evening Scholar';
   if (afternoon >= 0.38) return 'Afternoon Sprinter';
-  if (evening >= 0.4) return 'Evening Scholar';
   return 'All-Day Engine';
+}
+
+/** Round non-negative floats so the rounded buckets sum exactly to Math.round(sum(raw)). */
+function roundBucketsToTotal(raw: number[]): { buckets: number[]; total: number } {
+  const total = Math.round(raw.reduce((acc, v) => acc + v, 0));
+  const floored = raw.map((v) => Math.floor(v));
+  const remainder = total - floored.reduce((acc, v) => acc + v, 0);
+  if (remainder > 0) {
+    const order = raw
+      .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+      .sort((a, b) => b.frac - a.frac || a.i - b.i);
+    for (let k = 0; k < remainder && k < order.length; k += 1) {
+      floored[order[k].i] += 1;
+    }
+  }
+  return { buckets: floored, total };
 }
 
 /** Monday-start week bounds for any YYYY-MM-DD date. */
@@ -649,8 +665,7 @@ export function buildStudyClockResponse(
       distributeIntoHourlyBuckets(seg.start, seg.end, hourlyRaw);
     }
   }
-  const hourlyMinutes = hourlyRaw.map((m) => Math.round(m));
-  const clockTotalMinutes = Math.round(hourlyRaw.reduce((acc, v) => acc + v, 0));
+  const { buckets: hourlyMinutes, total: clockTotalMinutes } = roundBucketsToTotal(hourlyRaw);
   let peakHour: number | null = null;
   let peakHourMinutes = 0;
   for (let h = 0; h < 24; h += 1) {

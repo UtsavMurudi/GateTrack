@@ -183,11 +183,16 @@ try {
         exit 1
     }
     if ($status) {
+        $dirtyLines = @($status)
+        $preview = ($dirtyLines | Select-Object -First 5) -join ', '
+        if ($dirtyLines.Count -gt 5) {
+            $preview = "$preview, (+$($dirtyLines.Count - 5) more)"
+        }
         if ($Auto) {
-            Write-SyncLog 'Skipping auto-sync: working tree has uncommitted changes.' 'WARN'
+            Write-SyncLog "Skipping auto-sync: working tree has uncommitted changes ($preview)." 'WARN'
             exit 0
         }
-        Write-SyncLog 'Aborting sync: working tree has uncommitted changes. Commit or stash first.' 'WARN'
+        Write-SyncLog "Aborting sync: working tree has uncommitted changes ($preview). Commit or stash first." 'WARN'
         exit 1
     }
 

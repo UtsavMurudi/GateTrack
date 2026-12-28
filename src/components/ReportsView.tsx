@@ -337,7 +337,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     type="button"
                     className="rpt-seg-btn"
                     aria-pressed={clockRange === val}
-                    onClick={() => setClockRange(val)}
+                    onClick={() => {
+                      setHoveredHour(null);
+                      setClockRange(val);
+                    }}
                   >
                     {lbl}
                   </button>
@@ -424,7 +427,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
 
               <div className="rpt-inline-readout">
-                Hover or tab through any slice to inspect its exact hour total.
+                {clockRange === 'week' &&
+                report &&
+                report.clockTotalMinutes === 0 &&
+                report.ridgelineYearTotalMinutes > 0 ? (
+                  <span className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                    <span>No stopwatch sessions logged this week yet.</span>
+                    <ActionButton
+                      size="sm"
+                      onClick={() => {
+                        setHoveredHour(null);
+                        setClockRange('30d');
+                      }}
+                    >
+                      View 30D
+                    </ActionButton>
+                  </span>
+                ) : (
+                  'Hover or tab through any slice to inspect its exact hour total.'
+                )}
               </div>
             </>
           )}

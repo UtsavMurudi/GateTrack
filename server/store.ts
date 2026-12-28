@@ -14,6 +14,7 @@ import { toLocalDateString } from './services/ticktick.js';
 import { isoWeekKeyFromYmd } from './services/dateUtils.js';
 import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
+import { loadSubjectsTemplate } from './services/subjectSeed.js';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from './services/validation.js';
 
 export const DATA_DIR = process.env.GCC_DATA_DIR
@@ -773,7 +774,13 @@ export function restoreBackup(input: { filename?: string; data?: Partial<AppData
  * with one-click wipe back to a clean empty workspace.
  */
 export function loadDemoWorkspace(): AppDatabase {
-  return buildDemoWorkspace(createEmptyDatabase, getTodayLocal, saveDatabase);
+  let templateSubjects: Subject[] | undefined;
+  try {
+    templateSubjects = loadSubjectsTemplate().subjects;
+  } catch {
+    templateSubjects = undefined;
+  }
+  return buildDemoWorkspace(createEmptyDatabase, getTodayLocal, saveDatabase, templateSubjects);
 }
 
 export function wipeDemoWorkspace(): AppDatabase {

@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client';
 import './styles/themes/gategrind.css';
 import './styles/primitives.css';
 import './styles/layout.css';
+import { IS_DEMO_MODE } from './demo/isDemoMode';
 import App from './App';
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (!IS_DEMO_MODE && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
       // Non-fatal: app still works normally without SW cache.

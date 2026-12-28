@@ -5,28 +5,38 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, 'src'),
-      '@shared': path.resolve(__dirname, 'server'),
+export default defineConfig(({ mode }) => {
+  const isDemo = mode === 'demo';
+  const base = process.env.VITE_BASE_PATH || '/';
+
+  return {
+    base,
+    plugins: [react()],
+    define: {
+      __GCC_DEMO_MODE__: JSON.stringify(isDemo),
     },
-  },
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    strictPort: true,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:3001',
-        changeOrigin: true,
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, 'src'),
+        '@shared': path.resolve(__dirname, 'server'),
+        'node:crypto': path.resolve(__dirname, 'src/demo/cryptoShim.ts'),
       },
     },
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    sourcemap: false,
-  },
+    server: {
+      host: '127.0.0.1',
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:3001',
+          changeOrigin: true,
+        },
+      },
+    },
+    build: {
+      outDir: isDemo ? 'dist-demo' : 'dist',
+      emptyOutDir: true,
+      sourcemap: false,
+    },
+  };
 });

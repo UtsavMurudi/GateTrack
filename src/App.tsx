@@ -34,7 +34,9 @@ import {
   ActionButton,
   ThemeSwitch,
 } from '@/components/ui';
+import { IS_DEMO_MODE } from '@/demo/isDemoMode';
 import { TopBarTimerPill } from '@/components/TopBarTimerPill';
+import { DemoBanner } from '@/components/DemoBanner';
 import { UpdateStatusBanner } from '@/components/UpdateStatusBanner';
 import { ToastStack } from '@/components/ToastStack';
 import { DashboardView } from '@/components/DashboardView';
@@ -345,7 +347,7 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (loading || !data || onboardingAutoShownRef.current) return;
+    if (IS_DEMO_MODE || loading || !data || onboardingAutoShownRef.current) return;
     const isFreshEmpty =
       data.subjects.length === 0 &&
       data.revisions.length === 0 &&
@@ -362,7 +364,12 @@ export const App: React.FC = () => {
     try {
       await api.post('/sync/demo/load');
       await loadBootstrap();
-      notify('Loaded clearly-badged Demo Workspace. Wipe anytime from Settings.', 'amber');
+      notify(
+        IS_DEMO_MODE
+          ? 'Demo workspace reset to fresh full-year sample data.'
+          : 'Loaded clearly-badged Demo Workspace. Wipe anytime from Settings.',
+        'amber',
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to load demo workspace.', 'red');
     } finally {
@@ -800,6 +807,13 @@ export const App: React.FC = () => {
           onDismissUpdateBanner={dismissUpdateBanner}
         />
 
+        {IS_DEMO_MODE && (
+          <DemoBanner
+            resetting={busyAction === 'demo'}
+            onReset={() => void handleLoadDemo()}
+          />
+        )}
+
         {/* Active View Content */}
         {loading || !data ? (
           <SurfaceCard code="LOADING" title="Booting Command Center" status="cobalt">
@@ -807,7 +821,9 @@ export const App: React.FC = () => {
               <div className="ui-empty-state">
                 <StatusDot color="cobalt" pulse />
                 <p className="ui-empty-desc">
-                  Connecting to local atomic store on 127.0.0.1:3001…
+                  {IS_DEMO_MODE
+                    ? 'Preparing interactive demo workspace in your browser…'
+                    : 'Connecting to local atomic store on 127.0.0.1:3001…'}
                 </p>
               </div>
             </PanelFrame>
@@ -876,6 +892,11 @@ export const App: React.FC = () => {
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
                 onOpenSyncModal={openSyncModal}
+                onOpenSyncPreview={(preview) => {
+                  setSyncPreview(preview);
+                  setSyncModalTab('preview');
+                  setSyncModalOpen(true);
+                }}
                 onOpenAutoSync={openGateGrindSync}
                 onNotify={notify}
               />

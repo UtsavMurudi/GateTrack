@@ -1,3 +1,5 @@
+import { IS_DEMO_MODE } from '@/demo/isDemoMode';
+
 export const API_BASE = '/api';
 const SNAPSHOT_PREFIX = 'gcc-snapshot:';
 const DEFAULT_TIMEOUT_MS = 10000;
@@ -171,6 +173,22 @@ export async function apiRequest<T>(
   body?: unknown,
   options: ApiRequestOptions = {}
 ): Promise<T> {
+  if (IS_DEMO_MODE) {
+    try {
+      const { handleDemoRequest } = await import('@/demo/demoApi');
+      const data = await handleDemoRequest<T>(method, path, body);
+      notifyStatus('online');
+      return data;
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'status' in err && typeof (err as { status: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : 400;
+      const msg = err instanceof Error ? err.message : 'Demo request failed.';
+      throw new ApiError(msg, status, false, err);
+    }
+  }
+
   const url = resolveUrl(path);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const headers: Record<string, string> = {
@@ -242,6 +260,10 @@ export async function apiRequest<T>(
 }
 
 export async function checkHealth(): Promise<boolean> {
+  if (IS_DEMO_MODE) {
+    notifyStatus('online');
+    return true;
+  }
   if (healthCheckInFlight) return currentStatus === 'online';
   healthCheckInFlight = true;
   try {
@@ -285,6 +307,17 @@ export function apiDelete<T>(path: string, options?: ApiRequestOptions): Promise
 }
 
 export async function apiDownloadText(path: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
+  if (IS_DEMO_MODE) {
+    try {
+      const { handleDemoRequest } = await import('@/demo/demoApi');
+      const text = await handleDemoRequest<string>('GET', path);
+      notifyStatus('online');
+      return typeof text === 'string' ? text : JSON.stringify(text, null, 2);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Demo export failed.';
+      throw new ApiError(msg, 400, false, err);
+    }
+  }
   const url = resolveUrl(path);
   let response: Response;
   try {

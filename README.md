@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
-A **local-first GATE 2028 preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Study Reports** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, earned-foil activity heatmap, F/C/S/T mistake notebook & mock post-mortems, authenticated GATE Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
+A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Study Reports** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, earned-foil activity heatmap, F/C/S/T mistake notebook & mock post-mortems, authenticated GATE Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
 
 > All study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 

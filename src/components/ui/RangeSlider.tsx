@@ -57,7 +57,14 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (dirtyRef.current && onCommitRef.current) {
+        dirtyRef.current = false;
+        onCommitRef.current(latestValRef.current);
+      }
     };
   }, []);
 

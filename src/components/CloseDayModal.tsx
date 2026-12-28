@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CloseDayResult, DayPlan, ReopenDayResult } from '@shared/types';
 import { api } from '@/utils/api';
 import { clamp, formatClosedTime } from '@/utils/format';
-import { buildCloseDayOverrides } from '@/utils/closeDay';
+import { buildCloseDayOverrides, parsePositiveMinutesOrFallback } from '@/utils/closeDay';
 import type { NotifyOptions } from '@/App';
 import { FieldInput, InfoTip, PanelFrame, StatusDot, ActionButton, Modal } from './ui';
 
@@ -31,14 +31,29 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
   const isAlreadyClosed = Boolean(todayPlan?.closed);
   const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
   const [totalActual, setTotalActual] = useState('');
+  const [totalActualEdited, setTotalActualEdited] = useState(false);
   const [showOverrides, setShowOverrides] = useState(false);
   const [blockMinutes, setBlockMinutes] = useState<Record<string, string>>({});
   const [blockDone, setBlockDone] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const prevOpenRef = useRef(false);
+  const prevDateRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open || !todayPlan) return;
+    if (!open) {
+      prevOpenRef.current = false;
+      prevDateRef.current = null;
+      return;
+    }
+    if (!todayPlan) return;
+    const justOpened = !prevOpenRef.current;
+    const dateChanged = prevDateRef.current !== todayPlan.date;
+    if (!justOpened && !dateChanged) return;
+
+    prevOpenRef.current = true;
+    prevDateRef.current = todayPlan.date;
+
     const initMinutes: Record<string, string> = {};
     const initDone: Record<string, boolean> = {};
     let plannedSum = 0;
@@ -52,6 +67,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     setBlockMinutes(initMinutes);
     setBlockDone(initDone);
     setTotalActual(String(plannedSum > 0 ? plannedSum : todayPlan.plannedMinutes || 0));
+    setTotalActualEdited(false);
     setError(null);
     setShowOverrides(false);
   }, [open, todayPlan]);
@@ -60,10 +76,10 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     const completedBlocks = blocks.filter((b) => blockDone[b.id]);
     const rolledBlocks = blocks.filter((b) => !blockDone[b.id]);
 
-    const overrideSum = completedBlocks.reduce((acc, b) => {
-      const val = Number(blockMinutes[b.id]);
-      return acc + (Number.isFinite(val) && val > 0 ? val : b.plannedMinutes);
-    }, 0);
+    const overrideSum = completedBlocks.reduce(
+      (acc, b) => acc + parsePositiveMinutesOrFallback(blockMinutes[b.id], b.plannedMinutes),
+      0,
+    );
 
     const parsedTotal = Number(totalActual);
     const effectiveActual = showOverrides
@@ -104,11 +120,12 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     try {
       const overrides = buildCloseDayOverrides(blocks, blockDone, blockMinutes, showOverrides);
 
+      const parsedTotal = Number(totalActual);
       const result = await api.post<CloseDayResult>('/timetable/close-day', {
         date: todayPlan.date,
         totalActualMinutes:
-          !showOverrides && Number(totalActual) > 0
-            ? Math.round(Number(totalActual))
+          !showOverrides && totalActual.trim() !== '' && Number.isFinite(parsedTotal) && parsedTotal > 0
+            ? Math.round(parsedTotal)
             : undefined,
         blockOverrides: overrides,
       });
@@ -277,7 +294,10 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
           max={960}
           value={totalActual}
           disabled={showOverrides}
-          onChange={(e) => setTotalActual(e.target.value)}
+          onChange={(e) => {
+            setTotalActual(e.target.value);
+            setTotalActualEdited(true);
+          }}
           hint="Used for aggregate EOD pace unless per-block override is enabled."
         />
 
@@ -314,9 +334,18 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
                     type="button"
                     className={`ui-checkbox ${checked ? 'ui-checkbox-checked' : ''}`}
                     aria-label={`Mark ${block.title} ${checked ? 'incomplete' : 'complete'}`}
-                    onClick={() =>
-                      setBlockDone((prev) => ({ ...prev, [block.id]: !prev[block.id] }))
-                    }
+                    onClick={() => {
+                      const nextDone = { ...blockDone, [block.id]: !blockDone[block.id] };
+                      setBlockDone(nextDone);
+                      if (!totalActualEdited) {
+                        const sum = blocks.reduce(
+                          (acc, b) =>
+                            nextDone[b.id] ? acc + (b.actualMinutes ?? b.plannedMinutes) : acc,
+                          0,
+                        );
+                        setTotalActual(String(sum));
+                      }
+                    }}
                   >
                     {checked ? '✓' : ''}
                   </button>

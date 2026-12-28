@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ComparisonBucket,
   DaySessionLogItem,
@@ -46,8 +46,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [hoveredRidge, setHoveredRidge] = useState<{ week: RidgelineWeekRow; hour: number } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const loadSeqRef = useRef(0);
 
-  const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange) => {
+  const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange): Promise<boolean> => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -55,11 +57,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         `/ticktick/clock?date=${encodeURIComponent(targetDate)}&clockRange=${encodeURIComponent(targetRange)}`,
         { snapshotKey: `reports:${targetDate}:${targetRange}`, useSnapshotOnOffline: true },
       );
+      if (seq !== loadSeqRef.current) return false;
       setReport(res);
+      return true;
     } catch (err) {
+      if (seq !== loadSeqRef.current) return false;
       setError(err instanceof Error ? err.message : 'Failed to load Study Reports.');
+      return false;
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -68,8 +76,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }, [date, clockRange, loadReport]);
 
   const handleReload = async () => {
-    await loadReport(date, clockRange);
-    onNotify('Reloaded GateTrack study report.', 'cobalt');
+    const ok = await loadReport(date, clockRange);
+    if (ok) {
+      onNotify('Reloaded GateTrack study report.', 'cobalt');
+    }
   };
 
   const handleDeleteSession = async (session: DaySessionLogItem) => {

@@ -5,6 +5,7 @@ import {
   dismissStopwatchFromBar,
   listActiveStopwatches,
   pauseStopwatch,
+  readStopwatch,
   recordStudySegment,
   startStopwatch,
   STOPWATCH_EVENT,
@@ -88,8 +89,9 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
         title={activeTimer.running ? 'Pause' : 'Resume'}
         onClick={(e) => {
           e.stopPropagation();
+          const latestElapsed = readStopwatch(activeTimer.blockId).elapsedSeconds;
           if (activeTimer.running) {
-            const segment = pauseStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
+            const segment = pauseStopwatch(activeTimer.blockId, latestElapsed);
             if (segment) {
               const allPlans = data ? [data.todayPlan, ...data.futurePlans] : [];
               const match = allPlans
@@ -101,7 +103,7 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
               );
             }
           } else {
-            startStopwatch(activeTimer.blockId, activeTimer.elapsedSeconds);
+            startStopwatch(activeTimer.blockId, latestElapsed);
           }
         }}
       >

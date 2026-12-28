@@ -92,6 +92,20 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const [actualDrafts, setActualDrafts] = useState<Record<string, string>>({});
   const [dppActualDrafts, setDppActualDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
+  const inFlightKeysRef = React.useRef<Set<string>>(new Set());
+
+  const startBusyKey = (key: string): boolean => {
+    if (inFlightKeysRef.current.has(key)) return false;
+    inFlightKeysRef.current.add(key);
+    setBusyKeys(new Set(inFlightKeysRef.current));
+    return true;
+  };
+
+  const endBusyKey = (key: string) => {
+    inFlightKeysRef.current.delete(key);
+    setBusyKeys(new Set(inFlightKeysRef.current));
+  };
   const [showProgress, setShowProgress] = useState<boolean>(() =>
     readBoolPref('gcc-curriculum-show-progress', true)
   );
@@ -261,18 +275,24 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
 
   const handleSaveHours = async () => {
     if (!activeSubject || !activeSubject.planSections) return;
-    const sections = activeSubject.planSections.map((section) => ({
-      id: section.id,
-      label: section.label,
-      targetHours: Number(hourDrafts[section.id] ?? section.targetHours),
-    }));
-    if (sections.some((section) => !Number.isFinite(section.targetHours) || section.targetHours < 0)) {
+    const sections = activeSubject.planSections.map((section) => {
+      const raw = (hourDrafts[section.id] ?? formatHoursInput(section.targetHours)).trim();
+      return {
+        id: section.id,
+        label: section.label,
+        raw,
+        targetHours: raw === '' ? Number.NaN : Number(raw),
+      };
+    });
+    if (sections.some((section) => section.raw === '' || !Number.isFinite(section.targetHours) || section.targetHours < 0)) {
       onNotify('Target hours must be a non-negative number.', 'red');
       return;
     }
     setBusy(true);
     try {
-      await api.patch(`/curriculum/subjects/${activeSubject.id}/plan`, { sections });
+      await api.patch(`/curriculum/subjects/${activeSubject.id}/plan`, {
+        sections: sections.map(({ id, label, targetHours }) => ({ id, label, targetHours })),
+      });
       await onRefresh();
       onNotify(`Saved target hours for ${activeSubject.name}.`, 'olive');
     } catch (err) {
@@ -369,6 +389,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify('Planned minutes must be at least 5.', 'red');
       return;
     }
+    const key = `lec:${lec.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(
         `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
@@ -384,6 +406,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify(`Updated "${lectureEditDraft.title.trim()}".`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update lecture.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -407,6 +431,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify('Estimated minutes must be at least 10.', 'red');
       return;
     }
+    const key = `dpp:${dpp.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(`/curriculum/subjects/${activeSubject.id}/dpps/${dpp.id}`, {
         title: dppEditDraft.title.trim(),
@@ -425,12 +451,16 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify(`Updated DPP "${dppEditDraft.title.trim()}".`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update DPP metadata.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleAddPlannedTest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSubject || !newTestTitle.trim() || !newTestDate) return;
+    const key = 'test-add';
+    if (!startBusyKey(key)) return;
     try {
       await api.post(`/curriculum/subjects/${activeSubject.id}/planned-tests`, {
         title: newTestTitle.trim(),
@@ -445,11 +475,15 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify('Planned test added.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to add planned test.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleTogglePlannedTest = async (test: PlannedTest) => {
     if (!activeSubject) return;
+    const key = `test:${test.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(
         `/curriculum/subjects/${activeSubject.id}/planned-tests/${test.id}`,
@@ -458,6 +492,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       await onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update test.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -473,6 +509,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
 
   const handleSavePlannedTestEdit = async (test: PlannedTest) => {
     if (!activeSubject || !testEditDraft.title.trim() || !testEditDraft.plannedDate) return;
+    const key = `test:${test.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(`/curriculum/subjects/${activeSubject.id}/planned-tests/${test.id}`, {
         title: testEditDraft.title.trim(),
@@ -485,17 +523,23 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify('Planned test updated.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update planned test.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleDeletePlannedTest = async (test: PlannedTest) => {
     if (!activeSubject) return;
+    const key = `test:${test.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.delete(`/curriculum/subjects/${activeSubject.id}/planned-tests/${test.id}`);
       await onRefresh();
       onNotify(`Deleted planned test "${test.title}".`, 'amber');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to delete planned test.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -510,6 +554,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       });
       setNewSubjectName('');
       setNewSubjectCode('');
+      userPickedSubjectRef.current = true;
+      writeStringPref('gcc-selected-subject', res.subject.id);
       await onRefresh();
       setSelectedId(res.subject.id);
       onNotify(`Added subject ${res.subject.name}.`, 'olive');
@@ -596,6 +642,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     if (!activeSubject) return;
     const draft = lectureDrafts[ch.id] ?? { title: '', min: '90' };
     if (!draft.title.trim()) return;
+    const key = `lec-add:${ch.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.post(
         `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures`,
@@ -609,11 +657,15 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify(`Added lecture "${draft.title.trim()}".`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to add lecture.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleToggleLecture = async (ch: Chapter, lec: Lecture) => {
     if (!activeSubject) return;
+    const key = `lec:${lec.id}`;
+    if (!startBusyKey(key)) return;
     try {
       const res = await api.patch<{ lecture: Lecture; autoAddedRevision?: boolean }>(
         `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
@@ -628,6 +680,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update lecture.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -642,11 +696,13 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         delete next[lec.id];
         return next;
       });
+    const key = `lec-actual:${lec.id}`;
     if (raw.trim() === '') {
       if (lec.actualMinutes === undefined) {
         clearDraft();
         return;
       }
+      if (!startBusyKey(key)) return;
       try {
         await api.patch(
           `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
@@ -657,6 +713,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         onNotify(`Cleared actual minutes for "${lec.title}".`, 'cobalt');
       } catch (err) {
         onNotify(err instanceof Error ? err.message : 'Failed to clear actual minutes.', 'red');
+      } finally {
+        endBusyKey(key);
       }
       return;
     }
@@ -665,6 +723,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       clearDraft();
       return;
     }
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(
         `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
@@ -676,6 +735,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify(`Saved ${minutes}m actual for "${lec.title}".`, 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save actual minutes.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -690,11 +751,13 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         delete next[dpp.id];
         return next;
       });
+    const key = `dpp-actual:${dpp.id}`;
     if (raw.trim() === '') {
       if (dpp.actualMinutes === undefined) {
         clearDraft();
         return;
       }
+      if (!startBusyKey(key)) return;
       try {
         await api.patch(`/curriculum/subjects/${activeSubject.id}/dpps/${dpp.id}`, {
           actualMinutes: null,
@@ -704,6 +767,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         onNotify(`Cleared actual minutes for "${dpp.title}".`, 'cobalt');
       } catch (err) {
         onNotify(err instanceof Error ? err.message : 'Failed to clear DPP actual minutes.', 'red');
+      } finally {
+        endBusyKey(key);
       }
       return;
     }
@@ -712,6 +777,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       clearDraft();
       return;
     }
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(`/curriculum/subjects/${activeSubject.id}/dpps/${dpp.id}`, {
         actualMinutes: minutes,
@@ -722,11 +788,15 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify(`Saved ${minutes}m actual for "${dpp.title}".`, 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save DPP actual minutes.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleDeleteLecture = async (ch: Chapter, lec: Lecture) => {
     if (!activeSubject) return;
+    const key = `lec:${lec.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.delete(
         `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`
@@ -734,12 +804,16 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       await onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to delete lecture.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleAddDpp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSubject || !newDppTitle.trim()) return;
+    const key = 'dpp-add';
+    if (!startBusyKey(key)) return;
     try {
       await api.post(`/curriculum/subjects/${activeSubject.id}/dpps`, {
         title: newDppTitle.trim(),
@@ -757,11 +831,15 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify('Subject DPP added.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to add DPP.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleToggleDpp = async (dpp: DppItem) => {
     if (!activeSubject) return;
+    const key = `dpp:${dpp.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(`/curriculum/subjects/${activeSubject.id}/dpps/${dpp.id}`, {
         completed: !dpp.completed,
@@ -769,16 +847,22 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       await onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update DPP.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
   const handleDeleteDpp = async (dpp: DppItem) => {
     if (!activeSubject) return;
+    const key = `dpp:${dpp.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.delete(`/curriculum/subjects/${activeSubject.id}/dpps/${dpp.id}`);
       await onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to delete DPP.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -1042,6 +1126,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               lectureDrafts={lectureDrafts}
               actualDrafts={actualDrafts}
               savedFlashId={savedFlashId}
+              busyKeys={busyKeys}
               isChapterExpanded={isChapterExpanded}
               onChapterQueryChange={setChapterQuery}
               onNewChapterTitleChange={setNewChapterTitle}
@@ -1085,6 +1170,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               dppEditDraft={dppEditDraft}
               dppActualDrafts={dppActualDrafts}
               savedFlashId={savedFlashId}
+              busyKeys={busyKeys}
               newDppTitle={newDppTitle}
               newDppTag={newDppTag}
               newDppDate={newDppDate}
@@ -1116,6 +1202,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               subject={activeSubject}
               editingTestId={editingTestId}
               testEditDraft={testEditDraft}
+              busyKeys={busyKeys}
               newTestTitle={newTestTitle}
               newTestKind={newTestKind}
               newTestDate={newTestDate}

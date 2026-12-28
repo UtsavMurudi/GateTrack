@@ -70,7 +70,30 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const result = await api.post<SyncPreviewResult>('/sync/preview/gategrind', payload);
+      const result = await api.post<SyncPreviewResult & { unchanged?: boolean }>(
+        '/sync/preview/gategrind',
+        payload,
+      );
+      setOverwritePyqSolved(false);
+      if (result.autoApplied) {
+        onApplied({
+          applied: !result.unchanged,
+          kind: result.kind,
+          counts: result.counts,
+          autoAddedRevisions: 0,
+          subjects: [],
+        });
+        onNotify(
+          result.unchanged
+            ? 'GATE Grind snapshot already up to date — no changes needed.'
+            : `Auto-applied GATE Grind sync: +${result.counts.added} added, ~${result.counts.updated} updated, =${result.counts.kept} kept.`,
+          result.unchanged ? 'cobalt' : 'olive',
+        );
+        setPreview(null);
+        setParsed(null);
+        onClose();
+        return;
+      }
       setPreview(result);
       setTab('preview');
     } catch (err) {

@@ -23,6 +23,7 @@ export interface ActiveRevisionCardProps {
   effectiveToday: string;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   busyId: string | null;
+  rowBusy?: boolean;
   pendingReview: { id: string; confidence: ConfidenceLevel } | null;
   onReview: (row: EnrichedRevisionRow, level: ConfidenceLevel) => void;
   onExpandRow: (id: string) => void;
@@ -34,11 +35,13 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
   effectiveToday,
   gateGrindSnapshot,
   busyId,
+  rowBusy,
   pendingReview,
   onReview,
   onExpandRow,
 }) => {
   if (nextDueRow) {
+    const isBusy = rowBusy ?? busyId === nextDueRow.id;
     const promptLists = listsForRevisionRow(nextDueRow, gateGrindSnapshot);
     const highOpt = CONF_OPTIONS[2];
     const highPreviewDays = previewDaysFor(nextDueRow, 'high');
@@ -137,7 +140,7 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                   type="button"
                   className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
                   aria-pressed={isSelected}
-                  disabled={busyId === nextDueRow.id}
+                  disabled={isBusy}
                   onClick={() => onReview(nextDueRow, opt.level)}
                   title={gradeTooltip(nextDueRow, opt)}
                 >
@@ -154,7 +157,7 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
               type="button"
               className="btn-pop tabular-nums"
               aria-pressed={nextDueRow.confidence === 'high'}
-              disabled={busyId === nextDueRow.id}
+              disabled={isBusy}
               onClick={() => onReview(nextDueRow, 'high')}
               title={gradeTooltip(nextDueRow, highOpt)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}

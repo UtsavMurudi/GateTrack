@@ -23,9 +23,11 @@ export interface BackupsDiagnosticsCardProps {
   } | null;
   updateStatus: UpdateCheckStatus | null;
   backupBusy: boolean;
+  restoreBusy: boolean;
   onCreateBackup: () => Promise<void>;
   onDownloadJson: () => Promise<void>;
   onRestoreServerBackup: (filename: string) => Promise<void>;
+  onDataChanged: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onLoadDemo: () => Promise<void>;
   onWipeDemo: () => Promise<void>;
@@ -39,9 +41,11 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
   healthInfo,
   updateStatus,
   backupBusy,
+  restoreBusy,
   onCreateBackup,
   onDownloadJson,
   onRestoreServerBackup,
+  onDataChanged,
   onRefresh,
   onLoadDemo,
   onWipeDemo,
@@ -49,8 +53,14 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
 }) => {
   const [verifyResult, setVerifyResult] = useState<BackupVerificationResult | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [restoringFile, setRestoringFile] = useState(false);
+  const [pendingRestoreFile, setPendingRestoreFile] = useState<{
+    name: string;
+    data: Record<string, unknown>;
+  } | null>(null);
   const [wipeConfirmOpen, setWipeConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const restoreFileInFlightRef = useRef(false);
 
   useEffect(() => {
     if (diagnostics?.latestBackup) setVerifyResult(diagnostics.latestBackup);
@@ -80,18 +90,40 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (restoreFileInFlightRef.current || restoreBusy) {
+      e.target.value = '';
+      return;
+    }
     try {
       const text = await file.text();
       const data = JSON.parse(text) as Record<string, unknown>;
-      await api.post('/sync/restore', { data });
-      await onRefresh();
-      onNotify(`Restored workspace from ${file.name}.`, 'olive');
+      setPendingRestoreFile({ name: file.name, data });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Invalid backup JSON file.', 'red');
     } finally {
       e.target.value = '';
     }
   };
+
+  const confirmRestoreFile = async () => {
+    if (!pendingRestoreFile || restoreFileInFlightRef.current || restoreBusy) return;
+    restoreFileInFlightRef.current = true;
+    const { name, data } = pendingRestoreFile;
+    setPendingRestoreFile(null);
+    setRestoringFile(true);
+    try {
+      await api.post('/sync/restore', { data });
+      await Promise.all([onRefresh(), onDataChanged()]);
+      onNotify(`Restored workspace from ${name}.`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Invalid backup JSON file.', 'red');
+    } finally {
+      restoreFileInFlightRef.current = false;
+      setRestoringFile(false);
+    }
+  };
+
+  const anyRestoreBusy = restoreBusy || restoringFile;
 
   return (
     <>
@@ -122,10 +154,11 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
             <button
               type="button"
               className="btn-rect hit-expand"
+              disabled={anyRestoreBusy}
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
-              Restore JSON File
+              {restoringFile ? 'Restoring…' : 'Restore JSON File'}
             </button>
             <input
               ref={fileInputRef}
@@ -180,6 +213,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                         size="sm"
                         variant="ghost"
                         className="hit-expand"
+                        disabled={anyRestoreBusy}
                         onClick={() => void onRestoreServerBackup(b.filename)}
                       >
                         Restore
@@ -324,6 +358,22 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
           )}
         </SurfaceCard>
       </div>
+      <ConfirmModal
+        open={pendingRestoreFile !== null}
+        onClose={() => setPendingRestoreFile(null)}
+        danger
+        title="Restore From JSON File?"
+        confirmLabel={restoringFile ? 'Restoring…' : 'Restore File'}
+        description={
+          <>
+            This replaces your current workspace data with{' '}
+            <strong>{pendingRestoreFile?.name}</strong>. The server keeps a safety backup before restoring.
+          </>
+        }
+        onConfirm={() => {
+          void confirmRestoreFile();
+        }}
+      />
       <ConfirmModal
         open={wipeConfirmOpen}
         onClose={() => setWipeConfirmOpen(false)}

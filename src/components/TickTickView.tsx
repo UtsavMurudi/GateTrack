@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppSettings,
   Subject,
@@ -46,6 +46,9 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
     readBoolPref('gcc-ticktick-tip-dismissed', false)
   );
   const [draftTargetMin, setDraftTargetMin] = useState(settings.dailyEffortTargetMinutes || 240);
+  const loadSeqRef = useRef(0);
+  const activeDateRef = useRef(date);
+  activeDateRef.current = date;
 
   const dismissTip = () => {
     setTipDismissed(true);
@@ -58,15 +61,18 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
 
   const loadFocus = useCallback(
     async (targetDate: string, refresh = false) => {
+      const seq = ++loadSeqRef.current;
       setLoading(true);
       try {
         const res = await api.get<TickTickFocusResponse>(
           `/ticktick/focus?date=${encodeURIComponent(targetDate)}${refresh ? '&refresh=1' : ''}`,
           { snapshotKey: `ticktick:${targetDate}`, useSnapshotOnOffline: true }
         );
+        if (seq !== loadSeqRef.current) return;
         setFocus(res);
         if (refresh) {
           await onRefreshBootstrap();
+          if (seq !== loadSeqRef.current) return;
           const stopwatchCount = res.sessions.filter((s) => s.type === 1).length;
           onNotify(
             res.source === 'live'
@@ -76,9 +82,12 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
           );
         }
       } catch (err) {
+        if (seq !== loadSeqRef.current) return;
         onNotify(err instanceof Error ? err.message : 'Failed to load TickTick focus.', 'red');
       } finally {
-        setLoading(false);
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [onNotify, onRefreshBootstrap]
@@ -89,13 +98,17 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
   }, [date, loadFocus]);
 
   const handleAssign = async (sessionId: string, subjectId: string) => {
+    const reqDate = date;
+    const reqSeq = loadSeqRef.current;
     try {
       const res = await api.post<TickTickFocusResponse>('/ticktick/assign', {
         sessionId,
         subjectId: subjectId || null,
-        date,
+        date: reqDate,
       });
-      setFocus(res);
+      if (activeDateRef.current === reqDate && loadSeqRef.current === reqSeq) {
+        setFocus(res);
+      }
       await onRefreshBootstrap();
       onNotify(subjectId ? 'Session assigned to subject.' : 'Session unassigned.', 'olive');
     } catch (err) {

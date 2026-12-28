@@ -64,8 +64,8 @@ function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
 
 export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatmap }) => {
   const todayCell = heatmap[heatmap.length - 1] ?? null;
-  const [selected, setSelected] = useState<ActivityHeatmapDay | null>(null);
-  const activeDetail = selected ?? todayCell;
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const activeDetail = (selectedDate ? heatmap.find((d) => d.date === selectedDate) : null) ?? todayCell;
   const totalActiveDays = heatmap.filter((d) => d.isActive).length;
   const totalActions = useMemo(() => totalUnitCount(heatmap), [heatmap]);
 
@@ -192,9 +192,9 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                           aria-label={aria}
                           title={aria}
                           className={cls}
-                          onMouseEnter={() => setSelected(cell)}
-                          onFocus={() => setSelected(cell)}
-                          onClick={() => setSelected(cell)}
+                          onMouseEnter={() => setSelectedDate(cell.date)}
+                          onFocus={() => setSelectedDate(cell.date)}
+                          onClick={() => setSelectedDate(cell.date)}
                         />
                       );
                     })}

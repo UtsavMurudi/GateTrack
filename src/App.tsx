@@ -239,12 +239,14 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
+  const handleUpdateSettings = async (patch: Partial<AppSettings>): Promise<boolean> => {
     try {
       await api.patch('/settings', patch);
       await loadBootstrap();
+      return true;
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to save settings.', 'red');
+      return false;
     }
   };
 
@@ -296,8 +298,12 @@ export const App: React.FC = () => {
         `/timetable/days/${date}/blocks/${block.id}`,
         body
       );
-      if (nextStatus === 'completed' && body.actualMinutes !== undefined) {
-        pausedSegment = pauseStopwatch(block.id, body.actualMinutes * 60, body.actualMinutes);
+      if (nextStatus === 'completed') {
+        if (body.actualMinutes !== undefined) {
+          pausedSegment = pauseStopwatch(block.id, body.actualMinutes * 60, body.actualMinutes);
+        } else {
+          pausedSegment = pauseStopwatch(block.id, 0, undefined);
+        }
         if (pausedSegment) void recordStudySegment(block, pausedSegment);
       }
       await loadBootstrap();
@@ -813,9 +819,9 @@ export const App: React.FC = () => {
                 data={data}
                 onNavigate={(tab) => setActiveTab(tab as NavKey)}
                 onToggleBlock={handleToggleBlock}
-                onCapacityChange={(minutes) =>
-                  handleUpdateSettings({ weekdayCapacityMinutes: minutes })
-                }
+                onCapacityChange={async (minutes) => {
+                  await handleUpdateSettings({ weekdayCapacityMinutes: minutes });
+                }}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}
                 onLoadDemo={handleLoadDemo}
@@ -851,7 +857,9 @@ export const App: React.FC = () => {
                 onToggleBlock={handleToggleBlock}
                 onUpdateBlockConfidence={handleUpdateBlockConfidence}
                 onToggleLock={handleToggleLock}
-                onUpdateSettings={handleUpdateSettings}
+                onUpdateSettings={async (patch) => {
+                  await handleUpdateSettings(patch);
+                }}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onRefresh={loadBootstrap}
                 onNotify={notify}
@@ -890,7 +898,9 @@ export const App: React.FC = () => {
                 today={data.today}
                 subjects={data.subjects}
                 settings={data.settings}
-                onUpdateSettings={handleUpdateSettings}
+                onUpdateSettings={async (patch) => {
+                  await handleUpdateSettings(patch);
+                }}
                 onRefreshBootstrap={loadBootstrap}
                 onOpenSettings={() => setActiveTab('settings')}
                 onNotify={notify}

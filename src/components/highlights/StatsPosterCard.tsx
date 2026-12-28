@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { StatsPosterResponse, StatsPosterScope } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatMinutes } from '@/utils/format';
@@ -20,8 +20,10 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
   const [poster, setPoster] = useState<StatsPosterResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadPoster = useCallback(async (targetScope: StatsPosterScope) => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -29,11 +31,15 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
         `/highlights/poster?scope=${encodeURIComponent(targetScope)}`,
         { snapshotKey: `poster:${targetScope}`, useSnapshotOnOffline: true },
       );
+      if (seq !== loadSeqRef.current) return;
       setPoster(res);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load Stats Poster.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 

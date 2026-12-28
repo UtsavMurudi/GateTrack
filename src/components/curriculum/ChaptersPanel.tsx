@@ -31,6 +31,7 @@ export interface ChaptersPanelProps {
   lectureDrafts: Record<string, { title: string; min: string }>;
   actualDrafts: Record<string, string>;
   savedFlashId: string | null;
+  busyKeys?: Set<string>;
   isChapterExpanded: (ch: Chapter) => boolean;
   onChapterQueryChange: (value: string) => void;
   onNewChapterTitleChange: (value: string) => void;
@@ -66,6 +67,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   lectureDrafts,
   actualDrafts,
   savedFlashId,
+  busyKeys,
   isChapterExpanded,
   onChapterQueryChange,
   onNewChapterTitleChange,
@@ -307,7 +309,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                   <ActionButton
                                     size="sm"
                                     status="olive"
-                                    disabled={!lectureEditDraft.title.trim()}
+                                    disabled={!lectureEditDraft.title.trim() || Boolean(busyKeys?.has(`lec:${lec.id}`))}
                                     onClick={() => onSaveLectureEdit(ch, lec)}
                                   >
                                     <Save size={12} />
@@ -336,6 +338,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                   type="button"
                                   className={`ui-checkbox hit-expand ${lec.completed ? 'ui-checkbox-checked' : ''}`}
                                   aria-label={`Mark ${lec.title} ${lec.completed ? 'incomplete' : 'complete'}`}
+                                  disabled={Boolean(busyKeys?.has(`lec:${lec.id}`))}
                                   onClick={() => onToggleLecture(ch, lec)}
                                 >
                                   {lec.completed && <Check size={12} strokeWidth={3} className="check-morph" />}
@@ -394,6 +397,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     variant="ghost"
                                     size="sm"
                                     className="hit-expand"
+                                    disabled={Boolean(busyKeys?.has(`lec:${lec.id}`))}
                                     onClick={() => onDeleteLecture(ch, lec)}
                                     aria-label={`Delete lecture ${lec.title}`}
                                   >
@@ -432,7 +436,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                         </div>
                         <ActionButton
                           size="sm"
-                          disabled={!draft.title.trim()}
+                          disabled={!draft.title.trim() || Boolean(busyKeys?.has(`lec-add:${ch.id}`))}
                           onClick={() => onAddLecture(ch)}
                         >
                           <Plus size={12} />

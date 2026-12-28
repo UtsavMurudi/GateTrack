@@ -90,6 +90,10 @@ function emitStudySessionRecorded(session: StudySession, exceedsSixHours: boolea
 
 let flushInFlight = false;
 
+function pendingSessionKey(payload: PendingStudySessionPayload): string {
+  return JSON.stringify([payload.blockId ?? '', payload.title, payload.startTime, payload.endTime]);
+}
+
 export async function flushPendingStudySessions(): Promise<number> {
   if (flushInFlight) return 0;
   const pending = readPendingSessions();
@@ -98,28 +102,35 @@ export async function flushPendingStudySessions(): Promise<number> {
   flushInFlight = true;
   let flushed = 0;
   try {
-    const remaining: PendingStudySessionPayload[] = [];
+    const removeKeys = new Set<string>();
     for (let i = 0; i < pending.length; i += 1) {
       const payload = pending[i];
+      const key = pendingSessionKey(payload);
       try {
         const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
           '/ticktick/study-sessions',
           payload,
         );
         flushed += 1;
+        removeKeys.add(key);
         emitStudySessionRecorded(res.session, res.exceedsSixHours);
       } catch (err) {
         const status =
           err && typeof err === 'object' && 'status' in err
             ? Number((err as { status?: unknown }).status)
             : 0;
-        // Drop invalid 4xx payloads so they cannot block the queue forever; retry network/5xx later.
-        if (status >= 400 && status < 500) continue;
-        remaining.push(...pending.slice(i));
+        // Drop permanent 4xx payloads (except 408 timeout) so they cannot block the queue; retry network/408/5xx later.
+        if (status >= 400 && status < 500 && status !== 408) {
+          removeKeys.add(key);
+          continue;
+        }
         break;
       }
     }
-    writePendingSessions(remaining);
+    if (removeKeys.size > 0) {
+      const current = readPendingSessions();
+      writePendingSessions(current.filter((item) => !removeKeys.has(pendingSessionKey(item))));
+    }
     return flushed;
   } finally {
     flushInFlight = false;
@@ -346,8 +357,8 @@ export async function recordStudySegment(
       err && typeof err === 'object' && 'status' in err
         ? Number((err as { status?: unknown }).status)
         : 0;
-    // Queue network/5xx failures so offline or restarting-server pauses are never lost.
-    if (status === 0 || status >= 500) {
+    // Queue network/408/5xx failures so offline, timed-out, or restarting-server pauses are never lost.
+    if (status === 0 || status === 408 || status >= 500) {
       enqueuePendingSession(payload);
     }
   }

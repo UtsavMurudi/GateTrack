@@ -334,8 +334,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         timezoneOffset,
         weekdayCapacityMinutes: weekdayMin,
         weekendCapacityMinutes: weekendMin,
-        dailyEffortTargetMinutes: weekdayMin,
-        weeklyEffortTargetMinutes: weekdayMin * 5 + weekendMin * 2,
+        ...(startPath !== 'keep'
+          ? {
+              dailyEffortTargetMinutes: weekdayMin,
+              weeklyEffortTargetMinutes: weekdayMin * 5 + weekendMin * 2,
+            }
+          : {}),
         themeMode,
       });
 
@@ -344,7 +348,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       await api.patch('/timetable/goal', {
         mode: goalMode,
-        ...(validSelected.length > 0 ? { activeSubjectIds: validSelected } : {}),
+        ...(startPath === 'keep' || startPath === 'template' || validSelected.length > 0
+          ? { activeSubjectIds: validSelected }
+          : {}),
       });
 
       await api.patch('/settings/onboarding', { completed: true });

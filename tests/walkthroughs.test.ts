@@ -69,6 +69,10 @@ test('DEMO_QUICK_TOUR is concise, covers core modules, and targets valid data-to
   }
 
   assert.ok(DEMO_QUICK_TOUR.steps.length >= 5 && DEMO_QUICK_TOUR.steps.length <= 8);
+  assert.ok(
+    DEMO_QUICK_TOUR.steps.some((s) => s.target === 'tt-goal-panel' && s.expandGoalPlanner === true),
+    'Expected DEMO_QUICK_TOUR to include the auto-expanding Goal Planner step',
+  );
   const tabs = new Set(DEMO_QUICK_TOUR.steps.map((s) => s.tab));
   for (const tab of ['dashboard', 'timetable', 'curriculum', 'pyq', 'revision', 'reports'] as const) {
     assert.ok(tabs.has(tab), `Expected DEMO_QUICK_TOUR to cover "${tab}"`);

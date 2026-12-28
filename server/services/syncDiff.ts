@@ -32,6 +32,11 @@ function clampAccuracyPct(value: number | undefined): number | undefined {
   return Math.round(Math.max(0, Math.min(100, value)) * 10) / 10;
 }
 
+function filterApplicableTests(tests: GateGrindTestAttempt[] | undefined): GateGrindTestAttempt[] {
+  if (!Array.isArray(tests)) return [];
+  return tests.filter((t) => Boolean(t.title && t.title.trim()) && t.kind !== 'aptitude_daily');
+}
+
 function slugifyListId(name: string): string {
   const norm = normalizeText(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   return `gg-list-${norm || 'item'}`;
@@ -327,20 +332,23 @@ export function previewGateGrindSync(
     }
   }
 
-  if (Array.isArray(payload.tests) && (payload.tests.length > 0 || apiMode)) {
-    const prevCount = db.gateGrindSnapshot?.tests?.length ?? 0;
-    const status = prevCount > 0 ? 'updated' : 'added';
-    counts[status] += 1;
-    items.push({
-      id: createId('diff'),
-      kind: 'mock',
-      status,
-      subjectName: 'Test Series',
-      path: 'GATE Grind / Tests',
-      summary: apiMode
-        ? `Replace test history (${prevCount} -> ${payload.tests.length} attempt(s))`
-        : `${payload.tests.length} test attempt(s) synced`,
-    });
+  if (Array.isArray(payload.tests)) {
+    const applicableTests = filterApplicableTests(payload.tests);
+    if (applicableTests.length > 0 || apiMode) {
+      const prevCount = db.gateGrindSnapshot?.tests?.length ?? 0;
+      const status = prevCount > 0 ? 'updated' : 'added';
+      counts[status] += 1;
+      items.push({
+        id: createId('diff'),
+        kind: 'mock',
+        status,
+        subjectName: 'Test Series',
+        path: 'GATE Grind / Tests',
+        summary: apiMode
+          ? `Replace test history (${prevCount} -> ${applicableTests.length} attempt(s))`
+          : `${applicableTests.length} test attempt(s) synced`,
+      });
+    }
   }
 
   return {
@@ -474,10 +482,11 @@ export function isGateGrindSyncNoOp(
             b.attemptId || `${b.kind}:${b.title}`,
           ),
         );
-    if (apiMode && !same(sortTests(payload.tests), sortTests(prev.tests))) return false;
+    const applicableTests = filterApplicableTests(payload.tests);
+    if (apiMode && !same(sortTests(applicableTests), sortTests(prev.tests))) return false;
     if (!apiMode) {
       const prevKeys = new Set(prev.tests.map((t) => JSON.stringify(normTest(t))));
-      if (payload.tests.some((t) => !prevKeys.has(JSON.stringify(normTest(t))))) return false;
+      if (applicableTests.some((t) => !prevKeys.has(JSON.stringify(normTest(t))))) return false;
     }
   }
   return true;
@@ -696,25 +705,21 @@ export function applyGateGrindSync(
         mergedTestsMap.set(testMapKey(existing), existing);
       }
     }
-    if (Array.isArray(payload.tests)) {
-      for (const inTest of payload.tests) {
-        if (!inTest.title || !inTest.title.trim()) continue;
-        if (inTest.kind === 'aptitude_daily') continue;
-        const key = testMapKey(inTest);
-        const explicitSubj = inTest.subjectId
-          ? db.subjects.find((s) => s.id === inTest.subjectId)
-          : undefined;
-        const autoHit = !explicitSubj
-          ? resolveSubject(inTest.subjectName ?? inTest.title, db.subjects)
-          : undefined;
-        const resolved = explicitSubj ?? autoHit?.subject;
-        mergedTestsMap.set(key, {
-          ...inTest,
-          title: inTest.title.trim(),
-          subjectId: resolved?.id ?? inTest.subjectId,
-          subjectName: resolved?.name ?? inTest.subjectName,
-        });
-      }
+    for (const inTest of filterApplicableTests(payload.tests)) {
+      const key = testMapKey(inTest);
+      const explicitSubj = inTest.subjectId
+        ? db.subjects.find((s) => s.id === inTest.subjectId)
+        : undefined;
+      const autoHit = !explicitSubj
+        ? resolveSubject(inTest.subjectName ?? inTest.title, db.subjects)
+        : undefined;
+      const resolved = explicitSubj ?? autoHit?.subject;
+      mergedTestsMap.set(key, {
+        ...inTest,
+        title: inTest.title.trim(),
+        subjectId: resolved?.id ?? inTest.subjectId,
+        subjectName: resolved?.name ?? inTest.subjectName,
+      });
     }
 
     const p = payload.progress;

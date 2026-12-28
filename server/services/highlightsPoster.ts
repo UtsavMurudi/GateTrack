@@ -177,9 +177,18 @@ export function buildStatsPoster(
     .sort((a, b) => b.masteryPct - a.masteryPct || b.hours - a.hours);
 
   const topSubj = bySubject[0];
-  const bestMock = (db.gateGrindSnapshot?.tests ?? [])
-    .filter((t) => t.status === 'completed' && typeof t.score === 'number')
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+  const completedWithScore = (db.gateGrindSnapshot?.tests ?? []).filter(
+    (t) => t.status === 'completed' && typeof t.score === 'number',
+  );
+  const withMaxScore = completedWithScore.filter((t) => typeof t.maxScore === 'number' && t.maxScore > 0);
+  const bestMockPool = withMaxScore.length > 0 ? withMaxScore : completedWithScore;
+  const bestMock = bestMockPool.sort((a, b) => {
+    if (withMaxScore.length > 0) {
+      const pctDiff = (b.score ?? 0) / (b.maxScore ?? 1) - (a.score ?? 0) / (a.maxScore ?? 1);
+      if (pctDiff !== 0) return pctDiff;
+    }
+    return (b.score ?? 0) - (a.score ?? 0);
+  })[0];
 
   const favorites: StatsPosterResponse['favorites'] = [
     {

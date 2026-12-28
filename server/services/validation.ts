@@ -8,7 +8,7 @@ export function parseFiniteInt(
   max?: number,
   clamp = true,
 ): number | null {
-  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
   if (typeof value === 'string' && !value.trim()) return null;
   const num = Number(value);
   if (!Number.isFinite(num)) return null;
@@ -29,7 +29,7 @@ export function parseFiniteFloat(
   max?: number,
   clamp = true,
 ): number | null {
-  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
   if (typeof value === 'string' && !value.trim()) return null;
   const num = Number(value);
   if (!Number.isFinite(num)) return null;

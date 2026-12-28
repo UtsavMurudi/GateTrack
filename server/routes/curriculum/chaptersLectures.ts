@@ -176,8 +176,13 @@ curriculumChaptersLecturesRouter.patch('/subjects/:subjectId/chapters/:chapterId
     }
     if (body.notes !== undefined) lec.notes = body.notes;
     if (body.completed !== undefined) {
+      const wasCompleted = Boolean(lec.completed);
       lec.completed = Boolean(body.completed);
-      lec.completedAt = lec.completed ? new Date().toISOString() : undefined;
+      lec.completedAt = lec.completed
+        ? wasCompleted
+          ? (lec.completedAt ?? new Date().toISOString())
+          : new Date().toISOString()
+        : undefined;
     }
 
     // Always mirror actualMinutes, completed status, and planned duration changes

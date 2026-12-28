@@ -93,7 +93,7 @@ function isGateGrindOrigin(origin: string): boolean {
     const parsed = new URL(origin);
     if (parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
-    return host === 'thegategrind.online' || host.endsWith('.thegategrind.online');
+    return host === 'thegategrind.online' || host === 'www.thegategrind.online';
   } catch {
     return false;
   }

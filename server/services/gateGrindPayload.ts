@@ -34,6 +34,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isForbiddenKey(key: string): boolean {
+  const splitCamel = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+  return FORBIDDEN_KEY_RE.test(splitCamel);
+}
+
 /**
  * Recursively rejects credential-shaped keys/values so a stray token can never be
  * accepted into preview queues, logs, or db.json. The extractor only sends normalized
@@ -49,7 +54,7 @@ function findForbidden(value: unknown, path = 'payload', depth = 0): string | nu
     return null;
   }
   if (Array.isArray(value)) {
-    for (let i = 0; i < Math.min(value.length, 5000); i += 1) {
+    for (let i = 0; i < value.length; i += 1) {
       const hit = findForbidden(value[i], `${path}[${i}]`, depth + 1);
       if (hit) return hit;
     }
@@ -57,7 +62,7 @@ function findForbidden(value: unknown, path = 'payload', depth = 0): string | nu
   }
   if (isPlainObject(value)) {
     for (const [key, child] of Object.entries(value)) {
-      if (FORBIDDEN_KEY_RE.test(key)) {
+      if (isForbiddenKey(key)) {
         return `${path}.${key} is a forbidden credential field.`;
       }
       const hit = findForbidden(child, `${path}.${key}`, depth + 1);
@@ -136,7 +141,8 @@ function sanitizeAllowedUrl(raw: string | undefined): string | undefined {
   } catch {
     throw new Error('lists[].url must be a valid URL.');
   }
-  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'thegategrind.online') {
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'https:' || (host !== 'thegategrind.online' && host !== 'www.thegategrind.online')) {
     throw new Error('lists[].url must point to https://thegategrind.online.');
   }
   // Drop any sensitive query parameters / fragments defensively.
@@ -271,7 +277,7 @@ function sanitizeTest(raw: unknown, index: number): GateGrindTestAttempt {
   const attemptId = readString(raw, 'attemptId', { max: 160 });
   const subjectId = readString(raw, 'subjectId', { max: 120 });
   const subjectName = readString(raw, 'subjectName', { max: 160 });
-  const score = readNumber(raw, 'score', { min: 0, max: 1_000_000 });
+  const score = readNumber(raw, 'score', { min: -1000, max: 1_000_000 });
   const maxScore = readNumber(raw, 'maxScore', { min: 0, max: 1_000_000 });
   if (score !== undefined && maxScore !== undefined && maxScore > 0 && score > maxScore * 2) {
     throw new Error(`tests[${index}].score is implausibly larger than maxScore.`);

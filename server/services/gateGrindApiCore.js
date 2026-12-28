@@ -91,6 +91,13 @@ export async function gateGrindApiCore(env) {
     return Math.round(value * 10) / 10;
   }
 
+  function toFiniteNumberOrUndefined(value) {
+    if (value === null || value === undefined || typeof value === 'boolean') return undefined;
+    if (typeof value === 'string' && !value.trim()) return undefined;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : undefined;
+  }
+
   const warnings = [];
 
   const coreResults = await Promise.all([
@@ -512,7 +519,7 @@ export async function gateGrindApiCore(env) {
       if (!mock || mock.examId === undefined) return;
       mockByExamId.set(String(mock.examId), {
         title: String(mock.title || 'Mock paper'),
-        marks: Number(mock.marks) || undefined,
+        marks: toFiniteNumberOrUndefined(mock.marks) || undefined,
         branch: branch.name,
       });
       if (!statsHasMockRows && Number(mock.attempts) > 0) {
@@ -521,8 +528,8 @@ export async function gateGrindApiCore(env) {
           attemptId: 'mock:' + branch.code + ':' + String(mock.examId),
           title: 'Mock · ' + String(mock.title || 'Mock paper'),
           kind: 'regular_mock',
-          score: Number.isFinite(Number(mock.bestScore)) ? Number(mock.bestScore) : undefined,
-          maxScore: Number(mock.marks) || undefined,
+          score: toFiniteNumberOrUndefined(mock.bestScore),
+          maxScore: toFiniteNumberOrUndefined(mock.marks) || undefined,
           status: 'completed',
           dateHint: last && (last.date || last.createdAt)
             ? String(last.date || last.createdAt).slice(0, 10)
@@ -566,8 +573,8 @@ export async function gateGrindApiCore(env) {
       rawKind === 'APTITUDE_DAILY' && /^\d{4}-\d{2}-\d{2}$/.test(testId)
         ? testId
         : createdDateHint;
-    const score = Number(row.score);
-    const maxScore = Number(row.max_score);
+    const score = toFiniteNumberOrUndefined(row.score);
+    const maxScore = toFiniteNumberOrUndefined(row.max_score);
     const test = {
       attemptId: row.attempt_id !== undefined && row.attempt_id !== null
         ? String(row.attempt_id)
@@ -577,8 +584,8 @@ export async function gateGrindApiCore(env) {
       status: 'completed',
       dateHint: dateHint,
     };
-    if (Number.isFinite(score)) test.score = score;
-    if (Number.isFinite(maxScore)) test.maxScore = maxScore;
+    if (score !== undefined) test.score = score;
+    if (maxScore !== undefined) test.maxScore = maxScore;
 
     // Normalize optional per-question attempt details from direct fields or serialized `statistics` JSON.
     let statsObj = null;
@@ -633,16 +640,16 @@ export async function gateGrindApiCore(env) {
             item.topic = String(q.topic || q.topicName || q.topic_name).slice(0, 160);
           }
           const marksRaw = q.marks !== undefined ? q.marks : q.marks_awarded !== undefined ? q.marks_awarded : q.score;
-          const marksNum = Number(marksRaw);
-          if (Number.isFinite(marksNum) && marksNum >= -10 && marksNum <= 50) item.marks = marksNum;
+          const marksNum = toFiniteNumberOrUndefined(marksRaw);
+          if (marksNum !== undefined && marksNum >= -10 && marksNum <= 50) item.marks = marksNum;
           const secsRaw =
             q.timeSeconds !== undefined
               ? q.timeSeconds
               : q.time_seconds !== undefined
                 ? q.time_seconds
                 : q.seconds;
-          const secsNum = Number(secsRaw);
-          if (Number.isFinite(secsNum) && secsNum >= 0 && secsNum <= 36000) item.timeSeconds = Math.round(secsNum);
+          const secsNum = toFiniteNumberOrUndefined(secsRaw);
+          if (secsNum !== undefined && secsNum >= 0 && secsNum <= 36000) item.timeSeconds = Math.round(secsNum);
           return item;
         })
         .filter(Boolean);
@@ -700,17 +707,17 @@ export async function gateGrindApiCore(env) {
         kind: 'subject_test',
         status: 'completed',
       };
-      const scoreValue = Number(result.score);
-      const maxValue = Number(result.max !== undefined ? result.max : result.maxScore);
-      if (Number.isFinite(scoreValue)) test.score = scoreValue;
-      if (Number.isFinite(maxValue)) {
+      const scoreValue = toFiniteNumberOrUndefined(result.score);
+      const maxValue = toFiniteNumberOrUndefined(result.max !== undefined ? result.max : result.maxScore);
+      if (scoreValue !== undefined) test.score = scoreValue;
+      if (maxValue !== undefined) {
         test.maxScore = maxValue;
       } else if (meta && meta.marks) {
         test.maxScore = meta.marks;
       }
       if (meta && meta.subject) test.subjectName = meta.subject;
-      const at = Number(result.at);
-      if (Number.isFinite(at) && at > 0) {
+      const at = toFiniteNumberOrUndefined(result.at);
+      if (at !== undefined && at > 0) {
         test.dateHint = new Date(at).toISOString().slice(0, 10);
       }
       addTest(test);
@@ -722,9 +729,9 @@ export async function gateGrindApiCore(env) {
   // Daily Aptitude is intentionally excluded from sync totals, tests, and daily counters.
   const dailyCompleted = false;
 
-  const accuracyValue = Number(stats && stats.accuracyPercent);
-  const totalAttemptsValue = Number(stats && stats.totalAttempts);
-  const correctAttemptsValue = Number(stats && stats.correctAttempts);
+  const accuracyValue = toFiniteNumberOrUndefined(stats && stats.accuracyPercent);
+  const totalAttemptsValue = toFiniteNumberOrUndefined(stats && stats.totalAttempts);
+  const correctAttemptsValue = toFiniteNumberOrUndefined(stats && stats.correctAttempts);
   const nowIso = new Date().toISOString();
   const branchLabel = branchLabels.length > 0 ? branchLabels.join(' + ') : branches.map(function (b) { return b.name; }).join(' + ');
 
@@ -737,9 +744,9 @@ export async function gateGrindApiCore(env) {
     streakDays: Number(activity && activity.currentStreak) || 0,
     bestStreakDays: Number(activity && activity.longestStreak) || 0,
   };
-  if (Number.isFinite(accuracyValue)) progress.accuracyPercent = round1(accuracyValue);
-  if (Number.isFinite(totalAttemptsValue)) progress.totalAttempts = totalAttemptsValue;
-  if (Number.isFinite(correctAttemptsValue)) progress.correctAttempts = correctAttemptsValue;
+  if (accuracyValue !== undefined) progress.accuracyPercent = round1(accuracyValue);
+  if (totalAttemptsValue !== undefined) progress.totalAttempts = totalAttemptsValue;
+  if (correctAttemptsValue !== undefined) progress.correctAttempts = correctAttemptsValue;
 
   const overallPercent =
     overallPyqTotal > 0 ? round1((overallPyqSolved / overallPyqTotal) * 100) : undefined;

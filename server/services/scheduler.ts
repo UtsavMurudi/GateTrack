@@ -223,10 +223,8 @@ export function buildScheduleFromDate(
   };
 
   if (options?.preserveExistingLocked !== false) {
-    for (let i = 0; i < horizonDays; i += 1) {
-      const dateStr = addDays(fromDate, i);
-      const existing = db.timetable[dateStr];
-      if (!existing) continue;
+    for (const [dateStr, existing] of Object.entries(db.timetable)) {
+      if (dateStr < fromDate || !existing) continue;
       if (existing.closed) {
         for (const b of existing.blocks) {
           if (b.status === 'completed') excludeKeys.add(blockIdentityKey(b));
@@ -506,9 +504,16 @@ export function reopenDay(
   db: AppDatabase,
   targetDate: string,
   horizonDays = 14,
+  defaultToday?: string,
 ): ReopenDayResult {
-  return runReopenDay(db, targetDate, horizonDays, {
-    assignedKeysForDay,
-    buildScheduleFromDate,
-  });
+  return runReopenDay(
+    db,
+    targetDate,
+    horizonDays,
+    {
+      assignedKeysForDay,
+      buildScheduleFromDate,
+    },
+    defaultToday,
+  );
 }

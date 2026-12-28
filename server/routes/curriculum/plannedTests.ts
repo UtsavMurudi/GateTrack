@@ -90,8 +90,13 @@ curriculumPlannedTestsRouter.patch('/subjects/:subjectId/planned-tests/:testId',
     }
     if (body.notes !== undefined) item.notes = body.notes;
     if (body.completed !== undefined) {
+      const wasCompleted = Boolean(item.completed);
       item.completed = Boolean(body.completed);
-      item.completedAt = item.completed ? new Date().toISOString() : undefined;
+      item.completedAt = item.completed
+        ? wasCompleted
+          ? (item.completedAt ?? new Date().toISOString())
+          : new Date().toISOString()
+        : undefined;
     }
     if (parsedEst !== undefined) {
       item.estimatedMinutes = parsedEst;

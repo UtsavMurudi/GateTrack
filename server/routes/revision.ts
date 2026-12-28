@@ -158,7 +158,7 @@ revisionRouter.post('/:id/review', (req, res) => {
     const nowIso = new Date().toISOString();
     for (const d of datesToSync) {
       const plan = db.timetable[d];
-      if (!plan) continue;
+      if (!plan || plan.closed) continue;
       let planChanged = false;
       for (const blk of plan.blocks) {
         if (blockMatchesRevisionRow(blk, updated)) {

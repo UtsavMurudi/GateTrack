@@ -207,24 +207,25 @@ export function revertRevisionReviewByDate(
   if (matchIdx === -1) return null;
 
   const entry = history[matchIdx];
-  const nextHistory = [...history.slice(0, matchIdx), ...history.slice(matchIdx + 1)];
+  const earlierHistory = history.slice(0, matchIdx);
+  const laterHistory = history.slice(matchIdx + 1);
   const prevStage = clampStageIndex(entry.prevStage);
   const prevIntervalDays = Math.max(1, entry.prevIntervalDays || intervalForStage(prevStage));
   const prevConfidence = entry.prevConfidence ?? row.confidence;
   const fallbackLastDate =
-    nextHistory.length > 0
-      ? nextHistory[nextHistory.length - 1].date
+    earlierHistory.length > 0
+      ? earlierHistory[earlierHistory.length - 1].date
       : (row.completedDate ?? row.lastRevisedDate);
   const prevLastRevisedDate = entry.prevLastRevisedDate ?? fallbackLastDate;
   const prevNextDueDate = entry.prevNextDueDate ?? addDays(prevLastRevisedDate, prevIntervalDays);
   const prevLastStepBack = entry.prevLastStepBack ?? false;
   const prevActionMethod =
     entry.prevActionMethod ?? getActionMethod(prevStage, prevConfidence, prevLastStepBack);
-  const totalRevisions = Math.max(0, (row.totalRevisions || 0) - 1);
+  const totalRevisions = Math.max(0, (row.totalRevisions || 0) - 1 - laterHistory.length);
   const prevFsrs =
     entry.prevFsrs ?? initFsrsStateFromLegacy(prevIntervalDays, prevConfidence, totalRevisions);
 
-  return {
+  let reverted: RevisionRow = {
     ...row,
     stageIndex: prevStage,
     intervalDays: prevIntervalDays,
@@ -234,9 +235,18 @@ export function revertRevisionReviewByDate(
     totalRevisions,
     lastStepBack: prevLastStepBack,
     actionMethod: prevActionMethod,
-    history: nextHistory,
+    history: earlierHistory,
     fsrs: { ...prevFsrs },
   };
+
+  if (laterHistory.length > 0) {
+    const dr = clampDesiredRetention(row.fsrs?.desiredRetention ?? DEFAULT_DESIRED_RETENTION);
+    for (const later of laterHistory) {
+      reverted = applyFsrsRevisionReview(reverted, later.confidence, later.date, later.note, dr);
+    }
+  }
+
+  return reverted;
 }
 
 /**

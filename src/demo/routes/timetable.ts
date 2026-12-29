@@ -125,7 +125,19 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
     return mutateDemoDatabase((db) => removeBlockFromDate(db, params!.date, params!.blockId));
   }
   if (params && method === 'PATCH') {
+    if (b.confidence !== undefined && !['low', 'medium', 'high'].includes(String(b.confidence))) {
+      throw new DemoHttpError("confidence must be 'low', 'medium', or 'high'.", 400);
+    }
+    if (b.actualMinutes !== undefined && b.actualMinutes !== null) {
+      const n = Number(b.actualMinutes);
+      if (!Number.isFinite(n) || n < 1) {
+        throw new DemoHttpError('actualMinutes must be a positive finite number or null.', 400);
+      }
+    }
     return mutateDemoDatabase((db) => {
+      if (!Object.hasOwn(db.timetable, params!.date)) {
+        throw new DemoHttpError('Day plan not found.', 404);
+      }
       const plan = db.timetable[params!.date];
       if (!plan) throw new DemoHttpError('Day plan not found.', 404);
       if (plan.closed) {
@@ -134,13 +146,17 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
       const block = plan.blocks.find((x) => x.id === params!.blockId);
       if (!block) throw new DemoHttpError('Block not found.', 404);
       let timingChanged = false;
+      const nextStatus =
+        typeof b.status === 'string' && ['pending', 'completed', 'skipped'].includes(b.status)
+          ? (b.status as BlockStatus)
+          : undefined;
       if (b.locked !== undefined) block.locked = Boolean(b.locked);
       if (b.actualMinutes !== undefined) {
         block.actualMinutes = b.actualMinutes === null ? undefined : Math.max(1, Math.round(Number(b.actualMinutes)));
         timingChanged = true;
       }
-      if (typeof b.status === 'string' && ['pending', 'completed', 'skipped'].includes(b.status)) {
-        block.status = b.status as BlockStatus;
+      if (nextStatus) {
+        block.status = nextStatus;
         block.completedAt = block.status === 'completed' ? new Date().toISOString() : undefined;
         timingChanged = true;
       }
@@ -149,25 +165,19 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
         recomputeDayTotals(plan);
       }
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      if (b.status || b.actualMinutes !== undefined) {
-        mirrorBlockToEntity(db, block, params!.date, {
-          status: block.status,
-          updateActualMinutes: b.actualMinutes !== undefined,
-          confidence: b.confidence as ConfidenceLevel | undefined,
-        });
-        if (block.lectureId || block.dppId || block.testId) {
-          syncBlocksForEntity(
-            db,
-            { lectureId: block.lectureId, dppId: block.dppId, testId: block.testId },
-            {
-              status: block.status,
-              completedAt: block.completedAt,
-              actualMinutes: block.actualMinutes,
-            },
-          );
-        }
-      }
-      return { block, plan, goalSummary: computeGoalSummary(db, today), countdown: computeCountdown(db, today) };
+      const autoAddedRevision = mirrorBlockToEntity(db, block, params!.date, {
+        status: nextStatus,
+        updateActualMinutes: b.actualMinutes !== undefined,
+        confidence: b.confidence as ConfidenceLevel | undefined,
+        syncOtherPlans: syncBlocksForEntity,
+      });
+      return {
+        block,
+        plan,
+        autoAddedRevision,
+        goalSummary: computeGoalSummary(db, today),
+        countdown: computeCountdown(db, today),
+      };
     });
   }
 

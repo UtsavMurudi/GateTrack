@@ -1,7 +1,8 @@
 import type { SourceKind, SourceSwitchMode, SubjectPlanSection } from '@shared/types';
 import { pruneBlocksFromUnclosedPlans, recalculateFutureOnly, syncBlocksForEntity } from '@shared/services/scheduler';
 import { getSubjectTargetMinutes, rebalanceSubjectDurations } from '@shared/services/plannerImport';
-import { cleanTrimmedString, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
+import { cleanTrimmedString, isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
+import { maybeAutoAddChapterToRevision } from '@shared/services/spacedRepetition';
 import { deriveSubjectCode } from '@shared/services/subjectMatch';
 import { randomUUID } from '../cryptoShim';
 import { getDemoDatabase, getDemoTodayLocal, mutateDemoDatabase } from '../demoStore';
@@ -298,30 +299,80 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   params = matchPath('/curriculum/subjects/:subjectId/chapters/:chapterId/lectures/:lectureId', pathname);
   if (params && method === 'PATCH') {
+    const parsedDuration =
+      b.durationMinutes !== undefined ? parseFiniteInt(b.durationMinutes, 5) : undefined;
+    const parsedActual =
+      b.actualMinutes !== undefined && b.actualMinutes !== null
+        ? parseFiniteInt(b.actualMinutes, 1)
+        : undefined;
+    if (parsedDuration === null || parsedActual === null) {
+      throw new DemoHttpError('Lecture duration fields must be valid finite numbers.', 400);
+    }
+    if (
+      b.plannedDate !== undefined &&
+      b.plannedDate !== null &&
+      b.plannedDate !== '' &&
+      !isValidIsoDate(b.plannedDate)
+    ) {
+      throw new DemoHttpError('plannedDate must be a valid YYYY-MM-DD date.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       const ch = subj?.chapters.find((c) => c.id === params!.chapterId);
       const lec = ch?.lectures.find((l) => l.id === params!.lectureId);
       if (!subj || !ch || !lec) throw new DemoHttpError('Lecture not found.', 404);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      if (typeof b.title === 'string' && b.title.trim()) lec.title = b.title.trim();
-      if (b.durationMinutes !== undefined) {
-        lec.durationMinutes = Math.max(1, Math.round(Number(b.durationMinutes)));
-        lec.durationOverride = true;
+      const cleanTitle = cleanTrimmedString(b.title);
+      if (cleanTitle) lec.title = cleanTitle;
+      if (parsedDuration !== undefined) {
+        const durationChanged = parsedDuration !== lec.durationMinutes;
+        lec.durationMinutes = parsedDuration;
+        if (b.durationOverride !== undefined) lec.durationOverride = Boolean(b.durationOverride);
+        else if (durationChanged) lec.durationOverride = true;
+      } else if (b.durationOverride !== undefined) {
+        lec.durationOverride = Boolean(b.durationOverride);
+      }
+      if (b.plannedDate !== undefined) {
+        lec.plannedDate = b.plannedDate ? (b.plannedDate as string) : undefined;
       }
       if (b.actualMinutes !== undefined) {
-        lec.actualMinutes = b.actualMinutes === null ? undefined : Math.max(1, Math.round(Number(b.actualMinutes)));
+        lec.actualMinutes = b.actualMinutes === null ? undefined : parsedActual;
       }
+      if (b.notes !== undefined) lec.notes = String(b.notes);
       if (typeof b.completed === 'boolean') {
+        const wasCompleted = Boolean(lec.completed);
         lec.completed = b.completed;
-        lec.completedAt = b.completed ? (typeof b.completedAt === 'string' ? b.completedAt : today) : undefined;
+        lec.completedAt = b.completed
+          ? (typeof b.completedAt === 'string' ? b.completedAt : wasCompleted ? (lec.completedAt ?? today) : today)
+          : undefined;
+      }
+      if (
+        b.actualMinutes !== undefined ||
+        typeof b.completed === 'boolean' ||
+        parsedDuration !== undefined
+      ) {
         syncBlocksForEntity(
           db,
           { lectureId: lec.id },
-          { status: b.completed ? 'completed' : 'pending', completedAt: lec.completedAt },
+          {
+            ...(typeof b.completed === 'boolean'
+              ? { status: lec.completed ? 'completed' : 'pending', completedAt: lec.completedAt }
+              : {}),
+            ...(b.actualMinutes !== undefined
+              ? { actualMinutes: b.actualMinutes === null ? null : lec.actualMinutes }
+              : lec.actualMinutes !== undefined && b.completed === true
+                ? { actualMinutes: lec.actualMinutes }
+                : {}),
+            ...(parsedDuration !== undefined ? { plannedMinutes: lec.durationMinutes } : {}),
+          },
         );
       }
-      return { lecture: lec, subject: subj, ...buildCurriculumSummary() };
+      const autoAddedRevision =
+        b.completed === true ? maybeAutoAddChapterToRevision(db, subj, ch, today) : false;
+      if (parsedDuration !== undefined || typeof b.completed === 'boolean') {
+        recalculateFutureOnly(db, today, 13);
+      }
+      return { lecture: lec, autoAddedRevision, subject: subj, ...buildCurriculumSummary() };
     });
   }
   if (params && method === 'DELETE') {
@@ -357,21 +408,79 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   params = matchPath('/curriculum/subjects/:subjectId/dpps/:dppId', pathname);
   if (params && method === 'PATCH') {
+    const parsedQ =
+      b.questionCount !== undefined && b.questionCount !== null
+        ? parseFiniteInt(b.questionCount, 0)
+        : undefined;
+    const parsedSolved = b.solvedCount !== undefined ? parseFiniteInt(b.solvedCount, 0) : undefined;
+    const parsedMin =
+      b.estimatedMinutes !== undefined ? parseFiniteInt(b.estimatedMinutes, 10) : undefined;
+    const parsedActual =
+      b.actualMinutes !== undefined && b.actualMinutes !== null
+        ? parseFiniteInt(b.actualMinutes, 1)
+        : undefined;
+    if (parsedQ === null || parsedSolved === null || parsedMin === null || parsedActual === null) {
+      throw new DemoHttpError('DPP numeric fields must be valid finite numbers.', 400);
+    }
+    if (
+      b.plannedDate !== undefined &&
+      b.plannedDate !== null &&
+      b.plannedDate !== '' &&
+      !isValidIsoDate(b.plannedDate)
+    ) {
+      throw new DemoHttpError('plannedDate must be a valid YYYY-MM-DD date.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       const dpp = subj?.dpps.find((d) => d.id === params!.dppId);
       if (!subj || !dpp) throw new DemoHttpError('DPP not found.', 404);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      if (typeof b.title === 'string' && b.title.trim()) dpp.title = b.title.trim();
-      if (b.estimatedMinutes !== undefined) dpp.estimatedMinutes = Math.max(5, Math.round(Number(b.estimatedMinutes)));
+      const cleanTitle = cleanTrimmedString(b.title);
+      if (cleanTitle) dpp.title = cleanTitle;
+      if (b.chapterTag !== undefined) dpp.chapterTag = cleanTrimmedString(b.chapterTag);
+      if (b.questionCount !== undefined) {
+        dpp.questionCount = b.questionCount === null ? undefined : parsedQ;
+      }
+      if (parsedSolved !== undefined) dpp.solvedCount = parsedSolved;
+      if (parsedMin !== undefined) dpp.estimatedMinutes = parsedMin;
+      if (b.actualMinutes !== undefined) {
+        dpp.actualMinutes = b.actualMinutes === null ? undefined : parsedActual;
+      }
+      if (b.notes !== undefined) dpp.notes = String(b.notes);
+      if (b.plannedDate !== undefined) {
+        dpp.plannedDate = b.plannedDate ? (b.plannedDate as string) : undefined;
+      }
+      if (b.syllabus !== undefined) dpp.syllabus = cleanTrimmedString(b.syllabus);
+      if (b.originTag !== undefined) dpp.originTag = cleanTrimmedString(b.originTag);
+      if (b.chapterId !== undefined) dpp.chapterId = cleanTrimmedString(b.chapterId);
       if (typeof b.completed === 'boolean') {
+        const wasCompleted = Boolean(dpp.completed);
         dpp.completed = b.completed;
-        dpp.completedAt = b.completed ? today : undefined;
+        dpp.completedAt = b.completed ? (wasCompleted ? (dpp.completedAt ?? today) : today) : undefined;
+      }
+      if (
+        b.actualMinutes !== undefined ||
+        typeof b.completed === 'boolean' ||
+        parsedMin !== undefined
+      ) {
         syncBlocksForEntity(
           db,
           { dppId: dpp.id },
-          { status: b.completed ? 'completed' : 'pending', completedAt: dpp.completedAt },
+          {
+            ...(typeof b.completed === 'boolean'
+              ? { status: dpp.completed ? 'completed' : 'pending', completedAt: dpp.completedAt }
+              : {}),
+            ...(b.actualMinutes !== undefined
+              ? { actualMinutes: b.actualMinutes === null ? null : dpp.actualMinutes }
+              : dpp.actualMinutes !== undefined && b.completed === true
+                ? { actualMinutes: dpp.actualMinutes }
+                : {}),
+            ...(parsedMin !== undefined ? { plannedMinutes: dpp.estimatedMinutes } : {}),
+          },
         );
+      }
+      if (parsedMin !== undefined) {
+        recalculateFutureOnly(db, today, 13);
       }
       return { dpp, subject: subj, ...buildCurriculumSummary() };
     });
@@ -390,44 +499,111 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   params = matchPath('/curriculum/subjects/:subjectId/pyqs', pathname);
   if (params && method === 'POST') {
+    const delta = parseFiniteInt(b.count);
+    if (delta === null || delta === 0) {
+      throw new DemoHttpError('Non-zero PYQ count is required.', 400);
+    }
+    if (b.date !== undefined && b.date !== '' && !isValidIsoDate(b.date)) {
+      throw new DemoHttpError('date must be a valid YYYY-MM-DD date.', 400);
+    }
+    const parsedCorrect =
+      b.correctCount !== undefined ? parseFiniteInt(b.correctCount, 0, undefined, false) : undefined;
+    const parsedMinutes =
+      b.minutesSpent !== undefined ? parseFiniteInt(b.minutesSpent, 0, undefined, false) : undefined;
+    if (parsedCorrect === null || parsedMinutes === null) {
+      throw new DemoHttpError('PYQ numeric fields must be valid non-negative integers.', 400);
+    }
+    if (parsedCorrect !== undefined && delta > 0 && parsedCorrect > delta) {
+      throw new DemoHttpError('correctCount cannot exceed count.', 400);
+    }
+    if (parsedCorrect !== undefined && delta < 0 && parsedCorrect > 0) {
+      throw new DemoHttpError('correctCount cannot be positive when count is negative.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const count = Math.max(1, Math.round(Number(b.count ?? 1)));
       const log = {
         id: `pyq-${randomUUID().slice(0, 8)}`,
         subjectId: subj.id,
-        date: typeof b.date === 'string' ? b.date : today,
-        count,
-        correctCount: b.correctCount !== undefined ? Number(b.correctCount) : undefined,
-        minutesSpent: b.minutesSpent !== undefined ? Number(b.minutesSpent) : undefined,
+        date: typeof b.date === 'string' && b.date ? b.date : today,
+        count: delta,
+        correctCount: parsedCorrect,
+        minutesSpent: parsedMinutes,
         source: 'manual' as const,
         note: typeof b.note === 'string' ? b.note : undefined,
       };
       subj.pyqLogs.push(log);
-      subj.pyqSolved += count;
+      subj.pyqSolved = Math.max(0, subj.pyqSolved + delta);
       return { log, subject: subj, ...buildCurriculumSummary() };
     });
   }
 
   params = matchPath('/curriculum/subjects/:subjectId/planned-tests/:testId', pathname);
   if (params && method === 'PATCH') {
+    if (b.plannedDate !== undefined && !isValidIsoDate(b.plannedDate)) {
+      throw new DemoHttpError('plannedDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    const parsedEst =
+      b.estimatedMinutes !== undefined
+        ? parseFiniteInt(b.estimatedMinutes, 15, 360, false)
+        : undefined;
+    const parsedActual =
+      b.actualMinutes !== undefined && b.actualMinutes !== null
+        ? parseFiniteInt(b.actualMinutes, 1, undefined, false)
+        : undefined;
+    if (parsedEst === null || parsedActual === null) {
+      throw new DemoHttpError(
+        parsedEst === null
+          ? 'estimatedMinutes must be an integer between 15 and 360.'
+          : 'actualMinutes must be a positive integer or null.',
+        400,
+      );
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       const test = subj?.plannedTests?.find((t) => t.id === params!.testId);
       if (!subj || !test) throw new DemoHttpError('Planned test not found.', 404);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
+      const cleanTitle = cleanTrimmedString(b.title);
+      if (cleanTitle) test.title = cleanTitle;
+      if (b.kind === 'weekly' || b.kind === 'full_syllabus' || b.kind === 'other') {
+        test.kind = b.kind;
+      }
+      if (b.plannedDate !== undefined) test.plannedDate = b.plannedDate as string;
+      if (typeof b.syllabus === 'string') test.syllabus = b.syllabus.trim();
+      if (Array.isArray(b.chapterTitles)) {
+        test.chapterTitles = b.chapterTitles.filter((value): value is string => typeof value === 'string');
+      }
+      if (typeof b.notes === 'string') test.notes = b.notes;
       if (typeof b.completed === 'boolean') {
+        const wasCompleted = Boolean(test.completed);
         test.completed = b.completed;
-        test.completedAt = b.completed ? today : undefined;
+        test.completedAt = b.completed ? (wasCompleted ? (test.completedAt ?? today) : today) : undefined;
+      }
+      if (parsedEst !== undefined) test.estimatedMinutes = parsedEst;
+      if (b.actualMinutes !== undefined) {
+        test.actualMinutes = b.actualMinutes === null ? undefined : parsedActual;
+      }
+      if (
+        typeof b.completed === 'boolean' ||
+        b.estimatedMinutes !== undefined ||
+        b.actualMinutes !== undefined
+      ) {
         syncBlocksForEntity(
           db,
           { testId: test.id },
-          { status: b.completed ? 'completed' : 'pending', completedAt: test.completedAt },
+          {
+            ...(typeof b.completed === 'boolean'
+              ? { status: test.completed ? 'completed' : 'pending', completedAt: test.completedAt }
+              : {}),
+            ...(b.estimatedMinutes !== undefined && test.estimatedMinutes !== undefined
+              ? { plannedMinutes: test.estimatedMinutes }
+              : {}),
+            ...(b.actualMinutes !== undefined ? { actualMinutes: test.actualMinutes ?? null } : {}),
+          },
         );
       }
-      if (typeof b.notes === 'string') test.notes = b.notes;
       return { test, subject: subj, ...buildCurriculumSummary() };
     });
   }

@@ -36,7 +36,11 @@ export function matchPath(pattern: string, pathname: string): Record<string, str
   const params: Record<string, string> = {};
   for (let i = 0; i < pParts.length; i += 1) {
     if (pParts[i].startsWith(':')) {
-      params[pParts[i].slice(1)] = decodeURIComponent(aParts[i]);
+      try {
+        params[pParts[i].slice(1)] = decodeURIComponent(aParts[i]);
+      } catch {
+        throw new DemoHttpError('Malformed URL path segment.', 400);
+      }
     } else if (pParts[i] !== aParts[i]) {
       return null;
     }

@@ -61,7 +61,9 @@ describe('demoApi (in-browser static demo adapter)', () => {
     const jsonExport = await handleDemoRequest<string>('GET', '/sync/export-json');
     assert.ok(jsonExport.includes('"isDemo": true'));
     const revCsv = await handleDemoRequest<string>('GET', '/revision/export-csv');
-    assert.ok(revCsv.startsWith('Subject,Chapter,Stage'));
+    assert.ok(revCsv.startsWith('Subject,Chapter,Days Since Revision,Stage'));
+    const revTsv = await handleDemoRequest<string>('GET', '/revision/export-csv?format=tsv');
+    assert.ok(revTsv.startsWith('Subject\tChapter\tDays Since Revision\tStage'));
     const subjCsv = await handleDemoRequest<string>('GET', '/sync/export-csv');
     assert.ok(subjCsv.startsWith('Code,Subject,Lectures Done'));
 
@@ -186,5 +188,205 @@ describe('demoApi (in-browser static demo adapter)', () => {
     const afterDelBoot = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
     assert.ok(!afterDelBoot.todayPlan!.blocks.some((blk) => blk.subjectId === subj.id));
     assert.ok(!(afterDelBoot.settings.activeSubjectIds ?? []).includes(subj.id));
+  });
+
+  it('covers demo-routes bug-hunter regression fixes', async () => {
+    await handleDemoRequest('POST', '/sync/demo/load');
+    const boot = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+
+    // BUG-1: Confidence-only PATCH updates completed revision block and revision row.
+    const revBlock = boot.todayPlan!.blocks.find((blk) => blk.type === 'revision');
+    if (revBlock) {
+      await handleDemoRequest('PATCH', `/timetable/days/${boot.today}/blocks/${revBlock.id}`, {
+        status: 'completed',
+      });
+      const updated = await handleDemoRequest<{ block: { confidence?: string } }>(
+        'PATCH',
+        `/timetable/days/${boot.today}/blocks/${revBlock.id}`,
+        { confidence: 'low' },
+      );
+      assert.equal(updated.block.confidence, 'low');
+    }
+
+    // BUG-2: Marking a block 'skipped' does not overwrite matching block on another day to 'skipped'.
+    const lecSubj = boot.subjects.find((s) =>
+      s.chapters.some((c) => c.lectures.some((l) => !l.completed)),
+    )!;
+    const lecCh = lecSubj.chapters.find((c) => c.lectures.some((l) => !l.completed))!;
+    const lec = lecCh.lectures.find((l) => !l.completed)!;
+    const day1 = boot.futurePlans[0].date;
+    const day2 = boot.futurePlans[1].date;
+    const b1 = await handleDemoRequest<{ block: { id: string } }>(
+      'POST',
+      `/timetable/days/${day1}/blocks`,
+      { type: 'lecture', subjectId: lecSubj.id, chapterId: lecCh.id, lectureId: lec.id },
+    );
+    await handleDemoRequest(
+      'POST',
+      `/timetable/days/${day2}/blocks`,
+      { type: 'lecture', subjectId: lecSubj.id, chapterId: lecCh.id, lectureId: lec.id },
+    );
+    await handleDemoRequest('PATCH', `/timetable/days/${day1}/blocks/${b1.block.id}`, {
+      status: 'skipped',
+    });
+    const afterSkip = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+    const day2Block = afterSkip.futurePlans
+      .find((p) => p.date === day2)!
+      .blocks.find((blk) => blk.lectureId === lec.id)!;
+    assert.equal(day2Block.status, 'pending');
+
+    // BUG-4: Planned test PATCH persists title, kind, plannedDate, and syllabus.
+    const testSubj = boot.subjects[0];
+    const createdTest = await handleDemoRequest<{ test: { id: string } }>(
+      'POST',
+      `/curriculum/subjects/${testSubj.id}/planned-tests`,
+      { title: 'Initial Test', kind: 'weekly', plannedDate: '2026-12-30', syllabus: 'Ch 1' },
+    );
+    const patchedTest = await handleDemoRequest<{
+      test: { title: string; kind: string; plannedDate: string; syllabus: string };
+    }>(
+      'PATCH',
+      `/curriculum/subjects/${testSubj.id}/planned-tests/${createdTest.test.id}`,
+      { title: 'Updated Test', kind: 'full_syllabus', plannedDate: '2027-01-10', syllabus: 'All' },
+    );
+    assert.equal(patchedTest.test.title, 'Updated Test');
+    assert.equal(patchedTest.test.kind, 'full_syllabus');
+    assert.equal(patchedTest.test.plannedDate, '2027-01-10');
+    assert.equal(patchedTest.test.syllabus, 'All');
+
+    // BUG-5: DPP PATCH persists metadata fields sent by CurriculumView.
+    const createdDpp = await handleDemoRequest<{ dpp: { id: string } }>(
+      'POST',
+      `/curriculum/subjects/${testSubj.id}/dpps`,
+      { title: 'DPP 1', estimatedMinutes: 30 },
+    );
+    const patchedDpp = await handleDemoRequest<{
+      dpp: { chapterTag?: string; plannedDate?: string; syllabus?: string; questionCount?: number; notes?: string };
+    }>('PATCH', `/curriculum/subjects/${testSubj.id}/dpps/${createdDpp.dpp.id}`, {
+      chapterTag: 'Graphs',
+      plannedDate: '2027-01-05',
+      syllabus: 'BFS/DFS',
+      questionCount: 15,
+      notes: 'Focus on edge cases',
+    });
+    assert.equal(patchedDpp.dpp.chapterTag, 'Graphs');
+    assert.equal(patchedDpp.dpp.plannedDate, '2027-01-05');
+    assert.equal(patchedDpp.dpp.syllabus, 'BFS/DFS');
+    assert.equal(patchedDpp.dpp.questionCount, 15);
+    assert.equal(patchedDpp.dpp.notes, 'Focus on edge cases');
+
+    // BUG-6 & BUG-8: Completing last lecture auto-enrolls revision; deleting it clears flag.
+    const createdCh = await handleDemoRequest<{ chapter: { id: string } }>(
+      'POST',
+      `/curriculum/subjects/${testSubj.id}/chapters`,
+      { title: 'Auto Enroll Test Chapter' },
+    );
+    const createdLec = await handleDemoRequest<{ lecture: { id: string } }>(
+      'POST',
+      `/curriculum/subjects/${testSubj.id}/chapters/${createdCh.chapter.id}/lectures`,
+      { title: 'Only Lecture', durationMinutes: 45 },
+    );
+    const lecDone = await handleDemoRequest<{ autoAddedRevision: boolean }>(
+      'PATCH',
+      `/curriculum/subjects/${testSubj.id}/chapters/${createdCh.chapter.id}/lectures/${createdLec.lecture.id}`,
+      { completed: true },
+    );
+    assert.equal(lecDone.autoAddedRevision, true);
+    const revsAfterAdd = await handleDemoRequest<{ rows: EnrichedRevisionRow[] }>('GET', '/revision');
+    const autoRow = revsAfterAdd.rows.find((r) => r.chapterId === createdCh.chapter.id)!;
+    assert.ok(autoRow);
+    await handleDemoRequest('DELETE', `/revision/${autoRow.id}`);
+    const afterDelRev = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+    const chAfterDel = afterDelRev.subjects
+      .find((s) => s.id === testSubj.id)!
+      .chapters.find((c) => c.id === createdCh.chapter.id)!;
+    assert.equal(chAfterDel.autoAddedToRevision, false);
+
+    // BUG-7: PYQ POST rejects NaN and supports negative adjustment counts.
+    await assert.rejects(
+      () => handleDemoRequest('POST', `/curriculum/subjects/${testSubj.id}/pyqs`, { count: 'abc' }),
+      /PYQ count/i,
+    );
+    const beforePyq = afterDelRev.subjects.find((s) => s.id === testSubj.id)!.pyqSolved;
+    await handleDemoRequest('POST', `/curriculum/subjects/${testSubj.id}/pyqs`, { count: 5 });
+    const dec = await handleDemoRequest<{ subject: { pyqSolved: number } }>(
+      'POST',
+      `/curriculum/subjects/${testSubj.id}/pyqs`,
+      { count: -2 },
+    );
+    assert.equal(dec.subject.pyqSolved, beforePyq + 3);
+
+    // BUG-9 & BUG-13: Revision review validates inputs; historyDateUpdate propagates lastRevisedDate.
+    const targetRev = revsAfterAdd.rows.find((r) => r.id !== autoRow.id)!;
+    await assert.rejects(
+      () => handleDemoRequest('POST', `/revision/${targetRev.id}/review`, { confidence: 'invalid' }),
+      /Confidence/i,
+    );
+    await assert.rejects(
+      () => handleDemoRequest('POST', `/revision/${targetRev.id}/review`, { confidence: 'high', date: 'bad-date' }),
+      /YYYY-MM-DD/i,
+    );
+    await handleDemoRequest('POST', `/revision/${targetRev.id}/review`, {
+      confidence: 'high',
+      date: '2026-12-20',
+    });
+    const revHistAfter = await handleDemoRequest<{ rows: EnrichedRevisionRow[] }>('GET', '/revision');
+    const revRow = revHistAfter.rows.find((r) => r.id === targetRev.id)!;
+    const lastIdx = revRow.history.length - 1;
+    const patchedRev = await handleDemoRequest<{ row: EnrichedRevisionRow }>(
+      'PATCH',
+      `/revision/${targetRev.id}`,
+      { historyDateUpdate: { index: lastIdx, date: '2026-12-22' } },
+    );
+    assert.equal(patchedRev.row.lastRevisedDate, '2026-12-22');
+    assert.equal(typeof patchedRev.row.daysSinceRevision, 'number');
+
+    // BUG-14, BUG-15, BUG-16, BUG-19: Sync audit dedupe, preview mode, reset clears previews, key delete returns status.
+    const auditBefore = await handleDemoRequest<{ entries: unknown[] }>('GET', '/sync/audit');
+    const previewRes = await handleDemoRequest<{ synced: boolean; autoApplied: boolean; preview: SyncPreviewResult }>(
+      'POST',
+      '/sync/gategrind/pull',
+      { mode: 'preview' },
+    );
+    assert.equal(previewRes.synced, true);
+    assert.equal(previewRes.autoApplied, false);
+    assert.ok(previewRes.preview.previewId);
+
+    const pullRes = await handleDemoRequest<{ synced: boolean; autoApplied: boolean; preview: SyncPreviewResult }>(
+      'POST',
+      '/sync/gategrind/pull',
+    );
+    assert.equal(pullRes.synced, true);
+    assert.equal(pullRes.autoApplied, true);
+    assert.ok(pullRes.preview);
+    const auditAfter = await handleDemoRequest<{ entries: unknown[] }>('GET', '/sync/audit');
+    assert.equal(auditAfter.entries.length, Math.min(40, auditBefore.entries.length + 1));
+
+    const delKey = await handleDemoRequest<{ ok: boolean; status: { configured: boolean } }>(
+      'DELETE',
+      '/sync/gategrind/key',
+    );
+    assert.equal(delKey.ok, true);
+    assert.equal(delKey.status.configured, false);
+
+    await handleDemoRequest('POST', '/sync/demo/wipe');
+    const pendingAfterWipe = await handleDemoRequest<{ previews: unknown[] }>('GET', '/sync/pending-previews');
+    assert.equal(pendingAfterWipe.previews.length, 0);
+
+    // BUG-17: Malformed percent-encoding yields 400 DemoHttpError instead of URIError.
+    await assert.rejects(
+      () => handleDemoRequest('GET', '/revision/%E0%A4%A'),
+      /Malformed URL path segment/i,
+    );
+
+    // BUG-18: Invalid dates on ticktick focus/clock fall back cleanly; assign rejects invalid date.
+    const focusRes = await handleDemoRequest<{ date: string }>('GET', '/ticktick/focus?date=not-a-date');
+    assert.match(focusRes.date, /^\d{4}-\d{2}-\d{2}$/);
+    const clockRes = await handleDemoRequest<{ date: string }>('GET', '/ticktick/clock?date=not-a-date');
+    assert.match(clockRes.date, /^\d{4}-\d{2}-\d{2}$/);
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/ticktick/assign', { sessionId: 'x', date: 'bad-date' }),
+      /YYYY-MM-DD/i,
+    );
   });
 });

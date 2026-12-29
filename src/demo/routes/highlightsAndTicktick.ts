@@ -2,6 +2,7 @@ import type { BlockType, StatsPosterScope, StudyClockRange, StudySession, Wrappe
 import { buildStudyClockResponse } from '@shared/services/studyClock';
 import { buildOnThisDay, buildStatsPoster, buildWrappedSummary } from '@shared/services/highlights';
 import { normalizeOffset, toLocalDateString } from '@shared/services/dateUtils';
+import { isValidIsoDate } from '@shared/services/validation';
 import { randomUUID } from '../cryptoShim';
 import { buildDemoTickTickFocusResponse, getDemoDatabase, getDemoTodayLocal, mutateDemoDatabase } from '../demoStore';
 import { DEMO_NOTICE_LOCAL_ONLY, DemoHttpError, type DemoRouteContext, matchPath, NOT_HANDLED } from './shared';
@@ -45,7 +46,8 @@ export function handleHighlightsAndTickTickRoute({ method, pathname, query, b }:
   }
   if (method === 'GET' && pathname === '/ticktick/focus') {
     const db = getDemoDatabase();
-    const date = query.get('date') || getDemoTodayLocal(db.settings.timezoneOffset);
+    const rawDate = query.get('date');
+    const date = isValidIsoDate(rawDate) ? rawDate : getDemoTodayLocal(db.settings.timezoneOffset);
     return buildDemoTickTickFocusResponse(
       db,
       date,
@@ -57,6 +59,9 @@ export function handleHighlightsAndTickTickRoute({ method, pathname, query, b }:
     const sessionId = typeof b.sessionId === 'string' ? b.sessionId : '';
     const subjectId = (b.subjectId as string | null | undefined) ?? null;
     const reqDate = typeof b.date === 'string' ? b.date : undefined;
+    if (reqDate !== undefined && reqDate !== '' && !isValidIsoDate(reqDate)) {
+      throw new DemoHttpError('date must be a valid YYYY-MM-DD date.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const sess = db.ticktickCache.sessions.find((s) => s.id === sessionId);
       if (!sess) throw new DemoHttpError('Session not found.', 404);
@@ -77,7 +82,8 @@ export function handleHighlightsAndTickTickRoute({ method, pathname, query, b }:
   }
   if (method === 'GET' && pathname === '/ticktick/clock') {
     const db = getDemoDatabase();
-    const date = query.get('date') || getDemoTodayLocal(db.settings.timezoneOffset);
+    const rawDate = query.get('date');
+    const date = isValidIsoDate(rawDate) ? rawDate : getDemoTodayLocal(db.settings.timezoneOffset);
     const rawRange = query.get('clockRange') || 'week';
     const clockRange: StudyClockRange =
       rawRange === '30d' || rawRange === 'all' ? rawRange : 'week';

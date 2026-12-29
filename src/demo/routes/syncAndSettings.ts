@@ -7,13 +7,12 @@ import type {
   SyncPreviewResult,
 } from '@shared/types';
 import { computeOverallMastery, normalizeWeights } from '@shared/services/mastery';
-import { recalculateFutureOnly } from '@shared/services/scheduler';
+import { ensureTimetableInitialized, recalculateFutureOnly } from '@shared/services/scheduler';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
 import { applyGateGrindSync, previewGateGrindSync } from '@shared/services/syncDiff';
 import { parsePastedText } from '@shared/services/textParser';
 import { csvCell, sanitizeSpreadsheetCell } from '@shared/services/csv';
 import { normalizeOffset } from '@shared/services/dateUtils';
-import { randomUUID } from '../cryptoShim';
 import {
   getDemoDatabase,
   getDemoTemplateSubjects,
@@ -228,10 +227,12 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
 
   // --- Sync, Demo & Export ---
   if (method === 'POST' && pathname === '/sync/demo/load') {
+    pendingDemoPreviews.clear();
     const db = resetDemoDatabase();
     return { loaded: true, isDemo: db.meta.isDemo, subjectCount: db.subjects.length };
   }
   if (method === 'POST' && pathname === '/sync/demo/wipe') {
+    pendingDemoPreviews.clear();
     const db = wipeDemoDatabase();
     return { wiped: true, isDemo: db.meta.isDemo, subjectCount: db.subjects.length };
   }
@@ -240,7 +241,9 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
   }
   if (method === 'POST' && pathname === '/sync/seed-subjects') {
     return mutateDemoDatabase((db) => {
-      const onlyIds = Array.isArray(b.subjectIds) ? (b.subjectIds as string[]) : undefined;
+      const onlyIds = Array.isArray(b.subjectIds)
+        ? b.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        : undefined;
       const allow = onlyIds && onlyIds.length > 0 ? new Set(onlyIds) : null;
       const existing = new Set(db.subjects.map((s) => s.id));
       let addedSubjects = 0;
@@ -256,6 +259,9 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
         existing.add(s.id);
         addedSubjects += 1;
       }
+      const today = getDemoTodayLocal(db.settings.timezoneOffset);
+      ensureTimetableInitialized(db, today, 14);
+      recalculateFutureOnly(db, today, 13);
       return { addedSubjects, skippedSubjects, totalSubjects: db.subjects.length };
     });
   }
@@ -271,34 +277,59 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
     throw new DemoHttpError('API keys are only stored in local installations. Use "Run Sample Sync" to try the diff preview.', 400);
   }
   if (method === 'DELETE' && pathname === '/sync/gategrind/key') {
-    return { ok: true };
+    const db = getDemoDatabase();
+    return {
+      ok: true,
+      status: {
+        configured: false,
+        envPath: 'Browser Demo Sandbox (localStorage)',
+        lastSyncedAt: db.meta.lastGateGrindSyncAt,
+      },
+    };
   }
   if (method === 'POST' && pathname === '/sync/gategrind/pull') {
+    const mode = b.mode === 'preview' ? 'preview' : 'apply';
+    if (mode === 'preview') {
+      const db = getDemoDatabase();
+      const today = getDemoTodayLocal(db.settings.timezoneOffset);
+      const payload = buildSampleGateGrindPayload(db, today);
+      const preview = previewGateGrindSync(db, payload);
+      pendingDemoPreviews.set(preview.previewId, { preview, payload });
+      return {
+        synced: true,
+        autoApplied: false,
+        preview,
+        status: {
+          configured: false,
+          envPath: 'Browser Demo Sandbox (localStorage)',
+          lastSyncedAt: db.meta.lastGateGrindSyncAt,
+        },
+      };
+    }
     const result = mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const payload = buildSampleGateGrindPayload(db, today);
       const preview = previewGateGrindSync(db, payload);
       const applied = applyGateGrindSync(db, payload, today, { overwritePyqSolved: false });
-      const nowIso = new Date().toISOString();
-      db.meta.lastGateGrindSyncAt = nowIso;
-      db.syncAuditLog = [
-        {
-          id: `audit-${randomUUID().slice(0, 8)}`,
-          at: nowIso,
-          source: 'gategrind',
-          apiMode: true,
-          autoApplied: false,
-          added: applied.counts.added,
-          updated: applied.counts.updated,
-          kept: applied.counts.kept,
-          warnings: ['Simulated Sample Sync (Demo Mode)'],
-        },
-        ...(db.syncAuditLog ?? []).slice(0, 19),
-      ];
+      const nowIso = db.meta.lastGateGrindSyncAt ?? new Date().toISOString();
+      if (db.syncAuditLog?.[0]) {
+        db.syncAuditLog[0].apiMode = true;
+        db.syncAuditLog[0].autoApplied = true;
+        if (!db.syncAuditLog[0].warnings.includes('Simulated Sample Sync (Demo Mode)')) {
+          db.syncAuditLog[0].warnings = [
+            'Simulated Sample Sync (Demo Mode)',
+            ...db.syncAuditLog[0].warnings,
+          ];
+        }
+      }
+      ensureTimetableInitialized(db, today, 14);
+      recalculateFutureOnly(db, today, 13);
       return {
-        applied: true,
+        synced: true,
+        autoApplied: true,
         counts: applied.counts,
         warnings: preview.warnings ?? [],
+        preview,
         status: {
           configured: false,
           envPath: 'Browser Demo Sandbox (localStorage)',
@@ -348,20 +379,14 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
     const res = mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const applied = applyGateGrindSync(db, payload, today, { overwritePyqSolved: Boolean(req.overwritePyqSolved) });
-      const nowIso = new Date().toISOString();
-      db.meta.lastGateGrindSyncAt = nowIso;
-      db.syncAuditLog = [
-        {
-          id: `audit-${randomUUID().slice(0, 8)}`,
-          at: nowIso,
-          source: 'gategrind',
-          added: applied.counts.added,
-          updated: applied.counts.updated,
-          kept: applied.counts.kept,
-          warnings: ['Applied in browser demo sandbox'],
-        },
-        ...(db.syncAuditLog ?? []).slice(0, 19),
-      ];
+      if (db.syncAuditLog?.[0] && !db.syncAuditLog[0].warnings.includes('Applied in browser demo sandbox')) {
+        db.syncAuditLog[0].warnings = [
+          'Applied in browser demo sandbox',
+          ...db.syncAuditLog[0].warnings,
+        ];
+      }
+      ensureTimetableInitialized(db, today, 14);
+      recalculateFutureOnly(db, today, 13);
       return applied;
     });
     if (req.previewId) pendingDemoPreviews.delete(req.previewId);

@@ -26,7 +26,6 @@ import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
 import { DoneListAndWinsCard } from './dashboard/DoneListAndWinsCard';
 import { SetupBannersCard } from './dashboard/SetupBannersCard';
 import { DashboardRingsGrid } from './dashboard/DashboardRingsGrid';
-import { QuickLaunchCorkboard } from './dashboard/QuickLaunchCorkboard';
 import { FullDayTimeline } from './FullDayTimeline';
 import { OnThisDayCard } from './highlights/OnThisDayCard';
 
@@ -317,16 +316,73 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         onNavigate={onNavigate}
       />
 
-      <QuickLaunchCorkboard
-        goalSummary={data.goalSummary}
-        todayPendingCount={todayPendingCount}
-        capacityHours={capacityHours}
-        dueCount={dueCount}
-        revisionsTotal={revisions.length}
-        mastery={mastery}
-        gateGrindSnapshot={data.gateGrindSnapshot}
-        onNavigate={onNavigate}
-      />
+      <section className="corkboard-panel" data-tour="dash-corkboard" aria-label="Quick Sprint Launchers" style={{ padding: '18px' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '16px',
+          }}
+        >
+          <button
+            type="button"
+            className="note-card note-yellow"
+            onClick={() => onNavigate('timetable')}
+          >
+            <div className="flex-between" style={{ width: '100%' }}>
+              <div className="note-title">Today&apos;s Queue</div>
+              <ArrowRight size={14} className="nudge-arrow" />
+            </div>
+            <div
+              className="tabular-nums"
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
+            >
+              {data.goalSummary?.status === 'no_active_subjects'
+                ? 'Pick active subjects'
+                : `${todayPendingCount} pending · ${capacityHours.toFixed(1)}h cap`}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="note-card note-sky"
+            onClick={() => onNavigate('revision')}
+          >
+            <div className="flex-between" style={{ width: '100%' }}>
+              <div className="note-title">Revision Sprint</div>
+              <ArrowRight size={14} className="nudge-arrow" />
+            </div>
+            <div
+              className="tabular-nums"
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
+            >
+              {dueCount} due · {revisions.length} tracked
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="note-card note-mint"
+            onClick={() => onNavigate('pyq')}
+          >
+            <div className="flex-between" style={{ width: '100%' }}>
+              <div className="note-title">PYQ Grind</div>
+              <ArrowRight size={14} className="nudge-arrow" />
+            </div>
+            <div
+              className="tabular-nums"
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
+            >
+              {mastery.pyqSolved}/{mastery.pyqTarget} PYQs · {Math.round(mastery.overallPct)}% mastery
+              {data.gateGrindSnapshot?.aptitude?.topics?.length
+                ? ` · ${data.gateGrindSnapshot.aptitude.topics.length} apt`
+                : data.gateGrindSnapshot?.tests?.length
+                  ? ` · ${data.gateGrindSnapshot.tests.length} tests`
+                  : ''}
+            </div>
+          </button>
+        </div>
+      </section>
 
       {/* CONSISTENCY HEATMAP, DONE TODAY & NEXT WINS */}
       {data.activityHeatmap && (

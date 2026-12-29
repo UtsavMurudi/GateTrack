@@ -1,7 +1,21 @@
 import React from 'react';
 import type { ComparisonBucket, PeriodComparison } from '@shared/types';
 import { formatMinutes } from '@/utils/format';
-import { WEEKDAY_FULL, formatSignedMinutes } from './reportFormatters';
+
+export const WEEKDAY_FULL: Record<string, string> = {
+  Mon: 'MONDAY',
+  Tue: 'TUESDAY',
+  Wed: 'WEDNESDAY',
+  Thu: 'THURSDAY',
+  Fri: 'FRIDAY',
+  Sat: 'SATURDAY',
+  Sun: 'SUNDAY',
+};
+
+export function formatSignedMinutes(mins: number): string {
+  if (mins === 0) return '0m';
+  return mins > 0 ? `+${formatMinutes(mins)}` : `−${formatMinutes(Math.abs(mins))}`;
+}
 
 export type ComparisonMode = 'week' | 'month';
 

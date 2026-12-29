@@ -1,11 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type {
   AppMeta,
   AppSettings,
   ConfidenceLevel,
   DayPlan,
   EnrichedRevisionRow,
-  PaceHistoryEntry,
   ScheduledBlock,
 } from '@shared/types';
 import {
@@ -13,6 +12,7 @@ import {
   blockStatusTone as blockLed,
   confidenceBadgeMeta,
   confidenceLabel,
+  formatClosedTime,
   formatWeekdayDateShort,
   resolveBlockConfidence,
   resolveBlockRevision,
@@ -62,23 +62,11 @@ export interface TodayPlanCardProps {
   settings: AppSettings;
   meta: AppMeta;
   revisions: EnrichedRevisionRow[];
-  isTodayClosed: boolean;
-  closedTimeLabel: string | null;
-  effectiveDailyFactor?: number;
-  effectiveEwmaAfter?: number;
-  previousEwma?: number;
-  todayClosedEntry?: PaceHistoryEntry | null;
   reopenBusy: boolean;
-  activeFocusBlock: ScheduledBlock | null;
-  todayCompletedMinutes: number;
-  todayPlannedMinutes: number;
-  todayDonePct: number;
-  gradingBlockId: string | null;
   expandedBlockIds: Set<string>;
   onOpenAddModal: (date: string) => void;
   onReopenDay: (date: string) => void;
   onSetFocusTarget: (target: { date: string; blockId: string }) => void;
-  onSetGradingBlockId: React.Dispatch<React.SetStateAction<string | null>>;
   onToggleExpanded: (id: string) => void;
   onToggleBlock: (
     date: string,
@@ -102,30 +90,44 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   settings,
   meta,
   revisions,
-  isTodayClosed,
-  closedTimeLabel,
-  effectiveDailyFactor,
-  effectiveEwmaAfter,
-  previousEwma,
-  todayClosedEntry,
   reopenBusy,
-  activeFocusBlock,
-  todayCompletedMinutes,
-  todayPlannedMinutes,
-  todayDonePct,
-  gradingBlockId,
   expandedBlockIds,
   onOpenAddModal,
   onReopenDay,
   onSetFocusTarget,
-  onSetGradingBlockId,
   onToggleExpanded,
   onToggleBlock,
   onUpdateBlockConfidence,
   onToggleLock,
   onDeferBlock,
   onRemoveBlock,
-}) => (
+}) => {
+  const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
+  const activeFocusBlock =
+    todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
+  const todayCompletedMinutes = todayPlan
+    ? todayPlan.blocks
+        .filter((b) => b.status === 'completed')
+        .reduce((acc, b) => acc + (b.actualMinutes ?? b.plannedMinutes), 0)
+    : 0;
+  const todayPlannedMinutes = todayPlan
+    ? todayPlan.blocks.reduce((acc, b) => acc + b.plannedMinutes, 0)
+    : 0;
+  const todayDonePct = todayPlannedMinutes > 0
+    ? Math.min(100, Math.round((todayCompletedMinutes / todayPlannedMinutes) * 100))
+    : 0;
+  const isTodayClosed = Boolean(todayPlan?.closed);
+  const sortedPaceHistory = [...meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
+  const todayHistoryIdx = todayPlan
+    ? sortedPaceHistory.findIndex((h) => h.date === todayPlan.date)
+    : -1;
+  const todayClosedEntry = todayHistoryIdx >= 0 ? sortedPaceHistory[todayHistoryIdx] : null;
+  const previousEwma = todayHistoryIdx > 0 ? sortedPaceHistory[todayHistoryIdx - 1].ewmaAfter : undefined;
+  const effectiveDailyFactor = todayPlan?.dailyPaceFactor ?? todayClosedEntry?.dailyFactor;
+  const effectiveEwmaAfter = todayPlan?.ewmaAfter ?? todayClosedEntry?.ewmaAfter;
+  const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
+
+  return (
   <div data-tour="tt-today-card">
     <SurfaceCard
       code="TODAY"
@@ -286,7 +288,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       type="button"
                       className={`conf-btn conf-btn-${lvl}`}
                       onClick={() => {
-                        onSetGradingBlockId(null);
+                        setGradingBlockId(null);
                         void onToggleBlock(todayPlan.date, activeFocusBlock, undefined, lvl);
                       }}
                     >
@@ -297,7 +299,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                     type="button"
                     className="btn-rect"
                     aria-label="Cancel grading"
-                    onClick={() => onSetGradingBlockId(null)}
+                    onClick={() => setGradingBlockId(null)}
                     style={{ padding: '4px 6px' }}
                   >
                     <X size={11} />
@@ -310,7 +312,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                   status="olive"
                   onClick={() => {
                     if (activeFocusBlock.type === 'revision') {
-                      onSetGradingBlockId(activeFocusBlock.id);
+                      setGradingBlockId(activeFocusBlock.id);
                     } else {
                       void onToggleBlock(todayPlan.date, activeFocusBlock);
                     }
@@ -376,9 +378,9 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}
                       onClick={() => {
                         if (!done && block.type === 'revision') {
-                          onSetGradingBlockId((prev) => (prev === block.id ? null : block.id));
+                          setGradingBlockId((prev) => (prev === block.id ? null : block.id));
                         } else {
-                          onSetGradingBlockId(null);
+                          setGradingBlockId(null);
                           void onToggleBlock(todayPlan.date, block);
                         }
                       }}
@@ -474,7 +476,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                           type="button"
                           className={`conf-btn conf-btn-${lvl}`}
                           onClick={() => {
-                            onSetGradingBlockId(null);
+                            setGradingBlockId(null);
                             void onToggleBlock(todayPlan.date, block, undefined, lvl);
                           }}
                         >
@@ -485,7 +487,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                         type="button"
                         className="btn-rect"
                         aria-label="Cancel grading"
-                        onClick={() => onSetGradingBlockId(null)}
+                        onClick={() => setGradingBlockId(null)}
                         style={{ padding: '4px 6px' }}
                       >
                         <X size={11} />
@@ -548,4 +550,5 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
       </PanelFrame>
     </SurfaceCard>
   </div>
-);
+  );
+};

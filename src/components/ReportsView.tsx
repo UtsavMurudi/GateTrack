@@ -16,13 +16,40 @@ import { WrappedDeckModal } from './highlights/WrappedDeckModal';
 import { StudyClockWheel, formatHourRange } from './reports/StudyClockWheel';
 import { StudyRidgelineChart, formatHourStart } from './reports/StudyRidgelineChart';
 import { PeriodComparisonCard, type ComparisonMode } from './reports/PeriodComparisonCard';
-import {
-  BLOCK_KIND_LABELS,
-  inlineDeltaClass,
-  inlineDeltaText,
-  inlineMinuteDeltaClass,
-  inlineMinuteDeltaText,
-} from './reports/reportFormatters';
+
+const BLOCK_KIND_LABELS: Record<string, string> = {
+  lecture: 'Lecture',
+  dpp: 'DPP',
+  pyq: 'PYQ',
+  revision: 'Revision',
+};
+
+function inlineDeltaText(current: number, previous: number, deltaPct: number | null): string {
+  if (current === 0 && previous === 0) return '0';
+  if (deltaPct === null) return 'NEW';
+  if (deltaPct > 0) return `↑ ${deltaPct}%`;
+  if (deltaPct < 0) return `↓ ${Math.abs(deltaPct)}%`;
+  return '0%';
+}
+
+function inlineDeltaClass(current: number, previous: number, deltaPct: number | null): string {
+  if (current === 0 && previous === 0) return 'rpt-fact-delta rpt-fact-delta-flat';
+  if (deltaPct === null) return 'rpt-fact-delta rpt-fact-delta-flat';
+  if (deltaPct > 0) return 'rpt-fact-delta rpt-fact-delta-up';
+  if (deltaPct < 0) return 'rpt-fact-delta rpt-fact-delta-down';
+  return 'rpt-fact-delta rpt-fact-delta-flat';
+}
+
+function inlineMinuteDeltaText(diff: number): string {
+  if (diff === 0) return '0';
+  return diff > 0 ? `↑ ${formatMinutes(diff)}` : `↓ ${formatMinutes(Math.abs(diff))}`;
+}
+
+function inlineMinuteDeltaClass(diff: number): string {
+  if (diff > 0) return 'rpt-fact-delta rpt-fact-delta-up';
+  if (diff < 0) return 'rpt-fact-delta rpt-fact-delta-down';
+  return 'rpt-fact-delta rpt-fact-delta-flat';
+}
 
 export interface ReportsViewProps {
   today: string;

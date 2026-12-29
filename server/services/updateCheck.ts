@@ -160,7 +160,22 @@ export function isNewerVersion(latest: string, current: string): boolean {
   // A stable release is newer than a prerelease of the same version tuple.
   if (a.prerelease === null && b.prerelease !== null) return true;
   if (a.prerelease !== null && b.prerelease === null) return false;
-  return (a.prerelease ?? '').localeCompare(b.prerelease ?? '') > 0;
+  // SemVer 2.0.0 §11.4 dot-separated prerelease precedence.
+  const aParts = (a.prerelease ?? '').split('.');
+  const bParts = (b.prerelease ?? '').split('.');
+  const numericRe = /^\d+$/;
+  const minLen = Math.min(aParts.length, bParts.length);
+  for (let i = 0; i < minLen; i += 1) {
+    const pa = aParts[i];
+    const pb = bParts[i];
+    if (pa === pb) continue;
+    const aNum = numericRe.test(pa);
+    const bNum = numericRe.test(pb);
+    if (aNum && bNum) return Number(pa) > Number(pb);
+    if (aNum !== bNum) return !aNum;
+    return pa > pb;
+  }
+  return aParts.length > bParts.length;
 }
 
 function safeReleaseUrl(raw: unknown): string {
@@ -705,6 +720,30 @@ export async function triggerSelfUpdate(
           stdio: 'ignore',
           windowsHide: true,
           cwd: os.tmpdir(),
+        });
+        child.once('error', (spawnErr) => {
+          try { fs.rmSync(tempScriptPath, { force: true }); } catch {}
+          try { fs.rmSync(jobFilePath, { force: true }); } catch {}
+          try {
+            const current = readUpdateJobStatus(options.dataDir);
+            if (current.state === 'starting' && current.startedAt === nowIso) {
+              writeFileDurable(
+                getUpdateStatusPath(options.dataDir),
+                JSON.stringify(
+                  {
+                    ...initialStatus,
+                    state: 'error',
+                    updatedAt: new Date().toISOString(),
+                    error: spawnErr.message || 'Failed to launch updater process.',
+                    message: 'Could not start updater.',
+                  },
+                  null,
+                  2,
+                ),
+              );
+            }
+          } catch {}
+          if (lockPath) releaseUpdateLock(lockPath);
         });
         child.unref();
       }

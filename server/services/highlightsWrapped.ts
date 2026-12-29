@@ -241,6 +241,14 @@ export function buildWrappedSummary(
       }
     }
   }
+  for (const rev of db.revisions) {
+    for (const h of rev.history ?? []) {
+      const d = isoDay(h.date, tzOffset);
+      if (d && inRange(d, start, end)) {
+        actionsByDate.set(d, (actionsByDate.get(d) ?? 0) + 1);
+      }
+    }
+  }
 
   let miniBreakdown: WrappedSummary['miniBreakdown'] = [];
   if (period === 'month') {

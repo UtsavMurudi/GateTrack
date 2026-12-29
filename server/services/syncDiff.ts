@@ -434,15 +434,21 @@ export function isGateGrindSyncNoOp(
   if (!same(normApt(nextApt), normApt(prev.aptitude))) return false;
 
   if (Array.isArray(payload.lists)) {
-    const prevLists = prev.lists.map((l) => ({ id: l.id, name: l.name.trim(), itemCount: l.itemCount, url: l.url }));
-    const nextLists = payload.lists
-      .filter((l) => l.name && l.name.trim())
-      .map((l) => ({
-        id: l.id || slugifyListId(l.name),
-        name: l.name.trim(),
-        itemCount: Math.max(0, l.itemCount ?? 0),
-        url: l.url,
-      }));
+    const sortLists = <T extends { id: string; name: string }>(arr: T[]) =>
+      [...arr].sort((a, b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name));
+    const prevLists = sortLists(
+      prev.lists.map((l) => ({ id: l.id, name: l.name.trim(), itemCount: l.itemCount, url: l.url })),
+    );
+    const nextLists = sortLists(
+      payload.lists
+        .filter((l) => l.name && l.name.trim())
+        .map((l) => ({
+          id: l.id || slugifyListId(l.name),
+          name: l.name.trim(),
+          itemCount: Math.max(0, l.itemCount ?? 0),
+          url: l.url,
+        })),
+    );
     if (apiMode && !same(nextLists, prevLists)) return false;
     if (!apiMode) {
       const prevById = new Map(prevLists.map((l) => [l.id, l]));

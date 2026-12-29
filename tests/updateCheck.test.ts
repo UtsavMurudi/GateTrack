@@ -54,6 +54,10 @@ describe('updateCheck service', () => {
     assert.equal(isNewerVersion('v1.1.9', '1.2.0'), false);
     assert.equal(isNewerVersion('1.2.0', '1.2.0-beta.1'), true);
     assert.equal(isNewerVersion('1.2.0-beta.1', '1.2.0'), false);
+    assert.equal(isNewerVersion('1.2.0-alpha.10', '1.2.0-alpha.2'), true);
+    assert.equal(isNewerVersion('1.2.0-alpha.2', '1.2.0-alpha.10'), false);
+    assert.equal(isNewerVersion('1.2.0-alpha', '1.2.0-1'), true);
+    assert.equal(isNewerVersion('1.2.0-alpha.1', '1.2.0-alpha'), true);
     assert.equal(isNewerVersion('invalid', '1.2.0'), false);
   });
 

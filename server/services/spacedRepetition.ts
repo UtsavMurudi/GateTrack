@@ -188,6 +188,93 @@ export function applyFsrsRevisionReview(
   };
 }
 
+function restoreRevisionBeforeEntry(
+  row: RevisionRow,
+  earlierHistory: RevisionHistoryEntry[],
+  entry: RevisionHistoryEntry,
+  totalRevisions: number,
+): RevisionRow {
+  const prevStage = clampStageIndex(entry.prevStage);
+  const prevIntervalDays = Math.max(1, entry.prevIntervalDays || intervalForStage(prevStage));
+  const prevConfidence = entry.prevConfidence ?? row.confidence;
+  const fallbackLastDate =
+    earlierHistory.length > 0
+      ? earlierHistory[earlierHistory.length - 1].date
+      : (row.completedDate ?? row.lastRevisedDate);
+  const prevLastRevisedDate = entry.prevLastRevisedDate ?? fallbackLastDate;
+  const prevNextDueDate = entry.prevNextDueDate ?? addDays(prevLastRevisedDate, prevIntervalDays);
+  const prevLastStepBack = entry.prevLastStepBack ?? false;
+  const prevActionMethod =
+    entry.prevActionMethod ?? getActionMethod(prevStage, prevConfidence, prevLastStepBack);
+  const prevFsrs =
+    entry.prevFsrs ?? initFsrsStateFromLegacy(prevIntervalDays, prevConfidence, totalRevisions);
+
+  return {
+    ...row,
+    stageIndex: prevStage,
+    intervalDays: prevIntervalDays,
+    confidence: prevConfidence,
+    lastRevisedDate: prevLastRevisedDate,
+    nextDueDate: prevNextDueDate,
+    totalRevisions,
+    lastStepBack: prevLastStepBack,
+    actionMethod: prevActionMethod,
+    history: earlierHistory,
+    fsrs: { ...prevFsrs },
+  };
+}
+
+/**
+ * Inserts or replaces a revision review at its chronological position in `row.history`
+ * and replays any strictly later entries so `lastRevisedDate`, `nextDueDate`, and FSRS
+ * state stay chronologically consistent.
+ */
+export function upsertRevisionReviewByDate(
+  row: RevisionRow,
+  confidence: ConfidenceLevel,
+  reviewDate: string,
+  note?: string,
+  desiredRetention = DEFAULT_DESIRED_RETENTION,
+): RevisionRow {
+  const history = row.history || [];
+  let matchIdx = -1;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].date === reviewDate) {
+      matchIdx = i;
+      break;
+    }
+  }
+
+  const dr = clampDesiredRetention(desiredRetention);
+  if (matchIdx !== -1) {
+    const entry = history[matchIdx];
+    const earlierHistory = history.slice(0, matchIdx);
+    const laterHistory = history.slice(matchIdx + 1);
+    const totalRevisions = Math.max(0, (row.totalRevisions || 0) - 1 - laterHistory.length);
+    let updated = restoreRevisionBeforeEntry(row, earlierHistory, entry, totalRevisions);
+    updated = applyFsrsRevisionReview(updated, confidence, reviewDate, note ?? entry.note, dr);
+    for (const later of laterHistory) {
+      updated = applyFsrsRevisionReview(updated, later.confidence, later.date, later.note, dr);
+    }
+    return updated;
+  }
+
+  const insertIdx = history.findIndex((h) => h.date > reviewDate);
+  if (insertIdx === -1) {
+    return applyFsrsRevisionReview(row, confidence, reviewDate, note, dr);
+  }
+
+  const earlierHistory = history.slice(0, insertIdx);
+  const laterHistory = history.slice(insertIdx);
+  const totalRevisions = Math.max(0, (row.totalRevisions || 0) - laterHistory.length);
+  let updated = restoreRevisionBeforeEntry(row, earlierHistory, laterHistory[0], totalRevisions);
+  updated = applyFsrsRevisionReview(updated, confidence, reviewDate, note, dr);
+  for (const later of laterHistory) {
+    updated = applyFsrsRevisionReview(updated, later.confidence, later.date, later.note, dr);
+  }
+  return updated;
+}
+
 /**
  * Reverts the most recent history entry recorded on `reviewDate` (e.g., when unchecking
  * a completed revision block on Timetable). Returns null if no matching entry exists.
@@ -209,35 +296,8 @@ export function revertRevisionReviewByDate(
   const entry = history[matchIdx];
   const earlierHistory = history.slice(0, matchIdx);
   const laterHistory = history.slice(matchIdx + 1);
-  const prevStage = clampStageIndex(entry.prevStage);
-  const prevIntervalDays = Math.max(1, entry.prevIntervalDays || intervalForStage(prevStage));
-  const prevConfidence = entry.prevConfidence ?? row.confidence;
-  const fallbackLastDate =
-    earlierHistory.length > 0
-      ? earlierHistory[earlierHistory.length - 1].date
-      : (row.completedDate ?? row.lastRevisedDate);
-  const prevLastRevisedDate = entry.prevLastRevisedDate ?? fallbackLastDate;
-  const prevNextDueDate = entry.prevNextDueDate ?? addDays(prevLastRevisedDate, prevIntervalDays);
-  const prevLastStepBack = entry.prevLastStepBack ?? false;
-  const prevActionMethod =
-    entry.prevActionMethod ?? getActionMethod(prevStage, prevConfidence, prevLastStepBack);
   const totalRevisions = Math.max(0, (row.totalRevisions || 0) - 1 - laterHistory.length);
-  const prevFsrs =
-    entry.prevFsrs ?? initFsrsStateFromLegacy(prevIntervalDays, prevConfidence, totalRevisions);
-
-  let reverted: RevisionRow = {
-    ...row,
-    stageIndex: prevStage,
-    intervalDays: prevIntervalDays,
-    confidence: prevConfidence,
-    lastRevisedDate: prevLastRevisedDate,
-    nextDueDate: prevNextDueDate,
-    totalRevisions,
-    lastStepBack: prevLastStepBack,
-    actionMethod: prevActionMethod,
-    history: earlierHistory,
-    fsrs: { ...prevFsrs },
-  };
+  let reverted = restoreRevisionBeforeEntry(row, earlierHistory, entry, totalRevisions);
 
   if (laterHistory.length > 0) {
     const dr = clampDesiredRetention(row.fsrs?.desiredRetention ?? DEFAULT_DESIRED_RETENTION);

@@ -6,6 +6,7 @@ import {
   blockMatchesRevisionRow,
   buildInterleavedDrill,
   createRevisionRow,
+  enrichRevisionRow,
   intervalForStage,
   sortRevisionsByUrgency,
 } from '@shared/services/spacedRepetition';
@@ -16,41 +17,40 @@ import { randomUUID } from '../cryptoShim';
 import { getDemoDatabase, getDemoTodayLocal, mutateDemoDatabase } from '../demoStore';
 import { DemoHttpError, type DemoRouteContext, matchPath, NOT_HANDLED } from './shared';
 
-function buildRevisionCsv(): string {
+function buildRevisionCsv(isTsv = false): string {
   const db = getDemoDatabase();
   const today = getDemoTodayLocal(db.settings.timezoneOffset);
+  const sep = isTsv ? '\t' : ',';
   const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
   const header = [
     'Subject',
     'Chapter',
+    'Days Since Revision',
     'Stage',
     'Interval (Days)',
-    'Last Revised',
-    'Next Due',
-    'Days Overdue',
     'Confidence',
-    'Total Revisions',
+    'Next Due Date',
+    'Due Now',
     'Action Method',
   ];
-  const lines = [header.map((c) => csvCell(c)).join(',')];
-  for (const r of rows) {
-    lines.push(
+  const lines = [
+    header.map((h) => (isTsv ? h : csvCell(h))).join(sep),
+    ...rows.map((r) =>
       [
-        sanitizeSpreadsheetCell(r.subjectName),
-        sanitizeSpreadsheetCell(r.chapterTitle),
-        r.stageLabel,
+        r.subjectName,
+        r.chapterTitle,
+        r.daysSinceRevision,
+        `S${r.stageIndex + 1}`,
         r.intervalDays,
-        r.lastRevisedDate,
-        r.nextDueDate,
-        r.daysOverdue,
         r.confidence,
-        r.totalRevisions,
-        sanitizeSpreadsheetCell(r.actionMethod),
+        r.nextDueDate,
+        r.isDue ? 'YES' : 'NO',
+        r.actionMethod,
       ]
-        .map((c) => csvCell(c))
-        .join(','),
-    );
-  }
+        .map((val) => (isTsv ? sanitizeSpreadsheetCell(val).replace(/[\t\r\n]+/g, ' ') : csvCell(val)))
+        .join(sep),
+    ),
+  ];
   return lines.join('\n');
 }
 
@@ -69,7 +69,7 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
     return { today, totalQuestions: items.reduce((a, x) => a + x.questionQuota, 0), items };
   }
   if (method === 'GET' && pathname === '/revision/export-csv') {
-    return buildRevisionCsv();
+    return buildRevisionCsv(query.get('format') === 'tsv');
   }
   if (method === 'POST' && pathname === '/revision') {
     return mutateDemoDatabase((db) => {
@@ -99,12 +99,30 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
   let params = matchPath('/revision/:id/review', pathname);
   if (params && method === 'POST') {
     const revId = params.id;
+    if (!b.confidence || !['low', 'medium', 'high'].includes(String(b.confidence))) {
+      throw new DemoHttpError("Confidence must be 'low', 'medium', or 'high'.", 400);
+    }
+    if (b.date !== undefined && b.date !== '' && !isValidIsoDate(b.date)) {
+      throw new DemoHttpError('date must be a valid YYYY-MM-DD date.', 400);
+    }
+    const parsedOverrideStage =
+      b.overrideStageIndex === undefined
+        ? undefined
+        : typeof b.overrideStageIndex === 'number' &&
+            Number.isInteger(b.overrideStageIndex) &&
+            b.overrideStageIndex >= 0 &&
+            b.overrideStageIndex <= 7
+          ? b.overrideStageIndex
+          : null;
+    if (parsedOverrideStage === null) {
+      throw new DemoHttpError('overrideStageIndex must be an integer between 0 and 7.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const idx = db.revisions.findIndex((r) => r.id === revId);
       if (idx === -1) throw new DemoHttpError('Revision row not found.', 404);
       const prev = db.revisions[idx];
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const reviewDate = (b.date as string) || today;
+      const reviewDate = (typeof b.date === 'string' && b.date) || today;
       const dr = clampDesiredRetention(db.settings.srDesiredRetention);
       const confidence = b.confidence as ConfidenceLevel;
       const updated = applyFsrsRevisionReview(
@@ -113,7 +131,7 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
         reviewDate,
         b.note as string | undefined,
         dr,
-        typeof b.overrideStageIndex === 'number' ? b.overrideStageIndex : undefined,
+        parsedOverrideStage,
       );
       db.revisions[idx] = updated;
       const nowIso = new Date().toISOString();
@@ -136,9 +154,17 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
         }
         if (changed) recomputeDayTotals(plan);
       }
+      const transitionSummary =
+        parsedOverrideStage !== undefined
+          ? `Manual override: ${prev.intervalDays}d -> ${updated.intervalDays}d`
+          : confidence === 'low'
+            ? `FSRS lapse repair: ${prev.intervalDays}d -> ${updated.intervalDays}d`
+            : confidence === 'medium'
+              ? `FSRS Hard: ${prev.intervalDays}d -> ${updated.intervalDays}d`
+              : `FSRS Good: ${prev.intervalDays}d -> ${updated.intervalDays}d`;
       return {
         row: updated,
-        transitionSummary: `FSRS updated: ${prev.intervalDays}d -> ${updated.intervalDays}d`,
+        transitionSummary,
         rows: sortRevisionsByUrgency(db.revisions, today, dr),
       };
     });
@@ -220,18 +246,27 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
     return mutateDemoDatabase((db) => {
       const row = db.revisions.find((r) => r.id === revId);
       if (!row) throw new DemoHttpError('Revision row not found.', 404);
+      let recalcDue = false;
       if (historyUpdate !== undefined) {
         const idx = historyUpdate.index as number;
         if (idx >= (row.history?.length ?? 0)) {
           throw new DemoHttpError('historyDateUpdate.index is out of range.', 400);
         }
         row.history[idx].date = historyUpdate.date as string;
+        if (idx === row.history.length - 1 && b.lastRevisedDate === undefined) {
+          row.lastRevisedDate = historyUpdate.date as string;
+          recalcDue = true;
+        } else if (
+          idx < row.history.length - 1 &&
+          row.history[idx + 1]?.prevLastRevisedDate !== undefined
+        ) {
+          row.history[idx + 1].prevLastRevisedDate = historyUpdate.date as string;
+        }
       }
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       if (typeof b.chapterTitle === 'string' && b.chapterTitle.trim()) row.chapterTitle = b.chapterTitle.trim();
       if (typeof b.subjectName === 'string' && b.subjectName.trim()) row.subjectName = b.subjectName.trim();
       if (typeof b.notes === 'string') row.notes = b.notes;
-      let recalcDue = false;
       if (typeof b.completedDate === 'string') {
         row.completedDate = b.completedDate;
         if ((row.totalRevisions || 0) === 0 && b.lastRevisedDate === undefined) {
@@ -252,16 +287,25 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
         row.nextDueDate = addDays(row.lastRevisedDate, Math.max(1, row.intervalDays || intervalForStage(row.stageIndex)));
       }
       if (Array.isArray(b.history)) row.history = b.history as typeof row.history;
-      return { row, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
+      return {
+        row: enrichRevisionRow(row, today, db.settings.srDesiredRetention),
+        rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention),
+      };
     });
   }
   if (params && method === 'DELETE') {
     const revId = params.id;
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const before = db.revisions.length;
-      db.revisions = db.revisions.filter((r) => r.id !== revId);
-      if (db.revisions.length === before) throw new DemoHttpError('Revision row not found.', 404);
+      const idx = db.revisions.findIndex((r) => r.id === revId);
+      if (idx === -1) throw new DemoHttpError('Revision row not found.', 404);
+      const [removed] = db.revisions.splice(idx, 1);
+      if (removed.chapterId) {
+        const ch = db.subjects
+          .find((s) => s.id === removed.subjectId)
+          ?.chapters.find((c) => c.id === removed.chapterId);
+        if (ch) ch.autoAddedToRevision = false;
+      }
       return { deleted: true, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
     });
   }

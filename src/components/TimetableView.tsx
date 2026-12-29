@@ -11,14 +11,16 @@ import type {
 } from '@shared/types';
 import { api } from '@/utils/api';
 import {
-  formatClosedTime,
   resolveBlockConfidence,
   resolveBlockRevision,
 } from '@/utils/format';
 import type { NotifyOptions } from '@/App';
 import {
   InfoTip,
+  PanelFrame,
+  Sparkline,
   StatusDot,
+  SurfaceCard,
   ActionButton,
 } from './ui';
 import { ChevronDown, RefreshCw, SlidersHorizontal } from 'lucide-react';
@@ -27,7 +29,6 @@ import { GoalPlannerPanel, type GoalPatchPayload } from './GoalPlannerPanel';
 import { AddBlockModal } from './AddBlockModal';
 import { TodayPlanCard } from './timetable/TodayPlanCard';
 import { FuturePlansSection } from './timetable/FuturePlansSection';
-import { ClosedDaysLog } from './timetable/ClosedDaysLog';
 
 export interface TimetableViewProps {
   today: string;
@@ -83,7 +84,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const [goalBusy, setGoalBusy] = useState(false);
   const goalPatchInFlightRef = useRef(false);
   const [reopenBusy, setReopenBusy] = useState(false);
-  const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [expandedBlockIds, setExpandedBlockIds] = useState<Set<string>>(() => new Set());
   const [focusTarget, setFocusTarget] = useState<{ date: string; blockId: string } | null>(null);
   const [addModalDate, setAddModalDate] = useState<string | null>(null);
@@ -262,29 +262,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     });
   };
 
-  const activeFocusBlock =
-    todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
-  const todayCompletedMinutes = todayPlan
-    ? todayPlan.blocks
-        .filter((b) => b.status === 'completed')
-        .reduce((acc, b) => acc + (b.actualMinutes ?? b.plannedMinutes), 0)
-    : 0;
-  const todayPlannedMinutes = todayPlan
-    ? todayPlan.blocks.reduce((acc, b) => acc + b.plannedMinutes, 0)
-    : 0;
-  const todayDonePct = todayPlannedMinutes > 0
-    ? Math.min(100, Math.round((todayCompletedMinutes / todayPlannedMinutes) * 100))
-    : 0;
   const isTodayClosed = Boolean(todayPlan?.closed);
-  const sortedPaceHistory = [...meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
-  const todayHistoryIdx = todayPlan
-    ? sortedPaceHistory.findIndex((h) => h.date === todayPlan.date)
-    : -1;
-  const todayClosedEntry = todayHistoryIdx >= 0 ? sortedPaceHistory[todayHistoryIdx] : null;
-  const previousEwma = todayHistoryIdx > 0 ? sortedPaceHistory[todayHistoryIdx - 1].ewmaAfter : undefined;
-  const effectiveDailyFactor = todayPlan?.dailyPaceFactor ?? todayClosedEntry?.dailyFactor;
-  const effectiveEwmaAfter = todayPlan?.ewmaAfter ?? todayClosedEntry?.ewmaAfter;
-  const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
   const activeCount = settings.activeSubjectIds?.length ?? 0;
   const capHours = (settings.weekdayCapacityMinutes / 60).toFixed(1);
   const nextBlockAfterFocus = (() => {
@@ -430,23 +408,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         settings={settings}
         meta={meta}
         revisions={revisions}
-        isTodayClosed={isTodayClosed}
-        closedTimeLabel={closedTimeLabel}
-        effectiveDailyFactor={effectiveDailyFactor}
-        effectiveEwmaAfter={effectiveEwmaAfter}
-        previousEwma={previousEwma}
-        todayClosedEntry={todayClosedEntry}
         reopenBusy={reopenBusy}
-        activeFocusBlock={activeFocusBlock}
-        todayCompletedMinutes={todayCompletedMinutes}
-        todayPlannedMinutes={todayPlannedMinutes}
-        todayDonePct={todayDonePct}
-        gradingBlockId={gradingBlockId}
         expandedBlockIds={expandedBlockIds}
         onOpenAddModal={setAddModalDate}
         onReopenDay={(d) => void handleReopenDay(d)}
         onSetFocusTarget={setFocusTarget}
-        onSetGradingBlockId={setGradingBlockId}
         onToggleExpanded={toggleExpanded}
         onToggleBlock={onToggleBlock}
         onUpdateBlockConfidence={onUpdateBlockConfidence}
@@ -471,7 +437,80 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         onRemoveBlock={(d, block) => void handleRemoveBlock(d, block)}
       />
 
-      <ClosedDaysLog today={today} paceHistory={meta.paceHistory} />
+      {meta.paceHistory.length > 0 && (
+        <div id="closed-days-log" data-tour="tt-closed-log" style={{ scrollMarginTop: '72px' }}>
+          <SurfaceCard code="PACE HISTORY" title="Closed Days Log" status="olive">
+            {meta.paceHistory.length >= 2 && (
+              <PanelFrame padding="sm" className="flex-col gap-1">
+                <div className="flex-between font-mono-tech" style={{ fontSize: '11px' }}>
+                  <span className="text-muted">EWMA Pace Trend</span>
+                  <span className="text-amber">Target 1.00×</span>
+                </div>
+                <Sparkline
+                  variant="line"
+                  height={52}
+                  color="var(--status-warning)"
+                  referenceValue={1}
+                  ariaLabel="EWMA pace trend over recent closed days"
+                  data={[...meta.paceHistory].slice(-14).map((e) => ({
+                    label: e.date,
+                    value: e.ewmaAfter,
+                    detail: `${e.date}: ${e.ewmaAfter.toFixed(2)}× (daily ${e.dailyFactor.toFixed(2)}×)`,
+                  }))}
+                />
+              </PanelFrame>
+            )}
+            <PanelFrame padding="sm">
+              <div className="ui-table-wrap">
+                <table className="ui-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Planned</th>
+                      <th>Actual</th>
+                      <th>Daily Factor</th>
+                      <th>
+                        <span className="flex-row gap-1" style={{ display: 'inline-flex' }}>
+                          EWMA After
+                          <InfoTip
+                            label="About EWMA After"
+                            align="end"
+                            placement="below"
+                            text="Updated smoothed pace factor after closing this day: α × Daily Factor + (1 − α) × Previous EWMA (clamped 0.40×–2.50×)."
+                          />
+                        </span>
+                      </th>
+                      <th>Completed</th>
+                      <th>Rolled</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...meta.paceHistory].reverse().slice(0, 10).map((entry) => {
+                      const isTodayRow = entry.date === today;
+                      return (
+                        <tr key={entry.date} className={isTodayRow ? 'row-focus-active' : undefined}>
+                          <td className="font-mono-tech text-bright">
+                            <span className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                              {entry.date}
+                              {isTodayRow && <span className="badge badge-olive">Today</span>}
+                            </span>
+                          </td>
+                          <td className="font-mono-tech">{entry.plannedMinutes}m</td>
+                          <td className="font-mono-tech">{entry.actualMinutes}m</td>
+                          <td className="font-mono-tech text-cobalt">{entry.dailyFactor.toFixed(2)}×</td>
+                          <td className="font-mono-tech text-amber">{entry.ewmaAfter.toFixed(2)}×</td>
+                          <td className="font-mono-tech text-olive">{entry.completedBlocks}</td>
+                          <td className="font-mono-tech">{entry.rolledOverBlocks}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </PanelFrame>
+          </SurfaceCard>
+        </div>
+      )}
 
       <FocusDrawer
         block={resolvedFocusBlock}

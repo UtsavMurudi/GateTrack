@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Chapter, Lecture, Subject } from '@shared/types';
+import { api } from '@/utils/api';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
 import {
   CalendarDays,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 
-export interface LectureEditDraft {
+interface LectureEditDraft {
   title: string;
   minutes: string;
   plannedDate: string;
@@ -21,75 +22,270 @@ export interface LectureEditDraft {
 
 export interface ChaptersPanelProps {
   subject: Subject;
-  chapterQuery: string;
-  newChapterTitle: string;
   pendingOnly: boolean;
-  editingChapterId: string | null;
-  chapterTitleDraft: string;
-  editingLectureId: string | null;
-  lectureEditDraft: LectureEditDraft;
-  lectureDrafts: Record<string, { title: string; min: string }>;
-  actualDrafts: Record<string, string>;
-  savedFlashId: string | null;
-  busyKeys?: Set<string>;
-  isChapterExpanded: (ch: Chapter) => boolean;
-  onChapterQueryChange: (value: string) => void;
-  onNewChapterTitleChange: (value: string) => void;
-  onAddChapter: (e: React.FormEvent) => void;
-  onToggleAllChapters: () => void;
-  onToggleChapter: (chapterId: string, currentExpanded: boolean) => void;
-  onStartEditChapter: (ch: Chapter) => void;
-  onCancelEditChapter: () => void;
-  onChapterTitleDraftChange: (value: string) => void;
-  onSaveChapterTitle: (ch: Chapter) => void;
-  onDeleteChapter: (ch: Chapter) => void;
-  onStartEditLecture: (lec: Lecture) => void;
-  onCancelEditLecture: () => void;
-  onChangeLectureEditDraft: React.Dispatch<React.SetStateAction<LectureEditDraft>>;
-  onSaveLectureEdit: (ch: Chapter, lec: Lecture) => void;
-  onToggleLecture: (ch: Chapter, lec: Lecture) => void;
-  onChangeActualDraft: (lectureId: string, value: string) => void;
-  onSaveActualMinutes: (ch: Chapter, lec: Lecture) => void;
-  onDeleteLecture: (ch: Chapter, lec: Lecture) => void;
-  onChangeLectureDraft: (chapterId: string, draft: { title: string; min: string }) => void;
-  onAddLecture: (ch: Chapter) => void;
+  onRefresh: () => Promise<void>;
+  onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
+  onConfirmDeleteChapter: (ch: Chapter) => void;
 }
 
 export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   subject,
-  chapterQuery,
-  newChapterTitle,
   pendingOnly,
-  editingChapterId,
-  chapterTitleDraft,
-  editingLectureId,
-  lectureEditDraft,
-  lectureDrafts,
-  actualDrafts,
-  savedFlashId,
-  busyKeys,
-  isChapterExpanded,
-  onChapterQueryChange,
-  onNewChapterTitleChange,
-  onAddChapter,
-  onToggleAllChapters,
-  onToggleChapter,
-  onStartEditChapter,
-  onCancelEditChapter,
-  onChapterTitleDraftChange,
-  onSaveChapterTitle,
-  onDeleteChapter,
-  onStartEditLecture,
-  onCancelEditLecture,
-  onChangeLectureEditDraft,
-  onSaveLectureEdit,
-  onToggleLecture,
-  onChangeActualDraft,
-  onSaveActualMinutes,
-  onDeleteLecture,
-  onChangeLectureDraft,
-  onAddLecture,
+  onRefresh,
+  onNotify,
+  onConfirmDeleteChapter,
 }) => {
+  const [chapterOpenOverrides, setChapterOpenOverrides] = useState<Record<string, boolean>>({});
+  const [chapterQuery, setChapterQuery] = useState('');
+  const [newChapterTitle, setNewChapterTitle] = useState('');
+  const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
+  const [chapterTitleDraft, setChapterTitleDraft] = useState('');
+  const [editingLectureId, setEditingLectureId] = useState<string | null>(null);
+  const [lectureEditDraft, setLectureEditDraft] = useState<LectureEditDraft>({
+    title: '',
+    minutes: '90',
+    plannedDate: '',
+    notes: '',
+  });
+  const [lectureDrafts, setLectureDrafts] = useState<Record<string, { title: string; min: string }>>({});
+  const [actualDrafts, setActualDrafts] = useState<Record<string, string>>({});
+  const [savedFlashId, setSavedFlashId] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
+  const inFlightKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setEditingChapterId(null);
+    setEditingLectureId(null);
+    setChapterOpenOverrides({});
+    setChapterQuery('');
+  }, [subject.id]);
+
+  const startBusyKey = (key: string): boolean => {
+    if (inFlightKeysRef.current.has(key)) return false;
+    inFlightKeysRef.current.add(key);
+    setBusyKeys(new Set(inFlightKeysRef.current));
+    return true;
+  };
+
+  const endBusyKey = (key: string) => {
+    inFlightKeysRef.current.delete(key);
+    setBusyKeys(new Set(inFlightKeysRef.current));
+  };
+
+  const flashSaved = (id: string) => {
+    setSavedFlashId(id);
+    window.setTimeout(() => {
+      setSavedFlashId((prev) => (prev === id ? null : prev));
+    }, 1800);
+  };
+
+  const isChapterExpanded = (ch: Chapter): boolean => {
+    const override = chapterOpenOverrides[ch.id];
+    if (override !== undefined) return override;
+    const doneCount = ch.lectures.filter((l) => l.completed).length;
+    return ch.lectures.length > 0 && doneCount > 0 && doneCount < ch.lectures.length;
+  };
+
+  const toggleChapter = (chapterId: string, currentlyExpanded: boolean) => {
+    setChapterOpenOverrides((prev) => ({
+      ...prev,
+      [chapterId]: !currentlyExpanded,
+    }));
+  };
+
+  const handleToggleAllChapters = () => {
+    const allOpenNow = subject.chapters.every((c) => isChapterExpanded(c));
+    const next: Record<string, boolean> = {};
+    for (const c of subject.chapters) next[c.id] = !allOpenNow;
+    setChapterOpenOverrides(next);
+  };
+
+  const handleAddChapter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newChapterTitle.trim()) return;
+    const key = 'ch-add';
+    if (!startBusyKey(key)) return;
+    try {
+      await api.post(`/curriculum/subjects/${subject.id}/chapters`, {
+        title: newChapterTitle.trim(),
+      });
+      setNewChapterTitle('');
+      await onRefresh();
+      onNotify('Chapter added.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to add chapter.', 'red');
+    } finally {
+      endBusyKey(key);
+    }
+  };
+
+  const handleSaveChapterTitle = async (ch: Chapter) => {
+    if (!chapterTitleDraft.trim()) return;
+    try {
+      await api.patch(`/curriculum/subjects/${subject.id}/chapters/${ch.id}`, {
+        title: chapterTitleDraft.trim(),
+      });
+      setEditingChapterId(null);
+      await onRefresh();
+      onNotify('Chapter renamed.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update chapter.', 'red');
+    }
+  };
+
+  const startEditLecture = (lec: Lecture) => {
+    setEditingLectureId(lec.id);
+    setLectureEditDraft({
+      title: lec.title,
+      minutes: String(lec.durationMinutes),
+      plannedDate: lec.plannedDate ?? '',
+      notes: lec.notes ?? '',
+    });
+  };
+
+  const handleSaveLectureEdit = async (ch: Chapter, lec: Lecture) => {
+    if (!lectureEditDraft.title.trim()) return;
+    const minutes = Math.round(Number(lectureEditDraft.minutes));
+    if (!Number.isFinite(minutes) || minutes < 5) {
+      onNotify('Planned minutes must be at least 5.', 'red');
+      return;
+    }
+    const key = `lec:${lec.id}`;
+    if (!startBusyKey(key)) return;
+    try {
+      await api.patch(
+        `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures/${lec.id}`,
+        {
+          title: lectureEditDraft.title.trim(),
+          durationMinutes: minutes,
+          plannedDate: lectureEditDraft.plannedDate,
+          notes: lectureEditDraft.notes,
+        }
+      );
+      setEditingLectureId(null);
+      await onRefresh();
+      onNotify(`Updated "${lectureEditDraft.title.trim()}".`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update lecture.', 'red');
+    } finally {
+      endBusyKey(key);
+    }
+  };
+
+  const handleAddLecture = async (ch: Chapter) => {
+    const draft = lectureDrafts[ch.id] ?? { title: '', min: '90' };
+    if (!draft.title.trim()) return;
+    const key = `lec-add:${ch.id}`;
+    if (!startBusyKey(key)) return;
+    try {
+      await api.post(
+        `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures`,
+        {
+          title: draft.title.trim(),
+          durationMinutes: Math.max(5, Number(draft.min) || 90),
+        }
+      );
+      setLectureDrafts((prev) => ({ ...prev, [ch.id]: { title: '', min: '90' } }));
+      await onRefresh();
+      onNotify(`Added lecture "${draft.title.trim()}".`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to add lecture.', 'red');
+    } finally {
+      endBusyKey(key);
+    }
+  };
+
+  const handleToggleLecture = async (ch: Chapter, lec: Lecture) => {
+    const key = `lec:${lec.id}`;
+    if (!startBusyKey(key)) return;
+    try {
+      const res = await api.patch<{ lecture: Lecture; autoAddedRevision?: boolean }>(
+        `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures/${lec.id}`,
+        { completed: !lec.completed }
+      );
+      await onRefresh();
+      if (res.autoAddedRevision) {
+        onNotify(
+          `Last lecture in "${ch.title}" done — auto-added to Spaced Repetition queue!`,
+          'olive'
+        );
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update lecture.', 'red');
+    } finally {
+      endBusyKey(key);
+    }
+  };
+
+  const handleSaveActualMinutes = async (ch: Chapter, lec: Lecture) => {
+    const raw = actualDrafts[lec.id];
+    if (raw === undefined) return;
+    const clearDraft = () =>
+      setActualDrafts((prev) => {
+        if (!(lec.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[lec.id];
+        return next;
+      });
+    const key = `lec-actual:${lec.id}`;
+    if (raw.trim() === '') {
+      if (lec.actualMinutes === undefined) {
+        clearDraft();
+        return;
+      }
+      if (!startBusyKey(key)) return;
+      try {
+        await api.patch(
+          `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures/${lec.id}`,
+          { actualMinutes: null }
+        );
+        clearDraft();
+        await onRefresh();
+        onNotify(`Cleared actual minutes for "${lec.title}".`, 'cobalt');
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : 'Failed to clear actual minutes.', 'red');
+      } finally {
+        endBusyKey(key);
+      }
+      return;
+    }
+    const minutes = Math.max(1, Math.round(Number(raw)));
+    if (!Number.isFinite(minutes)) {
+      clearDraft();
+      return;
+    }
+    if (!startBusyKey(key)) return;
+    try {
+      await api.patch(
+        `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures/${lec.id}`,
+        { actualMinutes: minutes }
+      );
+      clearDraft();
+      flashSaved(lec.id);
+      await onRefresh();
+      onNotify(`Saved ${minutes}m actual for "${lec.title}".`, 'cobalt');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save actual minutes.', 'red');
+    } finally {
+      endBusyKey(key);
+    }
+  };
+
+  const handleDeleteLecture = async (ch: Chapter, lec: Lecture) => {
+    const key = `lec:${lec.id}`;
+    if (!startBusyKey(key)) return;
+    try {
+      await api.delete(
+        `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures/${lec.id}`
+      );
+      await onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete lecture.', 'red');
+    } finally {
+      endBusyKey(key);
+    }
+  };
+
   const allOpen = subject.chapters.every((c) => isChapterExpanded(c));
 
   return (
@@ -104,7 +300,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
               <button
                 type="button"
                 className="btn-rect"
-                onClick={onToggleAllChapters}
+                onClick={handleToggleAllChapters}
               >
                 {allOpen ? 'Collapse All' : 'Expand All'}
               </button>
@@ -116,18 +312,18 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
           <FieldInput
             placeholder="Filter chapters or lectures…"
             value={chapterQuery}
-            onChange={(e) => onChapterQueryChange(e.target.value)}
+            onChange={(e) => setChapterQuery(e.target.value)}
             aria-label="Filter chapters or lectures"
           />
-          <form onSubmit={onAddChapter} data-tour="curr-add-chapter" className="flex-row gap-2">
+          <form onSubmit={(e) => void handleAddChapter(e)} data-tour="curr-add-chapter" className="flex-row gap-2">
             <div className="flex-1" style={{ minWidth: '140px' }}>
               <FieldInput
                 placeholder="Add chapter title (e.g. Memory Management)"
                 value={newChapterTitle}
-                onChange={(e) => onNewChapterTitleChange(e.target.value)}
+                onChange={(e) => setNewChapterTitle(e.target.value)}
               />
             </div>
-            <ActionButton type="submit" size="sm" variant="primary" disabled={!newChapterTitle.trim()}>
+            <ActionButton type="submit" size="sm" variant="primary" disabled={!newChapterTitle.trim() || busyKeys.has('ch-add')}>
               <Plus size={13} />
               Add Chapter
             </ActionButton>
@@ -166,7 +362,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                           className="btn-expand hit-expand"
                           aria-expanded={isExpanded}
                           aria-label={`${isExpanded ? 'Collapse' : 'Expand'} chapter ${ch.title}`}
-                          onClick={() => onToggleChapter(ch.id, isExpanded)}
+                          onClick={() => toggleChapter(ch.id, isExpanded)}
                           style={{ padding: '3px 6px' }}
                         >
                           <ChevronDown size={13} className="expand-chevron" />
@@ -178,13 +374,13 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                               className="field-input"
                               style={{ padding: '4px 6px', fontSize: '12px', minWidth: '180px' }}
                               value={chapterTitleDraft}
-                              onChange={(e) => onChapterTitleDraftChange(e.target.value)}
+                              onChange={(e) => setChapterTitleDraft(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                   e.preventDefault();
-                                  onSaveChapterTitle(ch);
+                                  void handleSaveChapterTitle(ch);
                                 } else if (e.key === 'Escape') {
-                                  onCancelEditChapter();
+                                  setEditingChapterId(null);
                                 }
                               }}
                               autoFocus
@@ -193,7 +389,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                               variant="ghost"
                               size="sm"
                               disabled={!chapterTitleDraft.trim()}
-                              onClick={() => onSaveChapterTitle(ch)}
+                              onClick={() => void handleSaveChapterTitle(ch)}
                               aria-label={`Save chapter ${ch.title}`}
                             >
                               <Save size={12} />
@@ -201,7 +397,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                             <ActionButton
                               variant="ghost"
                               size="sm"
-                              onClick={onCancelEditChapter}
+                              onClick={() => setEditingChapterId(null)}
                               aria-label="Cancel chapter rename"
                             >
                               <X size={12} />
@@ -211,7 +407,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                           <>
                             <strong
                               style={{ fontSize: '13px', cursor: 'pointer' }}
-                              onClick={() => onToggleChapter(ch.id, isExpanded)}
+                              onClick={() => toggleChapter(ch.id, isExpanded)}
                             >
                               {ch.title}
                             </strong>
@@ -219,7 +415,10 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                               variant="ghost"
                               size="sm"
                               className="hit-expand"
-                              onClick={() => onStartEditChapter(ch)}
+                              onClick={() => {
+                                setEditingChapterId(ch.id);
+                                setChapterTitleDraft(ch.title);
+                              }}
                               aria-label={`Edit chapter ${ch.title}`}
                             >
                               <Pencil size={11} />
@@ -239,7 +438,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                       <ActionButton
                         variant="ghost"
                         size="sm"
-                        onClick={() => onDeleteChapter(ch)}
+                        onClick={() => onConfirmDeleteChapter(ch)}
                         aria-label={`Delete chapter ${ch.title}`}
                       >
                         <Trash2 size={12} />
@@ -274,7 +473,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                   label="Lecture title"
                                   value={lectureEditDraft.title}
                                   onChange={(e) =>
-                                    onChangeLectureEditDraft((prev) => ({ ...prev, title: e.target.value }))
+                                    setLectureEditDraft((prev) => ({ ...prev, title: e.target.value }))
                                   }
                                 />
                                 <div className="grid-3" style={{ gap: '8px' }}>
@@ -285,7 +484,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     max={600}
                                     value={lectureEditDraft.minutes}
                                     onChange={(e) =>
-                                      onChangeLectureEditDraft((prev) => ({ ...prev, minutes: e.target.value }))
+                                      setLectureEditDraft((prev) => ({ ...prev, minutes: e.target.value }))
                                     }
                                   />
                                   <FieldInput
@@ -293,7 +492,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     type="date"
                                     value={lectureEditDraft.plannedDate}
                                     onChange={(e) =>
-                                      onChangeLectureEditDraft((prev) => ({ ...prev, plannedDate: e.target.value }))
+                                      setLectureEditDraft((prev) => ({ ...prev, plannedDate: e.target.value }))
                                     }
                                   />
                                   <FieldInput
@@ -301,7 +500,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     placeholder="Optional notes"
                                     value={lectureEditDraft.notes}
                                     onChange={(e) =>
-                                      onChangeLectureEditDraft((prev) => ({ ...prev, notes: e.target.value }))
+                                      setLectureEditDraft((prev) => ({ ...prev, notes: e.target.value }))
                                     }
                                   />
                                 </div>
@@ -309,8 +508,8 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                   <ActionButton
                                     size="sm"
                                     status="olive"
-                                    disabled={!lectureEditDraft.title.trim() || Boolean(busyKeys?.has(`lec:${lec.id}`))}
-                                    onClick={() => onSaveLectureEdit(ch, lec)}
+                                    disabled={!lectureEditDraft.title.trim() || busyKeys.has(`lec:${lec.id}`)}
+                                    onClick={() => void handleSaveLectureEdit(ch, lec)}
                                   >
                                     <Save size={12} />
                                     Save Lecture
@@ -318,7 +517,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                   <ActionButton
                                     size="sm"
                                     variant="ghost"
-                                    onClick={onCancelEditLecture}
+                                    onClick={() => setEditingLectureId(null)}
                                   >
                                     <X size={12} />
                                     Cancel
@@ -338,8 +537,8 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                   type="button"
                                   className={`ui-checkbox hit-expand ${lec.completed ? 'ui-checkbox-checked' : ''}`}
                                   aria-label={`Mark ${lec.title} ${lec.completed ? 'incomplete' : 'complete'}`}
-                                  disabled={Boolean(busyKeys?.has(`lec:${lec.id}`))}
-                                  onClick={() => onToggleLecture(ch, lec)}
+                                  disabled={busyKeys.has(`lec:${lec.id}`)}
+                                  onClick={() => void handleToggleLecture(ch, lec)}
                                 >
                                   {lec.completed && <Check size={12} strokeWidth={3} className="check-morph" />}
                                 </button>
@@ -374,8 +573,10 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
                                     placeholder={`${lec.durationMinutes}m`}
                                     value={actualDrafts[lec.id] ?? (lec.actualMinutes !== undefined ? String(lec.actualMinutes) : '')}
-                                    onChange={(e) => onChangeActualDraft(lec.id, e.target.value)}
-                                    onBlur={() => onSaveActualMinutes(ch, lec)}
+                                    onChange={(e) =>
+                                      setActualDrafts((prev) => ({ ...prev, [lec.id]: e.target.value }))
+                                    }
+                                    onBlur={() => void handleSaveActualMinutes(ch, lec)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') {
                                         e.preventDefault();
@@ -388,7 +589,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     variant="ghost"
                                     size="sm"
                                     className="hit-expand"
-                                    onClick={() => onStartEditLecture(lec)}
+                                    onClick={() => startEditLecture(lec)}
                                     aria-label={`Edit lecture ${lec.title}`}
                                   >
                                     <Pencil size={11} />
@@ -397,8 +598,8 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                     variant="ghost"
                                     size="sm"
                                     className="hit-expand"
-                                    disabled={Boolean(busyKeys?.has(`lec:${lec.id}`))}
-                                    onClick={() => onDeleteLecture(ch, lec)}
+                                    disabled={busyKeys.has(`lec:${lec.id}`)}
+                                    onClick={() => void handleDeleteLecture(ch, lec)}
                                     aria-label={`Delete lecture ${lec.title}`}
                                   >
                                     <Trash2 size={11} />
@@ -418,7 +619,10 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                             placeholder="New lecture title"
                             value={draft.title}
                             onChange={(e) =>
-                              onChangeLectureDraft(ch.id, { ...draft, title: e.target.value })
+                              setLectureDrafts((prev) => ({
+                                ...prev,
+                                [ch.id]: { ...draft, title: e.target.value },
+                              }))
                             }
                           />
                         </div>
@@ -430,14 +634,17 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                             placeholder="90"
                             value={draft.min}
                             onChange={(e) =>
-                              onChangeLectureDraft(ch.id, { ...draft, min: e.target.value })
+                              setLectureDrafts((prev) => ({
+                                ...prev,
+                                [ch.id]: { ...draft, min: e.target.value },
+                              }))
                             }
                           />
                         </div>
                         <ActionButton
                           size="sm"
-                          disabled={!draft.title.trim() || Boolean(busyKeys?.has(`lec-add:${ch.id}`))}
-                          onClick={() => onAddLecture(ch)}
+                          disabled={!draft.title.trim() || busyKeys.has(`lec-add:${ch.id}`)}
+                          onClick={() => void handleAddLecture(ch)}
                         >
                           <Plus size={12} />
                           Add Lec

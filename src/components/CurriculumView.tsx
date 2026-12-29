@@ -3,7 +3,6 @@ import type {
   Chapter,
   DppItem,
   GateGrindProgressSnapshot,
-  Lecture,
   OverallMasterySummary,
   PlannedTest,
   SourceKind,
@@ -13,6 +12,7 @@ import { readBoolPref, readStringPref, writeBoolPref, writeStringPref } from '@/
 import { api } from '@/utils/api';
 import {
   ConfirmModal,
+  FieldInput,
   SurfaceCard,
   PanelFrame,
   StatusDot,
@@ -21,16 +21,24 @@ import {
 } from './ui';
 import { listsForSubject } from '@/utils/gategrind';
 import { SubjectRail, formatHoursInput } from './curriculum/SubjectRail';
-import { SubjectSourcePanel, type SourceDraft } from './curriculum/SubjectSourcePanel';
-import { ChaptersPanel, type LectureEditDraft } from './curriculum/ChaptersPanel';
+import { ChaptersPanel } from './curriculum/ChaptersPanel';
 import { DppsPanel, type DppEditDraft } from './curriculum/DppsPanel';
 import { PlannedTestsPanel, type TestEditDraft } from './curriculum/PlannedTestsPanel';
 import { TargetHoursPanel } from './curriculum/TargetHoursPanel';
 import {
   Check,
+  Clock,
   ExternalLink,
+  Save,
   Trash2,
 } from 'lucide-react';
+
+interface SourceDraft {
+  kind: SourceKind;
+  facultyName: string;
+  programLabel: string;
+  sourceUrl: string;
+}
 
 export interface CurriculumViewProps {
   subjects: Subject[];
@@ -71,8 +79,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     return sortedSubjects[0]?.id ?? '';
   });
   const userPickedSubjectRef = React.useRef(false);
-  const [chapterOpenOverrides, setChapterOpenOverrides] = useState<Record<string, boolean>>({});
-  const [chapterQuery, setChapterQuery] = useState('');
   const [savedFlashId, setSavedFlashId] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -83,13 +89,10 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   } | null>(null);
   const [newSubjectName, setNewSubjectName] = useState('');
   const [newSubjectCode, setNewSubjectCode] = useState('');
-  const [newChapterTitle, setNewChapterTitle] = useState('');
-  const [lectureDrafts, setLectureDrafts] = useState<Record<string, { title: string; min: string }>>({});
   const [newDppTitle, setNewDppTitle] = useState('');
   const [newDppTag, setNewDppTag] = useState('');
   const [newDppMin, setNewDppMin] = useState('40');
   const [newDppQs, setNewDppQs] = useState('12');
-  const [actualDrafts, setActualDrafts] = useState<Record<string, string>>({});
   const [dppActualDrafts, setDppActualDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
@@ -122,15 +125,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     sourceUrl: '',
   });
   const [hourDrafts, setHourDrafts] = useState<Record<string, string>>({});
-  const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
-  const [chapterTitleDraft, setChapterTitleDraft] = useState('');
-  const [editingLectureId, setEditingLectureId] = useState<string | null>(null);
-  const [lectureEditDraft, setLectureEditDraft] = useState<LectureEditDraft>({
-    title: '',
-    minutes: '90',
-    plannedDate: '',
-    notes: '',
-  });
   const [editingDppId, setEditingDppId] = useState<string | null>(null);
   const [dppEditDraft, setDppEditDraft] = useState<DppEditDraft>({
     title: '',
@@ -192,20 +186,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     [sortedSubjects, selectedId]
   );
 
-  const isChapterExpanded = (ch: Chapter): boolean => {
-    const override = chapterOpenOverrides[ch.id];
-    if (override !== undefined) return override;
-    const doneCount = ch.lectures.filter((l) => l.completed).length;
-    return ch.lectures.length > 0 && doneCount > 0 && doneCount < ch.lectures.length;
-  };
-
-  const toggleChapter = (chapterId: string, currentlyExpanded: boolean) => {
-    setChapterOpenOverrides((prev) => ({
-      ...prev,
-      [chapterId]: !currentlyExpanded,
-    }));
-  };
-
   const activeMastery = useMemo(
     () => mastery.subjects.find((m) => m.subjectId === selectedId) ?? null,
     [mastery, selectedId]
@@ -216,11 +196,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     .join('|');
 
   React.useEffect(() => {
-    setEditingChapterId(null);
-    setEditingLectureId(null);
     setEditingDppId(null);
     setEditingTestId(null);
-    setChapterOpenOverrides({});
   }, [selectedId]);
 
   React.useEffect(() => {
@@ -313,7 +290,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     userPickedSubjectRef.current = true;
     setSelectedId(id);
     setHourDrafts({});
-    setChapterQuery('');
     writeStringPref('gcc-selected-subject', id);
   };
 
@@ -356,59 +332,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         }
       },
     });
-  };
-
-  const handleSaveChapterTitle = async (ch: Chapter) => {
-    if (!activeSubject || !chapterTitleDraft.trim()) return;
-    try {
-      await api.patch(`/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}`, {
-        title: chapterTitleDraft.trim(),
-      });
-      setEditingChapterId(null);
-      await onRefresh();
-      onNotify('Chapter renamed.', 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update chapter.', 'red');
-    }
-  };
-
-  const startEditLecture = (lec: Lecture) => {
-    setEditingLectureId(lec.id);
-    setLectureEditDraft({
-      title: lec.title,
-      minutes: String(lec.durationMinutes),
-      plannedDate: lec.plannedDate ?? '',
-      notes: lec.notes ?? '',
-    });
-  };
-
-  const handleSaveLectureEdit = async (ch: Chapter, lec: Lecture) => {
-    if (!activeSubject || !lectureEditDraft.title.trim()) return;
-    const minutes = Math.round(Number(lectureEditDraft.minutes));
-    if (!Number.isFinite(minutes) || minutes < 5) {
-      onNotify('Planned minutes must be at least 5.', 'red');
-      return;
-    }
-    const key = `lec:${lec.id}`;
-    if (!startBusyKey(key)) return;
-    try {
-      await api.patch(
-        `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
-        {
-          title: lectureEditDraft.title.trim(),
-          durationMinutes: minutes,
-          plannedDate: lectureEditDraft.plannedDate,
-          notes: lectureEditDraft.notes,
-        }
-      );
-      setEditingLectureId(null);
-      await onRefresh();
-      onNotify(`Updated "${lectureEditDraft.title.trim()}".`, 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update lecture.', 'red');
-    } finally {
-      endBusyKey(key);
-    }
   };
 
   const startEditDpp = (dpp: DppItem) => {
@@ -595,24 +518,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     });
   };
 
-  const handleAddChapter = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeSubject || !newChapterTitle.trim()) return;
-    setBusy(true);
-    try {
-      await api.post(`/curriculum/subjects/${activeSubject.id}/chapters`, {
-        title: newChapterTitle.trim(),
-      });
-      setNewChapterTitle('');
-      await onRefresh();
-      onNotify('Chapter added.', 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to add chapter.', 'red');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleDeleteChapter = (ch: Chapter) => {
     if (!activeSubject) return;
     setConfirmState({
@@ -636,108 +541,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         }
       },
     });
-  };
-
-  const handleAddLecture = async (ch: Chapter) => {
-    if (!activeSubject) return;
-    const draft = lectureDrafts[ch.id] ?? { title: '', min: '90' };
-    if (!draft.title.trim()) return;
-    const key = `lec-add:${ch.id}`;
-    if (!startBusyKey(key)) return;
-    try {
-      await api.post(
-        `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures`,
-        {
-          title: draft.title.trim(),
-          durationMinutes: Math.max(5, Number(draft.min) || 90),
-        }
-      );
-      setLectureDrafts((prev) => ({ ...prev, [ch.id]: { title: '', min: '90' } }));
-      await onRefresh();
-      onNotify(`Added lecture "${draft.title.trim()}".`, 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to add lecture.', 'red');
-    } finally {
-      endBusyKey(key);
-    }
-  };
-
-  const handleToggleLecture = async (ch: Chapter, lec: Lecture) => {
-    if (!activeSubject) return;
-    const key = `lec:${lec.id}`;
-    if (!startBusyKey(key)) return;
-    try {
-      const res = await api.patch<{ lecture: Lecture; autoAddedRevision?: boolean }>(
-        `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
-        { completed: !lec.completed }
-      );
-      await onRefresh();
-      if (res.autoAddedRevision) {
-        onNotify(
-          `Last lecture in "${ch.title}" done — auto-added to Spaced Repetition queue!`,
-          'olive'
-        );
-      }
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update lecture.', 'red');
-    } finally {
-      endBusyKey(key);
-    }
-  };
-
-  const handleSaveActualMinutes = async (ch: Chapter, lec: Lecture) => {
-    if (!activeSubject) return;
-    const raw = actualDrafts[lec.id];
-    if (raw === undefined) return;
-    const clearDraft = () =>
-      setActualDrafts((prev) => {
-        if (!(lec.id in prev)) return prev;
-        const next = { ...prev };
-        delete next[lec.id];
-        return next;
-      });
-    const key = `lec-actual:${lec.id}`;
-    if (raw.trim() === '') {
-      if (lec.actualMinutes === undefined) {
-        clearDraft();
-        return;
-      }
-      if (!startBusyKey(key)) return;
-      try {
-        await api.patch(
-          `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
-          { actualMinutes: null }
-        );
-        clearDraft();
-        await onRefresh();
-        onNotify(`Cleared actual minutes for "${lec.title}".`, 'cobalt');
-      } catch (err) {
-        onNotify(err instanceof Error ? err.message : 'Failed to clear actual minutes.', 'red');
-      } finally {
-        endBusyKey(key);
-      }
-      return;
-    }
-    const minutes = Math.max(1, Math.round(Number(raw)));
-    if (!Number.isFinite(minutes)) {
-      clearDraft();
-      return;
-    }
-    if (!startBusyKey(key)) return;
-    try {
-      await api.patch(
-        `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`,
-        { actualMinutes: minutes }
-      );
-      clearDraft();
-      flashSaved(lec.id);
-      await onRefresh();
-      onNotify(`Saved ${minutes}m actual for "${lec.title}".`, 'cobalt');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save actual minutes.', 'red');
-    } finally {
-      endBusyKey(key);
-    }
   };
 
   const handleSaveDppActualMinutes = async (dpp: DppItem) => {
@@ -788,22 +591,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify(`Saved ${minutes}m actual for "${dpp.title}".`, 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save DPP actual minutes.', 'red');
-    } finally {
-      endBusyKey(key);
-    }
-  };
-
-  const handleDeleteLecture = async (ch: Chapter, lec: Lecture) => {
-    if (!activeSubject) return;
-    const key = `lec:${lec.id}`;
-    if (!startBusyKey(key)) return;
-    try {
-      await api.delete(
-        `/curriculum/subjects/${activeSubject.id}/chapters/${ch.id}/lectures/${lec.id}`
-      );
-      await onRefresh();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to delete lecture.', 'red');
     } finally {
       endBusyKey(key);
     }
@@ -1073,13 +860,101 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                   />
                 </div>
               </PanelFrame>
-              <SubjectSourcePanel
-                subject={activeSubject}
-                sourceDraft={sourceDraft}
-                busy={busy}
-                onChangeSourceDraft={setSourceDraft}
-                onSaveSource={(kindOverride) => void handleSaveSource(kindOverride)}
-              />
+              {(() => {
+                const sectionCount = activeSubject.planSections?.length ?? 0;
+                const totalHours =
+                  (activeSubject.planSections ?? []).reduce(
+                    (sum, section) => sum + Number(section.targetHours || 0),
+                    0
+                  ) || (activeSubject.targetLectureMinutes ?? 0) / 60;
+                const isKhazana = sourceDraft.kind === 'khazana';
+                return (
+                  <PanelFrame padding="sm" className="flex-col gap-2">
+                    <div data-tour="curr-source-panel" className="flex-col gap-2">
+                      <div className="flex-between flex-wrap gap-2">
+                        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                          <span className="section-label-muted" style={{ fontSize: '10px' }}>
+                            SOURCE
+                          </span>
+                          <span className={`badge ${isKhazana ? 'badge-amber' : 'badge-olive'}`}>
+                            <StatusDot color={isKhazana ? 'amber' : 'olive'} />
+                            {isKhazana ? 'Khazana' : 'Current Batch'}
+                          </span>
+                          {totalHours > 0 && (
+                            <span className="badge badge-neutral tabular-nums">
+                              <Clock size={10} />
+                              {formatHoursInput(totalHours)}h target
+                            </span>
+                          )}
+                          {sectionCount > 0 && (
+                            <span className="badge badge-neutral">
+                              {sectionCount} section{sectionCount === 1 ? '' : 's'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex-row gap-1 flex-wrap">
+                          <ActionButton
+                            size="sm"
+                            status={sourceDraft.kind === 'batch' ? 'olive' : 'off'}
+                            disabled={busy || sourceDraft.kind === 'batch'}
+                            onClick={() => void handleSaveSource('batch')}
+                          >
+                            Batch
+                          </ActionButton>
+                          <ActionButton
+                            size="sm"
+                            status={sourceDraft.kind === 'khazana' ? 'amber' : 'off'}
+                            disabled={busy || sourceDraft.kind === 'khazana'}
+                            onClick={() => void handleSaveSource('khazana')}
+                          >
+                            Khazana
+                          </ActionButton>
+                        </div>
+                      </div>
+                      <div className="grid-3" style={{ gap: '8px' }}>
+                        <FieldInput
+                          label="Faculty / Teacher"
+                          placeholder={isKhazana ? 'e.g. Rahul Sir' : 'Batch faculty (optional)'}
+                          value={sourceDraft.facultyName}
+                          onChange={(e) =>
+                            setSourceDraft((prev) => ({ ...prev, facultyName: e.target.value }))
+                          }
+                        />
+                        <FieldInput
+                          label="Program / Batch Label"
+                          placeholder="e.g. Parakram 3.0 2027"
+                          value={sourceDraft.programLabel}
+                          onChange={(e) =>
+                            setSourceDraft((prev) => ({ ...prev, programLabel: e.target.value }))
+                          }
+                        />
+                        <FieldInput
+                          label="Source URL"
+                          placeholder="Optional link"
+                          value={sourceDraft.sourceUrl}
+                          onChange={(e) =>
+                            setSourceDraft((prev) => ({ ...prev, sourceUrl: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                        <ActionButton
+                          size="sm"
+                          status="olive"
+                          disabled={busy}
+                          onClick={() => void handleSaveSource()}
+                        >
+                          <Save size={12} />
+                          Save Source
+                        </ActionButton>
+                        <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
+                          Batch / Khazana labels keep your existing chapters, lectures, and progress intact.
+                        </span>
+                      </div>
+                    </div>
+                  </PanelFrame>
+                );
+              })()}
               {(() => {
                 const pinnedLists = listsForSubject(activeSubject, gateGrindSnapshot);
                 if (pinnedLists.length === 0) return null;
@@ -1116,50 +991,10 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             {/* Chapters & Lectures */}
             <ChaptersPanel
               subject={activeSubject}
-              chapterQuery={chapterQuery}
-              newChapterTitle={newChapterTitle}
               pendingOnly={pendingOnly}
-              editingChapterId={editingChapterId}
-              chapterTitleDraft={chapterTitleDraft}
-              editingLectureId={editingLectureId}
-              lectureEditDraft={lectureEditDraft}
-              lectureDrafts={lectureDrafts}
-              actualDrafts={actualDrafts}
-              savedFlashId={savedFlashId}
-              busyKeys={busyKeys}
-              isChapterExpanded={isChapterExpanded}
-              onChapterQueryChange={setChapterQuery}
-              onNewChapterTitleChange={setNewChapterTitle}
-              onAddChapter={(e) => void handleAddChapter(e)}
-              onToggleAllChapters={() => {
-                const allOpen = activeSubject.chapters.every((c) => isChapterExpanded(c));
-                const next: Record<string, boolean> = {};
-                for (const c of activeSubject.chapters) next[c.id] = !allOpen;
-                setChapterOpenOverrides(next);
-              }}
-              onToggleChapter={toggleChapter}
-              onStartEditChapter={(ch) => {
-                setEditingChapterId(ch.id);
-                setChapterTitleDraft(ch.title);
-              }}
-              onCancelEditChapter={() => setEditingChapterId(null)}
-              onChapterTitleDraftChange={setChapterTitleDraft}
-              onSaveChapterTitle={(ch) => void handleSaveChapterTitle(ch)}
-              onDeleteChapter={(ch) => void handleDeleteChapter(ch)}
-              onStartEditLecture={startEditLecture}
-              onCancelEditLecture={() => setEditingLectureId(null)}
-              onChangeLectureEditDraft={setLectureEditDraft}
-              onSaveLectureEdit={(ch, lec) => void handleSaveLectureEdit(ch, lec)}
-              onToggleLecture={(ch, lec) => void handleToggleLecture(ch, lec)}
-              onChangeActualDraft={(lectureId, value) =>
-                setActualDrafts((prev) => ({ ...prev, [lectureId]: value }))
-              }
-              onSaveActualMinutes={(ch, lec) => void handleSaveActualMinutes(ch, lec)}
-              onDeleteLecture={(ch, lec) => void handleDeleteLecture(ch, lec)}
-              onChangeLectureDraft={(chapterId, draft) =>
-                setLectureDrafts((prev) => ({ ...prev, [chapterId]: draft }))
-              }
-              onAddLecture={(ch) => void handleAddLecture(ch)}
+              onRefresh={onRefresh}
+              onNotify={onNotify}
+              onConfirmDeleteChapter={handleDeleteChapter}
             />
 
             <div data-tour="curr-dpps-panel">

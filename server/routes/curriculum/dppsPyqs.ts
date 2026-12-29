@@ -71,6 +71,15 @@ curriculumDppsPyqsRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) =>
     res.status(400).json({ error: 'DPP numeric fields must be valid finite numbers.' });
     return;
   }
+  if (
+    body.plannedDate !== undefined &&
+    body.plannedDate !== null &&
+    body.plannedDate !== '' &&
+    !isValidIsoDate(body.plannedDate)
+  ) {
+    res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
   const dpp = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     const item = subj?.dpps.find((d) => d.id === req.params.dppId);
@@ -87,7 +96,7 @@ curriculumDppsPyqsRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) =>
       item.actualMinutes = body.actualMinutes === null ? undefined : parsedActual;
     }
     if (body.notes !== undefined) item.notes = body.notes;
-    if (body.plannedDate !== undefined) item.plannedDate = isValidIsoDate(body.plannedDate) ? body.plannedDate : undefined;
+    if (body.plannedDate !== undefined) item.plannedDate = body.plannedDate ? body.plannedDate : undefined;
     if (body.syllabus !== undefined) item.syllabus = cleanTrimmedString(body.syllabus);
     if (body.originTag !== undefined) item.originTag = cleanTrimmedString(body.originTag);
     if (body.chapterId !== undefined) item.chapterId = cleanTrimmedString(body.chapterId);
@@ -171,15 +180,19 @@ curriculumDppsPyqsRouter.post('/subjects/:subjectId/pyqs', (req, res) => {
     return;
   }
   const parsedCorrect =
-    correctCount !== undefined ? parseFiniteInt(correctCount, 0) : undefined;
+    correctCount !== undefined ? parseFiniteInt(correctCount, 0, undefined, false) : undefined;
   const parsedMinutes =
-    minutesSpent !== undefined ? parseFiniteInt(minutesSpent, 0) : undefined;
+    minutesSpent !== undefined ? parseFiniteInt(minutesSpent, 0, undefined, false) : undefined;
   if (parsedCorrect === null || parsedMinutes === null) {
-    res.status(400).json({ error: 'PYQ numeric fields must be valid finite numbers.' });
+    res.status(400).json({ error: 'PYQ numeric fields must be valid non-negative integers.' });
     return;
   }
   if (parsedCorrect !== undefined && delta > 0 && parsedCorrect > delta) {
     res.status(400).json({ error: 'correctCount cannot exceed count.' });
+    return;
+  }
+  if (parsedCorrect !== undefined && delta < 0 && parsedCorrect > 0) {
+    res.status(400).json({ error: 'correctCount cannot be positive when count is negative.' });
     return;
   }
 

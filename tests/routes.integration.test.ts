@@ -1639,5 +1639,288 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(syncedBlock.status, 'completed');
     assert.equal(syncedBlock.confidence, 'medium');
   });
+
+  it('routes bug-hunter fixes: rejects zero/negative close-day minutes, null plan sections, invalid revision history, closed-day PATCH, invalid plannedDate, bad negative PYQ logs, syncs latest historyDateUpdate, and guards TickTick dbEpoch', async () => {
+    const subjRes = (await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Routes BugFix', code: 'RBF' }),
+    })).json() as { subject: { id: string } };
+    const subjId = subjRes.subject.id;
+
+    // BUG-1: close-day rejects 0 and negative totalActualMinutes / blockOverrides[].actualMinutes
+    for (const badVal of [0, -30]) {
+      assert.equal(
+        (
+          await req('/api/timetable/close-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ totalActualMinutes: badVal }),
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
+        (
+          await req('/api/timetable/close-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ blockOverrides: [{ blockId: 'blk-1', actualMinutes: badVal }] }),
+          })
+        ).status,
+        400,
+      );
+    }
+
+    // BUG-2: PATCH /plan rejects null/primitive elements and non-string section ids
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/plan`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sections: [null] }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/plan`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sections: [{ id: 123, label: 'Bad', targetHours: 5 }] }),
+        })
+      ).status,
+      400,
+    );
+
+    // BUG-4: POST /revision/restore rejects malformed/null history entries
+    assert.equal(
+      (
+        await req('/api/revision/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'rev-bad-hist',
+            chapterTitle: 'Bad Hist',
+            lastRevisedDate: '2026-12-20',
+            history: [null],
+          }),
+        })
+      ).status,
+      400,
+    );
+
+    // BUG-7 & BUG-8: invalid non-empty plannedDate returns 400 and preserves saved value; '' clears
+    const chRes = (await req(`/api/curriculum/subjects/${subjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Date Guard' }),
+    })).json() as { chapter: { id: string } };
+    const lecRes = (await req(`/api/curriculum/subjects/${subjId}/chapters/${chRes.chapter.id}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Lec Date', durationMinutes: 60, plannedDate: '2026-12-29' }),
+    })).json() as { lecture: { id: string } };
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/chapters/${chRes.chapter.id}/lectures/${lecRes.lecture.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plannedDate: '2026-13-40' }),
+        })
+      ).status,
+      400,
+    );
+    const lecCleared = (
+      await req(`/api/curriculum/subjects/${subjId}/chapters/${chRes.chapter.id}/lectures/${lecRes.lecture.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plannedDate: '' }),
+      })
+    ).json() as { lecture: { plannedDate?: string } };
+    assert.equal(lecCleared.lecture.plannedDate, undefined);
+
+    const dppRes = (await req(`/api/curriculum/subjects/${subjId}/dpps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'DPP Date', estimatedMinutes: 40, plannedDate: '2026-12-30' }),
+    })).json() as { dpp: { id: string } };
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/dpps/${dppRes.dpp.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plannedDate: 'not-a-date' }),
+        })
+      ).status,
+      400,
+    );
+    const dppCleared = (
+      await req(`/api/curriculum/subjects/${subjId}/dpps/${dppRes.dpp.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plannedDate: '' }),
+      })
+    ).json() as { dpp: { plannedDate?: string } };
+    assert.equal(dppCleared.dpp.plannedDate, undefined);
+
+    // BUG-9: PYQ rejects negative correctCount/minutesSpent and positive correctCount on negative delta
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/pyqs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: -5, correctCount: 3 }),
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await req(`/api/curriculum/subjects/${subjId}/pyqs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: 5, minutesSpent: -20 }),
+        })
+      ).status,
+      400,
+    );
+
+    // BUG-10: editing the latest history entry syncs lastRevisedDate & nextDueDate
+    const revCreated = (await req('/api/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subjectId: subjId, chapterTitle: 'Hist Sync', date: '2026-12-10' }),
+    })).json() as { row: { id: string } };
+    const revReviewed = (await req(`/api/revision/${revCreated.row.id}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confidence: 'high', date: '2026-12-28' }),
+    })).json() as { row: { id: string; intervalDays: number; nextDueDate: string } };
+    const histUpdated = (await req(`/api/revision/${revCreated.row.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ historyDateUpdate: { index: 0, date: '2026-12-20' } }),
+    })).json() as { row: { lastRevisedDate: string; nextDueDate: string; history: Array<{ date: string }> } };
+    assert.equal(histUpdated.row.history[0].date, '2026-12-20');
+    assert.equal(histUpdated.row.lastRevisedDate, '2026-12-20');
+    assert.notEqual(histUpdated.row.nextDueDate, revReviewed.row.nextDueDate);
+
+    // BUG-6: PATCH on a closed day returns 409 and preserves closed block state
+    await req('/api/timetable/goal', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activeSubjectIds: [subjId] }),
+    });
+    const ttOpen = (await req('/api/timetable')).json() as {
+      today: string;
+      todayPlan: { blocks: Array<{ id: string }> };
+    };
+    const closedBlockId = ttOpen.todayPlan.blocks[0]?.id;
+    assert.ok(closedBlockId);
+    await req('/api/timetable/close-day', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: ttOpen.today }),
+    });
+    assert.equal(
+      (
+        await req(`/api/timetable/days/${ttOpen.today}/blocks/${closedBlockId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'completed' }),
+        })
+      ).status,
+      409,
+    );
+
+    // BUG-5: TickTick syncedWindowAt clears on DB replacement & skips in-flight merge after wipe
+    const store = await import('../server/store.js');
+    const prevEpoch = store.getDbEpoch();
+    store.loadDemoWorkspace();
+    assert.ok(store.getDbEpoch() > prevEpoch);
+    const epochAfterDemo = store.getDbEpoch();
+    store.wipeDemoWorkspace();
+    assert.ok(store.getDbEpoch() > epochAfterDemo);
+
+    const origFetch = globalThis.fetch;
+    const origTickTickToken = process.env.TICKTICK_TOKEN;
+    process.env.TICKTICK_TOKEN = 'test-token-123456';
+    let fetchCalls = 0;
+    let releaseSlowFetch: () => void = () => {};
+    const slowFetchStarted = new Promise<void>((resolve) => {
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith('https://api.ticktick.com/')) {
+          fetchCalls += 1;
+          if (fetchCalls === 3) {
+            resolve();
+            await new Promise<void>((r) => {
+              releaseSlowFetch = r;
+            });
+          }
+          return new Response(
+            JSON.stringify([
+              {
+                id: `tt-${fetchCalls}`,
+                type: 1,
+                title: `Focus ${fetchCalls}`,
+                startTime: `${ttOpen.today}T08:00:00+0530`,
+                endTime: `${ttOpen.today}T08:30:00+0530`,
+                duration: 1800,
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return origFetch(input, init);
+      }) as typeof globalThis.fetch;
+    });
+    try {
+      const first = await req(`/api/ticktick/focus?date=${ttOpen.today}`);
+      assert.equal(first.status, 200);
+      assert.equal((first.json() as { source: string }).source, 'live');
+      assert.equal(fetchCalls, 1);
+
+      // Restoring a backup with non-empty lastSyncedAt clears syncedWindowAt and refetches
+      await req('/api/sync/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data: {
+            subjects: [],
+            ticktickCache: {
+              sessions: [],
+              taskTitles: {},
+              lastSyncedAt: new Date().toISOString(),
+            },
+          },
+        }),
+      });
+      const afterRestore = await req(`/api/ticktick/focus?date=${ttOpen.today}`);
+      assert.equal(afterRestore.status, 200);
+      assert.equal((afterRestore.json() as { source: string }).source, 'live');
+      assert.equal(fetchCalls, 2);
+
+      // Start a refresh fetch, wipe workspace while in flight, then let fetch resolve
+      const inFlight = req(`/api/ticktick/focus?date=${ttOpen.today}&refresh=1`);
+      await slowFetchStarted;
+      assert.equal((await req('/api/sync/demo/wipe', { method: 'POST' })).status, 200);
+      releaseSlowFetch();
+      const finished = await inFlight;
+      assert.equal(finished.status, 200);
+      assert.equal((finished.json() as { source: string }).source, 'cache');
+      assert.equal(store.getDatabase().ticktickCache.sessions.length, 0);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origTickTickToken === undefined) delete process.env.TICKTICK_TOKEN;
+      else process.env.TICKTICK_TOKEN = origTickTickToken;
+    }
+
+    // BUG-3: verify settings.ts wraps /update/apply in try/catch (non-hanging 500 on error)
+    const settingsSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'routes', 'settings.ts'), 'utf8');
+    assert.match(settingsSrc, /settingsRouter\.post\('\/update\/apply',\s*async\s*\(_req,\s*res,\s*next\)\s*=>\s*\{\s*try\s*\{/);
+  });
 });
 

@@ -153,19 +153,23 @@ settingsRouter.post('/update/dismiss', (_req, res) => {
   res.status(result.httpStatus).json(result.ok ? result.status : { error: result.error, status: result.status });
 });
 
-settingsRouter.post('/update/apply', async (_req, res) => {
-  const port = Number(process.env.PORT || 3001);
-  const result = await triggerSelfUpdate({
-    dataDir: DATA_DIR,
-    port,
-  });
-  res.status(result.httpStatus).json(result.body);
-  if (result.shouldExitServer) {
-    // Allow HTTP 202 response to flush, then exit cleanly (code 0 stops the
-    // run-server-hidden.ps1 supervisor so it won't restart the old version).
-    setTimeout(() => {
-      process.exit(0);
-    }, 300);
+settingsRouter.post('/update/apply', async (_req, res, next) => {
+  try {
+    const port = Number(process.env.PORT || 3001);
+    const result = await triggerSelfUpdate({
+      dataDir: DATA_DIR,
+      port,
+    });
+    res.status(result.httpStatus).json(result.body);
+    if (result.shouldExitServer) {
+      // Allow HTTP 202 response to flush, then exit cleanly (code 0 stops the
+      // run-server-hidden.ps1 supervisor so it won't restart the old version).
+      setTimeout(() => {
+        process.exit(0);
+      }, 300);
+    }
+  } catch (err) {
+    next(err);
   }
 });
 

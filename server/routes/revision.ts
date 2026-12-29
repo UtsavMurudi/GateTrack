@@ -240,11 +240,22 @@ revisionRouter.patch('/:id', (req, res) => {
     const row = db.revisions.find((r) => r.id === req.params.id);
     if (!row) return { errorStatus: 404 as const, error: 'Revision row not found.' };
 
+    let recalcDue = false;
     if (body.historyDateUpdate !== undefined) {
-      if (body.historyDateUpdate.index >= (row.history?.length ?? 0)) {
+      const hIdx = body.historyDateUpdate.index;
+      if (hIdx >= (row.history?.length ?? 0)) {
         return { errorStatus: 400 as const, error: 'historyDateUpdate.index is out of range.' };
       }
-      row.history[body.historyDateUpdate.index].date = body.historyDateUpdate.date;
+      row.history[hIdx].date = body.historyDateUpdate.date;
+      if (hIdx === row.history.length - 1 && body.lastRevisedDate === undefined) {
+        row.lastRevisedDate = body.historyDateUpdate.date;
+        recalcDue = true;
+      } else if (
+        hIdx < row.history.length - 1 &&
+        row.history[hIdx + 1]?.prevLastRevisedDate !== undefined
+      ) {
+        row.history[hIdx + 1].prevLastRevisedDate = body.historyDateUpdate.date;
+      }
     }
 
     const cleanChapterTitle = cleanTrimmedString(body.chapterTitle);
@@ -257,7 +268,6 @@ revisionRouter.patch('/:id', (req, res) => {
     }
     if (body.notes !== undefined) row.notes = body.notes;
 
-    let recalcDue = false;
     if (body.completedDate !== undefined) {
       row.completedDate = body.completedDate;
       if ((row.totalRevisions || 0) === 0 && body.lastRevisedDate === undefined) {
@@ -295,6 +305,34 @@ revisionRouter.post('/restore', (req, res) => {
     res.status(400).json({ error: 'Valid revision row with id, chapterTitle, and lastRevisedDate is required.' });
     return;
   }
+  let sanitizedHistory: RevisionRow['history'] = [];
+  if (raw.history !== undefined) {
+    if (!Array.isArray(raw.history)) {
+      res.status(400).json({ error: 'history must be an array.' });
+      return;
+    }
+    for (const entry of raw.history) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        Array.isArray(entry) ||
+        !isValidIsoDate((entry as { date?: unknown }).date) ||
+        !['low', 'medium', 'high'].includes(String((entry as { confidence?: unknown }).confidence)) ||
+        typeof (entry as { prevStage?: unknown }).prevStage !== 'number' ||
+        !Number.isFinite((entry as { prevStage: number }).prevStage) ||
+        typeof (entry as { nextStage?: unknown }).nextStage !== 'number' ||
+        !Number.isFinite((entry as { nextStage: number }).nextStage) ||
+        typeof (entry as { prevIntervalDays?: unknown }).prevIntervalDays !== 'number' ||
+        !Number.isFinite((entry as { prevIntervalDays: number }).prevIntervalDays) ||
+        typeof (entry as { nextIntervalDays?: unknown }).nextIntervalDays !== 'number' ||
+        !Number.isFinite((entry as { nextIntervalDays: number }).nextIntervalDays)
+      ) {
+        res.status(400).json({ error: 'Each history entry must be an object with valid date, confidence, stage, and interval fields.' });
+        return;
+      }
+    }
+    sanitizedHistory = raw.history;
+  }
   const restored = mutateDatabase((db) => {
     if (db.revisions.some((r) => r.id === raw.id)) {
       const localToday = getTodayLocal(db.settings.timezoneOffset);
@@ -318,7 +356,7 @@ revisionRouter.post('/restore', (req, res) => {
       lastStepBack: Boolean(raw.lastStepBack),
       actionMethod: typeof raw.actionMethod === 'string' ? raw.actionMethod : '',
       notes: typeof raw.notes === 'string' ? raw.notes : undefined,
-      history: Array.isArray(raw.history) ? raw.history : [],
+      history: sanitizedHistory,
       fsrs:
         raw.fsrs &&
         typeof raw.fsrs === 'object' &&

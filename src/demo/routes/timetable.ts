@@ -128,6 +128,9 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
     return mutateDemoDatabase((db) => {
       const plan = db.timetable[params!.date];
       if (!plan) throw new DemoHttpError('Day plan not found.', 404);
+      if (plan.closed) {
+        throw new DemoHttpError('Day is closed. Undo close (reopen) before editing blocks.', 409);
+      }
       const block = plan.blocks.find((x) => x.id === params!.blockId);
       if (!block) throw new DemoHttpError('Block not found.', 404);
       let timingChanged = false;

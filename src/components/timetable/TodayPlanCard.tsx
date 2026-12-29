@@ -310,7 +310,10 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                   size="sm"
                   variant="primary"
                   status="olive"
+                  disabled={isTodayClosed}
+                  title={isTodayClosed ? 'Undo close to edit completed blocks.' : undefined}
                   onClick={() => {
+                    if (isTodayClosed) return;
                     if (activeFocusBlock.type === 'revision') {
                       setGradingBlockId(activeFocusBlock.id);
                     } else {
@@ -376,7 +379,10 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                     <button
                       type="button"
                       className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}
+                      disabled={isTodayClosed}
+                      title={isTodayClosed ? 'Undo close to edit completed blocks.' : undefined}
                       onClick={() => {
+                        if (isTodayClosed) return;
                         if (!done && block.type === 'revision') {
                           setGradingBlockId((prev) => (prev === block.id ? null : block.id));
                         } else {
@@ -426,11 +432,15 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                     <OverflowMenu
                       label={`More actions for ${block.title}`}
                       items={[
-                        {
-                          label: block.locked ? 'Unlock block' : 'Lock block',
-                          icon: block.locked ? <Unlock size={12} /> : <Lock size={12} />,
-                          onSelect: () => void onToggleLock(todayPlan.date, block),
-                        },
+                        ...(!todayPlan.closed
+                          ? [
+                              {
+                                label: block.locked ? 'Unlock block' : 'Lock block',
+                                icon: block.locked ? <Unlock size={12} /> : <Lock size={12} />,
+                                onSelect: () => void onToggleLock(todayPlan.date, block),
+                              },
+                            ]
+                          : []),
                         ...(!done && !todayPlan.closed && (block.type === 'lecture' || block.type === 'dpp' || block.type === 'revision' || block.type === 'test')
                           ? [
                               {
@@ -528,9 +538,11 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                               key={lvl}
                               type="button"
                               className={`conf-btn conf-btn-${lvl}${selected ? ' is-selected' : ''}`}
+                              disabled={isTodayClosed}
+                              title={isTodayClosed ? 'Undo close to edit recall confidence.' : undefined}
                               aria-pressed={selected}
                               onClick={() => {
-                                if (!selected) void onUpdateBlockConfidence(todayPlan.date, block, lvl);
+                                if (!isTodayClosed && !selected) void onUpdateBlockConfidence(todayPlan.date, block, lvl);
                               }}
                               style={{ padding: '0 8px', fontSize: '10.5px' }}
                             >

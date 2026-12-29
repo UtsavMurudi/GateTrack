@@ -10,13 +10,15 @@ import {
   computeEwma,
   computeGoalSummary,
   ensureTimetableInitialized,
+  mirrorBlockToEntity,
   rebuildTodayPlan,
   recalculateFutureOnly,
   removeBlockFromDate,
   reopenDay,
   syncBlocksForEntity,
 } from '../server/services/scheduler.js';
-import type { Subject } from '../server/types.js';
+import { applyFsrsRevisionReview, createRevisionRow } from '../server/services/spacedRepetition.js';
+import type { ScheduledBlock, Subject } from '../server/types.js';
 
 function makeSubject(id: string, code: string, name: string, order: number, durations: number[]): Subject {
   return {
@@ -1156,5 +1158,63 @@ test('planned tests can be pinned manually and scheduled when includeTests is en
   );
   assert.equal(subj.plannedTests[0].completed, true);
   assert.equal(subj.plannedTests[0].actualMinutes, 82);
+});
+
+test('mirrorBlockToEntity keeps revision history chronological when editing or completing an earlier date', () => {
+  const db = createEmptyDatabase();
+  let rev = createRevisionRow({
+    id: 'r1',
+    subjectId: 's1',
+    subjectName: 'OS',
+    chapterId: 'c1',
+    chapterTitle: 'VM',
+    date: '2026-12-20',
+  });
+  rev = applyFsrsRevisionReview(rev, 'medium', '2026-12-28');
+  rev = applyFsrsRevisionReview(rev, 'high', '2026-12-29');
+  db.revisions.push(rev);
+
+  const blk: ScheduledBlock = {
+    id: 'b1',
+    type: 'revision',
+    subjectId: 's1',
+    subjectCode: 'OS',
+    subjectName: 'OS',
+    chapterId: 'c1',
+    revisionId: 'r1',
+    title: 'Revise: VM',
+    plannedMinutes: 40,
+    adjustedMinutes: 40,
+    status: 'completed',
+    locked: false,
+    order: 1,
+  };
+  mirrorBlockToEntity(db, blk, '2026-12-28', { confidence: 'high' });
+  assert.deepEqual(
+    db.revisions[0].history.map((h) => h.date),
+    ['2026-12-28', '2026-12-29'],
+  );
+  assert.equal(db.revisions[0].lastRevisedDate, '2026-12-29');
+  assert.equal(blk.confidence, 'high');
+
+  // Unlogged earlier date inserted strictly before a later review also stays chronological.
+  let rev2 = createRevisionRow({
+    id: 'r2',
+    subjectId: 's1',
+    subjectName: 'OS',
+    chapterId: 'c2',
+    chapterTitle: 'Paging',
+    date: '2026-12-15',
+  });
+  rev2 = applyFsrsRevisionReview(rev2, 'high', '2026-12-29');
+  db.revisions.push(rev2);
+  const blk2: ScheduledBlock = { ...blk, id: 'b2', chapterId: 'c2', revisionId: 'r2', title: 'Revise: Paging' };
+  mirrorBlockToEntity(db, blk2, '2026-12-22', { status: 'completed', confidence: 'medium' });
+  assert.deepEqual(
+    db.revisions[1].history.map((h) => h.date),
+    ['2026-12-22', '2026-12-29'],
+  );
+  assert.equal(db.revisions[1].lastRevisedDate, '2026-12-29');
+  assert.equal(blk2.confidence, 'medium');
 });
 

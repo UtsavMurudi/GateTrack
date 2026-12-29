@@ -13,7 +13,7 @@ export async function gateGrindApiCore(env) {
   const g = env || globalThis;
   const loc = g.location || {};
   const host = String(loc.hostname || '').toLowerCase();
-  if (!host || !(host === 'thegategrind.online' || host.endsWith('.thegategrind.online'))) {
+  if (!host || !(host === 'thegategrind.online' || host === 'www.thegategrind.online')) {
     throw new Error('Open a signed-in thegategrind.online tab before syncing.');
   }
 
@@ -437,14 +437,21 @@ export async function gateGrindApiCore(env) {
       const cp = checkpointByTopic.get(topicId);
       if (cp && cp.passed === true) checkpointsDone += 1;
     });
-    overallPyqSolved += progress.seen;
+    const pyqSolved = Math.min(progress.seen, def.questionTotal);
+    if (progress.seen > def.questionTotal) {
+      warnings.push(
+        def.name + ': ' + progress.seen + ' unique attempts exceeded syllabus total (' +
+          def.questionTotal + '); clamped to ' + def.questionTotal + '.'
+      );
+    }
+    overallPyqSolved += pyqSolved;
     overallPyqTotal += def.questionTotal;
     syllabusDone += checkpointsDone;
     syllabusTotal += def.checkpointsTotal;
 
     const item = {
       name: def.name,
-      pyqSolved: progress.seen,
+      pyqSolved: pyqSolved,
       pyqTarget: def.questionTotal,
       pyqTotal: def.questionTotal,
       checkpointsDone: checkpointsDone,
@@ -662,11 +669,11 @@ export async function gateGrindApiCore(env) {
       if (topic) {
         test.title = 'Checkpoint · ' + topic.topicName;
         test.subjectName = topic.subjectName;
-        if (cp && cp.maxScore && !Number.isFinite(maxScore)) test.maxScore = Number(cp.maxScore);
       } else {
         test.title = 'Topic checkpoint' + (testId ? ' ' + testId : '');
-        if (cp && cp.maxScore && !Number.isFinite(maxScore)) test.maxScore = Number(cp.maxScore);
       }
+      const cpMax = toFiniteNumberOrUndefined(cp && cp.maxScore);
+      if (cpMax !== undefined && cpMax > 0 && !Number.isFinite(maxScore)) test.maxScore = cpMax;
     } else if (rawKind.indexOf('APTITUDE') === 0) {
       test.title =
         rawKind === 'APTITUDE_DAILY'

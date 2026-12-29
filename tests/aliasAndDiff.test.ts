@@ -202,3 +202,33 @@ test('isGateGrindSyncNoOp ignores test array and questionDetails ordering', () =
     true,
   );
 });
+
+test('isGateGrindSyncNoOp ignores saved list ordering in API mode', () => {
+  const db = createEmptyDatabase('+0530');
+  db.gateGrindSnapshot = {
+    apiVersion: 1,
+    capturedAt: '2026-12-20T00:00:00.000Z',
+    routesScanned: [],
+    aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+    lists: [
+      { id: 'list-a', name: 'Alpha', itemCount: 3, url: 'https://thegategrind.online/lists/list-a', showOnPass: '2plus' },
+      { id: 'list-b', name: 'Beta', itemCount: 5, url: 'https://thegategrind.online/lists/list-b', showOnPass: '2plus' },
+    ],
+    tests: [],
+  };
+
+  assert.equal(
+    isGateGrindSyncNoOp(db, {
+      strategy: 'api-v1',
+      apiVersion: 1,
+      subjects: [],
+      aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
+      lists: [
+        { id: 'list-b', name: 'Beta', itemCount: 5, url: 'https://thegategrind.online/lists/list-b' },
+        { id: 'list-a', name: 'Alpha', itemCount: 3, url: 'https://thegategrind.online/lists/list-a' },
+      ],
+      tests: [],
+    }),
+    true,
+  );
+});

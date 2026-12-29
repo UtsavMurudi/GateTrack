@@ -423,3 +423,62 @@ test('gateGrindApiCore excludes Daily Aptitude tests and question IDs while keep
   const validated = validateGateGrindPayload(payload);
   assert.equal(validated.ok, true);
 });
+
+test('gateGrindApiCore clamps pyqSolved with warning, ignores non-numeric checkpoint maxScore, and rejects non-www subdomains', async () => {
+  const { env } = createMockEnv();
+  const baseFetch = env.fetch;
+  env.fetch = async (url: string, opts: { headers?: Record<string, string>; method?: string; body?: string } = {}) => {
+    if (url.includes('/api/users/me/attempts')) {
+      return jsonResponse(200, {
+        content: Array.from({ length: 32 }, (_, i) => ({
+          questionId: 1000 + i,
+          subjectId: 10,
+          isCorrect: i < 16,
+          attemptedAt: `2026-12-10T10:${String(i).padStart(2, '0')}:00Z`,
+        })),
+        last: true,
+      });
+    }
+    if (url.endsWith('/api/checkpoints/me')) {
+      return jsonResponse(200, [
+        { topicId: 100, attempts: 1, bestScore: 5, maxScore: 'N/A', passed: false },
+      ]);
+    }
+    if (url.includes('/api/users/me/statistics/tests')) {
+      return jsonResponse(200, [
+        { attempt_id: 'cp-1', kind: 'CHECKPOINT', test_id: 100, score: 5, created_at: '2026-12-20T10:00:00Z' },
+      ]);
+    }
+    return baseFetch(url, opts);
+  };
+
+  const payload = await gateGrindApiCore(env as never);
+  const algo = payload.subjects.find((s) => s.name === 'Algorithms');
+  assert.ok(algo);
+  assert.equal(algo.pyqSolved, 30);
+  assert.equal(algo.pyqTotal, 30);
+  // Accuracy still uses all 32 real attempts (16/32 = 50%).
+  assert.equal(algo.accuracyPercent, 50);
+  assert.equal(payload.progress.overallPyqSolved, 30);
+  assert.ok(payload.warnings?.some((w) => w.includes('Algorithms: 32 unique attempts exceeded syllabus total (30); clamped to 30.')));
+
+  const cpTest = payload.tests.find((t) => t.attemptId === 'cp-1');
+  assert.ok(cpTest);
+  assert.equal(cpTest.maxScore, undefined);
+
+  const validated = validateGateGrindPayload(payload);
+  assert.equal(validated.ok, true);
+
+  await assert.rejects(
+    () =>
+      gateGrindApiCore({
+        ...env,
+        location: {
+          hostname: 'app.thegategrind.online',
+          origin: 'https://app.thegategrind.online',
+          href: 'https://app.thegategrind.online/',
+        },
+      } as never),
+    /thegategrind\.online/i,
+  );
+});

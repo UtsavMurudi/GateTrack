@@ -11,10 +11,10 @@ import type {
 import { clampDesiredRetention } from './fsrs.js';
 import {
   addDays,
-  applyFsrsRevisionReview,
   findMatchingRevisionIndex,
   maybeAutoAddChapterToRevision,
   revertRevisionReviewByDate,
+  upsertRevisionReviewByDate,
 } from './spacedRepetition.js';
 import {
   clampPaceFactor,
@@ -215,21 +215,18 @@ export function mirrorBlockToEntity(
       if (effectiveRevStatus === 'completed') {
         const alreadyLogged = (rev.history || []).some((h) => h.date === date);
         if (!alreadyLogged || opts.confidence !== undefined) {
-          const baseRev =
-            alreadyLogged && opts.confidence !== undefined
-              ? (revertRevisionReviewByDate(rev, date) ?? rev)
-              : rev;
           const dr = clampDesiredRetention(db.settings.srDesiredRetention);
-          const updatedRev = applyFsrsRevisionReview(
-            baseRev,
-            opts.confidence ?? 'medium',
+          const effectiveConfidence = opts.confidence ?? 'medium';
+          const updatedRev = upsertRevisionReviewByDate(
+            rev,
+            effectiveConfidence,
             date,
             undefined,
             dr,
           );
           db.revisions[revIdx] = updatedRev;
           block.meta = `S${updatedRev.stageIndex + 1} · ${updatedRev.intervalDays}d`;
-          block.confidence = updatedRev.confidence;
+          block.confidence = effectiveConfidence;
         }
       } else {
         const reverted = revertRevisionReviewByDate(rev, date);

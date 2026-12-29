@@ -44,7 +44,7 @@ export function buildStatsPoster(
   const sessions = gatherUnifiedSessions(db, tzOffset).filter((s) => within(s.date));
   const weekdayAgg = WEEKDAYS_MON_FIRST.map((label) => ({ label, minutes: 0, actions: 0 }));
   const hoursBySubj = new Map<string, number>();
-  const stopwatchSubjIds = new Set<string>();
+  const useLectureFallback = sessions.length === 0;
 
   let totalMinutes = 0;
   for (const s of sessions) {
@@ -53,7 +53,6 @@ export function buildStatsPoster(
     weekdayAgg[wi].minutes += s.durationMinutes;
     weekdayAgg[wi].actions += 1;
     if (s.subjectId) {
-      stopwatchSubjIds.add(s.subjectId);
       hoursBySubj.set(s.subjectId, (hoursBySubj.get(s.subjectId) ?? 0) + s.durationMinutes / 60);
     }
   }
@@ -74,7 +73,7 @@ export function buildStatsPoster(
             activeDates.add(d);
             weekdayAgg[mondayFirstWeekdayIndex(d)].actions += 1;
           }
-          if (!stopwatchSubjIds.has(subj.id)) {
+          if (useLectureFallback) {
             hoursBySubj.set(
               subj.id,
               (hoursBySubj.get(subj.id) ?? 0) + (lec.actualMinutes ?? lec.durationMinutes ?? 0) / 60,
@@ -125,7 +124,7 @@ export function buildStatsPoster(
 
     for (const h of rev.history ?? []) {
       const d = isoDay(h.date, tzOffset);
-      if (within(d)) {
+      if (scope === 'all' || within(d)) {
         revisions += 1;
         if (d) {
           activeDates.add(d);

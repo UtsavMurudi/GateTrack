@@ -9,6 +9,7 @@ import {
   readLogTail,
   selectGfsBackupsToKeep,
 } from '../server/store.js';
+import { acquireExclusiveLockFile } from '../server/services/fsUtils.js';
 
 test('selectGfsBackupsToKeep retains recent, daily, weekly, and monthly tiers', () => {
   const dayMs = 86_400_000;
@@ -194,6 +195,24 @@ test('readLogTail returns trailing lines capped by line count and byte limit', (
     const capped = readLogTail(logFile, 50, 40);
     assert.ok(capped.length > 0 && capped.length < 10);
     assert.equal(capped[capped.length - 1], 'line-80');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('acquireExclusiveLockFile reclaims stale lock cleanly without leaving tombstones', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-lock-test-'));
+  try {
+    const lockPath = path.join(tmpDir, 'update.lock');
+    assert.equal(acquireExclusiveLockFile(lockPath, 'first', 1000), true);
+    assert.equal(acquireExclusiveLockFile(lockPath, 'second', 1000), false);
+
+    // Backdate mtime to simulate a crashed stale holder.
+    const oldTime = new Date(Date.now() - 5000);
+    fs.utimesSync(lockPath, oldTime, oldTime);
+    assert.equal(acquireExclusiveLockFile(lockPath, 'reclaimed', 1000), true);
+    assert.equal(fs.readFileSync(lockPath, 'utf8'), 'reclaimed');
+    assert.deepEqual(fs.readdirSync(tmpDir), ['update.lock']);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

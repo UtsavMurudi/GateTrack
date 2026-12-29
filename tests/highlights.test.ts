@@ -409,3 +409,117 @@ test('buildStatsPoster excludes checkpoints and aptitude drills from mocks and s
   assert.equal(yearPoster.totals.mocksCompleted, 2);
   assert.equal(yearPoster.favorites[2].title, 'Old Full Mock');
 });
+
+test('buildStatsPoster does not mix lecture fallback hours with stopwatch totals and includes undated revisions in scope=all', () => {
+  const db = createEmptyDb();
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [],
+    },
+    {
+      id: 'subj-dbms',
+      code: 'DBMS',
+      name: 'DBMS',
+      order: 2,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      dpps: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-dbms',
+          title: 'Normalization',
+          order: 1,
+          lectures: [
+            { id: 'l1', title: 'L1', order: 1, durationMinutes: 90, completed: true, completedAt: '2026-12-20' },
+          ],
+        },
+      ],
+    },
+  ];
+  db.studySessions = [
+    {
+      id: 'sw-1',
+      source: 'stopwatch',
+      subjectId: 'subj-os',
+      subjectCode: 'OS',
+      kind: 'lecture',
+      title: 'OS Study',
+      startTime: '2026-12-20T09:00:00+0530',
+      endTime: '2026-12-20T09:20:00+0530',
+      durationMinutes: 20,
+      date: '2026-12-20',
+    },
+  ];
+  db.revisions = [
+    {
+      id: 'rev-undated',
+      subjectId: 'subj-os',
+      subjectName: 'Operating Systems',
+      chapterTitle: 'Deadlocks',
+      stageIndex: 0,
+      intervalDays: 3,
+      lastRevisedDate: '2026-12-20',
+      nextDueDate: '2026-12-23',
+      confidence: 'high',
+      totalRevisions: 1,
+      autoAdded: false,
+      actionMethod: 'Recall',
+      history: [
+        {
+          date: '',
+          confidence: 'high',
+          prevStage: 0,
+          nextStage: 1,
+          prevIntervalDays: 3,
+          nextIntervalDays: 7,
+          actionMethod: 'Recall',
+        },
+      ],
+    },
+  ];
+
+  const monthPoster = buildStatsPoster(db, '2026-12-26', 'month');
+  assert.equal(monthPoster.totals.hours, 0.3);
+  assert.equal(monthPoster.bySubject.find((s) => s.code === 'DBMS')?.hours, 0);
+
+  const allPoster = buildStatsPoster(db, '2026-12-26', 'all');
+  assert.equal(allPoster.totals.revisions, 1);
+});
+
+test('buildWrappedSummary counts revision history entries in peakDayActions', () => {
+  const db = createEmptyDb();
+  db.revisions = [
+    {
+      id: 'rev-1',
+      subjectId: 'subj-os',
+      subjectName: 'Operating Systems',
+      chapterTitle: 'VM',
+      stageIndex: 2,
+      intervalDays: 14,
+      lastRevisedDate: '2026-12-20',
+      nextDueDate: '2027-01-03',
+      confidence: 'high',
+      totalRevisions: 3,
+      autoAdded: false,
+      actionMethod: 'Recall',
+      history: [
+        { date: '2026-12-20', confidence: 'low', prevStage: 0, nextStage: 0, prevIntervalDays: 3, nextIntervalDays: 1, actionMethod: '' },
+        { date: '2026-12-20', confidence: 'medium', prevStage: 0, nextStage: 1, prevIntervalDays: 1, nextIntervalDays: 7, actionMethod: '' },
+        { date: '2026-12-20', confidence: 'high', prevStage: 1, nextStage: 2, prevIntervalDays: 7, nextIntervalDays: 14, actionMethod: '' },
+      ],
+    },
+  ];
+
+  const summary = buildWrappedSummary(db, '2026-12-26', 'month', '2026-12');
+  assert.equal(summary.studyRhythm.peakDayActions, 4); // 1 baseline active-day + 3 revision entries
+});

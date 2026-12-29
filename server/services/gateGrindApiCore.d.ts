@@ -63,6 +63,7 @@ export interface GateGrindApiPayload {
     totalAttempts?: number;
     correctAttempts?: number;
   };
+  warnings?: string[];
 }
 
 export declare function gateGrindApiCore(

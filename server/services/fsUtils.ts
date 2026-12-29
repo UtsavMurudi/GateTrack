@@ -82,7 +82,22 @@ export function acquireExclusiveLockFile(
       try {
         const stat = fs.statSync(lockPath);
         if (Date.now() - stat.mtimeMs >= staleMs && attempt === 0) {
-          fs.rmSync(lockPath, { force: true });
+          const tombstone = `${lockPath}.${process.pid}.${randomUUID().slice(0, 8)}.stale`;
+          try {
+            fs.renameSync(lockPath, tombstone);
+          } catch {
+            continue;
+          }
+          try {
+            const movedStat = fs.statSync(tombstone);
+            if (Date.now() - movedStat.mtimeMs < staleMs) {
+              // Another process replaced the stale lock before our rename; restore without overwriting.
+              try { fs.linkSync(tombstone, lockPath); } catch {}
+              try { fs.rmSync(tombstone, { force: true }); } catch {}
+              return false;
+            }
+          } catch {}
+          try { fs.rmSync(tombstone, { force: true }); } catch {}
           continue;
         }
       } catch {

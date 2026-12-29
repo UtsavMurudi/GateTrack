@@ -261,10 +261,23 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
     }
   }
 
+  const existingPlan = Object.hasOwn(getDatabase().timetable, req.params.date)
+    ? getDatabase().timetable[req.params.date]
+    : undefined;
+  if (!existingPlan) {
+    res.status(404).json({ error: 'Scheduled block not found.' });
+    return;
+  }
+  if (existingPlan.closed) {
+    res.status(409).json({ error: 'Day is closed. Undo close (reopen) before editing blocks.' });
+    return;
+  }
+
   const result = mutateDatabase((db) => {
     if (!Object.hasOwn(db.timetable, req.params.date)) return null;
     const plan = db.timetable[req.params.date];
     if (!plan) return null;
+    if (plan.closed) return null;
     const block = plan.blocks.find((b) => b.id === req.params.blockId);
     if (!block) return null;
 
@@ -319,7 +332,7 @@ timetableRouter.post('/close-day', (req, res) => {
   }
   let sanitizedTotal: number | undefined;
   if (body.totalActualMinutes !== undefined && body.totalActualMinutes !== null) {
-    const parsed = parseFiniteInt(body.totalActualMinutes, 1);
+    const parsed = parseFiniteInt(body.totalActualMinutes, 1, undefined, false);
     if (parsed === null) {
       res.status(400).json({ error: 'totalActualMinutes must be a positive finite number.' });
       return;
@@ -344,7 +357,7 @@ timetableRouter.post('/close-day', (req, res) => {
       }
       let actualMinutes: number | undefined;
       if (ov.actualMinutes !== undefined && ov.actualMinutes !== null) {
-        const parsed = parseFiniteInt(ov.actualMinutes, 1);
+        const parsed = parseFiniteInt(ov.actualMinutes, 1, undefined, false);
         if (parsed === null) {
           res.status(400).json({ error: 'blockOverrides[].actualMinutes must be a positive finite number.' });
           return;

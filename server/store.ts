@@ -408,6 +408,11 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
 }
 
 let cachedDb: AppDatabase | null = null;
+let dbEpoch = 0;
+
+export function getDbEpoch(): number {
+  return dbEpoch;
+}
 
 function cleanupStaleTempFiles(): void {
   const cleanDir = (dir: string, predicate: (name: string) => boolean) => {
@@ -433,12 +438,14 @@ export function loadDatabase(): AppDatabase {
   cleanupStaleTempFiles();
   if (!fs.existsSync(DB_PATH)) {
     const empty = createEmptyDatabase();
+    dbEpoch += 1;
     saveDatabase(empty);
     return empty;
   }
   try {
     const raw = JSON.parse(fs.readFileSync(DB_PATH, 'utf-8')) as Partial<AppDatabase>;
     cachedDb = normalizeLoadedDb(raw);
+    dbEpoch += 1;
     return cachedDb;
   } catch (err) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -458,6 +465,7 @@ export function loadDatabase(): AppDatabase {
           fs.readFileSync(path.join(BACKUPS_DIR, b.filename), 'utf-8'),
         ) as Partial<AppDatabase>;
         cachedDb = normalizeLoadedDb(raw, true);
+        dbEpoch += 1;
         saveDatabase(cachedDb);
         console.warn(`[GCC] Recovered database from backup: ${b.filename}`);
         return cachedDb;
@@ -715,6 +723,7 @@ export function restoreBackup(input: { filename?: string; data?: Partial<AppData
   }
 
   saveDatabase(next);
+  dbEpoch += 1;
   return next;
 }
 
@@ -729,12 +738,15 @@ export function loadDemoWorkspace(): AppDatabase {
   } catch {
     templateSubjects = undefined;
   }
-  return buildDemoWorkspace(createEmptyDatabase, getTodayLocal, saveDatabase, templateSubjects);
+  const demo = buildDemoWorkspace(createEmptyDatabase, getTodayLocal, saveDatabase, templateSubjects);
+  dbEpoch += 1;
+  return demo;
 }
 
 export function wipeDemoWorkspace(): AppDatabase {
   const tz = getDatabase().settings.timezoneOffset || '+0530';
   const fresh = createEmptyDatabase(tz);
   saveDatabase(fresh);
+  dbEpoch += 1;
   return fresh;
 }

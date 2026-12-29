@@ -174,6 +174,14 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
   }
   const parsedHoursByIndex: Array<number | undefined> = [];
   for (const incoming of body.sections) {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+      res.status(400).json({ error: 'Each section must be an object.' });
+      return;
+    }
+    if (incoming.id !== undefined && typeof incoming.id !== 'string') {
+      res.status(400).json({ error: 'section id must be a string.' });
+      return;
+    }
     if (incoming.targetHours !== undefined) {
       const parsedHours = parseFiniteFloat(incoming.targetHours, 0, 2000, false);
       if (parsedHours === null) {
@@ -193,8 +201,9 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
       : [];
     for (let i = 0; i < body.sections!.length; i += 1) {
       const incoming = body.sections![i];
+      const cleanId = cleanTrimmedString(incoming.id);
       const parsedHours = parsedHoursByIndex[i];
-      const existing = incoming.id ? sections.find((section) => section.id === incoming.id) : undefined;
+      const existing = cleanId ? sections.find((section) => section.id === cleanId) : undefined;
       if (existing) {
         const cleanLabel = cleanTrimmedString(incoming.label);
         if (cleanLabel) existing.label = cleanLabel;
@@ -208,7 +217,7 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
               typeof chapterId === 'string' && subj.chapters.some((chapter) => chapter.id === chapterId),
           );
         }
-      } else if (incoming.id && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
+      } else if (cleanId && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
         const chapterIds = Array.isArray(incoming.chapterIds)
           ? incoming.chapterIds.filter(
               (chapterId): chapterId is string =>
@@ -217,7 +226,7 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
             )
           : [];
         sections.push({
-          id: incoming.id,
+          id: cleanId,
           label: cleanTrimmedString(incoming.label)!,
           targetHours: Math.round(parsedHours * 100) / 100,
           sourceFile: cleanTrimmedString(incoming.sourceFile),

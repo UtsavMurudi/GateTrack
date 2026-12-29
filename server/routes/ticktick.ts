@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { BlockType, StudyClockRange, StudySession, TickTickStatus } from '../types.js';
-import { getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
+import { getDatabase, getDbEpoch, getTodayLocal, mutateDatabase } from '../store.js';
 import { addDays } from '../services/spacedRepetition.js';
 import { isValidIsoDate } from '../services/validation.js';
 import { buildStudyClockResponse } from '../services/studyClock.js';
@@ -20,6 +20,7 @@ const VALID_CLOCK_RANGES: StudyClockRange[] = ['week', '30d', 'all'];
 const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
 const WINDOW_CACHE_TTL_MS = 5 * 60_000;
 const syncedWindowAt = new Map<string, number>();
+let syncedWindowEpoch = -1;
 
 function pruneSyncedWindowCache(nowMs = Date.now()): void {
   const cutoff = nowMs - WINDOW_CACHE_TTL_MS;
@@ -84,8 +85,13 @@ ticktickRouter.get('/focus', async (req, res) => {
   const windowKey = `${fromDate}:${date}`;
   const lastMs = db.ticktickCache.lastSyncedAt ? Date.parse(db.ticktickCache.lastSyncedAt) : 0;
   const nowMs = Date.now();
-  if (lastMs === 0) syncedWindowAt.clear();
-  else pruneSyncedWindowCache(nowMs);
+  const startEpoch = getDbEpoch();
+  if (lastMs === 0 || syncedWindowEpoch !== startEpoch) {
+    syncedWindowAt.clear();
+    syncedWindowEpoch = startEpoch;
+  } else {
+    pruneSyncedWindowCache(nowMs);
+  }
   const windowMs = lastMs > 0 ? (syncedWindowAt.get(windowKey) ?? 0) : 0;
   const shouldFetch = refresh || nowMs - windowMs > WINDOW_CACHE_TTL_MS;
 
@@ -102,6 +108,17 @@ ticktickRouter.get('/focus', async (req, res) => {
       db.settings.timezoneOffset,
       db.ticktickCache.taskTitles,
     );
+    if (getDbEpoch() !== startEpoch) {
+      res.json(
+        buildTickTickFocusResponse(
+          getDatabase(),
+          date,
+          'cache',
+          'Workspace changed during TickTick sync. Showing current workspace sessions.',
+        ),
+      );
+      return;
+    }
     const payload = mutateDatabase((mut) => {
       mut.ticktickCache.taskTitles = { ...mut.ticktickCache.taskTitles, ...live.taskTitles };
       mut.ticktickCache.sessions = mergeTickTickSessions(
@@ -113,6 +130,7 @@ ticktickRouter.get('/focus', async (req, res) => {
       const nowIso = new Date().toISOString();
       mut.ticktickCache.lastSyncedAt = nowIso;
       mut.meta.lastTickTickSyncAt = nowIso;
+      syncedWindowEpoch = startEpoch;
       syncedWindowAt.set(windowKey, Date.now());
       return buildTickTickFocusResponse(mut, date, 'live');
     });

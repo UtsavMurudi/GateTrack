@@ -148,6 +148,15 @@ curriculumChaptersLecturesRouter.patch('/subjects/:subjectId/chapters/:chapterId
     res.status(400).json({ error: 'Lecture duration fields must be valid finite numbers.' });
     return;
   }
+  if (
+    body.plannedDate !== undefined &&
+    body.plannedDate !== null &&
+    body.plannedDate !== '' &&
+    !isValidIsoDate(body.plannedDate)
+  ) {
+    res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
 
   const result = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
@@ -169,7 +178,7 @@ curriculumChaptersLecturesRouter.patch('/subjects/:subjectId/chapters/:chapterId
       lec.durationOverride = Boolean(body.durationOverride);
     }
     if (body.plannedDate !== undefined) {
-      lec.plannedDate = isValidIsoDate(body.plannedDate) ? body.plannedDate : undefined;
+      lec.plannedDate = body.plannedDate ? body.plannedDate : undefined;
     }
     if (body.actualMinutes !== undefined) {
       lec.actualMinutes = body.actualMinutes === null ? undefined : parsedActual;

@@ -222,7 +222,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="section-label-muted">THE GATE GRIND</span>
           <h1 className="page-title-mono" style={{ margin: 0 }}>
-            PYQ Mastery Tracker
+            PYQ Grind
           </h1>
         </div>
         <div className="flex-row gap-2 flex-wrap" data-tour="pyq-header-controls" style={{ alignItems: 'center' }}>

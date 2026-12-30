@@ -187,7 +187,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
-              <span className="text-dim" style={{ fontSize: '11px' }}>TickTick Sync</span>
+              <span className="text-dim" style={{ fontSize: '11px' }}>TickTick Stopwatch</span>
               <span className="tabular-nums text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
                 {formatMinutes(effortSummary.dailyTotalMinutes)} / {(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h
               </span>

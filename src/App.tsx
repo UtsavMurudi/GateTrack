@@ -821,9 +821,9 @@ export const App: React.FC = () => {
 
         {!railCollapsed && (
           <div className="rail-meta">
-            <div className="flex-between section-label" style={{ fontSize: '10px' }}>
+            <div className="flex-between section-label" style={{ fontSize: '11px' }}>
               <span>Overall</span>
-              <span>{data?.meta.isDemo ? 'Demo' : `${Math.round(data?.mastery.overallPct ?? 0)}%`}</span>
+              <span>{`${Math.round(data?.mastery.overallPct ?? 0)}%`}</span>
             </div>
             <div className="ui-seg-bar" aria-hidden="true">
               {Array.from({ length: 5 }).map((_, idx) => (
@@ -1013,7 +1013,7 @@ export const App: React.FC = () => {
             )}
 
             {(activeTab === 'reports' || activeTab === 'ticktick') && (
-              <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+              <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center', marginBottom: '10px' }}>
                 <div className="seg" role="tablist" aria-label="Reports data source">
                   <button
                     type="button"

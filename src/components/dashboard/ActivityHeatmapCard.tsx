@@ -178,6 +178,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
       }
     >
       <PanelFrame padding="md" className="flex-col gap-3">
+        <div className="mobile-swipe-hint">Swipe calendar →</div>
         <div className="gh-heatmap-scroll">
           <div className="gh-heatmap-outer" role="region" aria-label="Yearly study activity heatmap">
             {/* Top month labels row */}
@@ -228,9 +229,10 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                       const readable = formatReadableDate(cell.date);
                       const detail = formatDayDetail(cell);
                       const aria = `${detail} on ${readable}`;
+                      const showPenalty = cell.isPenalty && !(cell.isToday && cell.isActive);
                       const cls = [
                         'gh-cell',
-                        cell.isPenalty ? 'foil-penalty' : `foil-lvl-${cell.level}`,
+                        showPenalty ? 'foil-penalty' : `foil-lvl-${cell.level}`,
                         cell.isToday ? 'gh-today' : '',
                         activeDetail?.date === cell.date ? 'gh-selected' : '',
                       ]

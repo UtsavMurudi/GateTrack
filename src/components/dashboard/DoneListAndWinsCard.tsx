@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { DoneListItem, NextWinMilestone } from '@shared/types';
 import { SurfaceCard, PanelFrame, StatusDot, ActionButton } from '../ui';
 import { ArrowRight, CheckCircle2, Trophy } from 'lucide-react';
@@ -21,7 +21,9 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
   nextWins,
   onNavigate,
 }) => {
+  const [expanded, setExpanded] = useState(false);
   const totalMinutes = doneList.reduce((sum, item) => sum + (item.minutes ?? 0), 0);
+  const visibleDone = expanded ? doneList : doneList.slice(0, 5);
 
   return (
     <SurfaceCard
@@ -50,8 +52,8 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex-col gap-1" style={{ maxHeight: '260px', overflowY: 'auto', flex: '1 1 auto' }}>
-              {doneList.slice(0, 8).map((item) => (
+            <div className="flex-col gap-1" style={{ flex: '1 1 auto' }}>
+              {visibleDone.map((item) => (
                 <div key={item.id} className="ui-list-item" style={{ padding: '7px 10px' }}>
                   <div className="flex-row gap-2 flex-1" style={{ minWidth: 0 }}>
                     <StatusDot color={kindTone(item.kind)} />
@@ -61,7 +63,7 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
                         {item.title}
                       </div>
                       {(item.detail || item.minutes) && (
-                        <div className="ui-list-item-meta" style={{ fontSize: '10.5px' }}>
+                        <div className="ui-list-item-meta" style={{ fontSize: '11px' }}>
                           {[item.detail, item.minutes ? `${item.minutes}m` : null].filter(Boolean).join(' · ')}
                         </div>
                       )}
@@ -69,6 +71,16 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
                   </div>
                 </div>
               ))}
+              {doneList.length > 5 && (
+                <button
+                  type="button"
+                  className="btn-expand hit-expand"
+                  style={{ alignSelf: 'flex-start', marginTop: '4px' }}
+                  onClick={() => setExpanded((v) => !v)}
+                >
+                  {expanded ? 'Show fewer' : `Show all ${doneList.length}`}
+                </button>
+              )}
             </div>
           )}
         </div>

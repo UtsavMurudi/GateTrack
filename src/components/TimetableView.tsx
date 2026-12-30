@@ -580,6 +580,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         date={addModalDate ?? today}
         subjects={subjects}
         revisions={revisions}
+        existingBlocks={
+          addModalDate === todayPlan?.date
+            ? todayPlan?.blocks ?? []
+            : futurePlans.find((p) => p.date === addModalDate)?.blocks ?? []
+        }
         onClose={() => setAddModalDate(null)}
         onAdded={onRefresh}
         onNotify={onNotify}

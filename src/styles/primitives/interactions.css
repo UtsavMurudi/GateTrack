@@ -479,6 +479,21 @@
   inset: -12px;
 }
 
+/* Subtle mobile-only swipe cue for horizontal scroll regions */
+.mobile-swipe-hint {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.03em;
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .mobile-swipe-hint {
+    display: block;
+  }
+}
+
 @media (pointer: coarse) {
   .btn-expand,
   .conf-btn,
@@ -487,6 +502,18 @@
   .action-btn-sm,
   .ui-tab {
     min-height: 44px;
+  }
+  .global-timer-pause,
+  .toast-dismiss-btn,
+  .info-tip-trigger {
+    position: relative;
+  }
+  .global-timer-pause::after,
+  .toast-dismiss-btn::after,
+  .info-tip-trigger::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
   }
 }
 

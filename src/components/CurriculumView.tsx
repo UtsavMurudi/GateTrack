@@ -664,7 +664,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="section-label-muted">SYLLABUS &amp; LECTURES</span>
           <h1 className="page-title-mono" style={{ margin: 0 }}>
-            Syllabus
+            Curriculum &amp; DPPs
           </h1>
         </div>
         <div className="flex-row gap-2 flex-wrap" data-tour="curr-header-controls" style={{ alignItems: 'center' }}>

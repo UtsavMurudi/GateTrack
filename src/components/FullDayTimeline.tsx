@@ -271,6 +271,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
         <h2 className="rpt-section-title">
           Full Day · {formatDateShort(date)} (12:00 AM – 12:00 AM)
         </h2>
+        <span className="mobile-swipe-hint">Swipe timeline →</span>
         {report && (
           <span
             className="font-mono-tech text-secondary tabular-nums"

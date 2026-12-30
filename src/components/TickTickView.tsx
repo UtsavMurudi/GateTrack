@@ -144,7 +144,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="section-label-muted">SEPARATE EFFORT RING</span>
           <h1 className="page-title-mono" style={{ margin: 0 }}>
-            Effort Telemetry
+            Reports &amp; Effort
           </h1>
         </div>
         <span className="badge badge-neutral tabular-nums">

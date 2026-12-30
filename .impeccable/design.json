@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-24T15:17:00Z",
+  "generatedAt": "2026-12-30T09:49:23Z",
   "title": "Design System: GATE Command Center (GateGrind Theme)",
   "extensions": {
     "colorMeta": {
@@ -498,6 +498,111 @@
           "#cbd3d9",
           "#eff2f5"
         ]
+      },
+      "status-negative-ink": {
+        "role": "tertiary",
+        "displayName": "Negative Ink (Accessible)",
+        "canonical": "#ff8f94",
+        "tonalRamp": [
+          "#341618",
+          "#5a1d21",
+          "#8a3035",
+          "#a61e1e",
+          "#c92a2a",
+          "#e5484d",
+          "#ff8f94",
+          "#fdecec"
+        ]
+      },
+      "status-negative-soft": {
+        "role": "tertiary",
+        "displayName": "Negative Soft Surface (Opaque)",
+        "canonical": "#341618",
+        "tonalRamp": [
+          "#240e10",
+          "#341618",
+          "#512124",
+          "#742f34",
+          "#a65157",
+          "#c98287",
+          "#e7bfc2",
+          "#fdecec"
+        ]
+      },
+      "kind-lecture-bg": {
+        "role": "secondary",
+        "displayName": "Lecture Badge Fill (Opaque)",
+        "canonical": "#15243b",
+        "tonalRamp": [
+          "#0d1726",
+          "#15243b",
+          "#233c61",
+          "#3b6ea5",
+          "#60a5fa",
+          "#7db5ff",
+          "#b6d4fe",
+          "#e8f1fd"
+        ]
+      },
+      "kind-dpp-bg": {
+        "role": "secondary",
+        "displayName": "DPP Badge Fill (Opaque)",
+        "canonical": "#0e272d",
+        "tonalRamp": [
+          "#08171b",
+          "#0e272d",
+          "#16414b",
+          "#1e6e7d",
+          "#22d3ee",
+          "#4fdbf0",
+          "#9eeaf6",
+          "#e6f9fc"
+        ]
+      },
+      "kind-pyq-bg": {
+        "role": "secondary",
+        "displayName": "PYQ Badge Fill (Opaque)",
+        "canonical": "#1d2038",
+        "tonalRamp": [
+          "#111322",
+          "#1d2038",
+          "#303561",
+          "#4a5199",
+          "#818cf8",
+          "#a5b4fc",
+          "#cdd5fe",
+          "#eef0ff"
+        ]
+      },
+      "kind-test-bg": {
+        "role": "secondary",
+        "displayName": "Test Badge Fill (Opaque)",
+        "canonical": "#291c38",
+        "tonalRamp": [
+          "#181022",
+          "#291c38",
+          "#442e60",
+          "#6c4799",
+          "#c084fc",
+          "#d8b4fe",
+          "#ebd7fe",
+          "#f5ecff"
+        ]
+      },
+      "kind-revision-bg": {
+        "role": "tertiary",
+        "displayName": "Revision Badge Fill (Opaque)",
+        "canonical": "#321826",
+        "tonalRamp": [
+          "#1e0e17",
+          "#321826",
+          "#54273f",
+          "#8a3d66",
+          "#f472b6",
+          "#f9a8d4",
+          "#fccfe7",
+          "#fdebf3"
+        ]
       }
     },
     "typographyMeta": {
@@ -730,9 +835,16 @@
       "name": "Inline Tooltip (InfoTip)",
       "kind": "custom",
       "refersTo": "info-tip",
-      "description": "Accessible hover/focus inline tooltip using steel-ice feedback styling.",
-      "html": "<span class=\"ds-tip\">Pace 1.00× · α=0.35 <button class=\"ds-tip-btn\" aria-label=\"About pace EWMA\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/></svg></button><span class=\"ds-tip-bubble\" role=\"tooltip\">EWMA blends today's ratio with your prior pace factor.</span></span>",
+      "description": "Accessible hover/focus/click-tap inline tooltip using steel-ice feedback styling with Escape dismiss.",
+      "html": "<span class=\"ds-tip\">Pace 1.00× · α=0.35 <button class=\"ds-tip-btn\" aria-expanded=\"false\" aria-label=\"About pace EWMA\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/></svg></button><span class=\"ds-tip-bubble\" role=\"tooltip\">EWMA blends today's ratio with your prior pace factor.</span></span>",
       "css": ".ds-tip { position: relative; display: inline-flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #ffffff; } .ds-tip-btn { appearance: none; background: transparent; border: 0; padding: 2px; border-radius: 9999px; display: inline-flex; color: currentColor; opacity: 0.78; cursor: help; transition: opacity 150ms, color 150ms; } .ds-tip-btn:hover, .ds-tip-btn:focus-visible { opacity: 1; color: #60a5fa; outline: 2px solid #9ac5ff; outline-offset: 2px; } .ds-tip-bubble { position: absolute; bottom: calc(100% + 8px); right: 0; width: max-content; max-width: 240px; padding: 8px 10px; border-radius: 12px; background: #193442; border: 1px solid #507185; color: #c3dfef; box-shadow: 4px 4px 0 #091a24; font-size: 11px; line-height: 1.45; opacity: 0; pointer-events: none; transition: opacity 150ms, transform 150ms; transform: translateY(4px); } .ds-tip:hover .ds-tip-bubble, .ds-tip:focus-within .ds-tip-bubble { opacity: 1; transform: translateY(0); }"
+    },
+    {
+      "name": "Chamfered Quick Facts Tile",
+      "kind": "card",
+      "description": "Reports & Effort summary metric tile with signature 14px top-right chamfered clip-path and sky/steel-blue accent framing.",
+      "html": "<div class=\"ds-fact-tile\"><span class=\"ds-fact-label\">Built-in Stopwatch</span><span class=\"ds-fact-value\">14h 20m</span></div>",
+      "css": ".ds-fact-tile { background: #141b24; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; color: #ffffff; } .ds-fact-label { font-size: 11px; font-weight: 500; color: #a3a3a3; } .ds-fact-value { font-size: 20px; font-weight: 700; color: #60a5fa; font-variant-numeric: tabular-nums; }"
     }
   ],
   "narrative": {
@@ -795,6 +907,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "b8ea241f3c85b3d7ae1383e585254e8e5b1f27ad92a4e7c87bc98a3fff78bb47"
+    "digest": "f72f2ee65eb2b5350843a4a32352677587b086cdb19dec62820421e54df93e97"
   }
 }

@@ -51,13 +51,23 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
         <div className="flex-between flex-wrap gap-2">
           <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
             <StatusDot color={nextDueRow.daysOverdue > 0 ? 'red' : 'amber'} pulse={nextDueRow.daysOverdue > 0} />
-            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>
               ACTIVE REVISION · {nextDueRow.subjectName}
             </span>
           </div>
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
             {nextDueRow.retrievabilityPct !== undefined && (
-              <span className="badge badge-cobalt tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <span
+                className="badge badge-cobalt tabular-nums"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  maxWidth: '100%',
+                  whiteSpace: 'normal',
+                  lineHeight: 1.35,
+                }}
+              >
                 <span>
                   R {nextDueRow.retrievabilityPct}% · S {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · D {nextDueRow.fsrsDifficulty ?? 5}
                 </span>
@@ -69,7 +79,17 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 />
               </span>
             )}
-            <span className="badge badge-neutral tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <span
+              className="badge badge-neutral tabular-nums"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                maxWidth: '100%',
+                whiteSpace: 'normal',
+                lineHeight: 1.35,
+              }}
+            >
               <StatusDot
                 color={
                   nextDueRow.confidence === 'low'
@@ -88,7 +108,17 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                     : 'High'}
               </span>
             </span>
-            <span className="badge badge-neutral tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <span
+              className="badge badge-neutral tabular-nums"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                maxWidth: '100%',
+                whiteSpace: 'normal',
+                lineHeight: 1.35,
+              }}
+            >
               <span>
                 {formatStageBadge(nextDueRow.stageIndex, nextDueRow.stageLabel)} · {nextDueRow.daysSinceRevision}d elapsed
                 {nextDueRow.daysOverdue > 0 ? ` (+${nextDueRow.daysOverdue}d overdue)` : ''}
@@ -126,13 +156,25 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                       target="_blank"
                       rel="noreferrer"
                       className="badge badge-cobalt"
-                      style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      style={{
+                        textDecoration: 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        maxWidth: '100%',
+                        whiteSpace: 'normal',
+                        lineHeight: 1.35,
+                      }}
                     >
                       {label}
                       <ExternalLink size={11} />
                     </a>
                   ) : (
-                    <span key={list.id} className="badge badge-cobalt">
+                    <span
+                      key={list.id}
+                      className="badge badge-cobalt"
+                      style={{ maxWidth: '100%', whiteSpace: 'normal', lineHeight: 1.35 }}
+                    >
                       {label}
                     </span>
                   );

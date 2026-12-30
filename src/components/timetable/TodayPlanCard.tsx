@@ -261,7 +261,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               <div
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: '10.5px',
+                  fontSize: '11px',
                   fontWeight: 700,
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
@@ -293,7 +293,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                 {activeFocusBlock.meta ? ` · ${activeFocusBlock.meta}` : ''}
               </div>
             </div>
-            <div className="flex-row gap-2">
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
               <span className={blockBadge(activeFocusBlock.type)}>
                 {activeFocusBlock.type.toUpperCase()}
               </span>
@@ -448,7 +448,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               <span className="font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700 }}>
                 {selectedBlockIds.size} selected
               </span>
-              <div className="flex-row gap-2">
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
                 <ActionButton size="sm" variant="primary" onClick={handleBatchDefer}>
                   Defer → Tomorrow
                 </ActionButton>
@@ -481,8 +481,17 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       <input
                         type="checkbox"
                         aria-label={`Select ${block.title} for batch defer`}
+                        title="Select for batch defer"
                         checked={selectedBlockIds.has(block.id)}
                         onChange={() => toggleSelectBlock(block.id)}
+                        style={{
+                          width: '14px',
+                          height: '14px',
+                          marginRight: '4px',
+                          accentColor: 'var(--accent-cobalt)',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
                       />
                     )}
                     <button
@@ -512,7 +521,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="flex-row gap-2">
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
                     {block.type === 'revision' && done && confMeta && (
                       <span className={confMeta.cls} title={`Recall confidence: ${confMeta.label}`}>
                         <StatusDot color={confMeta.led} />

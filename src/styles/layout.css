@@ -24,7 +24,7 @@
 }
 .side-rail.collapsed { width: var(--rail-width-collapsed); padding: 18px 10px; }
 .side-rail-top { display: flex; flex-direction: column; gap: 18px; }
-.rail-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.rail-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0; }
 .rail-brand-title {
   margin: 0;
   font-family: var(--font-mono);

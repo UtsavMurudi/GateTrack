@@ -176,7 +176,6 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
               <ActionButton
                 size="sm"
                 className="hit-expand"
-                status={loading ? 'amber' : 'cobalt'}
                 disabled={loading}
                 onClick={() => void loadFocus(date, true)}
               >
@@ -196,7 +195,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
                 subText={`/ ${(targetMin / 60).toFixed(1)}h`}
                 ariaLabel="Daily focus effort quota"
               />
-              <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '10px', fontWeight: 700 }}>
+              <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '11px', fontWeight: 700 }}>
                 {effortPct}% DAILY QUOTA
               </span>
             </PanelFrame>

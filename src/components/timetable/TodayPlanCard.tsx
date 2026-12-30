@@ -105,6 +105,11 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const activeFocusBlock =
     todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
+  const remainingBlocks = todayPlan
+    ? activeFocusBlock
+      ? todayPlan.blocks.filter((b) => b.id !== activeFocusBlock.id)
+      : todayPlan.blocks
+    : [];
   const todayCompletedMinutes = todayPlan
     ? todayPlan.blocks
         .filter((b) => b.status === 'completed')
@@ -324,6 +329,39 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                   Mark Complete
                 </ActionButton>
               )}
+              <OverflowMenu
+                label={`More actions for ${activeFocusBlock.title}`}
+                items={[
+                  ...(!todayPlan.closed
+                    ? [
+                        {
+                          label: activeFocusBlock.locked ? 'Unlock block' : 'Lock block',
+                          icon: activeFocusBlock.locked ? <Unlock size={12} /> : <Lock size={12} />,
+                          onSelect: () => void onToggleLock(todayPlan.date, activeFocusBlock),
+                        },
+                      ]
+                    : []),
+                  ...(!todayPlan.closed && (activeFocusBlock.type === 'lecture' || activeFocusBlock.type === 'dpp' || activeFocusBlock.type === 'revision' || activeFocusBlock.type === 'test')
+                    ? [
+                        {
+                          label: 'Defer → Tomorrow',
+                          icon: <ArrowRight size={12} />,
+                          onSelect: () => onDeferBlock(todayPlan.date, activeFocusBlock),
+                        },
+                      ]
+                    : []),
+                  ...(!todayPlan.closed
+                    ? [
+                        {
+                          label: 'Remove from today',
+                          icon: <X size={12} />,
+                          danger: true,
+                          onSelect: () => onRemoveBlock(todayPlan.date, activeFocusBlock),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -349,8 +387,8 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
         </div>
       )}
 
-      <PanelFrame padding="md" className="flex-col gap-2">
-        {!todayPlan || todayPlan.blocks.length === 0 ? (
+      {!todayPlan || todayPlan.blocks.length === 0 ? (
+        <PanelFrame padding="md" className="flex-col gap-2">
           <div className="ui-empty-state" style={{ padding: '18px' }}>
             <CalendarDays size={20} className="text-dim" />
             <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
@@ -361,8 +399,19 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               Add Item to Today
             </ActionButton>
           </div>
-        ) : (
-          todayPlan.blocks.map((block) => {
+        </PanelFrame>
+      ) : remainingBlocks.length === 0 ? null : (
+        <PanelFrame padding="md" className="flex-col gap-2">
+          {activeFocusBlock && (
+            <span className="section-label-muted" style={{ fontSize: '10px', marginBottom: '2px' }}>
+              UP NEXT ({remainingBlocks.filter((b) => b.status !== 'completed').length} PENDING
+              {remainingBlocks.some((b) => b.status === 'completed')
+                ? ` · ${remainingBlocks.filter((b) => b.status === 'completed').length} DONE`
+                : ''}
+              )
+            </span>
+          )}
+          {remainingBlocks.map((block) => {
             const done = block.status === 'completed';
             const isExpanded = expandedBlockIds.has(block.id);
             const linkedRev = resolveBlockRevision(block, revisions);
@@ -557,9 +606,9 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                 )}
               </div>
             );
-          })
-        )}
-      </PanelFrame>
+          })}
+        </PanelFrame>
+      )}
     </SurfaceCard>
   </div>
   );

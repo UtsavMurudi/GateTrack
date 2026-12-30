@@ -714,11 +714,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               Blueprint // Syllabus Mastery Overview
             </span>
             <strong className="font-mono-tech" style={{ fontSize: '20px', color: '#ffffff' }}>
-              {activeSubject ? `${activeSubject.code} · ${activeSubject.name}` : 'All GATE Subjects'}
+              All GATE Subjects ({subjects.length})
             </strong>
           </div>
           <div className="font-mono-tech tabular-nums" style={{ fontSize: '28px', fontWeight: 700, color: '#ffffff', lineHeight: 1 }}>
-            {Math.round(activeMastery?.masteryPct ?? mastery.overallPct)}%
+            {Math.round(mastery.overallPct)}%
           </div>
         </div>
 
@@ -726,27 +726,27 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           {[
             {
               label: 'Overall Mastery',
-              pct: Math.round(activeMastery?.masteryPct ?? mastery.overallPct),
+              pct: Math.round(mastery.overallPct),
               isTop: true,
               meta: `${subjects.length} tracked`,
             },
             {
               label: 'Lectures',
-              pct: Math.round(activeMastery?.lecturesPct ?? (mastery.lecturesTotal > 0 ? (mastery.lecturesDone / mastery.lecturesTotal) * 100 : 0)),
+              pct: Math.round(mastery.lecturesTotal > 0 ? (mastery.lecturesDone / mastery.lecturesTotal) * 100 : 0),
               isTop: false,
-              meta: `${activeMastery?.lecturesDone ?? mastery.lecturesDone}/${activeMastery?.lecturesTotal ?? mastery.lecturesTotal}`,
+              meta: `${mastery.lecturesDone}/${mastery.lecturesTotal}`,
             },
             {
               label: 'Subject DPPs',
-              pct: Math.round(activeMastery?.dppsPct ?? (mastery.dppsTotal > 0 ? (mastery.dppsDone / mastery.dppsTotal) * 100 : 0)),
+              pct: Math.round(mastery.dppsTotal > 0 ? (mastery.dppsDone / mastery.dppsTotal) * 100 : 0),
               isTop: false,
-              meta: `${activeMastery?.dppsDone ?? mastery.dppsDone}/${activeMastery?.dppsTotal ?? mastery.dppsTotal}`,
+              meta: `${mastery.dppsDone}/${mastery.dppsTotal}`,
             },
             {
               label: 'PYQs',
-              pct: Math.round(activeMastery?.pyqPct ?? (mastery.pyqTarget > 0 ? (mastery.pyqSolved / mastery.pyqTarget) * 100 : 0)),
+              pct: Math.round(mastery.pyqTarget > 0 ? (mastery.pyqSolved / mastery.pyqTarget) * 100 : 0),
               isTop: false,
-              meta: `${activeMastery?.pyqSolved ?? mastery.pyqSolved}/${activeMastery?.pyqTarget ?? mastery.pyqTarget}`,
+              meta: `${mastery.pyqSolved}/${mastery.pyqTarget}`,
             },
           ].map((stat) => (
             <div key={stat.label} className="flex-col" style={{ gap: '5px' }}>

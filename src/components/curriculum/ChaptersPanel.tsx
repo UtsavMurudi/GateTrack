@@ -429,7 +429,13 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                           {doneCount}/{ch.lectures.length} Lec
                         </span>
                         {ch.originTag && (
-                          <span className="badge badge-amber">{ch.originTag}</span>
+                          <span
+                            className="badge badge-amber"
+                            title={ch.originTag}
+                            style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          >
+                            {ch.originTag}
+                          </span>
                         )}
                         {ch.autoAddedToRevision && (
                           <span className="badge badge-olive">In SR Queue</span>

@@ -75,7 +75,7 @@ export const FuturePlansSection: React.FC<FuturePlansSectionProps> = ({
             title={formatDayHeading(day.date, today)}
             status={day.blocks.length > 0 ? 'amber' : 'off'}
             headerRight={
-              <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                 <ActionButton
                   variant="ghost"
                   size="sm"
@@ -124,19 +124,19 @@ export const FuturePlansSection: React.FC<FuturePlansSectionProps> = ({
                         className={`ui-list-item flex-col tt-block-${block.type} ${block.status === 'completed' ? 'ui-list-item-done' : ''}`}
                         style={{ padding: '8px 10px', alignItems: 'stretch', gap: '6px' }}
                       >
-                        <div className="flex-between gap-2" style={{ width: '100%' }}>
-                          <div className="flex-1" style={{ minWidth: 0 }}>
+                        <div className="flex-between gap-2 flex-wrap" style={{ width: '100%' }}>
+                          <div className="flex-1" style={{ minWidth: '160px' }}>
                             <div className="ui-list-item-title" style={{ fontSize: '12px' }}>
                               {block.subjectCode} · {block.title}
                             </div>
-                            <div className="ui-list-item-meta tabular-nums flex-row gap-1" style={{ alignItems: 'center' }}>
+                            <div className="ui-list-item-meta tabular-nums flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
                               <span>{formatBlockPrimaryTime(block)}</span>
                               <span className={blockBadge(block.type)} style={{ fontSize: '9px', padding: '0 6px' }}>
                                 {block.type.toUpperCase()}
                               </span>
                             </div>
                           </div>
-                          <div className="flex-row gap-1">
+                          <div className="flex-row gap-1 flex-wrap">
                             {block.type === 'revision' && block.status === 'completed' && confMeta && (
                               <span className={confMeta.cls} title={`Recall confidence: ${confMeta.label}`}>
                                 <StatusDot color={confMeta.led} />

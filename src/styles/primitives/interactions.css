@@ -251,9 +251,10 @@
   text-align: left;
   white-space: pre-line;
   pointer-events: none;
+  visibility: hidden;
   opacity: 0;
   transform: translateY(4px);
-  transition: opacity 150ms var(--spring), transform 150ms var(--spring);
+  transition: opacity 150ms var(--spring), transform 150ms var(--spring), visibility 150ms;
   z-index: 60;
 }
 .info-tip-above .info-tip-bubble { bottom: calc(100% + 8px); }
@@ -263,12 +264,36 @@
 .info-tip-end .info-tip-bubble { right: 0; }
 .info-tip:hover .info-tip-bubble,
 .info-tip:focus-within .info-tip-bubble {
+  visibility: visible;
   opacity: 1;
   transform: translateY(0);
 }
 .info-tip-center:hover .info-tip-bubble,
 .info-tip-center:focus-within .info-tip-bubble {
   transform: translate(-50%, 0);
+}
+@media (max-width: 640px) {
+  .info-tip-bubble,
+  .info-tip-above .info-tip-bubble,
+  .info-tip-below .info-tip-bubble,
+  .info-tip-center .info-tip-bubble,
+  .info-tip-start .info-tip-bubble,
+  .info-tip-end .info-tip-bubble {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+    transform: translateY(4px);
+  }
+  .info-tip:hover .info-tip-bubble,
+  .info-tip:focus-within .info-tip-bubble,
+  .info-tip-center:hover .info-tip-bubble,
+  .info-tip-center:focus-within .info-tip-bubble {
+    transform: translateY(0);
+  }
 }
 
 /* Compact sticky mobile bottom nav (<= 640px) */

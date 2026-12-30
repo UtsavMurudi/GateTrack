@@ -228,7 +228,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
           {diagnostics && (
             <PanelFrame padding="sm" className="flex-col gap-2">
               <div className="flex-between flex-wrap gap-2">
-                <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
                   <StatusDot
                     color={
                       diagnostics.orphans.revisions +
@@ -242,7 +242,10 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                     }
                   />
                   <strong style={{ fontSize: '12px' }}>Data Integrity &amp; Diagnostics</strong>
-                  <span className="badge badge-neutral" style={{ fontSize: '9px' }}>
+                  <span
+                    className="badge badge-neutral"
+                    style={{ fontSize: '9px', whiteSpace: 'normal', maxWidth: '100%' }}
+                  >
                     {diagnostics.retentionPolicy}
                   </span>
                 </div>

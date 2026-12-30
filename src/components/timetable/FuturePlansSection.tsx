@@ -156,7 +156,7 @@ export const FuturePlansSection: React.FC<FuturePlansSectionProps> = ({
                               type="button"
                               className="btn-rect hit-expand"
                               onClick={() => onSetFocusTarget({ date: day.date, blockId: block.id })}
-                              style={{ padding: '3px 7px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                              style={{ padding: '3px 7px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
                             >
                               <Play size={9} />
                               Focus

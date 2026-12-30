@@ -382,7 +382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <hr className="ui-divider" />
 
-            <div className="grid-2">
+            <div className="grid-2" style={{ gap: '20px' }}>
               <RangeSlider
                 min={2}
                 max={10}
@@ -431,8 +431,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
               label="Daily Effort Quota (Effort Telemetry)"
               valueDisplay={`${(draftDailyEffortMin / 60).toFixed(1)}h (${draftDailyEffortMin}m)`}
-              footerLeft="Used by the Effort Telemetry ring & dashboard quota"
-              footerRight="Independent of timetable capacity"
+              footerLeft="Effort Telemetry & dashboard ring"
+              footerRight="Separate from timetable"
               accentColor="cobalt"
             />
             <RangeSlider

@@ -238,21 +238,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             }}
           >
             <div
-              className="flex-row flex-wrap"
-              style={{ minWidth: 0, flex: '1 1 260px', alignItems: 'center', gap: '4px 12px' }}
+              className="flex-row flex-wrap tabular-nums"
+              style={{
+                minWidth: 0,
+                flex: '1 1 260px',
+                alignItems: 'center',
+                gap: '4px 14px',
+                fontFamily: 'var(--font-mono)',
+                fontSize: '13px',
+                fontWeight: 600,
+                color: '#ffffff',
+                lineHeight: 1.3,
+              }}
             >
-              <span
-                className="tabular-nums"
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: '#ffffff',
-                  lineHeight: 1.3,
-                }}
-              >
-                {countdown.phase} · <strong>{Math.round(mastery.overallPct)}%</strong> mastery ·{' '}
-                <strong>{todayPendingCount}</strong>/{todayTotalCount} left today ·{' '}
+              <span>{countdown.phase}</span>
+              <span>
+                <strong>{Math.round(mastery.overallPct)}%</strong> overall ({data.subjects.length} subj)
+              </span>
+              <span>
+                <strong>{todayPendingCount}</strong>/{todayTotalCount} left today
+              </span>
+              <span>
                 <strong>{dueCount}</strong> due
               </span>
             </div>

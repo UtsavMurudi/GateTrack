@@ -5,6 +5,7 @@ import { clamp, formatClosedTime } from '@/utils/format';
 import { buildCloseDayOverrides, parsePositiveMinutesOrFallback } from '@/utils/closeDay';
 import type { NotifyOptions } from '@/App';
 import { FieldInput, InfoTip, PanelFrame, StatusDot, ActionButton, Modal } from './ui';
+import { Check } from 'lucide-react';
 
 export interface CloseDayModalProps {
   open: boolean;
@@ -347,7 +348,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
                       }
                     }}
                   >
-                    {checked ? '✓' : ''}
+                    {checked ? <Check size={12} aria-hidden="true" /> : null}
                   </button>
 
                   <div className="flex-1" style={{ minWidth: 0 }}>

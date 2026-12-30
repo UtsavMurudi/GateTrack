@@ -902,14 +902,11 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                         <tr
                           data-kbd-row="true"
                           className={rowCls}
-                          style={{
-                            boxShadow:
-                              row.daysOverdue > 0 || row.confidence === 'low'
-                                ? 'inset 3px 0 0 #e5484d'
-                                : row.confidence === 'medium'
-                                  ? 'inset 3px 0 0 #ffe066'
-                                  : 'inset 3px 0 0 #34d399',
-                          }}
+                          style={
+                            idx === 0 && row.isDue
+                              ? { boxShadow: 'inset 3px 0 0 var(--sky-pop, #60a5fa)' }
+                              : undefined
+                          }
                         >
                           <td>
                             <input

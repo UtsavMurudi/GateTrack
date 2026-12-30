@@ -312,8 +312,8 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               <span className="font-mono-tech text-amber tabular-nums" style={{ fontSize: '22px', fontWeight: 700 }}>
                 {Math.max(0, mastery.pyqTarget - mastery.pyqSolved)}
               </span>
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                thegategrind.online compatible
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                {overallPyqPct}% of target solved
               </span>
             </div>
           </div>

@@ -282,8 +282,11 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
               {report.daytimeLongestGap
                 ? formatMinutes(report.daytimeLongestGap.durationMinutes)
                 : formatMinutes(report.daytimeUnstudiedElapsedMinutes)}
-            </strong>{' '}
-            ({formatMinutes(report.daytimeUnstudiedElapsedMinutes)} total)
+            </strong>
+            {report.daytimeLongestGap &&
+              report.daytimeLongestGap.durationMinutes !== report.daytimeUnstudiedElapsedMinutes && (
+                <> ({formatMinutes(report.daytimeUnstudiedElapsedMinutes)} total)</>
+              )}
           </span>
         )}
       </div>

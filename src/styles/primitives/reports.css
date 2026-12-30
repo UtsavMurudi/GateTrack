@@ -19,8 +19,8 @@
   --rpt-delta-up-ink: #34d399;
   --rpt-delta-down-bg: rgba(229, 72, 77, 0.16);
   --rpt-delta-down-ink: #ff8f94;
-  --rpt-tile-bg: var(--bg-container, #111111);
-  --rpt-tile-border: var(--surface-line, #536477);
+  --rpt-tile-bg: #121417;
+  --rpt-tile-border: rgba(83, 100, 119, 0.28);
 }
 
 [data-theme="light"] {
@@ -41,8 +41,8 @@
   --rpt-delta-up-ink: #0f5c48;
   --rpt-delta-down-bg: #fdecec;
   --rpt-delta-down-ink: #b91c1c;
-  --rpt-tile-bg: var(--bg-container, #ffffff);
-  --rpt-tile-border: var(--surface-line, #aab6c5);
+  --rpt-tile-bg: #f3f6fa;
+  --rpt-tile-border: rgba(110, 128, 149, 0.22);
 }
 
 /* Streamlined top header bar (no heavy boxiness) */
@@ -77,7 +77,7 @@
   background: var(--text-primary);
 }
 
-/* GateGrind steel-blue hairline Quick Facts tiles */
+/* Quick Facts chamfered matte tiles */
 .rpt-facts-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -86,8 +86,7 @@
 
 .rpt-fact-tile {
   background: var(--rpt-tile-bg);
-  border: 1px solid var(--rpt-tile-border);
-  border-radius: var(--radius-card, 16px);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
   padding: 16px 18px;
   display: flex;
   flex-direction: column;

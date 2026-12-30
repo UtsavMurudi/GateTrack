@@ -1,6 +1,18 @@
 # Changelog
 
-All notable changes to **GATE Command Center** are documented here.
+All notable changes to **GateTrack** (**GATE Command Center**) are documented here.
+
+## [2.1.1] - 2026-12-30
+
+### Added
+- **Zero-install browser personal workspace (`gatetrack.pages.dev`, #114):** Added a prominent **`Start My Workspace`** action in the Demo banner that clears sample data and opens the Onboarding Wizard (`setupDismissed: false`), plus **`Export JSON` / `Import JSON`** controls backed by `{ data }` restore support on `POST /sync/restore` (`src/demo/routes/syncAndSettings.ts`).
+- **SEO, OpenGraph & PWA installability (#114):** Switched `og:image` / `twitter:image` to absolute `https://gatetrack.pages.dev/og-demo.png` (`1200×630` branded preview card), added `canonical`, `SoftwareApplication` JSON-LD, `public/robots.txt`, `public/sitemap.xml`, `public/manifest.webmanifest`, `public/icon.svg`, and enabled static-asset service worker caching in production web/demo builds.
+- **Built-in sharing & macOS/Linux installer (#114):** Added **`Share / Copy`** (Web Share API with clipboard PNG fallback) and `gatetrack.pages.dev` attribution footer to **GATE Wrapped** PNG exports, footer attribution on **Stats Poster**, and `scripts/install.sh`.
+
+### Changed
+- **Evergreen `GateTrack` branding & GitHub Discussions (#114):** Set **GateTrack** as primary title and **GATE Command Center** as subtitle, removed hardcoded `2028` branding across user-facing metadata/docs/Wrapped fallback, enabled GitHub Discussions, and linked Discussions from `README.md`, `CONTRIBUTING.md`, and `.github/ISSUE_TEMPLATE/config.yml`.
+- **README Quick Start & v2.1.0 screenshots (#113, #115):** Refreshed the remaining 5 Demo Workspace screenshots in `docs/screenshots/` and moved Quick Start above screenshots and feature details.
+- **CI Node 24 actions (#112):** Bumped GitHub Actions workflows to Node 24 majors.
 
 ## [2.1.0] - 2026-12-30
 

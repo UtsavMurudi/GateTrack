@@ -1,6 +1,6 @@
 {
   "name": "gate-command-center",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "type": "module",
   "description": "GateTrack — GATE Command Center: free, open-source GATE study planner (browser + local-first desktop) with adaptive timetable, FSRS-6 spaced repetition, Study Reports, GATE Wrapped, and PYQ tracking.",

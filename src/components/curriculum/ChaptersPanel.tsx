@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Chapter, Lecture, Subject } from '@shared/types';
 import { api } from '@/utils/api';
+import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
 import {
   CalendarDays,
@@ -50,8 +51,19 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   const [lectureDrafts, setLectureDrafts] = useState<Record<string, { title: string; min: string }>>({});
   const [actualDrafts, setActualDrafts] = useState<Record<string, string>>({});
   const [savedFlashId, setSavedFlashId] = useState<string | null>(null);
+  const [showBatchTags, setShowBatchTags] = useState<boolean>(() =>
+    readBoolPref('gcc-curriculum-show-batch-tags', true)
+  );
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const inFlightKeysRef = useRef<Set<string>>(new Set());
+
+  const toggleShowBatchTags = () => {
+    setShowBatchTags((prev) => {
+      const next = !prev;
+      writeBoolPref('gcc-curriculum-show-batch-tags', next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     setEditingChapterId(null);
@@ -313,6 +325,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   };
 
   const allOpen = subject.chapters.every((c) => isChapterExpanded(c));
+  const batchLabel = subject.sourceBinding?.programLabel?.trim() || '';
 
   return (
     <div data-tour="curr-chapters-card">
@@ -322,7 +335,16 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
         status="cobalt"
         headerRight={
           subject.chapters.length > 0 ? (
-            <div className="flex-row gap-2">
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={showBatchTags}
+                onClick={toggleShowBatchTags}
+              >
+                {showBatchTags && <Check size={11} />}
+                Batch tags
+              </button>
               <button
                 type="button"
                 className="btn-rect"
@@ -455,13 +477,13 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                         <span className="badge badge-neutral">
                           {doneCount}/{ch.lectures.length} Lec
                         </span>
-                        {ch.originTag && (
+                        {showBatchTags && batchLabel && (
                           <span
                             className="badge badge-amber"
-                            title={ch.originTag}
+                            title={batchLabel}
                             style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
                           >
-                            {ch.originTag}
+                            {batchLabel}
                           </span>
                         )}
                         {ch.autoAddedToRevision && (

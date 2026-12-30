@@ -3,7 +3,7 @@
   "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Local-first GATE 2028 preparation hub with dark-first GateGrind workbench UI, adaptive timetable, spaced repetition, GATE Grind sync, and TickTick effort telemetry.",
+  "description": "GateTrack — GATE Command Center: free, open-source GATE study planner (browser + local-first desktop) with adaptive timetable, FSRS-6 spaced repetition, Study Reports, GATE Wrapped, and PYQ tracking.",
   "repository": {
     "type": "git",
     "url": "https://github.com/UtsavMurudi/GateTrack.git"

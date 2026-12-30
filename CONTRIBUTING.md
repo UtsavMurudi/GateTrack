@@ -1,6 +1,6 @@
-# Contributing to GATE Command Center
+# Contributing to GateTrack (GATE Command Center)
 
-Thanks for helping improve **GATE Command Center**!
+Thanks for helping improve **GateTrack**!
 
 ## Workflow
 
@@ -32,3 +32,4 @@ Thanks for helping improve **GATE Command Center**!
 - Read `DESIGN.md` when adding or restyling UI; read `.impeccable/design.json` only when picking tokens or adding a new surface/component.
 - Read `CODING_STANDARDS.md` for judgement-call review rules.
 - Never commit `server/.env`, `server/data/db.json`, or personal backups.
+- Want to add a sanitized syllabus template for another GATE branch (DA, ECE, EE, ME, CE)? Start a thread in [GitHub Discussions](https://github.com/UtsavMurudi/GateTrack/discussions) or open a PR matching the schema of `server/fixtures/subjectsTemplate.json` (zero personal progress, completion flags, notes, or logs).

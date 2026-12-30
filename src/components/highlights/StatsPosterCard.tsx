@@ -202,6 +202,23 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
               </div>
             </div>
           </div>
+          <div
+            className="font-mono-tech text-muted"
+            style={{
+              marginTop: '14px',
+              paddingTop: '10px',
+              borderTop: '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
+              display: 'flex',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px',
+              fontSize: '11px',
+              letterSpacing: '0.04em',
+            }}
+          >
+            <span>GateTrack — GATE Command Center</span>
+            <span>gatetrack.pages.dev · Free &amp; local-first</span>
+          </div>
         </>
       ) : null}
     </section>

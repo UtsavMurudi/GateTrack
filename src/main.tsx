@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import './styles/themes/gategrind.css';
 import './styles/primitives.css';
 import './styles/layout.css';
-import { IS_DEMO_MODE } from './demo/isDemoMode';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { readStringPref, writeStringPref } from './utils/theme';
 import App from './App';
@@ -19,7 +18,7 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
-if (!IS_DEMO_MODE && 'serviceWorker' in navigator && import.meta.env.PROD) {
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
       // Non-fatal: app still works normally without SW cache.

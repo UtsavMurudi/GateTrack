@@ -4,7 +4,7 @@ import { api } from '@/utils/api';
 import { formatMinutes } from '@/utils/format';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { ActionButton, FieldSelect } from '../ui';
-import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Share2, X } from 'lucide-react';
 
 export interface WrappedDeckModalProps {
   open: boolean;
@@ -52,14 +52,14 @@ function truncateCanvasText(text: string, maxChars: number): string {
   return `${trimmed.trimEnd()}…`;
 }
 
-function exportWrappedPng(data: WrappedSummary): boolean {
+function renderWrappedCanvas(data: WrappedSummary): HTMLCanvasElement | null {
   const w = 1080;
   const h = 600;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return false;
+  if (!ctx) return null;
 
   // Brushed gunmetal diagonal gradient matching .gt-share
   const grad = ctx.createLinearGradient(0, 0, w, h);
@@ -115,7 +115,7 @@ function exportWrappedPng(data: WrappedSummary): boolean {
   ctx.fillText(
     data.topSubject
       ? `TOP SUBJECT: ${data.topSubject.name.toUpperCase()} (${data.topSubject.sharePct}%)`
-      : 'GATE 2028 COMMAND CENTER',
+      : 'GATE COMMAND CENTER',
     64,
     498,
     w - 128,
@@ -123,14 +123,58 @@ function exportWrappedPng(data: WrappedSummary): boolean {
 
   ctx.fillStyle = '#a3a3a3';
   ctx.font = '18px monospace';
-  ctx.fillText('LOCAL-FIRST · ZERO TELEMETRY · GATETRACK', 64, 536);
+  ctx.fillText('gatetrack.pages.dev · Free & local-first · Zero login', 64, 536);
 
+  return canvas;
+}
+
+function exportWrappedPng(data: WrappedSummary): boolean {
+  const canvas = renderWrappedCanvas(data);
+  if (!canvas) return false;
   const url = canvas.toDataURL('image/png');
   const link = document.createElement('a');
   link.download = `gate-wrapped-${data.periodKey}.png`;
   link.href = url;
   link.click();
   return true;
+}
+
+async function shareOrCopyWrappedPng(data: WrappedSummary): Promise<'shared' | 'copied' | 'failed'> {
+  const canvas = renderWrappedCanvas(data);
+  if (!canvas) return 'failed';
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return 'failed';
+
+  const filename = `gate-wrapped-${data.periodKey}.png`;
+  const shareText = `My ${data.periodLabel} GATE Wrapped (${data.persona.title}) — tracked free with GateTrack: https://gatetrack.pages.dev/`;
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: 'GATE Wrapped · GateTrack', text: shareText, files: [file] });
+        return 'shared';
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'shared';
+    }
+  }
+
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard &&
+    typeof ClipboardItem !== 'undefined' &&
+    typeof navigator.clipboard.write === 'function'
+  ) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return 'copied';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  return 'failed';
 }
 
 export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
@@ -493,23 +537,42 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
           </span>
 
           {slideIdx === TOTAL_SLIDES - 1 && data ? (
-            <button
-              type="button"
-              className="wrap-btn-pop"
-              disabled={exportDisabled}
-              onClick={() => {
-                if (exportDisabled || !data) return;
-                const saved = exportWrappedPng(data);
-                if (saved) {
-                  onNotify('Saved GATE Wrapped PNG card.', 'olive');
-                } else {
-                  onNotify('Could not generate PNG card in this browser.', 'red');
-                }
-              }}
-            >
-              <Download size={13} aria-hidden="true" />
-              Save PNG
-            </button>
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <ActionButton
+                size="sm"
+                disabled={exportDisabled}
+                onClick={() => {
+                  if (exportDisabled || !data) return;
+                  void shareOrCopyWrappedPng(data).then((outcome) => {
+                    if (outcome === 'copied') {
+                      onNotify('Copied GATE Wrapped image to clipboard.', 'olive');
+                    } else if (outcome === 'failed') {
+                      onNotify('Sharing/copying unavailable — use Save PNG instead.', 'amber');
+                    }
+                  });
+                }}
+              >
+                <Share2 size={13} aria-hidden="true" />
+                Share / Copy
+              </ActionButton>
+              <button
+                type="button"
+                className="wrap-btn-pop"
+                disabled={exportDisabled}
+                onClick={() => {
+                  if (exportDisabled || !data) return;
+                  const saved = exportWrappedPng(data);
+                  if (saved) {
+                    onNotify('Saved GATE Wrapped PNG card.', 'olive');
+                  } else {
+                    onNotify('Could not generate PNG card in this browser.', 'red');
+                  }
+                }}
+              >
+                <Download size={13} aria-hidden="true" />
+                Save PNG
+              </button>
+            </div>
           ) : (
             <button
               type="button"

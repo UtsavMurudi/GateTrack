@@ -1,0 +1,18 @@
+{
+  "name": "GateTrack — GATE Command Center",
+  "short_name": "GateTrack",
+  "description": "Free, open-source GATE study planner with adaptive timetable, FSRS-6 spaced repetition, Study Clock, PYQ tracker, and GATE Wrapped.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090909",
+  "theme_color": "#21569f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

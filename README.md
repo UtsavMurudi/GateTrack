@@ -1,14 +1,19 @@
-# GATE Command Center
+# GateTrack
+
+**GATE Command Center** — Free, open-source GATE study planner for web and desktop.
 
 [![CI](https://github.com/UtsavMurudi/GateTrack/actions/workflows/ci.yml/badge.svg)](https://github.com/UtsavMurudi/GateTrack/actions/workflows/ci.yml)
-[![Live Demo](https://img.shields.io/badge/Live_Demo-gatetrack.pages.dev-21569f)](https://gatetrack.pages.dev/)
+[![Open Web App](https://img.shields.io/badge/Open_Web_App-gatetrack.pages.dev-21569f)](https://gatetrack.pages.dev/)
+[![Discussions](https://img.shields.io/badge/Community-Discussions-3fb950)](https://github.com/UtsavMurudi/GateTrack/discussions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
+**[Open Web App → `gatetrack.pages.dev`](https://gatetrack.pages.dev/)** · **[Desktop Install](#quick-start)** · **[Join Discussions](https://github.com/UtsavMurudi/GateTrack/discussions)**
+
 A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing, planned tests & optional one-way TickTick task sync, **Reports & Effort** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch, and TickTick Effort tab), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, yearly **Study Heatmap** with 6 flat hue-shifted palettes, PYQ Grind & Daily Aptitude sync, `fsync` GFS backups, and keyboard shortcuts.
 
-> **[Try the Live Interactive Demo → `gatetrack.pages.dev`](https://gatetrack.pages.dev/)** (runs 100% in your browser with full-year fake data — no install or account required).  
-> In local installs, all study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
+> **Try it in 10 seconds with zero install:** Visit **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** to explore the full-year **Demo Workspace**, then click **Start My Workspace** to track your own GATE prep privately in your browser (export/import JSON anytime).  
+> Want auto-backups, TickTick sync, or direct GATE Grind API sync? Run the optional **local desktop app** — all data stays exclusively on your computer (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
 ![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)
 
@@ -28,9 +33,10 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
   - [PYQ Grind Tracker](#pyq-grind-tracker)
   - [Onboarding, Effort Telemetry & Local Durability](#onboarding-effort-telemetry--local-durability)
 - [Quick Start](#quick-start)
-  - [Option 1: One-Line PowerShell Install](#option-1-one-line-powershell-install-windows-recommended)
-  - [Option 2: Download a Portable Release](#option-2-download-a-portable-release-windows)
-  - [Option 3: Run from Source](#option-3-run-from-source)
+  - [Option 1: Use in Browser (Zero Install)](#option-1-use-in-browser-zero-install--any-os--mobile)
+  - [Option 2: One-Line PowerShell Install (Windows)](#option-2-one-line-powershell-install-windows-recommended)
+  - [Option 3: macOS & Linux Install](#option-3-macos--linux-install)
+  - [Option 4: Portable Release or Run from Source](#option-4-portable-release-or-run-from-source)
 - [Privacy & Local Data](#privacy--local-data)
 - [Development](#development)
 - [Contributing & Security](#contributing--security)
@@ -105,7 +111,16 @@ Quick `+1` / `+5` / `+10` logging, per-subject mastery rings and accuracy tracki
 
 ## Quick Start
 
-### Option 1: One-Line PowerShell Install *(Windows, recommended)*
+### Option 1: Use in Browser *(Zero Install — Any OS / Mobile)*
+
+No Node.js, no terminal, no login required:
+
+1. Open **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** on Windows, macOS, Linux, Android, or iPad.
+2. Explore the lived-in Demo Workspace, then click **`Start My Workspace`** in the top bar.
+3. Pick your exam date, daily study hours, and either start blank or load the sanitized 11-subject GATE CS/IT syllabus.
+4. Everything stays privately in your browser's local storage — use **`Export JSON` / `Import JSON`** in the top bar anytime (and move seamlessly to the desktop app later).
+
+### Option 2: One-Line PowerShell Install *(Windows, recommended)*
 
 Paste this into PowerShell — no admin rights or Git required (just **Node.js 20+**):
 
@@ -117,13 +132,25 @@ This downloads the latest release to `%LOCALAPPDATA%\GATECommandCenter`, creates
 
 On first launch, a clean empty `server/data/db.json` is created automatically. Click **Load Demo Workspace** inside the app to explore, or add your own subjects.
 
-### Option 2: Download a Portable Release (Windows)
+### Option 3: macOS & Linux Install
+
+Requires **Node.js 20+** and **Git**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.sh | bash
+```
+
+Installs to `~/.local/share/gatetrack` and preserves `server/data/` and `server/.env` when re-run to update.
+
+### Option 4: Portable Release or Run from Source
+
+**Portable zip (Windows):**
 
 1. Download the latest `GateTrack-v*-win-portable.zip` from the **[Releases](https://github.com/UtsavMurudi/GateTrack/releases)** page.
 2. Unzip it anywhere and make sure **Node.js 20+** is installed.
 3. Double-click **`start.bat`** and open **`http://127.0.0.1:3001`**.
 
-### Option 3: Run from Source
+**Run from source (all platforms):**
 
 ```bash
 git clone https://github.com/UtsavMurudi/GateTrack.git
@@ -173,6 +200,7 @@ npm run sync:local       # Fast-forward main, rebuild, and restart detached serv
 
 ## Contributing & Security
 
+- Ask questions, share your setup, or propose syllabus templates for other GATE branches (**DA, ECE, EE, ME, CE**) in **[GitHub Discussions](https://github.com/UtsavMurudi/GateTrack/discussions)**.
 - Report bugs or suggest features using the **[Issue templates](https://github.com/UtsavMurudi/GateTrack/issues/new/choose)**.
 - See **[CONTRIBUTING.md](CONTRIBUTING.md)** for branch/PR workflow and **[CODING_STANDARDS.md](CODING_STANDARDS.md)** for review rules.
 - Report security issues privately via **[SECURITY.md](SECURITY.md)**.

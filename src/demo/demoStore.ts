@@ -29,9 +29,37 @@ export function createDemoEmptyDatabase(tzOffset = '+0530'): AppDatabase {
   return createEmptyDatabase(tzOffset, { isDemo: true, setupDismissed: true });
 }
 
+export function isValidDemoDatabase(parsed: unknown): parsed is AppDatabase {
+  if (!parsed || typeof parsed !== 'object') return false;
+  const candidate = parsed as Partial<AppDatabase>;
+  return Boolean(
+    Array.isArray(candidate.subjects) &&
+      Array.isArray(candidate.revisions) &&
+      candidate.timetable &&
+      typeof candidate.timetable === 'object' &&
+      !Array.isArray(candidate.timetable) &&
+      candidate.ticktickCache &&
+      Array.isArray(candidate.ticktickCache.sessions) &&
+      candidate.settings &&
+      typeof candidate.settings === 'object' &&
+      candidate.meta &&
+      typeof candidate.meta === 'object' &&
+      Array.isArray(candidate.meta.paceHistory),
+  );
+}
+
 export function saveDemoDatabase(db: AppDatabase): void {
   memoryDb = db;
   writeStringPref(DEMO_STORAGE_KEY, JSON.stringify(db));
+}
+
+export function restoreDemoDatabase(payload: unknown): AppDatabase {
+  if (!isValidDemoDatabase(payload)) {
+    throw new Error('Invalid GateTrack JSON backup file. Expected subjects, revisions, timetable, settings, and meta.');
+  }
+  const cloned = structuredClone(payload);
+  saveDemoDatabase(cloned);
+  return cloned;
 }
 
 export function getDemoDatabase(): AppDatabase {
@@ -39,19 +67,8 @@ export function getDemoDatabase(): AppDatabase {
   try {
     const raw = readStringPref(DEMO_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as AppDatabase;
-      if (
-        parsed &&
-        Array.isArray(parsed.subjects) &&
-        Array.isArray(parsed.revisions) &&
-        parsed.timetable &&
-        typeof parsed.timetable === 'object' &&
-        parsed.ticktickCache &&
-        Array.isArray(parsed.ticktickCache.sessions) &&
-        parsed.settings &&
-        parsed.meta &&
-        Array.isArray(parsed.meta.paceHistory)
-      ) {
+      const parsed: unknown = JSON.parse(raw);
+      if (isValidDemoDatabase(parsed)) {
         memoryDb = parsed;
         return memoryDb;
       }
@@ -78,10 +95,12 @@ export function resetDemoDatabase(): AppDatabase {
   );
 }
 
-export function wipeDemoDatabase(): AppDatabase {
+export function wipeDemoDatabase(options?: { setupDismissed?: boolean }): AppDatabase {
   const tz = memoryDb?.settings.timezoneOffset ?? '+0530';
   const fresh = createDemoEmptyDatabase(tz);
   fresh.meta.isDemo = false;
+  fresh.meta.setupDismissed = options?.setupDismissed ?? false;
+  delete fresh.meta.onboardingCompletedAt;
   saveDemoDatabase(fresh);
   return fresh;
 }

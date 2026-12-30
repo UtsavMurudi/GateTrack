@@ -21,6 +21,7 @@ import {
   getDemoTodayLocal,
   mutateDemoDatabase,
   resetDemoDatabase,
+  restoreDemoDatabase,
   wipeDemoDatabase,
 } from '../demoStore';
 import { buildSampleGateGrindPayload } from '../sampleSyncPayload';
@@ -235,7 +236,7 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
   }
   if (method === 'POST' && pathname === '/sync/demo/wipe') {
     pendingDemoPreviews.clear();
-    const db = wipeDemoDatabase();
+    const db = wipeDemoDatabase({ setupDismissed: false });
     return { wiped: true, isDemo: db.meta.isDemo, subjectCount: db.subjects.length };
   }
   if (method === 'GET' && pathname === '/sync/subjects-template') {
@@ -470,8 +471,33 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
   if (method === 'GET' && pathname === '/sync/backups') {
     return { backups: [] };
   }
-  if (method === 'POST' && (pathname === '/sync/backup' || pathname === '/sync/restore')) {
+  if (method === 'POST' && pathname === '/sync/backup') {
     throw new DemoHttpError('Disk backups are only available in local installs. Use Export JSON instead.', 400);
+  }
+  if (method === 'POST' && pathname === '/sync/restore') {
+    if (!b.data || typeof b.data !== 'object' || Array.isArray(b.data)) {
+      throw new DemoHttpError(
+        'Disk backup restore is only available in local installs. Select a .json backup file to import.',
+        400,
+      );
+    }
+    try {
+      pendingDemoPreviews.clear();
+      const next = restoreDemoDatabase(b.data);
+      const today = getDemoTodayLocal(next.settings.timezoneOffset);
+      const { changed } = ensureTimetableInitialized(next, today, 14);
+      if (changed) {
+        restoreDemoDatabase(next);
+      }
+      return {
+        restored: true,
+        isDemo: next.meta.isDemo,
+        subjectsCount: next.subjects.length,
+        revisionsCount: next.revisions.length,
+      };
+    } catch (err) {
+      throw new DemoHttpError(err instanceof Error ? err.message : 'Restore failed.', 400);
+    }
   }
   if (method === 'GET' && pathname === '/sync/export-json') {
     return JSON.stringify(getDemoDatabase(), null, 2);

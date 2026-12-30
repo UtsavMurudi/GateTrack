@@ -815,6 +815,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   </div>
                 </div>
               )}
+              <div className="mobile-swipe-hint" style={{ marginBottom: '6px' }}>Swipe table →</div>
               <table className="ui-table">
                 <thead>
                   <tr>

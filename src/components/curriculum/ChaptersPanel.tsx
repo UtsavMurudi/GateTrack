@@ -372,6 +372,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                           <div className="flex-row gap-1" style={{ alignItems: 'center' }}>
                             <input
                               className="field-input"
+                              aria-label="Chapter title"
                               style={{ padding: '4px 6px', fontSize: '12px', minWidth: '180px' }}
                               value={chapterTitleDraft}
                               onChange={(e) => setChapterTitleDraft(e.target.value)}
@@ -590,6 +591,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                       }
                                     }}
                                     title="Actual minutes watched"
+                                    aria-label={`Actual minutes for ${lec.title}`}
                                   />
                                   <ActionButton
                                     variant="ghost"

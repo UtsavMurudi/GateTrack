@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { EnrichedRevisionRow, Subject } from '@shared/types';
+import type { EnrichedRevisionRow, ScheduledBlock, Subject } from '@shared/types';
 import { api } from '@/utils/api';
 import { FieldInput, FieldSelect, PanelFrame, ActionButton, Modal } from './ui';
 import { testKindLabel } from './curriculum/SubjectRail';
@@ -10,6 +10,7 @@ export interface AddBlockModalProps {
   date: string;
   subjects: Subject[];
   revisions: EnrichedRevisionRow[];
+  existingBlocks?: ScheduledBlock[];
   onClose: () => void;
   onAdded: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
@@ -22,6 +23,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
   date,
   subjects,
   revisions,
+  existingBlocks = [],
   onClose,
   onAdded,
   onNotify,
@@ -30,6 +32,20 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
   const [subjectId, setSubjectId] = useState<string>('');
   const [query, setQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const pinnedKeys = useMemo(() => {
+    const lectures = new Set<string>();
+    const dpps = new Set<string>();
+    const tests = new Set<string>();
+    const revs = new Set<string>();
+    for (const b of existingBlocks) {
+      if (b.lectureId) lectures.add(b.lectureId);
+      if (b.dppId) dpps.add(b.dppId);
+      if (b.testId) tests.add(b.testId);
+      if (b.revisionId) revs.add(b.revisionId);
+    }
+    return { lectures, dpps, tests, revs };
+  }, [existingBlocks]);
 
   const normQ = query.trim().toLowerCase();
 
@@ -253,11 +269,14 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                 </span>
               </div>
             ) : (
-              lectureItems.map((item) => (
+              lectureItems.map((item) => {
+                const isPinned = pinnedKeys.lectures.has(item.lectureId);
+                return (
                 <div key={item.key} className="ui-list-item flex-between gap-2">
                   <div className="flex-1" style={{ minWidth: 0 }}>
                     <div className="ui-list-item-title">
-                      {item.subjectCode} · {item.title}
+                      {item.subjectCode} · {item.title}{' '}
+                      {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
                     </div>
                     <div className="ui-list-item-meta tabular-nums">
                       {item.chapterTitle} · {item.minutes}m
@@ -265,9 +284,9 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                   </div>
                   <ActionButton
                     size="sm"
-                    variant="primary"
-                    status="olive"
-                    disabled={busyKey === item.key}
+                    variant={isPinned ? 'default' : 'primary'}
+                    status={isPinned ? undefined : 'olive'}
+                    disabled={isPinned || busyKey === item.key}
                     onClick={() =>
                       void handleAdd(
                         item.key,
@@ -281,11 +300,16 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                       )
                     }
                   >
-                    <Plus size={12} />
-                    Add
+                    {isPinned ? 'Added' : (
+                      <>
+                        <Plus size={12} />
+                        Add
+                      </>
+                    )}
                   </ActionButton>
                 </div>
-              ))
+                );
+              })
             ))}
 
           {tab === 'dpp' &&
@@ -296,11 +320,14 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                 </span>
               </div>
             ) : (
-              dppItems.map((item) => (
+              dppItems.map((item) => {
+                const isPinned = pinnedKeys.dpps.has(item.dppId);
+                return (
                 <div key={item.key} className="ui-list-item flex-between gap-2">
                   <div className="flex-1" style={{ minWidth: 0 }}>
                     <div className="ui-list-item-title">
-                      {item.subjectCode} · {item.title}
+                      {item.subjectCode} · {item.title}{' '}
+                      {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
                     </div>
                     <div className="ui-list-item-meta tabular-nums">
                       {item.chapterTag || 'Subject DPP'} · {item.minutes}m
@@ -308,9 +335,9 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                   </div>
                   <ActionButton
                     size="sm"
-                    variant="primary"
-                    status="amber"
-                    disabled={busyKey === item.key}
+                    variant={isPinned ? 'default' : 'primary'}
+                    status={isPinned ? undefined : 'amber'}
+                    disabled={isPinned || busyKey === item.key}
                     onClick={() =>
                       void handleAdd(
                         item.key,
@@ -324,11 +351,16 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                       )
                     }
                   >
-                    <Plus size={12} />
-                    Add
+                    {isPinned ? 'Added' : (
+                      <>
+                        <Plus size={12} />
+                        Add
+                      </>
+                    )}
                   </ActionButton>
                 </div>
-              ))
+                );
+              })
             ))}
 
           {tab === 'test' &&
@@ -339,11 +371,14 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                 </span>
               </div>
             ) : (
-              testItems.map((item) => (
+              testItems.map((item) => {
+                const isPinned = pinnedKeys.tests.has(item.testId);
+                return (
                 <div key={item.key} className="ui-list-item flex-between gap-2">
                   <div className="flex-1" style={{ minWidth: 0 }}>
                     <div className="ui-list-item-title">
-                      {item.subjectCode} · {item.title}
+                      {item.subjectCode} · {item.title}{' '}
+                      {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
                     </div>
                     <div className="ui-list-item-meta tabular-nums">
                       {testKindLabel(item.kind)} · {item.plannedDate} · {item.minutes}m
@@ -352,9 +387,9 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                   </div>
                   <ActionButton
                     size="sm"
-                    variant="primary"
-                    status="cobalt"
-                    disabled={busyKey === item.key}
+                    variant={isPinned ? 'default' : 'primary'}
+                    status={isPinned ? undefined : 'cobalt'}
+                    disabled={isPinned || busyKey === item.key}
                     onClick={() =>
                       void handleAdd(
                         item.key,
@@ -367,11 +402,16 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                       )
                     }
                   >
-                    <Plus size={12} />
-                    Add
+                    {isPinned ? 'Added' : (
+                      <>
+                        <Plus size={12} />
+                        Add
+                      </>
+                    )}
                   </ActionButton>
                 </div>
-              ))
+                );
+              })
             ))}
 
           {tab === 'revision' &&
@@ -382,11 +422,14 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                 </span>
               </div>
             ) : (
-              revisionItems.map((rev) => (
+              revisionItems.map((rev) => {
+                const isPinned = pinnedKeys.revs.has(rev.id);
+                return (
                 <div key={rev.id} className="ui-list-item flex-between gap-2">
                   <div className="flex-1" style={{ minWidth: 0 }}>
                     <div className="ui-list-item-title">
-                      {rev.subjectName} · {rev.chapterTitle}
+                      {rev.subjectName} · {rev.chapterTitle}{' '}
+                      {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
                     </div>
                     <div className="ui-list-item-meta tabular-nums">
                       {rev.stageLabel} · {rev.isDue ? 'DUE' : `Next: ${rev.nextDueDate}`}
@@ -394,9 +437,9 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                   </div>
                   <ActionButton
                     size="sm"
-                    variant="primary"
-                    status="cobalt"
-                    disabled={busyKey === rev.id}
+                    variant={isPinned ? 'default' : 'primary'}
+                    status={isPinned ? undefined : 'cobalt'}
+                    disabled={isPinned || busyKey === rev.id}
                     onClick={() =>
                       void handleAdd(
                         rev.id,
@@ -409,11 +452,16 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                       )
                     }
                   >
-                    <Plus size={12} />
-                    Add
+                    {isPinned ? 'Added' : (
+                      <>
+                        <Plus size={12} />
+                        Add
+                      </>
+                    )}
                   </ActionButton>
                 </div>
-              ))
+                );
+              })
             ))}
         </PanelFrame>
 

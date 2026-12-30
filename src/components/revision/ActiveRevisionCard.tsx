@@ -69,7 +69,7 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 }}
               >
                 <span>
-                  R {nextDueRow.retrievabilityPct}% · S {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · D {nextDueRow.fsrsDifficulty ?? 5}
+                  Recall {nextDueRow.retrievabilityPct}% · Stability {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · Diff {nextDueRow.fsrsDifficulty ?? 5}
                 </span>
                 <InfoTip
                   label="About R, S, and D memory metrics"

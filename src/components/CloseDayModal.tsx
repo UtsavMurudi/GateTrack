@@ -332,7 +332,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
                 >
                   <button
                     type="button"
-                    className={`ui-checkbox ${checked ? 'ui-checkbox-checked' : ''}`}
+                    className={`ui-checkbox hit-expand ${checked ? 'ui-checkbox-checked' : ''}`}
                     aria-label={`Mark ${block.title} ${checked ? 'incomplete' : 'complete'}`}
                     onClick={() => {
                       const nextDone = { ...blockDone, [block.id]: !blockDone[block.id] };

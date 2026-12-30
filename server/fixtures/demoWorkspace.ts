@@ -390,7 +390,16 @@ function buildRevisionsForDemo(subjects: Subject[], today: string): RevisionRow[
   return rows;
 }
 
-function buildYearStudySessions(subjects: Subject[], today: string): StudySession[] {
+function currentIstMinutes(tzOffset = '+0530'): number {
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(tzOffset);
+  const sign = m && m[1] === '-' ? -1 : 1;
+  const offsetMin = m ? sign * (Number(m[2]) * 60 + Number(m[3])) : 330;
+  const now = new Date();
+  const utcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  return ((utcMin + offsetMin) % 1440 + 1440) % 1440;
+}
+
+function buildYearStudySessions(subjects: Subject[], today: string, nowIstMin: number): StudySession[] {
   const usable = subjects.filter((s) => s.chapters.length > 0);
   const pool = usable.length > 0 ? usable : subjects;
   if (pool.length === 0) return [];
@@ -420,13 +429,25 @@ function buildYearStudySessions(subjects: Subject[], today: string): StudySessio
     ];
 
     for (let slot = 0; slot < slotCount; slot += 1) {
-      // Avoid creating future-hour sessions for today
-      if (isToday && slot >= 2) break;
       const subj = pool[(daysAgo + slot * 3) % pool.length];
       const kind = kinds[(daysAgo + slot * 2) % kinds.length];
-      const startMin = baseStarts[slot];
-      const duration = Math.round((isWeekend ? 75 : 55) + hashUnit(daysAgo * 19 + slot * 7) * 55);
-      const endMin = Math.min(1430, startMin + duration);
+      let startMin = baseStarts[slot];
+      const rawDuration = Math.round((isWeekend ? 75 : 55) + hashUnit(daysAgo * 19 + slot * 7) * 55);
+      // Never place today's demo sessions in the future relative to NOW
+      if (isToday) {
+        if (slot >= 2) break;
+        const maxEnd = Math.max(0, nowIstMin - 5);
+        if (slot === 0) {
+          startMin = Math.min(startMin, Math.max(0, maxEnd - 30));
+          if (maxEnd <= startMin) break;
+        } else if (startMin >= maxEnd) {
+          break;
+        }
+      }
+      const endMin = Math.min(
+        isToday ? Math.max(0, nowIstMin - 5) : 1430,
+        startMin + rawDuration,
+      );
       if (endMin <= startMin) continue;
 
       const labelMap: Record<BlockType, string> = {
@@ -456,7 +477,7 @@ function buildYearStudySessions(subjects: Subject[], today: string): StudySessio
   return sessions;
 }
 
-function buildRecentTickTickSessions(subjects: Subject[], today: string, nowIso: string): TickTickSession[] {
+function buildRecentTickTickSessions(subjects: Subject[], today: string, nowIso: string, nowIstMin: number): TickTickSession[] {
   const findByCode = (code: string) => subjects.find((s) => s.code === code) ?? subjects[0];
   const os = findByCode('OS');
   const dbms = findByCode('DBMS');
@@ -474,8 +495,8 @@ function buildRecentTickTickSessions(subjects: Subject[], today: string, nowIso:
     subject?: Subject;
   }> = [
     { id: 'tt-demo-1', daysAgo: 0, startMin: 420, endMin: 515, title: 'OS Paging & TLB Notes', tags: ['OS'], subject: os },
-    { id: 'tt-demo-2', daysAgo: 0, startMin: 615, endMin: 675, title: 'DBMS Indexing PYQ Sprint', tags: ['#DBMS'], subject: dbms },
-    { id: 'tt-demo-3', daysAgo: 0, startMin: 840, endMin: 875, title: 'Unassigned Formula Flashcards', tags: [] },
+    { id: 'tt-demo-2', daysAgo: 0, startMin: 525, endMin: 585, title: 'DBMS Indexing PYQ Sprint', tags: ['#DBMS'], subject: dbms },
+    { id: 'tt-demo-3', daysAgo: 1, startMin: 900, endMin: 935, title: 'Unassigned Formula Flashcards', tags: [] },
     { id: 'tt-demo-4', daysAgo: 1, startMin: 450, endMin: 560, title: 'COA Pipeline Hazards', tags: ['COA'], subject: coa },
     { id: 'tt-demo-5', daysAgo: 1, startMin: 1140, endMin: 1215, title: 'CN Subnetting Practice', tags: ['CN'], subject: cn },
     { id: 'tt-demo-6', daysAgo: 2, startMin: 435, endMin: 550, title: 'ALGO Graph Algorithms', tags: ['ALGO'], subject: algo },
@@ -483,25 +504,31 @@ function buildRecentTickTickSessions(subjects: Subject[], today: string, nowIso:
     { id: 'tt-demo-8', daysAgo: 4, startMin: 1110, endMin: 1190, title: 'DBMS Transactions Deep Dive', tags: ['DBMS'], subject: dbms },
   ];
 
-  return rows.map((r) => {
-    const date = addDays(today, -r.daysAgo);
-    return {
-      id: r.id,
-      type: 1,
-      title: r.title,
-      taskId: `tt-task-${r.id}`,
-      taskTitle: r.title,
-      tags: r.tags,
-      startTime: istMinutesToIsoWithOffset(date, r.startMin),
-      endTime: istMinutesToIsoWithOffset(date, r.endMin),
-      durationMinutes: r.endMin - r.startMin,
-      date,
-      subjectId: r.subject?.id,
-      autoMatchedBy: r.subject ? 'subject_code' : undefined,
-      manualAssignment: false,
-      cachedAt: nowIso,
-    };
-  });
+  return rows
+    .filter((r) => {
+      if (r.daysAgo !== 0) return true;
+      return r.startMin < nowIstMin - 5;
+    })
+    .map((r) => {
+      const date = addDays(today, -r.daysAgo);
+      const endMin = r.daysAgo === 0 ? Math.min(r.endMin, Math.max(r.startMin + 1, nowIstMin - 5)) : r.endMin;
+      return {
+        id: r.id,
+        type: 1,
+        title: r.title,
+        taskId: `tt-task-${r.id}`,
+        taskTitle: r.title,
+        tags: r.tags,
+        startTime: istMinutesToIsoWithOffset(date, r.startMin),
+        endTime: istMinutesToIsoWithOffset(date, endMin),
+        durationMinutes: endMin - r.startMin,
+        date,
+        subjectId: r.subject?.id,
+        autoMatchedBy: r.subject ? 'subject_code' : undefined,
+        manualAssignment: false,
+        cachedAt: nowIso,
+      };
+    });
 }
 
 function buildRecentClosedPlans(subjects: Subject[], today: string): Record<string, DayPlan> {
@@ -810,9 +837,10 @@ export function buildDemoWorkspace(
       ? hydrateTemplateSubjects(templateSubjects, today, nowIso)
       : buildFallbackSubjects(today, nowIso);
 
+  const nowIstMin = currentIstMinutes('+0530');
   db.subjects = subjects;
   db.revisions = buildRevisionsForDemo(subjects, today);
-  db.studySessions = buildYearStudySessions(subjects, today);
+  db.studySessions = buildYearStudySessions(subjects, today, nowIstMin);
   db.timetable = buildRecentClosedPlans(subjects, today);
   db.gateGrindSnapshot = buildGateGrindSnapshot(subjects, today, nowIso);
 
@@ -823,7 +851,7 @@ export function buildDemoWorkspace(
       'tt-task-tt-demo-2': 'DBMS Indexing PYQ Sprint',
       'tt-task-tt-demo-4': 'COA Pipeline Hazards',
     },
-    sessions: buildRecentTickTickSessions(subjects, today, nowIso),
+    sessions: buildRecentTickTickSessions(subjects, today, nowIso, nowIstMin),
   };
 
   const preferredActive = ['gg-cs-os', 'gg-cs-dbms', 'gg-cs-coa', 'gg-cs-cn'];

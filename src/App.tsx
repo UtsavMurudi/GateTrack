@@ -933,7 +933,7 @@ export const App: React.FC = () => {
                 onNavigate={(tab) => setActiveTab(tab as NavKey)}
                 onToggleBlock={handleToggleBlock}
                 onCapacityChange={async (minutes) => {
-                  await handleUpdateSettings({ weekdayCapacityMinutes: minutes });
+                  return handleUpdateSettings({ weekdayCapacityMinutes: minutes });
                 }}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}
@@ -972,7 +972,7 @@ export const App: React.FC = () => {
                 onUpdateBlockConfidence={handleUpdateBlockConfidence}
                 onToggleLock={handleToggleLock}
                 onUpdateSettings={async (patch) => {
-                  await handleUpdateSettings(patch);
+                  return handleUpdateSettings(patch);
                 }}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onRefresh={loadBootstrap}
@@ -1049,7 +1049,7 @@ export const App: React.FC = () => {
                 settings={data.settings}
                 ticktickStatus={data.ticktickStatus}
                 onUpdateSettings={async (patch) => {
-                  await handleUpdateSettings(patch);
+                  return handleUpdateSettings(patch);
                 }}
                 onRefreshBootstrap={loadBootstrap}
                 onOpenSettings={() => setActiveTab('settings')}

@@ -180,7 +180,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={busy ? () => {} : onClose}
       code="END-OF-DAY ROLLOVER"
       title="Close Day & Update Pace EWMA"
       status="amber"
@@ -201,7 +201,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
                 Undo Close / Reopen Day
               </ActionButton>
             )}
-            <ActionButton variant="ghost" size="sm" onClick={onClose}>
+            <ActionButton variant="ghost" size="sm" disabled={busy} onClick={onClose}>
               Cancel
             </ActionButton>
             <ActionButton

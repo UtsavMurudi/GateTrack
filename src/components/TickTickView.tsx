@@ -26,7 +26,7 @@ export interface TickTickViewProps {
   subjects: Subject[];
   settings: AppSettings;
   ticktickStatus?: TickTickStatus;
-  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onRefreshBootstrap: () => Promise<void>;
   onOpenSettings?: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
@@ -131,6 +131,8 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
     void onUpdateSettings({
       dailyEffortTargetMinutes: minutes,
       weeklyEffortTargetMinutes: minutes * 7,
+    }).then((ok) => {
+      if (ok === false) setDraftTargetMin(settings.dailyEffortTargetMinutes || 240);
     });
   };
   const sessions = (focus?.sessions ?? []).filter((s) => s.type === 1);

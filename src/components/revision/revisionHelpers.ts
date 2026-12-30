@@ -94,16 +94,57 @@ export function passRuleLabel(rule: GateGrindSavedList['showOnPass']): string {
   return '3rd+ pass';
 }
 
+const LIST_GENERIC_WORDS = new Set([
+  'all', 'and', 'cases', 'chapter', 'chapters', 'do', 'edge', 'for', 'high',
+  'important', 'list', 'mixed', 'must', 'notes', 'of', 'pass', 'passes',
+  'practice', 'pyq', 'pyqs', 'questions', 'revise', 'revision', 'saved',
+  'sprint', 'test', 'tests', 'the', 'topic', 'topics', 'tricky', 'yield',
+]);
+
+function extractTopicTokens(text: string, exclude: Set<string>): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !LIST_GENERIC_WORDS.has(w) && !exclude.has(w));
+}
+
 export function listsForRevisionRow(
   row: EnrichedRevisionRow,
   snapshot?: GateGrindProgressSnapshot,
 ): GateGrindSavedList[] {
   if (!snapshot?.lists?.length) return [];
   const rowSubjNorm = normMatch(row.subjectName);
+  const subjTokens = new Set<string>(
+    (row.subjectName ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean),
+  );
+  // Also ignore subject acronyms derived from subjectName initials (e.g., "Engineering Mathematics" -> "em")
+  const initials = (row.subjectName ?? '')
+    .split(/\s+/)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toLowerCase();
+  if (initials) subjTokens.add(initials);
+  const chapterTokens = new Set(extractTopicTokens(row.chapterTitle, subjTokens));
+
   return snapshot.lists.filter((list) => {
     if (!passRuleApplies(list.showOnPass, row.stageIndex)) return false;
-    if (list.subjectId && list.subjectId === row.subjectId) return true;
-    if (rowSubjNorm && list.subjectName && normMatch(list.subjectName) === rowSubjNorm) return true;
-    return false;
+    const subjectMatches =
+      (Boolean(list.subjectId) && list.subjectId === row.subjectId) ||
+      (Boolean(rowSubjNorm) && Boolean(list.subjectName) && normMatch(list.subjectName!) === rowSubjNorm);
+    if (!subjectMatches) return false;
+    // Also exclude list-specific prefixes like "ALGO", "DBMS", "COA" when deriving tokens
+    const listSubjTokens = new Set(subjTokens);
+    const firstWord = list.name.trim().split(/\s+/)[0] ?? '';
+    if (/^[A-Z]{2,5}$/.test(firstWord)) listSubjTokens.add(firstWord.toLowerCase());
+    // If the list name carries topic-specific words beyond the subject name,
+    // require at least one overlap with this chapter so unrelated lists don't leak across chapters.
+    const listTokens = extractTopicTokens(list.name, listSubjTokens);
+    if (listTokens.length === 0) return true;
+    return listTokens.some((tok) => chapterTokens.has(tok));
   });
 }

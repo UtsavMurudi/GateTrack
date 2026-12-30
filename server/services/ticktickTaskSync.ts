@@ -538,6 +538,13 @@ async function runClearManagedTickTickTasks(
       return;
     }
     if (!token || !link.projectId) {
+      failed += 1;
+      failedKeys.add(link.identityKey);
+      errors.push(
+        !token
+          ? `${link.identityKey}: TickTick token is not configured.`
+          : `${link.identityKey}: Missing TickTick projectId.`,
+      );
       return;
     }
     try {

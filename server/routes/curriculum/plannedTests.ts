@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import type { PlannedTest } from '../../types.js';
-import { mutateDatabase } from '../../store.js';
+import { getTodayLocal, mutateDatabase } from '../../store.js';
 import {
   pruneBlocksFromUnclosedPlans,
+  recalculateFutureOnly,
   syncBlocksForEntity,
 } from '../../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../../services/validation.js';
@@ -119,6 +120,10 @@ curriculumPlannedTestsRouter.patch('/subjects/:subjectId/planned-tests/:testId',
           ...(body.actualMinutes !== undefined ? { actualMinutes: item.actualMinutes ?? null } : {}),
         },
       );
+    }
+    if (body.estimatedMinutes !== undefined || body.completed !== undefined) {
+      const today = getTodayLocal(db.settings.timezoneOffset);
+      recalculateFutureOnly(db, today, 13);
     }
     return item;
   });

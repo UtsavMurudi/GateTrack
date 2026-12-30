@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { BlockType, StudyClockRange, StudySession, TickTickStatus } from '../types.js';
 import { getDatabase, getDbEpoch, getTodayLocal, mutateDatabase } from '../store.js';
@@ -12,6 +12,7 @@ import {
   fetchTickTickFocusRecords,
   fetchTickTickProjects,
   mergeTickTickSessions,
+  normalizeOffset,
   readTickTickToken,
   toLocalDateString,
   writeTickTickToken,
@@ -72,8 +73,17 @@ ticktickRouter.post('/projects', async (req, res) => {
   }
   const rawName = (req.body as { name?: unknown } | undefined)?.name;
   const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim().slice(0, 80) : 'GateTrack';
+  const startEpoch = getDbEpoch();
   try {
     const project = await createTickTickProject(token, name);
+    if (getDbEpoch() !== startEpoch) {
+      res.status(409).json({
+        error: 'Workspace changed during TickTick project creation; project was not bound to the new workspace.',
+        project,
+        status: buildStatus(),
+      });
+      return;
+    }
     mutateDatabase((db) => {
       const prev = db.settings.ticktickTaskSync ?? {
         enabled: false,
@@ -113,6 +123,11 @@ ticktickRouter.post('/sync-tasks', async (_req, res) => {
 });
 
 ticktickRouter.post('/sync-tasks/clear', async (_req, res) => {
+  const token = readTickTickToken();
+  if (!token) {
+    res.status(400).json({ error: 'TickTick Personal API token is not configured.' });
+    return;
+  }
   try {
     const result = await clearManagedTickTickTasks();
     res.json({ result, status: buildStatus() });
@@ -130,6 +145,7 @@ ticktickRouter.post('/token', (req, res) => {
     return;
   }
   writeTickTickToken(token);
+  syncedWindowAt.clear();
   // Intentionally NEVER echo back the token value
   res.json({ ok: true, status: buildStatus() });
 });
@@ -157,7 +173,9 @@ ticktickRouter.get('/focus', async (req, res) => {
 
   // Only call live API on explicit refresh or when this date window is empty/stale (> 5 min)
   const fromDate = addDays(date, -6);
-  const windowKey = `${fromDate}:${date}`;
+  const tzOffset = normalizeOffset(db.settings.timezoneOffset);
+  const tokenFingerprint = createHash('sha256').update(token).digest('hex').slice(0, 12);
+  const windowKey = `${tokenFingerprint}:${tzOffset}:${fromDate}:${date}`;
   const lastMs = db.ticktickCache.lastSyncedAt ? Date.parse(db.ticktickCache.lastSyncedAt) : 0;
   const nowMs = Date.now();
   const startEpoch = getDbEpoch();

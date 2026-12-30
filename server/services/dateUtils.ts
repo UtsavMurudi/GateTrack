@@ -1,14 +1,17 @@
-export function normalizeOffset(offset: string | undefined): string {
-  if (!offset) return '+0530';
+export function isValidTimezoneOffset(offset: unknown): offset is string {
+  if (typeof offset !== 'string') return false;
   const clean = offset.replace(':', '').trim();
-  if (/^[+-]\d{4}$/.test(clean)) {
-    const sign = clean[0] === '-' ? -1 : 1;
-    const hours = Number(clean.slice(1, 3));
-    const mins = Number(clean.slice(3, 5));
-    const total = sign * (hours * 60 + mins);
-    if (mins < 60 && total >= -12 * 60 && total <= 14 * 60) {
-      return clean;
-    }
+  if (!/^[+-]\d{4}$/.test(clean)) return false;
+  const sign = clean[0] === '-' ? -1 : 1;
+  const hours = Number(clean.slice(1, 3));
+  const mins = Number(clean.slice(3, 5));
+  const total = sign * (hours * 60 + mins);
+  return mins < 60 && total >= -12 * 60 && total <= 14 * 60;
+}
+
+export function normalizeOffset(offset: string | undefined): string {
+  if (isValidTimezoneOffset(offset)) {
+    return offset.replace(':', '').trim();
   }
   return '+0530';
 }

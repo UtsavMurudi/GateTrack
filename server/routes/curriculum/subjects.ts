@@ -4,13 +4,16 @@ import { getDatabase, getTodayLocal, mutateDatabase } from '../../store.js';
 import { deriveSubjectCode } from '../../services/subjectMatch.js';
 import { computeOverallMastery } from '../../services/mastery.js';
 import {
+  getSectionChapters,
   getSubjectTargetMinutes,
   rebalanceSubjectDurations,
 } from '../../services/plannerImport.js';
 import {
   pruneBlocksFromUnclosedPlans,
   recalculateFutureOnly,
+  syncBlocksForEntity,
 } from '../../services/scheduler.js';
+import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
 import { cleanTrimmedString, parseFiniteFloat, parseFiniteInt } from '../../services/validation.js';
 import { ACCENTS, SOURCE_KINDS, SWITCH_MODES, id, validateHttpUrl } from './shared.js';
 
@@ -258,11 +261,8 @@ curriculumSubjectsRouter.post('/subjects/:subjectId/rebalance', (req, res) => {
     return;
   }
   const sections = existing.planSections ?? [];
-  const chapterById = new Map(existing.chapters.map((chapter) => [chapter.id, chapter]));
   const lectures = sections.flatMap((section) =>
-    [...new Set(section.chapterIds)].flatMap(
-      (chapterId) => chapterById.get(chapterId)?.lectures ?? [],
-    ),
+    getSectionChapters(existing, section.id).flatMap((chapter) => chapter.lectures),
   );
   const incompleteLectures = lectures.filter((lecture) => !lecture.completed).length;
   const completedLectures = lectures.length - incompleteLectures;
@@ -281,12 +281,24 @@ curriculumSubjectsRouter.post('/subjects/:subjectId/rebalance', (req, res) => {
 
   const result = mutateDatabase((dbMut) => {
     const subj = dbMut.subjects.find((s) => s.id === req.params.subjectId)!;
+    const prevDurations = new Map<string, number>();
+    for (const ch of subj.chapters) {
+      for (const lec of ch.lectures) prevDurations.set(lec.id, lec.durationMinutes);
+    }
     subj.targetLectureMinutes = getSubjectTargetMinutes(subj);
     const outcome = rebalanceSubjectDurations(subj, { markOverride: true, updateTimestamp: true });
+    for (const ch of subj.chapters) {
+      for (const lec of ch.lectures) {
+        if (prevDurations.get(lec.id) !== lec.durationMinutes) {
+          syncBlocksForEntity(dbMut, { lectureId: lec.id }, { plannedMinutes: lec.durationMinutes });
+        }
+      }
+    }
     const today = getTodayLocal(dbMut.settings.timezoneOffset);
     recalculateFutureOnly(dbMut, today, 13);
     return { subject: subj, ...outcome };
   });
+  scheduleTickTickTaskSync('curriculum_rebalance');
   res.json(result);
 });
 
@@ -302,6 +314,12 @@ curriculumSubjectsRouter.delete('/subjects/:subjectId', (req, res) => {
         sess.subjectId = undefined;
         sess.manualAssignment = false;
         sess.autoMatchedBy = undefined;
+      }
+    }
+    for (const sess of db.studySessions ?? []) {
+      if (sess.subjectId === removedId) {
+        sess.subjectId = undefined;
+        sess.subjectCode = undefined;
       }
     }
     if (db.gateGrindSnapshot) {
@@ -335,5 +353,6 @@ curriculumSubjectsRouter.delete('/subjects/:subjectId', (req, res) => {
     res.status(404).json({ error: 'Subject not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_subject_delete');
   res.json({ deleted: true });
 });

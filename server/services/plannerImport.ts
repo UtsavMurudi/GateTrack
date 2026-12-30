@@ -148,6 +148,10 @@ function findSectionHandler(
   return { section, chapters };
 }
 
+export function getSectionChapters(subject: Subject, sectionId: string): Chapter[] {
+  return findSectionHandler(subject, sectionId).chapters;
+}
+
 /**
  * Allocates each plan section's target hours evenly across its class sessions.
  * Completed lectures stay fixed; remaining minutes are spread across incomplete sessions.

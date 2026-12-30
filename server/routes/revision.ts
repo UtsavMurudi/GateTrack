@@ -14,7 +14,12 @@ import {
   sortRevisionsByUrgency,
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
-import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
+import {
+  computeBlockEffectiveAdjustedMinutes,
+  pruneBlocksFromUnclosedPlans,
+  recalculateFutureOnly,
+  recomputeDayTotals,
+} from '../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 
@@ -179,6 +184,7 @@ revisionRouter.post('/:id/review', (req, res) => {
       }
       if (planChanged) recomputeDayTotals(plan);
     }
+    recalculateFutureOnly(db, localToday, 13);
 
     const transitionSummary =
       parsedOverrideStage !== undefined
@@ -393,12 +399,16 @@ revisionRouter.delete('/:id', (req, res) => {
       const ch = subj?.chapters.find((c) => c.id === removed.chapterId);
       if (ch) ch.autoAddedToRevision = false;
     }
+    pruneBlocksFromUnclosedPlans(db, (b) => b.revisionId === req.params.id);
+    const today = getTodayLocal(db.settings.timezoneOffset);
+    recalculateFutureOnly(db, today, 13);
     return true;
   });
   if (!deleted) {
     res.status(404).json({ error: 'Revision row not found.' });
     return;
   }
+  scheduleTickTickTaskSync('revision_delete');
   res.json({ deleted: true });
 });
 

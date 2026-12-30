@@ -156,7 +156,7 @@ export function addManualBlockToDate(
   input: ManualBlockInput,
 ): { plan: DayPlan; block: ScheduledBlock } {
   const paceFactor = clampPaceFactor(db.meta.currentPaceFactor || 1.0);
-  const existingPlan = db.timetable[date];
+  const existingPlan = Object.hasOwn(db.timetable, date) ? db.timetable[date] : undefined;
   const plan: DayPlan = existingPlan ?? {
     date,
     frozen: false,

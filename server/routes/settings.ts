@@ -11,6 +11,7 @@ import {
 } from '../store.js';
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
+import { isValidTimezoneOffset } from '../services/dateUtils.js';
 import { normalizeOffset } from '../services/ticktick.js';
 import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 import {
@@ -92,6 +93,12 @@ settingsRouter.patch('/', (req, res) => {
     res.status(400).json({ error: 'examDate must be a valid YYYY-MM-DD date.' });
     return;
   }
+  if (body.timezoneOffset !== undefined && !isValidTimezoneOffset(body.timezoneOffset)) {
+    res.status(400).json({
+      error: 'timezoneOffset must be a valid UTC offset between -12:00 and +14:00.',
+    });
+    return;
+  }
 
   if (body.ticktickTaskSync !== undefined) {
     if (
@@ -122,7 +129,15 @@ settingsRouter.patch('/', (req, res) => {
       db.settings.examDate = body.examDate;
     }
     if (typeof body.timezoneOffset === 'string') {
-      db.settings.timezoneOffset = normalizeOffset(body.timezoneOffset);
+      const prevToday = getTodayLocal(db.settings.timezoneOffset);
+      const nextOffset = normalizeOffset(body.timezoneOffset);
+      if (nextOffset !== db.settings.timezoneOffset) {
+        db.settings.timezoneOffset = nextOffset;
+        shouldSyncTickTickTasks = true;
+        if (getTodayLocal(nextOffset) !== prevToday) {
+          shouldRecalcFuture = true;
+        }
+      }
     }
     const recalcKeys = new Set<keyof AppSettings>([
       'weekdayCapacityMinutes',

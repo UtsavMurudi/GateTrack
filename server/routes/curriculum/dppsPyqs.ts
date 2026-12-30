@@ -131,7 +131,7 @@ curriculumDppsPyqsRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) =>
         },
       );
     }
-    if (parsedMin !== undefined) {
+    if (parsedMin !== undefined || body.completed !== undefined) {
       const today = getTodayLocal(db.settings.timezoneOffset);
       recalculateFutureOnly(db, today, 13);
     }
@@ -203,12 +203,14 @@ curriculumDppsPyqsRouter.post('/subjects/:subjectId/pyqs', (req, res) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     if (!subj) return null;
     const logDate = date || getTodayLocal(db.settings.timezoneOffset);
-    subj.pyqSolved = Math.max(0, subj.pyqSolved + delta);
+    const nextSolved = Math.max(0, subj.pyqSolved + delta);
+    const appliedDelta = nextSolved - subj.pyqSolved;
+    subj.pyqSolved = nextSolved;
     const log = {
       id: id('pyq'),
       subjectId: subj.id,
       date: logDate,
-      count: delta,
+      count: appliedDelta,
       correctCount: parsedCorrect,
       minutesSpent: parsedMinutes,
       source: 'manual' as const,

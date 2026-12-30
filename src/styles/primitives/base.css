@@ -130,7 +130,7 @@ html {
 .text-amber { color: var(--status-warning); }
 .text-olive { color: var(--status-positive); }
 .text-cobalt { color: var(--accent-ink, var(--accent-primary)); }
-.text-red { color: var(--status-negative); }
+.text-red { color: var(--status-negative-ink, var(--status-negative)); }
 
 .section-label,
 .section-label-muted {
@@ -204,7 +204,7 @@ html {
 
 .surface-card-code {
   font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;

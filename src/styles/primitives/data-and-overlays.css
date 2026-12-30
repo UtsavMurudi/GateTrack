@@ -492,8 +492,177 @@
 
 
 /* =========================================================================
-   GITHUB-STYLE ACTIVITY HEATMAP — SHINY METALLIC FOIL EDITION
+   YEARLY STUDY HEATMAP — FLAT HUE-SHIFTED PALETTES (NO FOIL / NO MISSED)
    ========================================================================= */
+.gh-heatmap-panel {
+  --hm-0: #191716;
+  --hm-border-0: rgba(255, 255, 255, 0.04);
+  --hm-1: #632f10;
+  --hm-2: #a8440e;
+  --hm-3: #d97706;
+  --hm-4: #f59e0b;
+  --hm-5: #fbbf24;
+  --hm-6: #fde047;
+  --hm-7: #fef08a;
+  --hm-ring: #fbbf24;
+}
+.gh-heatmap-panel[data-heatmap-palette="github"] {
+  --hm-0: #161b22;
+  --hm-1: #115232;
+  --hm-2: #007336;
+  --hm-3: #1a8f3d;
+  --hm-4: #26a641;
+  --hm-5: #39d353;
+  --hm-6: #6be07f;
+  --hm-7: #b4f5a8;
+  --hm-ring: #39d353;
+}
+.gh-heatmap-panel[data-heatmap-palette="cobalt"] {
+  --hm-0: #15181d;
+  --hm-1: #203668;
+  --hm-2: #1e4ab8;
+  --hm-3: #2563eb;
+  --hm-4: #3b82f6;
+  --hm-5: #60a5fa;
+  --hm-6: #38bdf8;
+  --hm-7: #a5f3fc;
+  --hm-ring: #60a5fa;
+}
+.gh-heatmap-panel[data-heatmap-palette="mint"] {
+  --hm-0: #141a18;
+  --hm-1: #113836;
+  --hm-2: #0f766e;
+  --hm-3: #059669;
+  --hm-4: #10b981;
+  --hm-5: #34d399;
+  --hm-6: #6ee7b7;
+  --hm-7: #bef264;
+  --hm-ring: #34d399;
+}
+.gh-heatmap-panel[data-heatmap-palette="orchid"] {
+  --hm-0: #19161b;
+  --hm-1: #2e1a47;
+  --hm-2: #6d28d9;
+  --hm-3: #9333ea;
+  --hm-4: #c084fc;
+  --hm-5: #f472b6;
+  --hm-6: #fb7185;
+  --hm-7: #fdba74;
+  --hm-ring: #f472b6;
+}
+.gh-heatmap-panel[data-heatmap-palette="mono"] {
+  --hm-0: #17181b;
+  --hm-1: #272a30;
+  --hm-2: #3f4652;
+  --hm-3: #5c6675;
+  --hm-4: #7f8b9c;
+  --hm-5: #a8b3c2;
+  --hm-6: #d4dce6;
+  --hm-7: #f8fafc;
+  --hm-ring: #d4dce6;
+}
+
+/* Light mode — composed flat ramps over #fafafa */
+[data-theme="light"] .gh-heatmap-panel {
+  --hm-0: #f1f0ec;
+  --hm-border-0: rgba(0, 0, 0, 0.05);
+  --hm-1: #fef3c7;
+  --hm-2: #fcd34d;
+  --hm-3: #f59e0b;
+  --hm-4: #d97706;
+  --hm-5: #b45309;
+  --hm-6: #9a3412;
+  --hm-7: #7c2d12;
+  --hm-ring: #b45309;
+}
+[data-theme="light"] .gh-heatmap-panel[data-heatmap-palette="github"] {
+  --hm-0: #edf1f0;
+  --hm-1: #cdf2d6;
+  --hm-2: #9be9a8;
+  --hm-3: #57d174;
+  --hm-4: #30a14e;
+  --hm-5: #26853f;
+  --hm-6: #216e39;
+  --hm-7: #144625;
+  --hm-ring: #216e39;
+}
+[data-theme="light"] .gh-heatmap-panel[data-heatmap-palette="cobalt"] {
+  --hm-0: #eef1f5;
+  --hm-1: #dbeafe;
+  --hm-2: #93c5fd;
+  --hm-3: #3b82f6;
+  --hm-4: #2563eb;
+  --hm-5: #1d4ed8;
+  --hm-6: #1e3a8a;
+  --hm-7: #0f2557;
+  --hm-ring: #2563eb;
+}
+[data-theme="light"] .gh-heatmap-panel[data-heatmap-palette="mint"] {
+  --hm-0: #eef2f0;
+  --hm-1: #ccfbf1;
+  --hm-2: #5eead4;
+  --hm-3: #10b981;
+  --hm-4: #059669;
+  --hm-5: #047857;
+  --hm-6: #065f46;
+  --hm-7: #064e3b;
+  --hm-ring: #059669;
+}
+[data-theme="light"] .gh-heatmap-panel[data-heatmap-palette="orchid"] {
+  --hm-0: #f2f0f3;
+  --hm-1: #f3e8ff;
+  --hm-2: #d8b4fe;
+  --hm-3: #a855f7;
+  --hm-4: #7e22ce;
+  --hm-5: #be185d;
+  --hm-6: #9f1239;
+  --hm-7: #4c1d95;
+  --hm-ring: #7e22ce;
+}
+[data-theme="light"] .gh-heatmap-panel[data-heatmap-palette="mono"] {
+  --hm-0: #f0f1f3;
+  --hm-1: #dfe3e8;
+  --hm-2: #c0c7d1;
+  --hm-3: #97a2b0;
+  --hm-4: #6e7988;
+  --hm-5: #4d5663;
+  --hm-6: #2e343e;
+  --hm-7: #111418;
+  --hm-ring: #2e343e;
+}
+
+/* Compact header swatch switcher */
+.gh-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gh-swatch {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0;
+  cursor: pointer;
+  background: var(--swatch-color);
+  transition: transform 110ms ease, outline-color 110ms ease;
+}
+[data-theme="light"] .gh-swatch {
+  border-color: rgba(0, 0, 0, 0.16);
+}
+.gh-swatch:hover {
+  transform: scale(1.1);
+}
+.gh-swatch.is-active {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+.gh-swatch:focus-visible {
+  outline: 2px solid var(--sky-pop, #60a5fa);
+  outline-offset: 2px;
+}
+
 .gh-heatmap-scroll {
   width: 100%;
   overflow-x: auto;
@@ -583,42 +752,6 @@
 }
 .gh-legend:hover { transform: none; filter: none; }
 
-/* Diagonal hatch on missed tiles so penalty is distinct without relying on color alone */
-.foil-penalty::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 2px,
-    rgba(255, 255, 255, 0.28) 2px,
-    rgba(255, 255, 255, 0.28) 3px
-  );
-}
-
-/* Selective / Earned Foil specular glint — dark mode ONLY on high overachievement tiers (+3, +4, +5+) */
-.foil-lvl-5::after,
-.foil-lvl-6::after,
-.foil-lvl-7::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    125deg,
-    rgba(255, 255, 255, 0) 20%,
-    rgba(255, 255, 255, 0.42) 45%,
-    rgba(255, 255, 255, 0.06) 60%,
-    rgba(255, 255, 255, 0.22) 78%,
-    rgba(255, 255, 255, 0) 95%
-  );
-  background-size: 220% 220%;
-  background-position: 0% 0%;
-  transition: background-position 260ms ease;
-}
-
 .gh-cell:hover {
   transform: scale(1.16);
   z-index: 2;
@@ -627,49 +760,30 @@
 .gh-cell:focus-visible {
   transform: scale(1.16);
   z-index: 2;
-  outline: 1.5px solid color-mix(in srgb, var(--text-primary) 50%, transparent);
+  outline: 1.5px solid color-mix(in srgb, var(--text-primary) 60%, transparent);
   outline-offset: 1px;
 }
-.gh-cell:hover::after,
-.gh-cell:focus-visible::after {
-  background-position: 100% 100%;
-}
 
-/* Steel Sky 8-level gradient ramp (Dark mode: deep slate -> action blue -> sky -> mint ice) */
 .foil-lvl-0 {
-  background: #141920;
-  box-shadow: inset 0 0 0 1px rgba(240, 246, 252, 0.05);
+  background: var(--hm-0);
+  box-shadow: inset 0 0 0 1px var(--hm-border-0);
 }
-.foil-penalty {
-  background: linear-gradient(135deg, #64212a 0%, #8c2d35 100%);
-}
-.foil-lvl-1 {
-  background: linear-gradient(135deg, #1b324e 0%, #234164 100%);
-}
-.foil-lvl-2 {
-  background: linear-gradient(135deg, #1d4070 0%, #21569f 100%);
-}
-.foil-lvl-3 {
-  background: linear-gradient(135deg, #21569f 0%, #3474c7 100%);
-}
-.foil-lvl-4 {
-  background: linear-gradient(135deg, #3274c9 0%, #60a5fa 100%);
-}
-.foil-lvl-5 {
-  background: linear-gradient(135deg, #38bdf8 0%, #7dd3fc 58%, #bae6fd 100%);
-}
-.foil-lvl-6 {
-  background: linear-gradient(135deg, #60a5fa 0%, #86efac 100%);
-}
-.foil-lvl-7 {
-  background: linear-gradient(135deg, #7dd3fc 0%, #c4f5c8 55%, #f0fdf4 100%);
-}
+.foil-lvl-1 { background: var(--hm-1); }
+.foil-lvl-2 { background: var(--hm-2); }
+.foil-lvl-3 { background: var(--hm-3); }
+.foil-lvl-4 { background: var(--hm-4); }
+.foil-lvl-5 { background: var(--hm-5); }
+.foil-lvl-6 { background: var(--hm-6); }
+.foil-lvl-7 { background: var(--hm-7); }
+
 .gh-today {
   outline: 1.5px solid var(--text-primary);
   outline-offset: 1px;
 }
 .gh-cell.gh-future {
-  opacity: 0.45;
+  opacity: 0.42;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hm-border-0);
 }
 .gh-cell.gh-future:hover,
 .gh-cell.gh-future:focus-visible,
@@ -677,62 +791,17 @@
   opacity: 0.85;
 }
 .gh-selected {
-  outline: 2px solid var(--sky-pop, #60a5fa);
+  outline: 2px solid var(--hm-ring);
   outline-offset: 1px;
 }
 
-/* Light mode — Steel Sky parity with NO foil effect */
-[data-theme="light"] .foil-lvl-5::after,
-[data-theme="light"] .foil-lvl-6::after,
-[data-theme="light"] .foil-lvl-7::after {
-  display: none;
-}
-[data-theme="light"] .foil-penalty::before {
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.22) 2px,
-    rgba(0, 0, 0, 0.22) 3px
-  );
-}
-[data-theme="light"] .foil-lvl-0 {
-  background: #eef2f6;
-  box-shadow: inset 0 0 0 1px rgba(27, 31, 36, 0.05);
-}
-[data-theme="light"] .foil-penalty {
-  background: linear-gradient(135deg, #f3b8bc 0%, #e99a98 100%);
-}
-[data-theme="light"] .foil-lvl-1 {
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-}
-[data-theme="light"] .foil-lvl-2 {
-  background: linear-gradient(135deg, #93c5fd 0%, #60a5fa 100%);
-}
-[data-theme="light"] .foil-lvl-3 {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-}
-[data-theme="light"] .foil-lvl-4 {
-  background: linear-gradient(135deg, #21569f 0%, #1d4ed8 100%);
-}
-[data-theme="light"] .foil-lvl-5 {
-  background: linear-gradient(135deg, #1e40af 0%, #1e3a8a 100%);
-}
-[data-theme="light"] .foil-lvl-6 {
-  background: linear-gradient(135deg, #172554 0%, #0e7490 100%);
-}
-[data-theme="light"] .foil-lvl-7 {
-  background: linear-gradient(135deg, #0f172a 0%, #1e40af 52%, #0d9488 100%);
-}
 [data-theme="light"] .gh-cell:hover {
   filter: brightness(0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gh-cell,
-  .foil-lvl-5::after,
-  .foil-lvl-6::after,
-  .foil-lvl-7::after {
+  .gh-swatch {
     transition: none;
   }
 }

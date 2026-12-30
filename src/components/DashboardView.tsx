@@ -189,7 +189,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     {
       done: setupChecklist.hasCompletedBlock,
       title: 'Complete Your First Study Block',
-      desc: 'Check off one lecture or DPP to start EWMA pace and earned-foil heatmap tracking.',
+      desc: 'Check off one lecture or DPP to start EWMA pace and study heatmap tracking.',
       actionLabel: 'Go to Today',
       onClick: () => onNavigate('timetable'),
     },

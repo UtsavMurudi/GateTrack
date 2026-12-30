@@ -86,11 +86,11 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
   {
     id: 'dashboard-overview',
     title: 'Dashboard, Heatmap & Momentum',
-    summary: 'Readiness rings, corkboard sprint launchers, earned-foil activity graph, and Next Wins.',
+    summary: 'Readiness rings, corkboard sprint launchers, study heatmap, and Next Wins.',
     category: 'Getting Started',
     tab: 'dashboard',
     durationLabel: '~1 min',
-    keywords: ['dashboard', 'rings', 'mastery', 'effort', 'corkboard', 'heatmap', 'study heatmap', 'earned foil', 'done today', 'next wins'],
+    keywords: ['dashboard', 'rings', 'mastery', 'effort', 'corkboard', 'heatmap', 'study heatmap', 'done today', 'next wins'],
     steps: [
       {
         id: 'dash-hero',
@@ -131,8 +131,8 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         id: 'dash-heatmap',
         tab: 'dashboard',
         target: 'dash-heatmap',
-        title: 'Earned-Foil Study Heatmap',
-        description: 'Calendar-year study heatmap (Jan 1–Dec 31, resetting every new year) with Base and +1 to +5+ overachievement tiers, plus hatched penalty tiles if planned blocks were missed on a past or closed day.',
+        title: 'Study Heatmap',
+        description: 'Calendar-year study heatmap (Jan 1–Dec 31, resetting every new year) with flat hue-shifted palettes, a quick color switcher, and Base plus +1 to +5+ overachievement tiers.',
         action: 'Click any tile to inspect that exact day’s lectures, DPPs, PYQs, revisions, and stopwatch minutes.',
         emptyNote: 'Appears once bootstrap activity data loads.',
       },

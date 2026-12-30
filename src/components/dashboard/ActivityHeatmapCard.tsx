@@ -176,7 +176,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   return (
     <SurfaceCard
       className="col-span-12"
-      code="STUDY CALENDAR · EARNED FOIL"
+      code="STUDY HEATMAP · EARNED FOIL"
       title={`${totalActions} ${totalActions === 1 ? 'study activity' : 'study activities'}${displayYear ? ` in ${displayYear}` : ''}`}
       status={totalActiveDays > 0 ? 'olive' : 'cobalt'}
       titleBadge={
@@ -188,7 +188,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
       <PanelFrame padding="md" className="flex-col gap-3">
         <div className="mobile-swipe-hint">Swipe calendar →</div>
         <div className="gh-heatmap-scroll">
-          <div className="gh-heatmap-outer" role="region" aria-label={`${displayYear ? `${displayYear} ` : ''}study calendar heatmap`}>
+          <div className="gh-heatmap-outer" role="region" aria-label={`${displayYear ? `${displayYear} ` : ''}study heatmap`}>
             {/* Top month labels row */}
             <div className="gh-months-row" aria-hidden="true">
               <div className="gh-day-spacer" />

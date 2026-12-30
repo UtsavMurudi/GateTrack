@@ -1,5 +1,5 @@
-import type { SourceKind, SourceSwitchMode, SubjectPlanSection } from '@shared/types';
-import { pruneBlocksFromUnclosedPlans, recalculateFutureOnly, syncBlocksForEntity } from '@shared/services/scheduler';
+import type { DppItem, LedAccent, SourceKind, SourceSwitchMode, SubjectPlanSection } from '@shared/types';
+import { ensureTimetableInitialized, pruneBlocksFromUnclosedPlans, recalculateFutureOnly, syncBlocksForEntity } from '@shared/services/scheduler';
 import { getSubjectTargetMinutes, rebalanceSubjectDurations } from '@shared/services/plannerImport';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
 import { maybeAutoAddChapterToRevision } from '@shared/services/spacedRepetition';
@@ -13,6 +13,21 @@ import {
   matchPath,
   NOT_HANDLED,
 } from './shared';
+
+const ACCENTS: LedAccent[] = ['amber', 'olive', 'cobalt', 'red'];
+
+function dedupeValidChapterIds(raw: unknown, validIds: Set<string>): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const cid of raw) {
+    if (typeof cid === 'string' && validIds.has(cid) && !seen.has(cid)) {
+      seen.add(cid);
+      result.push(cid);
+    }
+  }
+  return result;
+}
 
 export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext): unknown {
   if (method === 'GET' && pathname === '/curriculum') {
@@ -42,15 +57,24 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   let params = matchPath('/curriculum/subjects/:subjectId', pathname);
   if (params && method === 'PATCH') {
+    const pyqTarget = b.pyqTarget !== undefined ? parseFiniteInt(b.pyqTarget, 0) : undefined;
+    const pyqSolved = b.pyqSolved !== undefined ? parseFiniteInt(b.pyqSolved, 0) : undefined;
+    const pyqAccuracyPct =
+      b.pyqAccuracyPct !== undefined ? parseFiniteFloat(b.pyqAccuracyPct, 0, 100) : undefined;
+    if (pyqTarget === null || pyqSolved === null || pyqAccuracyPct === null) {
+      throw new DemoHttpError('Numeric subject fields must be valid finite numbers.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
       if (typeof b.name === 'string' && b.name.trim()) subj.name = b.name.trim();
       if (typeof b.code === 'string' && b.code.trim()) subj.code = b.code.trim().toUpperCase();
-      if (b.accent) subj.accent = b.accent as typeof subj.accent;
-      if (b.pyqTarget !== undefined) subj.pyqTarget = Math.max(0, Math.round(Number(b.pyqTarget)));
-      if (b.pyqSolved !== undefined) subj.pyqSolved = Math.max(0, Math.round(Number(b.pyqSolved)));
-      if (b.pyqAccuracyPct !== undefined) subj.pyqAccuracyPct = Number(b.pyqAccuracyPct);
+      if (typeof b.accent === 'string' && ACCENTS.includes(b.accent as LedAccent)) {
+        subj.accent = b.accent as LedAccent;
+      }
+      if (pyqTarget !== undefined) subj.pyqTarget = pyqTarget;
+      if (pyqSolved !== undefined) subj.pyqSolved = pyqSolved;
+      if (pyqAccuracyPct !== undefined) subj.pyqAccuracyPct = pyqAccuracyPct;
       return { subject: subj, ...buildCurriculumSummary() };
     });
   }
@@ -152,6 +176,12 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     }>;
     const parsedHoursByIndex: Array<number | undefined> = [];
     for (const incoming of incomingSections) {
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        throw new DemoHttpError('Each section must be an object.', 400);
+      }
+      if (incoming.id !== undefined && typeof incoming.id !== 'string') {
+        throw new DemoHttpError('section id must be a string.', 400);
+      }
       if (incoming.targetHours !== undefined) {
         const parsed = parseFiniteFloat(incoming.targetHours, 0, 2000, false);
         if (parsed === null) {
@@ -166,28 +196,24 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
       const subj = db.subjects.find((s) => s.id === subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
       const sections: SubjectPlanSection[] = Array.isArray(subj.planSections) ? [...subj.planSections] : [];
+      const validChapterIds = new Set(subj.chapters.map((c) => c.id));
       for (let i = 0; i < incomingSections.length; i += 1) {
         const incoming = incomingSections[i];
+        const cleanId = cleanTrimmedString(incoming.id);
         const parsedHours = parsedHoursByIndex[i];
-        const existing = incoming.id ? sections.find((s) => s.id === incoming.id) : undefined;
+        const existing = cleanId ? sections.find((s) => s.id === cleanId) : undefined;
         if (existing) {
           const cleanLabel = cleanTrimmedString(incoming.label);
           if (cleanLabel) existing.label = cleanLabel;
           if (parsedHours !== undefined) existing.targetHours = Math.round(parsedHours * 100) / 100;
           if (incoming.sourceFile !== undefined) existing.sourceFile = cleanTrimmedString(incoming.sourceFile);
           if (Array.isArray(incoming.chapterIds)) {
-            existing.chapterIds = incoming.chapterIds.filter(
-              (cid): cid is string => typeof cid === 'string' && subj.chapters.some((c) => c.id === cid),
-            );
+            existing.chapterIds = dedupeValidChapterIds(incoming.chapterIds, validChapterIds);
           }
-        } else if (incoming.id && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
-          const chapterIds = Array.isArray(incoming.chapterIds)
-            ? incoming.chapterIds.filter(
-                (cid): cid is string => typeof cid === 'string' && subj.chapters.some((c) => c.id === cid),
-              )
-            : [];
+        } else if (cleanId && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
+          const chapterIds = dedupeValidChapterIds(incoming.chapterIds, validChapterIds);
           sections.push({
-            id: incoming.id,
+            id: cleanId,
             label: cleanTrimmedString(incoming.label)!,
             targetHours: Math.round(parsedHours * 100) / 100,
             sourceFile: cleanTrimmedString(incoming.sourceFile),
@@ -280,19 +306,34 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   params = matchPath('/curriculum/subjects/:subjectId/chapters/:chapterId/lectures', pathname);
   if (params && method === 'POST') {
+    const cleanTitle = cleanTrimmedString(b.title);
+    if (!cleanTitle) {
+      throw new DemoHttpError('Lecture title is required.', 400);
+    }
+    const parsedDuration =
+      b.durationMinutes !== undefined ? parseFiniteInt(b.durationMinutes, 5) : 90;
+    if (parsedDuration === null) {
+      throw new DemoHttpError('durationMinutes must be a valid finite number.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       const ch = subj?.chapters.find((c) => c.id === params!.chapterId);
       if (!subj || !ch) throw new DemoHttpError('Chapter not found.', 404);
       const lecture = {
         id: `lec-${randomUUID().slice(0, 8)}`,
-        title: String(b.title ?? 'New Lecture').trim(),
+        title: cleanTitle,
         order: ch.lectures.length + 1,
-        durationMinutes: Math.max(10, Math.round(Number(b.durationMinutes ?? 60))),
+        durationMinutes: parsedDuration,
         completed: false,
+        notes: typeof b.notes === 'string' ? b.notes : undefined,
         source: 'manual' as const,
+        plannedDate: isValidIsoDate(b.plannedDate) ? b.plannedDate : undefined,
+        durationOverride: b.durationMinutes !== undefined ? true : undefined,
       };
       ch.lectures.push(lecture);
+      const today = getDemoTodayLocal(db.settings.timezoneOffset);
+      ensureTimetableInitialized(db, today, 14);
+      recalculateFutureOnly(db, today, 13);
       return { lecture, subject: subj, ...buildCurriculumSummary() };
     });
   }
@@ -390,18 +431,34 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   params = matchPath('/curriculum/subjects/:subjectId/dpps', pathname);
   if (params && method === 'POST') {
+    const cleanTitle = cleanTrimmedString(b.title);
+    if (!cleanTitle) {
+      throw new DemoHttpError('DPP title is required.', 400);
+    }
+    const parsedQ = b.questionCount !== undefined ? parseFiniteInt(b.questionCount, 1) : undefined;
+    const parsedMin = b.estimatedMinutes !== undefined ? parseFiniteInt(b.estimatedMinutes, 10) : undefined;
+    if (parsedQ === null || parsedMin === null) {
+      throw new DemoHttpError('DPP numeric fields must be valid finite numbers.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      const dpp = {
+      const dpp: DppItem = {
         id: `dpp-${randomUUID().slice(0, 8)}`,
         subjectId: subj.id,
-        title: String(b.title ?? 'New DPP').trim(),
-        estimatedMinutes: Math.max(10, Math.round(Number(b.estimatedMinutes ?? 45))),
+        chapterId: typeof b.chapterId === 'string' ? b.chapterId : undefined,
+        chapterTag: cleanTrimmedString(b.chapterTag),
+        title: cleanTitle,
+        questionCount: parsedQ,
+        estimatedMinutes: parsedMin ?? db.settings.dppDefaultMinutes,
         completed: false,
+        notes: typeof b.notes === 'string' ? b.notes : undefined,
         source: 'manual' as const,
+        plannedDate: isValidIsoDate(b.plannedDate) ? b.plannedDate : undefined,
+        syllabus: cleanTrimmedString(b.syllabus),
       };
       subj.dpps.push(dpp);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { dpp, subject: subj, ...buildCurriculumSummary() };
     });
   }

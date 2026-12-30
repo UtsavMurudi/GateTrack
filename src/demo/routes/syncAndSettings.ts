@@ -10,6 +10,7 @@ import { computeOverallMastery, normalizeWeights } from '@shared/services/master
 import { ensureTimetableInitialized, recalculateFutureOnly } from '@shared/services/scheduler';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
 import { applyGateGrindSync, previewGateGrindSync } from '@shared/services/syncDiff';
+import { validateGateGrindPayload } from '@shared/services/gateGrindPayload';
 import { parsePastedText } from '@shared/services/textParser';
 import { csvCell, sanitizeSpreadsheetCell } from '@shared/services/csv';
 import { mergeSubjectTemplate } from '@shared/services/subjectMatch';
@@ -355,9 +356,17 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
   if (method === 'POST' && pathname === '/sync/preview/gategrind') {
     const db = getDemoDatabase();
     const today = getDemoTodayLocal(db.settings.timezoneOffset);
-    const payload =
-      (b.payload as GateGrindSyncPayload | undefined) ??
-      (Array.isArray(b.subjects) ? (b as unknown as GateGrindSyncPayload) : buildSampleGateGrindPayload(db, today));
+    let payload: GateGrindSyncPayload;
+    if (b.payload !== undefined || Array.isArray(b.subjects)) {
+      const rawCandidate = b.payload !== undefined ? b.payload : b;
+      const validated = validateGateGrindPayload(rawCandidate);
+      if (!validated.ok) {
+        throw new DemoHttpError(validated.error, 400);
+      }
+      payload = validated.payload;
+    } else {
+      payload = buildSampleGateGrindPayload(db, today);
+    }
     const preview = previewGateGrindSync(db, payload);
     pendingDemoPreviews.set(preview.previewId, { preview, payload });
     return preview;
@@ -365,8 +374,13 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
   if (method === 'POST' && pathname === '/sync/apply/gategrind') {
     const req = b as SyncApplyRequest;
     const stored = req.previewId ? pendingDemoPreviews.get(req.previewId) : undefined;
-    const payload = req.payload ?? stored?.payload;
-    if (!payload) throw new DemoHttpError('Provide a previewId or payload to apply.', 400);
+    const rawPayload = req.payload ?? stored?.payload;
+    if (!rawPayload) throw new DemoHttpError('Provide a previewId or payload to apply.', 400);
+    const validated = validateGateGrindPayload(rawPayload);
+    if (!validated.ok) {
+      throw new DemoHttpError(validated.error, 400);
+    }
+    const payload = validated.payload;
     const res = mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const applied = applyGateGrindSync(db, payload, today, { overwritePyqSolved: Boolean(req.overwritePyqSolved) });

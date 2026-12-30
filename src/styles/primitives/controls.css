@@ -74,7 +74,7 @@
 .action-btn-danger {
   background: var(--status-negative-soft);
   border-color: var(--status-negative-border);
-  color: var(--status-negative);
+  color: var(--status-negative-ink, var(--status-negative));
   box-shadow: none;
 }
 .action-btn-danger:hover:not(:disabled) {

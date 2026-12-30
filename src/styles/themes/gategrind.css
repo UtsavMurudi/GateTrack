@@ -119,9 +119,32 @@
   --status-warning-glow: transparent;
 
   --status-negative: #e5484d;
-  --status-negative-soft: rgba(229, 72, 77, 0.14);
-  --status-negative-border: rgba(229, 72, 77, 0.45);
+  --status-negative-ink: #ff8f94;
+  --status-negative-soft: #341618;
+  --status-negative-border: #8a3035;
   --status-negative-glow: transparent;
+
+  /* Timetable block-kind semantic palette (opaque fills for >=4.5:1 across all row states) */
+  --kind-lecture-bg: #15243b;
+  --kind-lecture-fg: #7db5ff;
+  --kind-lecture-border: #3b6ea5;
+  --kind-lecture-bar: #60a5fa;
+  --kind-dpp-bg: #0e272d;
+  --kind-dpp-fg: #4fdbf0;
+  --kind-dpp-border: #1e6e7d;
+  --kind-dpp-bar: #22d3ee;
+  --kind-pyq-bg: #1d2038;
+  --kind-pyq-fg: #a5b4fc;
+  --kind-pyq-border: #4a5199;
+  --kind-pyq-bar: #818cf8;
+  --kind-test-bg: #291c38;
+  --kind-test-fg: #d8b4fe;
+  --kind-test-border: #6c4799;
+  --kind-test-bar: #c084fc;
+  --kind-revision-bg: #321826;
+  --kind-revision-fg: #f9a8d4;
+  --kind-revision-border: #8a3d66;
+  --kind-revision-bar: #f472b6;
 
   --status-off: #536477;
 
@@ -229,9 +252,32 @@
   --status-warning-glow: transparent;
 
   --status-negative: #c92a2a;
-  --status-negative-soft: rgba(201, 42, 42, 0.1);
-  --status-negative-border: rgba(201, 42, 42, 0.42);
+  --status-negative-ink: #a61e1e;
+  --status-negative-soft: #fdecec;
+  --status-negative-border: #e09b9b;
   --status-negative-glow: transparent;
+
+  /* Timetable block-kind semantic palette (opaque fills for >=4.5:1 across all row states) */
+  --kind-lecture-bg: #e8f1fd;
+  --kind-lecture-fg: #1d4ed8;
+  --kind-lecture-border: #93c5fd;
+  --kind-lecture-bar: #60a5fa;
+  --kind-dpp-bg: #e6f9fc;
+  --kind-dpp-fg: #0e7490;
+  --kind-dpp-border: #67e8f9;
+  --kind-dpp-bar: #22d3ee;
+  --kind-pyq-bg: #eef0ff;
+  --kind-pyq-fg: #4338ca;
+  --kind-pyq-border: #a5b4fc;
+  --kind-pyq-bar: #818cf8;
+  --kind-test-bg: #f5ecff;
+  --kind-test-fg: #7e22ce;
+  --kind-test-border: #d8b4fe;
+  --kind-test-bar: #c084fc;
+  --kind-revision-bg: #fdebf3;
+  --kind-revision-fg: #be185d;
+  --kind-revision-border: #f9a8d4;
+  --kind-revision-bar: #f472b6;
 
   --status-off: #aab6c5;
 

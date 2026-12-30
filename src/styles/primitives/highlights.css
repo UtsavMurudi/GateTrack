@@ -141,7 +141,7 @@
 
 .wrap-mini-lbl {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1;
   opacity: 0.8;
 }
@@ -249,7 +249,7 @@
 }
 
 .wrap-kv-lbl {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0.78;
@@ -338,7 +338,7 @@
 
 .poster-stat-lbl {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -369,7 +369,7 @@
 
 .poster-fav-slot {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -457,7 +457,7 @@
 
 .poster-wk-lbl {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-tertiary);
 }
 

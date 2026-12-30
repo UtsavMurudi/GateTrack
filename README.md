@@ -15,6 +15,71 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
 > **Try it in 10 seconds with zero install:** Visit **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** to explore the full-year **Demo Workspace**, then click **Start My Workspace** to track your own GATE prep privately in your browser (export/import JSON anytime).  
 > Want auto-backups, TickTick sync, or direct GATE Grind API sync? Run the optional **local desktop app** — all data stays exclusively on your computer (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
+---
+
+## Quick Start
+
+### Option 1: Use in Browser *(Zero Install — Any OS / Mobile)*
+
+No Node.js, no terminal, no login required:
+
+1. Open **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** on Windows, macOS, Linux, Android, or iPad.
+2. Explore the lived-in Demo Workspace, then click **`Start My Workspace`** in the top bar.
+3. Pick your exam date, daily study hours, and either start blank or load the sanitized 11-subject GATE CS/IT syllabus.
+4. Everything stays privately in your browser's local storage — use **`Export JSON` / `Import JSON`** in the top bar anytime (and move seamlessly to the desktop app later).
+
+### Option 2: One-Line PowerShell Install *(Windows, recommended)*
+
+Paste this into PowerShell — no admin rights or Git required (just **Node.js 20+**):
+
+```powershell
+iwr -useb https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.ps1 | iex
+```
+
+This downloads the latest release to `%LOCALAPPDATA%\GATECommandCenter`, creates **Desktop** and **Start Menu** shortcuts (`GATE Command Center`), and **preserves your existing `server\data\` and `.env`** whenever you re-run it to update.
+
+On first launch, a clean empty `server/data/db.json` is created automatically. Click **Load Demo Workspace** inside the app to explore, or add your own subjects.
+
+### Option 3: macOS & Linux Install
+
+Requires **Node.js 20+** and **Git**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.sh | bash
+```
+
+Installs to `~/.local/share/gatetrack` and preserves `server/data/` and `server/.env` when re-run to update.
+
+### Option 4: Portable Release or Run from Source
+
+**Portable zip (Windows):**
+
+1. Download the latest `GateTrack-v*-win-portable.zip` from the **[Releases](https://github.com/UtsavMurudi/GateTrack/releases)** page.
+2. Unzip it anywhere and make sure **Node.js 20+** is installed.
+3. Double-click **`start.bat`** and open **`http://127.0.0.1:3001`**.
+
+**Run from source (all platforms):**
+
+```bash
+git clone https://github.com/UtsavMurudi/GateTrack.git
+cd GateTrack
+npm install
+npm run build
+npm start
+```
+
+Open **`http://127.0.0.1:3001`** in your browser.
+
+*(Optional)* Seed the sanitized 11-subject GATE CS/IT catalog (chapters, lecture durations, DPPs, planned tests — all incomplete, zero progress):
+
+```bash
+npm run seed:subjects
+```
+
+For Windows background autostart with zero terminal window, see `scripts/install-autostart.ps1` (runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1`).
+
+---
+
 ![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)
 
 *All screenshots below are captured from the isolated Demo Workspace (zero personal data).*
@@ -23,6 +88,11 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
 
 ## Table of Contents
 
+- [Quick Start](#quick-start)
+  - [Option 1: Use in Browser (Zero Install)](#option-1-use-in-browser-zero-install--any-os--mobile)
+  - [Option 2: One-Line PowerShell Install (Windows)](#option-2-one-line-powershell-install-windows-recommended)
+  - [Option 3: macOS & Linux Install](#option-3-macos--linux-install)
+  - [Option 4: Portable Release or Run from Source](#option-4-portable-release-or-run-from-source)
 - [Features](#features)
   - [Dashboard, Full-Day Timeline & Study Heatmap](#dashboard-full-day-timeline--study-heatmap)
   - [Reports & Effort Telemetry](#reports--effort-telemetry)
@@ -32,11 +102,6 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
   - [FSRS-6 Spaced Repetition Queue](#fsrs-6-spaced-repetition-queue)
   - [PYQ Grind Tracker](#pyq-grind-tracker)
   - [Onboarding, Effort Telemetry & Local Durability](#onboarding-effort-telemetry--local-durability)
-- [Quick Start](#quick-start)
-  - [Option 1: Use in Browser (Zero Install)](#option-1-use-in-browser-zero-install--any-os--mobile)
-  - [Option 2: One-Line PowerShell Install (Windows)](#option-2-one-line-powershell-install-windows-recommended)
-  - [Option 3: macOS & Linux Install](#option-3-macos--linux-install)
-  - [Option 4: Portable Release or Run from Source](#option-4-portable-release-or-run-from-source)
 - [Privacy & Local Data](#privacy--local-data)
 - [Development](#development)
 - [Contributing & Security](#contributing--security)
@@ -106,69 +171,6 @@ Quick `+1` / `+5` / `+10` logging, per-subject mastery rings and accuracy tracki
 - **Keyboard Shortcuts & Mobile Polish:** `j`/`k` navigation, keyboard-accessible `InfoTip`/menus, batch actions, and zero horizontal overflow across all 8 views down to `390px`.
 - **Local Durability, Diagnostics & Sync Safety:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, diagnostics panel (including collapsible log tails and running build version, stamped git SHA, and build time), GateGrind sync canary with drift warnings, and sync audit history.
 - **Sanitized Subject Catalog Included:** Ships with a clean 11-subject GATE CS/IT syllabus template (`server/fixtures/subjectsTemplate.json` — 82 chapters, 464 lectures, durations, 90 DPPs, 63 planned tests) containing **zero personal progress, completion flags, notes, or logs**.
-
----
-
-## Quick Start
-
-### Option 1: Use in Browser *(Zero Install — Any OS / Mobile)*
-
-No Node.js, no terminal, no login required:
-
-1. Open **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** on Windows, macOS, Linux, Android, or iPad.
-2. Explore the lived-in Demo Workspace, then click **`Start My Workspace`** in the top bar.
-3. Pick your exam date, daily study hours, and either start blank or load the sanitized 11-subject GATE CS/IT syllabus.
-4. Everything stays privately in your browser's local storage — use **`Export JSON` / `Import JSON`** in the top bar anytime (and move seamlessly to the desktop app later).
-
-### Option 2: One-Line PowerShell Install *(Windows, recommended)*
-
-Paste this into PowerShell — no admin rights or Git required (just **Node.js 20+**):
-
-```powershell
-iwr -useb https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.ps1 | iex
-```
-
-This downloads the latest release to `%LOCALAPPDATA%\GATECommandCenter`, creates **Desktop** and **Start Menu** shortcuts (`GATE Command Center`), and **preserves your existing `server\data\` and `.env`** whenever you re-run it to update.
-
-On first launch, a clean empty `server/data/db.json` is created automatically. Click **Load Demo Workspace** inside the app to explore, or add your own subjects.
-
-### Option 3: macOS & Linux Install
-
-Requires **Node.js 20+** and **Git**:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/UtsavMurudi/GateTrack/main/scripts/install.sh | bash
-```
-
-Installs to `~/.local/share/gatetrack` and preserves `server/data/` and `server/.env` when re-run to update.
-
-### Option 4: Portable Release or Run from Source
-
-**Portable zip (Windows):**
-
-1. Download the latest `GateTrack-v*-win-portable.zip` from the **[Releases](https://github.com/UtsavMurudi/GateTrack/releases)** page.
-2. Unzip it anywhere and make sure **Node.js 20+** is installed.
-3. Double-click **`start.bat`** and open **`http://127.0.0.1:3001`**.
-
-**Run from source (all platforms):**
-
-```bash
-git clone https://github.com/UtsavMurudi/GateTrack.git
-cd GateTrack
-npm install
-npm run build
-npm start
-```
-
-Open **`http://127.0.0.1:3001`** in your browser.
-
-*(Optional)* Seed the sanitized 11-subject GATE CS/IT catalog (chapters, lecture durations, DPPs, planned tests — all incomplete, zero progress):
-
-```bash
-npm run seed:subjects
-```
-
-For Windows background autostart with zero terminal window, see `scripts/install-autostart.ps1` (runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1`).
 
 ---
 

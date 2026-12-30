@@ -138,7 +138,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
               type="button"
               className="btn-rect hit-expand"
               onClick={() => void onCreateBackup()}
-              disabled={backupBusy}
+              disabled={backupBusy || anyRestoreBusy}
             >
               <Database size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
               Create Server Backup
@@ -171,6 +171,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
               <ActionButton
                 size="sm"
                 variant="primary"
+                disabled={anyRestoreBusy}
                 onClick={() => {
                   void onLoadDemo().finally(() => {
                     void onDataChanged();
@@ -180,7 +181,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                 <Sparkles size={12} />
                 Load Demo Workspace
               </ActionButton>
-              <ActionButton size="sm" variant="danger" onClick={() => setWipeConfirmOpen(true)}>
+              <ActionButton size="sm" variant="danger" disabled={anyRestoreBusy} onClick={() => setWipeConfirmOpen(true)}>
                 <Trash2 size={12} />
                 Wipe Workspace
               </ActionButton>
@@ -204,7 +205,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                         )}
                       </div>
                       <div className="ui-list-item-meta">
-                        {b.createdAt.slice(0, 19).replace('T', ' ')} · {Math.round(b.sizeBytes / 1024)} KB
+                        {formatLocalDateTime(b.createdAt)} · {Math.round(b.sizeBytes / 1024)} KB
                       </div>
                     </div>
                     <div className="flex-row gap-1">
@@ -298,8 +299,8 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                 <div className="ui-list-item" style={{ padding: '8px 10px' }}>
                   <span className="text-muted">Last Syncs</span>
                   <span className="text-bright">
-                    GG: {diagnostics.syncFreshness.lastGateGrindSyncAt ? diagnostics.syncFreshness.lastGateGrindSyncAt.slice(0, 10) : 'never'} ·{' '}
-                    TT: {diagnostics.syncFreshness.lastTickTickSyncAt ? diagnostics.syncFreshness.lastTickTickSyncAt.slice(0, 10) : 'never'}
+                    GG: {diagnostics.syncFreshness.lastGateGrindSyncAt ? formatLocalDateTime(diagnostics.syncFreshness.lastGateGrindSyncAt) : 'never'} ·{' '}
+                    TT: {diagnostics.syncFreshness.lastTickTickSyncAt ? formatLocalDateTime(diagnostics.syncFreshness.lastTickTickSyncAt) : 'never'}
                   </span>
                 </div>
                 {healthInfo && (

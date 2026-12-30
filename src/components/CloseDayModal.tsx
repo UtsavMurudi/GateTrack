@@ -67,7 +67,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
     }
     setBlockMinutes(initMinutes);
     setBlockDone(initDone);
-    setTotalActual(String(plannedSum > 0 ? plannedSum : todayPlan.plannedMinutes || 0));
+    setTotalActual(plannedSum > 0 ? String(plannedSum) : '');
     setTotalActualEdited(false);
     setError(null);
     setShowOverrides(false);
@@ -254,7 +254,9 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
                 {projection.dailyFactor.toFixed(2)}×
               </span>
               <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                {projection.effectiveActual}m / {projection.plannedBase || 0}m planned
+                {projection.completedCount === 0 && projection.effectiveActual === 0
+                  ? `No blocks completed — pace unchanged (${currentPaceFactor.toFixed(2)}×)`
+                  : `${projection.effectiveActual}m / ${projection.plannedBase || 0}m planned`}
               </span>
             </div>
 
@@ -294,12 +296,17 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
           min={0}
           max={960}
           value={totalActual}
+          placeholder={projection.completedCount === 0 ? '0 (pace unchanged)' : undefined}
           disabled={showOverrides}
           onChange={(e) => {
             setTotalActual(e.target.value);
             setTotalActualEdited(true);
           }}
-          hint="Used for aggregate EOD pace unless per-block override is enabled."
+          hint={
+            projection.completedCount === 0
+              ? 'No blocks completed — leave blank to keep pace unchanged.'
+              : 'Used for aggregate EOD pace unless per-block override is enabled.'
+          }
         />
 
         <div className="flex-between flex-wrap gap-2">

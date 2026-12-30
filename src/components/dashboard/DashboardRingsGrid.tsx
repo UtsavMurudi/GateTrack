@@ -54,7 +54,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
   const execPct =
     totalBlocks > 0 ? Math.round((completedBlocks / totalBlocks) * 100) : 0;
   const nextBlock =
-    todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
+    todayPlan?.blocks.find((b) => b.status === 'pending') ?? null;
 
   const cardTriggerProps = (label: string, tab: string) => ({
     role: 'button' as const,

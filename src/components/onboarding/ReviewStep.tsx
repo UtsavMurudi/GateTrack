@@ -110,10 +110,10 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({
       </div>
       <div style={{ fontSize: '12px', lineHeight: 1.55 }}>
         {selectedCodes.length > 0
-          ? `Clicking Open Today's Plan takes you straight to your ${selectedCodes[0]} block and starts the interactive one-by-one feature walkthrough.`
+          ? `Clicking Open Today's Plan takes you straight to your ${selectedCodes[0]} block${startGuidedTour ? ' and starts the interactive one-by-one feature walkthrough' : ''}.`
           : startPath === 'blank'
-            ? 'Launching opens your clean workbench and walks you through every tool step by step so nothing is hidden.'
-            : 'Launching opens your Timetable and walks you through every day-to-day action one by one.'}
+            ? `Launching opens your clean workbench${startGuidedTour ? ' and walks you through every tool step by step so nothing is hidden' : ''}.`
+            : `Launching opens your Dashboard${startGuidedTour ? ' and walks you through every day-to-day action one by one' : ''}.`}
       </div>
       <label
         className="flex-row gap-2"

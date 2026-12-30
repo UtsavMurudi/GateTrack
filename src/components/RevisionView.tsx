@@ -88,10 +88,8 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     setBusyRowIds(new Set(inFlightRowsRef.current));
     setBusyId((prev) => (prev === rowId ? null : prev));
   };
-  const [pendingReview, setPendingReview] = useState<{
-    id: string;
-    confidence: ConfidenceLevel;
-  } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [pendingReviews, setPendingReviews] = useState<Record<string, ConfidenceLevel>>({});
   const [lastLogged, setLastLogged] = useState<{
     id: string;
     chapterTitle: string;
@@ -392,7 +390,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       return;
     }
     if (!startRowBusy(row.id)) return;
-    setPendingReview({ id: row.id, confidence: nextConf });
+    setPendingReviews((prev) => ({ ...prev, [row.id]: nextConf }));
     try {
       const payload: { confidence: ConfidenceLevel; date?: string } = { confidence: nextConf };
       if (customDate) payload.date = customDate;
@@ -418,18 +416,23 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       onNotify(err instanceof Error ? err.message : 'Failed to log revision.', 'red');
     } finally {
       endRowBusy(row.id);
-      setPendingReview(null);
+      setPendingReviews((prev) => {
+        if (!(row.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
     }
   };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chapterTitle.trim()) return;
+    if (!chapterTitle.trim() || adding) return;
     if (addCompletedDate && !isIsoDateInput(addCompletedDate)) {
       onNotify('Please enter a valid YYYY-MM-DD completion date.', 'red');
       return;
     }
-    setBusyId('add');
+    setAdding(true);
     try {
       const subj = subjects.find((s) => s.id === subjectId);
       const chosenDate = addCompletedDate || effectiveToday;
@@ -449,7 +452,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to add chapter.', 'red');
     } finally {
-      setBusyId(null);
+      setAdding(false);
     }
   };
 
@@ -600,7 +603,11 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         gateGrindSnapshot={gateGrindSnapshot}
         busyId={busyId}
         rowBusy={nextDueRow ? busyRowIds.has(nextDueRow.id) : false}
-        pendingReview={pendingReview}
+        pendingReview={
+          nextDueRow && nextDueRow.id in pendingReviews
+            ? { id: nextDueRow.id, confidence: pendingReviews[nextDueRow.id] }
+            : null
+        }
         onReview={(row, level) => void handleReview(row, level)}
         onExpandRow={(id) =>
           setExpandedIds((prev) => {
@@ -731,7 +738,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                     type="submit"
                     variant="primary"
                     size="md"
-                    disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
+                    disabled={adding || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
                   >
                     <Plus size={13} />
                     Add to Queue
@@ -740,10 +747,10 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   <button
                     type="submit"
                     className="btn-pop"
-                    disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
+                    disabled={adding || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
                     style={{
                       opacity:
-                        busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)
+                        adding || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)
                           ? 0.5
                           : 1,
                     }}
@@ -1053,8 +1060,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                               {CONF_OPTIONS.map((opt) => {
                                 const isSelected = row.confidence === opt.level;
                                 const isPending =
-                                  pendingReview?.id === row.id &&
-                                  pendingReview.confidence === opt.level;
+                                  pendingReviews[row.id] === opt.level;
                                 const previewDays = previewDaysFor(row, opt.level);
                                 return (
                                   <button

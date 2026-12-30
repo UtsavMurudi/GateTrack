@@ -106,10 +106,18 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
     };
   }, [step, measureTarget]);
 
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
+
   // Re-measure on resize/scroll
   useEffect(() => {
     if (!step) return;
-    const handler = () => measureTarget();
+    const handler = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      measureTarget();
+    };
     window.addEventListener('resize', handler);
     window.addEventListener('scroll', handler, true);
     return () => {
@@ -166,7 +174,7 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
       top: clamp(Math.round(top), margin, Math.max(margin, vh - popH - margin)),
       left: clamp(Math.round(left), margin, Math.max(margin, vw - popW - margin)),
     });
-  }, [rect, step]);
+  }, [rect, step, viewport.w, viewport.h]);
 
   // Keyboard shortcuts
   useEffect(() => {

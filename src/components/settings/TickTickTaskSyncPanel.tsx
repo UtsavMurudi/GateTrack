@@ -131,6 +131,7 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
   };
 
   const handleClearTasks = async () => {
+    if (busy === 'clear') return;
     setBusy('clear');
     try {
       const res = await api.post<{
@@ -309,6 +310,7 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
         open={confirmClear}
         onClose={() => setConfirmClear(false)}
         danger
+        busy={busy === 'clear'}
         title="Remove Synced TickTick Tasks?"
         confirmLabel={busy === 'clear' ? 'Removing…' : 'Remove Uncompleted Tasks'}
         description={

@@ -75,6 +75,9 @@ export const WalkthroughHubModal: React.FC<WalkthroughHubModalProps> = ({
         e.preventDefault();
         onClose();
       }}
+      onClose={() => {
+        if (open) onClose();
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

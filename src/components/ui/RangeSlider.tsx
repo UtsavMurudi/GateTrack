@@ -136,6 +136,13 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
           onChange(next);
         }}
         onPointerUp={flushCommit}
+        onPointerCancel={() => {
+          if (timerRef.current) {
+            clearTimeout(timerRef.current);
+            timerRef.current = null;
+          }
+          dirtyRef.current = false;
+        }}
         onKeyUp={scheduleCommit}
         onBlur={flushCommit}
         className="slider-input"

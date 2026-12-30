@@ -935,7 +935,13 @@ export const App: React.FC = () => {
                 onNavigate={(tab) => setActiveTab(tab as NavKey)}
                 onToggleBlock={handleToggleBlock}
                 onCapacityChange={async (minutes) => {
-                  return handleUpdateSettings({ weekdayCapacityMinutes: minutes });
+                  const dow = new Date(`${data.today}T00:00:00Z`).getUTCDay();
+                  const isWeekend = dow === 0 || dow === 6;
+                  return handleUpdateSettings(
+                    isWeekend
+                      ? { weekendCapacityMinutes: minutes }
+                      : { weekdayCapacityMinutes: minutes },
+                  );
                 }}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
                 onOpenSyncModal={() => openSyncModal('paste')}

@@ -31,7 +31,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
   const [tab, setTab] = useState<PickerTab>('lecture');
   const [subjectId, setSubjectId] = useState<string>('');
   const [query, setQuery] = useState('');
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
 
   const pinnedKeys = useMemo(() => {
     const lectures = new Set<string>();
@@ -198,7 +198,11 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
     },
     label: string,
   ) => {
-    setBusyKey(key);
+    setBusyKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
     try {
       await api.post(`/timetable/days/${date}/blocks`, body);
       await onAdded();
@@ -206,7 +210,12 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to add item.', 'red');
     } finally {
-      setBusyKey(null);
+      setBusyKeys((prev) => {
+        if (!prev.has(key)) return prev;
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
@@ -286,7 +295,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                     size="sm"
                     variant={isPinned ? 'default' : 'primary'}
                     status={isPinned ? undefined : 'olive'}
-                    disabled={isPinned || busyKey === item.key}
+                    disabled={isPinned || busyKeys.has(item.key)}
                     onClick={() =>
                       void handleAdd(
                         item.key,
@@ -337,7 +346,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                     size="sm"
                     variant={isPinned ? 'default' : 'primary'}
                     status={isPinned ? undefined : 'amber'}
-                    disabled={isPinned || busyKey === item.key}
+                    disabled={isPinned || busyKeys.has(item.key)}
                     onClick={() =>
                       void handleAdd(
                         item.key,
@@ -389,7 +398,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                     size="sm"
                     variant={isPinned ? 'default' : 'primary'}
                     status={isPinned ? undefined : 'cobalt'}
-                    disabled={isPinned || busyKey === item.key}
+                    disabled={isPinned || busyKeys.has(item.key)}
                     onClick={() =>
                       void handleAdd(
                         item.key,
@@ -439,7 +448,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                     size="sm"
                     variant={isPinned ? 'default' : 'primary'}
                     status={isPinned ? undefined : 'cobalt'}
-                    disabled={isPinned || busyKey === rev.id}
+                    disabled={isPinned || busyKeys.has(rev.id)}
                     onClick={() =>
                       void handleAdd(
                         rev.id,

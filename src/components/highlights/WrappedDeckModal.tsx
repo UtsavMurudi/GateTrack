@@ -44,14 +44,22 @@ function useCountUp(target: number, resetKey: string, durationMs = 360): number 
   return val;
 }
 
-function exportWrappedPng(data: WrappedSummary): void {
+function truncateCanvasText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const sliced = text.slice(0, maxChars - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const trimmed = lastSpace > maxChars * 0.6 ? sliced.slice(0, lastSpace) : sliced;
+  return `${trimmed.trimEnd()}…`;
+}
+
+function exportWrappedPng(data: WrappedSummary): boolean {
   const w = 1080;
   const h = 600;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return false;
 
   // Brushed gunmetal diagonal gradient matching .gt-share
   const grad = ctx.createLinearGradient(0, 0, w, h);
@@ -77,7 +85,7 @@ function exportWrappedPng(data: WrappedSummary): void {
 
   ctx.fillStyle = '#d4e2ef';
   ctx.font = '24px monospace';
-  ctx.fillText(data.persona.statLine.slice(0, 56), 64, 224);
+  ctx.fillText(truncateCanvasText(data.persona.statLine, 56), 64, 224, w - 128);
 
   const stats = [
     { label: 'TIMED', value: formatMinutes(data.totalMinutes) },
@@ -95,7 +103,7 @@ function exportWrappedPng(data: WrappedSummary): void {
 
     ctx.fillStyle = '#ffe066';
     ctx.font = 'bold 42px monospace';
-    ctx.fillText(st.value, x + 20, 360);
+    ctx.fillText(st.value, x + 20, 360, 178);
 
     ctx.fillStyle = '#a3a3a3';
     ctx.font = 'bold 16px monospace';
@@ -110,6 +118,7 @@ function exportWrappedPng(data: WrappedSummary): void {
       : 'GATE 2028 COMMAND CENTER',
     64,
     498,
+    w - 128,
   );
 
   ctx.fillStyle = '#a3a3a3';
@@ -121,6 +130,7 @@ function exportWrappedPng(data: WrappedSummary): void {
   link.download = `gate-wrapped-${data.periodKey}.png`;
   link.href = url;
   link.click();
+  return true;
 }
 
 export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
@@ -180,6 +190,9 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
   useEffect(() => {
     if (!open) {
       loadSeqRef.current += 1;
+      setPeriodKey('');
+      setData(null);
+      setLoadError(null);
       return;
     }
     setSlideIdx(0);
@@ -486,8 +499,12 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
               disabled={exportDisabled}
               onClick={() => {
                 if (exportDisabled || !data) return;
-                exportWrappedPng(data);
-                onNotify('Saved GATE Wrapped PNG card.', 'olive');
+                const saved = exportWrappedPng(data);
+                if (saved) {
+                  onNotify('Saved GATE Wrapped PNG card.', 'olive');
+                } else {
+                  onNotify('Could not generate PNG card in this browser.', 'red');
+                }
               }}
             >
               <Download size={13} aria-hidden="true" />

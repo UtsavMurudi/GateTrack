@@ -72,9 +72,24 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
     setBusyKeys(new Set(inFlightKeysRef.current));
   };
 
+  const flashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const flashSaved = (id: string) => {
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
     setSavedFlashId(id);
-    window.setTimeout(() => {
+    flashTimerRef.current = window.setTimeout(() => {
+      flashTimerRef.current = null;
       setSavedFlashId((prev) => (prev === id ? null : prev));
     }, 1800);
   };
@@ -121,15 +136,19 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
 
   const handleSaveChapterTitle = async (ch: Chapter) => {
     if (!chapterTitleDraft.trim()) return;
+    const key = `ch:${ch.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(`/curriculum/subjects/${subject.id}/chapters/${ch.id}`, {
         title: chapterTitleDraft.trim(),
       });
-      setEditingChapterId(null);
+      setEditingChapterId((prev) => (prev === ch.id ? null : prev));
       await onRefresh();
       onNotify('Chapter renamed.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update chapter.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -162,7 +181,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
           notes: lectureEditDraft.notes,
         }
       );
-      setEditingLectureId(null);
+      setEditingLectureId((prev) => (prev === lec.id ? null : prev));
       await onRefresh();
       onNotify(`Updated "${lectureEditDraft.title.trim()}".`, 'olive');
     } catch (err) {

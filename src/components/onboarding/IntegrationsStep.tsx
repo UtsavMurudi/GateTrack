@@ -146,7 +146,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
             <ActionButton
               size="sm"
               variant="primary"
-              disabled={busy === 'gg' || !ggKeyDraft.trim()}
+              disabled={busy !== null || !ggKeyDraft.trim()}
               onClick={onSaveGgKey}
             >
               {busy === 'gg' ? 'Saving...' : 'Save to .env'}
@@ -185,7 +185,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
             <ActionButton
               size="sm"
               variant="primary"
-              disabled={busy === 'tt' || !ttTokenDraft.trim()}
+              disabled={busy !== null || !ttTokenDraft.trim()}
               onClick={onSaveTtToken}
             >
               {busy === 'tt' ? 'Saving...' : 'Save to .env'}

@@ -181,7 +181,10 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
     ? sortedPaceHistory.findIndex((h) => h.date === todayPlan.date)
     : -1;
   const todayClosedEntry = todayHistoryIdx >= 0 ? sortedPaceHistory[todayHistoryIdx] : null;
-  const previousEwma = todayHistoryIdx > 0 ? sortedPaceHistory[todayHistoryIdx - 1].ewmaAfter : undefined;
+  const previousEwma =
+    todayHistoryIdx > 0
+      ? sortedPaceHistory[todayHistoryIdx - 1].ewmaAfter
+      : todayClosedEntry?.prevEwma;
   const effectiveDailyFactor = todayPlan?.dailyPaceFactor ?? todayClosedEntry?.dailyFactor;
   const effectiveEwmaAfter = todayPlan?.ewmaAfter ?? todayClosedEntry?.ewmaAfter;
   const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);

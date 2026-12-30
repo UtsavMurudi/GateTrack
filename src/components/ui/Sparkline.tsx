@@ -74,8 +74,8 @@ export const Sparkline: React.FC<SparklineProps> = ({
     );
   }
 
-  const gap = 6;
-  const barW = Math.max(8, (width - gap * (data.length - 1)) / data.length);
+  const gap = data.length > 16 ? 2 : 6;
+  const barW = Math.max(1, (width - gap * (data.length - 1)) / data.length);
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}

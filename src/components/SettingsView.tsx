@@ -402,8 +402,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="grid-2" style={{ gap: '20px' }}>
               <RangeSlider
-                min={2}
-                max={10}
+                min={1}
+                max={12}
                 step={0.5}
                 value={+(draftWeekdayCapMin / 60).toFixed(1)}
                 onChange={(v) => setDraftWeekdayCapMin(Math.round(v * 60))}
@@ -417,8 +417,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 accentColor="cobalt"
               />
               <RangeSlider
-                min={2}
-                max={12}
+                min={1}
+                max={14}
                 step={0.5}
                 value={+(draftWeekendCapMin / 60).toFixed(1)}
                 onChange={(v) => setDraftWeekendCapMin(Math.round(v * 60))}

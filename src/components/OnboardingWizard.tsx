@@ -150,7 +150,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         }
       })
       .catch(() => {
-        if (!cancelled) setTemplateLoaded(true);
+        // Leave templateLoaded false so reopening retries after a transient error
       });
     return () => {
       cancelled = true;

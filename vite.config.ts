@@ -11,7 +11,24 @@ export default defineConfig(({ mode }) => {
 
   return {
     base,
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'gcc-demo-html-title',
+        transformIndexHtml(html) {
+          if (!isDemo) return html;
+          return html
+            .replace(
+              '<title>GATE Command Center</title>',
+              '<title>GATE Command Center — Interactive Demo</title>',
+            )
+            .replaceAll(
+              'content="Local-first GATE preparation hub with adaptive timetable, FSRS-6 spaced repetition, Study Clock, 52-week ridgeline, GATE Wrapped, and PYQ Grind tracking."',
+              'content="Try the interactive GateTrack demo with full-year fake study data — adaptive timetable, FSRS-6 revision queue, Study Reports, and Highlights."',
+            );
+        },
+      },
+    ],
     define: {
       __GCC_DEMO_MODE__: JSON.stringify(isDemo),
     },

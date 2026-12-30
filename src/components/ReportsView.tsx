@@ -54,12 +54,14 @@ function inlineMinuteDeltaClass(diff: number): string {
 export interface ReportsViewProps {
   today: string;
   timezoneOffset: string;
+  openWrappedSignal?: number;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   today,
   timezoneOffset,
+  openWrappedSignal = 0,
   onNotify,
 }) => {
   const [date, setDate] = useState(today);
@@ -73,7 +75,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [hoveredRidge, setHoveredRidge] = useState<{ week: RidgelineWeekRow; hour: number } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const lastWrappedSignalRef = useRef(0);
   const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (openWrappedSignal > lastWrappedSignalRef.current) {
+      lastWrappedSignalRef.current = openWrappedSignal;
+      setWrappedOpen(true);
+    }
+  }, [openWrappedSignal]);
   const activeDateRef = useRef(date);
   const activeRangeRef = useRef(clockRange);
   activeDateRef.current = date;

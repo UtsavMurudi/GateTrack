@@ -181,3 +181,29 @@ export function resolveBlockConfidence(
   if (revision.lastRevisedDate === date) return revision.confidence;
   return undefined;
 }
+
+/**
+ * Returns the month to nudge for GATE Wrapped during the last 3 days of a month
+ * (current month) or the first 3 days of the next month (previous month).
+ */
+export function getWrappedNudgeMonth(todayIso: string): { key: string; label: string } | null {
+  if (!isValidIsoDate(todayIso)) return null;
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const formatMonth = (year: number, month1: number) => {
+    const dt = new Date(Date.UTC(year, month1 - 1, 1));
+    return {
+      key: `${year}-${String(month1).padStart(2, '0')}`,
+      label: dt.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' }),
+    };
+  };
+  if (d >= daysInMonth - 2) {
+    return formatMonth(y, m);
+  }
+  if (d <= 3) {
+    const prevYear = m === 1 ? y - 1 : y;
+    const prevMonth = m === 1 ? 12 : m - 1;
+    return formatMonth(prevYear, prevMonth);
+  }
+  return null;
+}

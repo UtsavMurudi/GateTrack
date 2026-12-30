@@ -12,7 +12,9 @@ import {
   confidenceBadgeMeta as confidenceBadge,
   formatClosedTime,
   formatDateShort,
+  getWrappedNudgeMonth,
 } from '@/utils/format';
+import { readStringPref, writeStringPref } from '@/utils/theme';
 import {
   SurfaceCard,
   RangeSlider,
@@ -21,7 +23,7 @@ import {
   ActionButton,
   InfoTip,
 } from './ui';
-import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Lock, Sparkles, X } from 'lucide-react';
 import { ActivityHeatmapCard } from './dashboard/ActivityHeatmapCard';
 import { DoneListAndWinsCard } from './dashboard/DoneListAndWinsCard';
 import { SetupBannersCard } from './dashboard/SetupBannersCard';
@@ -45,6 +47,7 @@ export interface DashboardViewProps {
   onSeedTemplate: () => Promise<void>;
   onOpenOnboarding: () => void;
   onOpenWalkthroughs: () => void;
+  onOpenWrapped?: () => void;
   onDismissChecklist: () => Promise<void>;
   busyAction?: string | null;
 }
@@ -60,6 +63,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSeedTemplate,
   onOpenOnboarding,
   onOpenWalkthroughs,
+  onOpenWrapped,
   onDismissChecklist,
   busyAction,
 }) => {
@@ -138,6 +142,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const isEmpty = data.subjects.length === 0 && revisions.length === 0;
+  const wrappedNudge = getWrappedNudgeMonth(data.today);
+  const [wrappedNudgeDismissedKey, setWrappedNudgeDismissedKey] = useState<string | null>(() =>
+    wrappedNudge ? (readStringPref(`gcc-wrapped-nudge-dismissed:${wrappedNudge.key}`) ? wrappedNudge.key : null) : null,
+  );
+  const showWrappedNudge = Boolean(
+    !isEmpty &&
+      onOpenWrapped &&
+      wrappedNudge &&
+      wrappedNudgeDismissedKey !== wrappedNudge.key,
+  );
   const capacityHours = +(draftCapacityMin / 60).toFixed(1);
   const effortPct =
     settings.dailyEffortTargetMinutes > 0
@@ -290,6 +304,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
         );
       })()}
+
+      {/* MONTH-END GATE WRAPPED NUDGE */}
+      {showWrappedNudge && wrappedNudge && onOpenWrapped && (
+        <div
+          role="status"
+          className="flex-between flex-wrap gap-2"
+          style={{
+            padding: '8px 14px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-subtle)',
+            background: 'var(--bg-container)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: '12px',
+          }}
+        >
+          <span className="flex-row gap-2" style={{ alignItems: 'center', color: 'var(--text-primary)' }}>
+            <Sparkles size={13} aria-hidden="true" style={{ color: 'var(--status-warning)' }} />
+            <span>
+              Your <strong>{wrappedNudge.label}</strong> GATE Wrapped is ready
+            </span>
+          </span>
+          <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+            <ActionButton size="sm" status="cobalt" onClick={onOpenWrapped}>
+              Open Wrapped
+              <ArrowRight size={12} aria-hidden="true" />
+            </ActionButton>
+            <button
+              type="button"
+              className="btn-rect"
+              aria-label="Dismiss GATE Wrapped notice"
+              onClick={() => {
+                writeStringPref(`gcc-wrapped-nudge-dismissed:${wrappedNudge.key}`, '1');
+                setWrappedNudgeDismissedKey(wrappedNudge.key);
+              }}
+              style={{ padding: '4px 6px' }}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* FULL-DAY TIMING TAPE FROM REPORTS */}
       <FullDayTimeline

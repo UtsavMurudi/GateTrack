@@ -1,4 +1,4 @@
-import type { ConfidenceLevel } from '@shared/types';
+import type { ConfidenceLevel, RevisionRow } from '@shared/types';
 import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '@shared/services/scheduler';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '@shared/services/validation';
 import {
@@ -37,24 +37,42 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
     return buildRevisionCsv(db.revisions, today, db.settings.srDesiredRetention, query.get('format') === 'tsv');
   }
   if (method === 'POST' && pathname === '/revision') {
+    const chapterTitle = cleanTrimmedString(b.chapterTitle);
+    if (!chapterTitle) throw new DemoHttpError('Chapter title is required.', 400);
+    const parsedStage = b.stageIndex !== undefined ? parseFiniteInt(b.stageIndex, 0, 7, false) : 0;
+    if (parsedStage === null) {
+      throw new DemoHttpError('stageIndex must be a valid finite number between 0 and 7.', 400);
+    }
+    if (b.confidence !== undefined && !['low', 'medium', 'high'].includes(String(b.confidence))) {
+      throw new DemoHttpError("Confidence must be 'low', 'medium', or 'high'.", 400);
+    }
+    if (b.date !== undefined && b.date !== '' && !isValidIsoDate(b.date)) {
+      throw new DemoHttpError('date must be a valid YYYY-MM-DD date.', 400);
+    }
+    if (b.completedDate !== undefined && b.completedDate !== '' && !isValidIsoDate(b.completedDate)) {
+      throw new DemoHttpError('completedDate must be a valid YYYY-MM-DD date.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const chapterTitle = String(b.chapterTitle ?? '').trim();
-      if (!chapterTitle) throw new DemoHttpError('Chapter title is required.', 400);
       const subj = typeof b.subjectId === 'string' ? db.subjects.find((s) => s.id === b.subjectId) : undefined;
-      const effectiveDate = (b.date as string) || (b.completedDate as string) || today;
+      const effectiveDate =
+        (typeof b.date === 'string' && b.date) ||
+        (typeof b.completedDate === 'string' && b.completedDate) ||
+        today;
+      const effectiveCompletedDate =
+        (typeof b.completedDate === 'string' && b.completedDate) || effectiveDate;
       const row = createRevisionRow({
         id: `rev-${randomUUID().slice(0, 8)}`,
-        subjectId: subj?.id ?? (b.subjectId as string) ?? 'general',
-        subjectName: subj?.name ?? (b.subjectName as string) ?? 'General',
-        chapterId: b.chapterId as string | undefined,
+        subjectId: subj?.id ?? (typeof b.subjectId === 'string' ? b.subjectId : 'general'),
+        subjectName: subj?.name ?? cleanTrimmedString(b.subjectName) ?? 'General',
+        chapterId: typeof b.chapterId === 'string' ? b.chapterId : undefined,
         chapterTitle,
         date: effectiveDate,
-        completedDate: (b.completedDate as string) || effectiveDate,
-        stageIndex: Number(b.stageIndex ?? 0),
+        completedDate: effectiveCompletedDate,
+        stageIndex: parsedStage,
         confidence: (b.confidence as ConfidenceLevel) ?? 'medium',
         autoAdded: false,
-        notes: b.notes as string | undefined,
+        notes: typeof b.notes === 'string' ? b.notes : undefined,
       });
       db.revisions.push(row);
       return { row, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
@@ -140,6 +158,35 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
     if (typeof b.id !== 'string' || !cleanRestoreTitle || !isValidIsoDate(b.lastRevisedDate)) {
       throw new DemoHttpError('Valid revision row with id, chapterTitle, and lastRevisedDate is required.', 400);
     }
+    let sanitizedHistory: RevisionRow['history'] = [];
+    if (b.history !== undefined) {
+      if (!Array.isArray(b.history)) {
+        throw new DemoHttpError('history must be an array.', 400);
+      }
+      for (const entry of b.history) {
+        if (
+          !entry ||
+          typeof entry !== 'object' ||
+          Array.isArray(entry) ||
+          !isValidIsoDate((entry as { date?: unknown }).date) ||
+          !['low', 'medium', 'high'].includes(String((entry as { confidence?: unknown }).confidence)) ||
+          typeof (entry as { prevStage?: unknown }).prevStage !== 'number' ||
+          !Number.isFinite((entry as { prevStage: number }).prevStage) ||
+          typeof (entry as { nextStage?: unknown }).nextStage !== 'number' ||
+          !Number.isFinite((entry as { nextStage: number }).nextStage) ||
+          typeof (entry as { prevIntervalDays?: unknown }).prevIntervalDays !== 'number' ||
+          !Number.isFinite((entry as { prevIntervalDays: number }).prevIntervalDays) ||
+          typeof (entry as { nextIntervalDays?: unknown }).nextIntervalDays !== 'number' ||
+          !Number.isFinite((entry as { nextIntervalDays: number }).nextIntervalDays)
+        ) {
+          throw new DemoHttpError(
+            'Each history entry must be an object with valid date, confidence, stage, and interval fields.',
+            400,
+          );
+        }
+      }
+      sanitizedHistory = b.history as RevisionRow['history'];
+    }
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const existing = db.revisions.find((r) => r.id === b.id);
@@ -165,16 +212,18 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
         lastStepBack: Boolean(b.lastStepBack),
         actionMethod: typeof b.actionMethod === 'string' ? b.actionMethod : '',
         notes: typeof b.notes === 'string' ? b.notes : undefined,
-        history: Array.isArray(b.history) ? (b.history as typeof db.revisions[number]['history']) : [],
+        history: sanitizedHistory,
         fsrs:
           rawFsrs &&
           typeof rawFsrs === 'object' &&
           typeof rawFsrs.stability === 'number' &&
           Number.isFinite(rawFsrs.stability) &&
           rawFsrs.stability > 0 &&
+          rawFsrs.stability <= 3650 &&
           typeof rawFsrs.difficulty === 'number' &&
           Number.isFinite(rawFsrs.difficulty) &&
-          rawFsrs.difficulty > 0
+          rawFsrs.difficulty > 0 &&
+          rawFsrs.difficulty <= 10
             ? (rawFsrs as typeof db.revisions[number]['fsrs'])
             : undefined,
       };

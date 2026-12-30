@@ -38,27 +38,50 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
     };
   }
   if (method === 'PATCH' && pathname === '/timetable/goal') {
+    const validModes: TimetableGoalMode[] = ['hours_per_day', 'active_in_days', 'syllabus_in_days'];
+    if (b.mode !== undefined && !validModes.includes(b.mode as TimetableGoalMode)) {
+      throw new DemoHttpError('Invalid goal mode.', 400);
+    }
+    if (b.targetDate !== undefined && b.targetDate !== null && b.targetDate !== '' && !isValidIsoDate(b.targetDate)) {
+      throw new DemoHttpError('targetDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    if (b.targetDays !== undefined) {
+      const n = Number(b.targetDays);
+      if (!Number.isFinite(n) || n < 1 || n > 730) {
+        throw new DemoHttpError('targetDays must be a number between 1 and 730.', 400);
+      }
+    }
+    if (
+      b.subjectTargetDates !== undefined &&
+      (!b.subjectTargetDates || typeof b.subjectTargetDates !== 'object' || Array.isArray(b.subjectTargetDates))
+    ) {
+      throw new DemoHttpError('subjectTargetDates must be an object map.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const goal = getEffectiveGoal(db.settings);
-      if (b.mode) goal.mode = b.mode as TimetableGoalMode;
-      if (typeof b.targetDays === 'number') goal.targetDate = addDays(today, Math.round(b.targetDays));
+      if (b.mode !== undefined) goal.mode = b.mode as TimetableGoalMode;
+      if (b.targetDays !== undefined) goal.targetDate = addDays(today, Math.round(Number(b.targetDays)));
       else if (b.targetDate === null || b.targetDate === '') goal.targetDate = undefined;
-      else if (typeof b.targetDate === 'string') goal.targetDate = b.targetDate;
+      else if (b.targetDate !== undefined) goal.targetDate = b.targetDate as string;
+      else if (b.mode === 'hours_per_day') goal.targetDate = undefined;
       if (b.includeDpps !== undefined) goal.includeDpps = Boolean(b.includeDpps);
       if (b.includePyqs !== undefined) goal.includePyqs = Boolean(b.includePyqs);
       if (b.includeRevisions !== undefined) goal.includeRevisions = Boolean(b.includeRevisions);
       if (b.includeTests !== undefined) goal.includeTests = Boolean(b.includeTests);
       db.settings.timetableGoal = goal;
+      const valid = new Set(db.subjects.map((s) => s.id));
       if (Array.isArray(b.activeSubjectIds)) {
-        const valid = new Set(db.subjects.map((s) => s.id));
-        db.settings.activeSubjectIds = [...new Set((b.activeSubjectIds as string[]).filter((id) => valid.has(id)))];
+        db.settings.activeSubjectIds = [
+          ...new Set(b.activeSubjectIds.filter((id): id is string => typeof id === 'string' && valid.has(id))),
+        ];
       }
       if (b.subjectTargetDates && typeof b.subjectTargetDates === 'object') {
         const nextDates = { ...(db.settings.subjectTargetDates ?? {}) };
-        for (const [sid, val] of Object.entries(b.subjectTargetDates as Record<string, string | null>)) {
-          if (!val) delete nextDates[sid];
-          else nextDates[sid] = val;
+        for (const [sid, val] of Object.entries(b.subjectTargetDates as Record<string, unknown>)) {
+          if (!valid.has(sid)) continue;
+          if (val === null || val === '') delete nextDates[sid];
+          else if (isValidIsoDate(val)) nextDates[sid] = val;
         }
         db.settings.subjectTargetDates = nextDates;
       }
@@ -126,7 +149,11 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
 
   params = matchPath('/timetable/days/:date/blocks/:blockId', pathname);
   if (params && method === 'DELETE') {
-    return mutateDemoDatabase((db) => removeBlockFromDate(db, params!.date, params!.blockId));
+    return mutateDemoDatabase((db) => {
+      const updated = removeBlockFromDate(db, params!.date, params!.blockId);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
+      return updated;
+    });
   }
   if (params && method === 'PATCH') {
     if (b.confidence !== undefined && !['low', 'medium', 'high'].includes(String(b.confidence))) {

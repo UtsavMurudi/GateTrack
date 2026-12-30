@@ -452,4 +452,175 @@ describe('demoApi (in-browser static demo adapter)', () => {
     assert.equal(seeded.addedSubjects, 0);
     assert.equal(seeded.skippedSubjects, 1);
   });
+
+  it('covers 2026-12-30 demo-routes bug-hunter fixes (BUG-1..BUG-11, keeping BUG-12)', async () => {
+    await handleDemoRequest('POST', '/sync/demo/load');
+    const boot = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+    const subj = boot.subjects[0];
+    const ch = subj.chapters[0];
+
+    // BUG-1: POST /dpps persists chapterTag, questionCount, plannedDate, syllabus & rejects empty/bad fields.
+    await assert.rejects(
+      () => handleDemoRequest('POST', `/curriculum/subjects/${subj.id}/dpps`, { title: '   ' }),
+      /DPP title is required/i,
+    );
+    const createdDpp = await handleDemoRequest<{
+      dpp: { id: string; chapterTag?: string; questionCount?: number; plannedDate?: string; syllabus?: string };
+    }>('POST', `/curriculum/subjects/${subj.id}/dpps`, {
+      title: 'DPP Metadata Test',
+      chapterTag: 'Sorting',
+      questionCount: 18,
+      plannedDate: '2027-01-12',
+      syllabus: 'QuickSort, MergeSort',
+      estimatedMinutes: 35,
+    });
+    assert.equal(createdDpp.dpp.chapterTag, 'Sorting');
+    assert.equal(createdDpp.dpp.questionCount, 18);
+    assert.equal(createdDpp.dpp.plannedDate, '2027-01-12');
+    assert.equal(createdDpp.dpp.syllabus, 'QuickSort, MergeSort');
+
+    // BUG-6: POST /lectures allows 5-min duration, persists notes/plannedDate, rejects empty title / NaN duration.
+    await assert.rejects(
+      () => handleDemoRequest('POST', `/curriculum/subjects/${subj.id}/chapters/${ch.id}/lectures`, { title: '  ' }),
+      /Lecture title is required/i,
+    );
+    await assert.rejects(
+      () =>
+        handleDemoRequest('POST', `/curriculum/subjects/${subj.id}/chapters/${ch.id}/lectures`, {
+          title: 'Bad Duration',
+          durationMinutes: 'abc',
+        }),
+      /durationMinutes/i,
+    );
+    const shortLec = await handleDemoRequest<{
+      lecture: { id: string; durationMinutes: number; notes?: string; plannedDate?: string };
+    }>('POST', `/curriculum/subjects/${subj.id}/chapters/${ch.id}/lectures`, {
+      title: 'Short Recap',
+      durationMinutes: 5,
+      notes: 'Quick review',
+      plannedDate: '2027-01-15',
+    });
+    assert.equal(shortLec.lecture.durationMinutes, 5);
+    assert.equal(shortLec.lecture.notes, 'Quick review');
+    assert.equal(shortLec.lecture.plannedDate, '2027-01-15');
+
+    // BUG-8: PATCH /subjects rejects NaN numeric fields and invalid accent values are ignored.
+    await assert.rejects(
+      () => handleDemoRequest('PATCH', `/curriculum/subjects/${subj.id}`, { pyqTarget: 'abc' }),
+      /finite numbers/i,
+    );
+    await assert.rejects(
+      () => handleDemoRequest('PATCH', `/curriculum/subjects/${subj.id}`, { pyqAccuracyPct: 'bad' }),
+      /finite numbers/i,
+    );
+    const origAccent = subj.accent;
+    const patchedSubj = await handleDemoRequest<{ subject: { accent: string } }>(
+      'PATCH',
+      `/curriculum/subjects/${subj.id}`,
+      { accent: 'neon-pink' },
+    );
+    assert.equal(patchedSubj.subject.accent, origAccent);
+
+    // BUG-11: PATCH /plan rejects non-object sections and deduplicates chapterIds.
+    await assert.rejects(
+      () => handleDemoRequest('PATCH', `/curriculum/subjects/${subj.id}/plan`, { sections: [null] }),
+      /must be an object/i,
+    );
+    const patchedPlan = await handleDemoRequest<{ subject: { planSections?: Array<{ id: string; chapterIds: string[] }> } }>(
+      'PATCH',
+      `/curriculum/subjects/${subj.id}/plan`,
+      { sections: [{ id: ' sec-dedupe ', label: 'Core', targetHours: 10, chapterIds: [ch.id, ch.id] }] },
+    );
+    const addedSec = patchedPlan.subject.planSections?.find((s) => s.id === 'sec-dedupe');
+    assert.ok(addedSec);
+    assert.deepEqual(addedSec.chapterIds, [ch.id]);
+
+    // BUG-2 & BUG-7: PATCH /timetable/goal clears targetDate on hours_per_day and validates targetDays/subjectTargetDates.
+    await assert.rejects(
+      () => handleDemoRequest('PATCH', '/timetable/goal', { targetDays: Number.NaN }),
+      /targetDays/i,
+    );
+    await assert.rejects(
+      () => handleDemoRequest('PATCH', '/timetable/goal', { subjectTargetDates: ['bad'] }),
+      /object map/i,
+    );
+    await handleDemoRequest('PATCH', '/timetable/goal', { mode: 'active_in_days', targetDays: 30 });
+    const clearedGoal = await handleDemoRequest<{ settings: { timetableGoal?: { mode: string; targetDate?: string }; subjectTargetDates?: Record<string, string> } }>(
+      'PATCH',
+      '/timetable/goal',
+      { mode: 'hours_per_day', subjectTargetDates: { 'nonexistent-subj': '2027-02-01', [subj.id]: 'not-a-date' } },
+    );
+    assert.equal(clearedGoal.settings.timetableGoal?.targetDate, undefined);
+    assert.equal(clearedGoal.settings.subjectTargetDates?.['nonexistent-subj'], undefined);
+    assert.notEqual(clearedGoal.settings.subjectTargetDates?.[subj.id], 'not-a-date');
+
+    // BUG-5: DELETE block recalculates future plans so a removed pending lecture is rescheduled forward.
+    const removableLec = boot.todayPlan!.blocks.find((blk) => blk.status !== 'completed' && blk.type === 'lecture' && blk.lectureId);
+    if (removableLec) {
+      await handleDemoRequest('DELETE', `/timetable/days/${boot.today}/blocks/${removableLec.id}`);
+      const afterDel = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+      assert.equal(afterDel.futurePlans.length, 13);
+      assert.ok(
+        afterDel.futurePlans.some((p) => p.blocks.some((blk) => blk.lectureId === removableLec.lectureId)),
+        'Removed pending lecture should be rescheduled into futurePlans after DELETE',
+      );
+    }
+
+    // BUG-4: sync preview/apply validate user-supplied payloads (while empty {} still runs sample sync).
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/sync/preview/gategrind', { subjects: [null] }),
+      /object|subject|invalid/i,
+    );
+    await assert.rejects(
+      () =>
+        handleDemoRequest('POST', '/sync/preview/gategrind', {
+          subjects: [{ name: 'OS', pyqSolved: 1 }],
+          accessToken: 'secret-token-value',
+        }),
+      /forbidden|credential/i,
+    );
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/sync/apply/gategrind', { payload: { subjects: [null] } }),
+      /object|subject|invalid/i,
+    );
+    const samplePreview = await handleDemoRequest<SyncPreviewResult>('POST', '/sync/preview/gategrind', {});
+    assert.equal(samplePreview.kind, 'gategrind');
+
+    // BUG-9: POST /revision validates stageIndex, confidence, and date fields.
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/revision', { chapterTitle: 'OS', stageIndex: 'bad' }),
+      /stageIndex/i,
+    );
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/revision', { chapterTitle: 'OS', date: 'not-a-date' }),
+      /YYYY-MM-DD/i,
+    );
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/revision', { chapterTitle: 'OS', confidence: 'extreme' }),
+      /Confidence/i,
+    );
+
+    // BUG-10: POST /revision/restore rejects malformed history entries and drops out-of-range fsrs values.
+    await assert.rejects(
+      () =>
+        handleDemoRequest('POST', '/revision/restore', {
+          id: 'rev-bad-hist',
+          chapterTitle: 'OS',
+          lastRevisedDate: '2026-12-20',
+          history: [null],
+        }),
+      /history entry/i,
+    );
+    const restoredBounds = await handleDemoRequest<{ row: { fsrs?: unknown } }>('POST', '/revision/restore', {
+      id: 'rev-bad-fsrs',
+      chapterTitle: 'OS',
+      lastRevisedDate: '2026-12-20',
+      fsrs: { stability: 99999, difficulty: 999, reps: 1, lapses: 0, desiredRetention: 0.9 },
+    });
+    assert.equal(restoredBounds.row.fsrs, undefined);
+
+    // BUG-12 intentionally kept as is: export-csv returns subjects summary CSV.
+    const csv = await handleDemoRequest<string>('GET', '/sync/export-csv?scope=revisions');
+    assert.ok(csv.startsWith('Code,Subject,Lectures Done'));
+  });
 });

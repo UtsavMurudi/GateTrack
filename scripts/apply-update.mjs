@@ -463,6 +463,14 @@ function applyGitUpdate(job, setStatus) {
       try { fs.rmSync(distBackupDir, RM_RETRY_OPTS); } catch {}
     }
   }
+
+  let targetSha = null;
+  try {
+    targetSha = runGitStdout(appRoot, ['rev-parse', '--short', 'HEAD']) || null;
+  } catch {
+    targetSha = remoteHead ? remoteHead.slice(0, 7) : null;
+  }
+  return { targetSha };
 }
 
 function runGitStdout(cwd, args) {
@@ -563,6 +571,9 @@ export async function waitForHealth(
   const startedAtMs = nowImpl();
   const deadline = startedAtMs + timeoutMs;
   const normalizedExpected = expectedVersion ? normalizeVer(expectedVersion) : '';
+  const expectedSha = typeof options.expectedSha === 'string'
+    ? options.expectedSha.trim().toLowerCase()
+    : '';
   let nextRetryAt = startedAtMs + retryAfterMs;
   let retriesUsed = 0;
 
@@ -573,7 +584,18 @@ export async function waitForHealth(
         const body = await res.json();
         if (body && body.ok === true && body.service === 'gate-command-center') {
           const actualVersion = normalizeVer(body.version);
-          if (normalizedExpected && actualVersion !== normalizedExpected) {
+          const actualSha = typeof body.gitSha === 'string' ? body.gitSha.trim().toLowerCase() : '';
+          if (expectedSha) {
+            if (!actualSha || (!actualSha.startsWith(expectedSha) && !expectedSha.startsWith(actualSha))) {
+              return {
+                ok: false,
+                shaMismatch: true,
+                gitSha: body.gitSha,
+                version: body.version,
+                expectedSha,
+              };
+            }
+          } else if (normalizedExpected && actualVersion !== normalizedExpected) {
             return {
               ok: false,
               versionMismatch: true,
@@ -581,7 +603,7 @@ export async function waitForHealth(
               expectedVersion: normalizedExpected,
             };
           }
-          return { ok: true, version: body.version };
+          return { ok: true, version: body.version, gitSha: body.gitSha };
         }
       }
     } catch {
@@ -634,6 +656,7 @@ export async function runUpdateJob(job) {
   let backupDir = null;
   let appliedEntries = null;
   let portableSwapped = false;
+  let gitTargetSha = null;
   let lastSpawnedPid = null;
   let updateSucceeded = false;
 
@@ -646,7 +669,8 @@ export async function runUpdateJob(job) {
     }
 
     if (mode === 'git') {
-      applyGitUpdate(job, setStatus);
+      const gitResult = applyGitUpdate(job, setStatus);
+      gitTargetSha = gitResult?.targetSha ?? null;
     } else {
       if (!assetUrl) {
         throw new Error('Missing release download URL.');
@@ -687,16 +711,27 @@ export async function runUpdateJob(job) {
 
     setStatus('restarting', `Restarting GATE Command Center v${targetVersion}…`);
     lastSpawnedPid = relaunchServer(job) ?? null;
-    const health = await waitForHealth(port || 3001, targetVersion, HEALTH_WAIT_TIMEOUT_MS, {
-      onRetryRelaunch: (attempt) => {
-        if (!shouldUseHiddenLauncher(job) && lastSpawnedPid && isProcessAlive(lastSpawnedPid)) {
-          appendLog(logPath, `Health check still unreachable, but spawned server (pid=${lastSpawnedPid}) is still running; skipping duplicate relaunch.`);
-          return;
-        }
-        appendLog(logPath, `Health check still unreachable; retrying server relaunch (attempt ${attempt})…`);
-        lastSpawnedPid = relaunchServer(job) ?? null;
+    const health = await waitForHealth(
+      port || 3001,
+      mode === 'git' ? null : targetVersion,
+      HEALTH_WAIT_TIMEOUT_MS,
+      {
+        expectedSha: mode === 'git' ? gitTargetSha : null,
+        onRetryRelaunch: (attempt) => {
+          if (!shouldUseHiddenLauncher(job) && lastSpawnedPid && isProcessAlive(lastSpawnedPid)) {
+            appendLog(logPath, `Health check still unreachable, but spawned server (pid=${lastSpawnedPid}) is still running; skipping duplicate relaunch.`);
+            return;
+          }
+          appendLog(logPath, `Health check still unreachable; retrying server relaunch (attempt ${attempt})…`);
+          lastSpawnedPid = relaunchServer(job) ?? null;
+        },
       },
-    });
+    );
+    if (health.shaMismatch) {
+      throw new Error(
+        `Restarted server reported commit ${health.gitSha || 'unknown'}, expected ${gitTargetSha}.`,
+      );
+    }
     if (health.versionMismatch) {
       throw new Error(
         `Restarted server reported v${health.version || 'unknown'}, expected v${targetVersion}.`,

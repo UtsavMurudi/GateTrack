@@ -108,6 +108,55 @@ describe('updateCheck service', () => {
     }
   });
 
+  it('suppresses updateAvailable in git mode when HEAD already contains the release tag', async () => {
+    const appDir = makeTempPortableApp('2.0.0', 'git-ahead');
+    try {
+      const fakeFetch: typeof fetch = async () =>
+        new Response(
+          JSON.stringify({
+            tag_name: 'v2.0.1',
+            name: 'GateTrack v2.0.1',
+            html_url: 'https://github.com/UtsavMurudi/GateTrack/releases/tag/v2.0.1',
+            assets: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      const contained = await checkForUpdates({
+        repoRoot: appDir,
+        currentVersion: '2.0.0',
+        installMode: 'git',
+        fetchImpl: fakeFetch,
+        disableNetwork: false,
+        isTagInHead: (_root, tag) => tag === 'v2.0.1',
+      });
+      assert.equal(contained.latestVersion, '2.0.1');
+      assert.equal(contained.updateAvailable, false);
+
+      const behind = await checkForUpdates({
+        repoRoot: appDir,
+        currentVersion: '2.0.0',
+        installMode: 'git',
+        fetchImpl: fakeFetch,
+        disableNetwork: false,
+        isTagInHead: () => false,
+      });
+      assert.equal(behind.updateAvailable, true);
+
+      const portable = await checkForUpdates({
+        repoRoot: appDir,
+        currentVersion: '2.0.0',
+        installMode: 'portable',
+        fetchImpl: fakeFetch,
+        disableNetwork: false,
+        isTagInHead: () => true,
+      });
+      assert.equal(portable.updateAvailable, true);
+    } finally {
+      fs.rmSync(appDir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects untrusted asset download URLs for portable auto-update', async () => {
     const appDir = makeTempPortableApp('1.2.0', 'old');
     try {
@@ -371,6 +420,74 @@ describe('apply-update helpers', () => {
     assert.equal(retries, 1);
     assert.equal(result.ok, true);
     assert.equal(result.version, 'v1.5.0');
+  });
+
+  it('verifies expectedSha in git mode and retains version check in portable mode', async () => {
+    const okSha = await waitForHealth(3001, null, 2000, {
+      expectedSha: 'a05bc47',
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'gate-command-center',
+            version: '2.0.0',
+            gitSha: 'a05bc47',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    assert.equal(okSha.ok, true);
+    assert.equal(okSha.gitSha, 'a05bc47');
+
+    const badSha = await waitForHealth(3001, null, 2000, {
+      expectedSha: 'a05bc47',
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'gate-command-center',
+            version: '2.0.1',
+            gitSha: '6a2f561',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    assert.equal(badSha.ok, false);
+    assert.equal(badSha.shaMismatch, true);
+    assert.equal(badSha.gitSha, '6a2f561');
+    assert.equal(badSha.expectedSha, 'a05bc47');
+
+    const missingSha = await waitForHealth(3001, null, 2000, {
+      expectedSha: 'a05bc47',
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'gate-command-center',
+            version: '2.0.1',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    assert.equal(missingSha.ok, false);
+    assert.equal(missingSha.shaMismatch, true);
+
+    const badVersion = await waitForHealth(3001, '2.0.1', 2000, {
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'gate-command-center',
+            version: '2.0.0',
+            gitSha: 'a05bc47',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    assert.equal(badVersion.ok, false);
+    assert.equal(badVersion.versionMismatch, true);
+    assert.equal(badVersion.version, '2.0.0');
+    assert.equal(badVersion.expectedVersion, '2.0.1');
   });
 
   it('skips hidden launcher and preserves env overrides for custom PORT / GCC_DATA_DIR / GCC_ENV_FILE', () => {

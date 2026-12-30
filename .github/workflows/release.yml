@@ -17,6 +17,33 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Verify tag matches package version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          @'
+          import fs from 'node:fs';
+          const tag = process.env.RELEASE_TAG || '';
+          const m = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(tag);
+          if (!m) {
+            console.error(`Tag '${tag}' is not valid semver (expected vX.Y.Z).`);
+            process.exit(1);
+          }
+          const expected = m[1];
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const lockRoot = lock.version;
+          const lockPkg = lock.packages?.['']?.version;
+          if (pkg !== expected || lockRoot !== expected || lockPkg !== expected) {
+            console.error(`Version mismatch for tag ${tag} (expected ${expected}; package.json=${pkg}, package-lock.json=${lockRoot}, packages[""]=${lockPkg}).`);
+            process.exit(1);
+          }
+          console.log(`Verified version parity: ${tag} == ${expected}`);
+          '@ | node --input-type=module -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - run: npm ci
       - run: npm run check
       - run: npm run build

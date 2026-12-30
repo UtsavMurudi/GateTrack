@@ -20,42 +20,50 @@ export function buildOnThisDay(
   // Build echoes for 30, 90, 180, 365 days ago (±2 day grace window)
   const offsets: Array<30 | 90 | 180 | 365> = [30, 90, 180, 365];
   const echoes: OnThisDayEcho[] = [];
+  const usedRevisionIds = new Set<string>();
 
   for (const offsetDays of offsets) {
     const target = addDays(today, -offsetDays);
     const windowStart = addDays(target, -2);
     const windowEnd = addDays(target, 2);
 
-    // Priority 1: revision history entry near that date
+    // Priority 1: revision history entry near that date (preferring distinct chapters)
     let foundRev: {
+      id: string;
       date: string;
       subjectCode?: string;
       chapterTitle: string;
       prevConf: string;
       curStab: number;
     } | null = null;
-    for (const rev of db.revisions) {
-      const hit = (rev.history ?? []).find((h) => inRange(isoDay(h.date, tzOffset), windowStart, windowEnd));
-      if (hit) {
-        const subj = subjMap.get(rev.subjectId);
-        foundRev = {
-          date: isoDay(hit.date, tzOffset)!,
-          subjectCode: subj?.code,
-          chapterTitle: rev.chapterTitle,
-          prevConf: hit.confidence,
-          curStab: Math.round(rev.fsrs?.stability ?? rev.intervalDays),
-        };
-        break;
+    for (const preferUnused of [true, false]) {
+      if (foundRev) break;
+      for (const rev of db.revisions) {
+        if (preferUnused && usedRevisionIds.has(rev.id)) continue;
+        const hit = (rev.history ?? []).find((h) => inRange(isoDay(h.date, tzOffset), windowStart, windowEnd));
+        if (hit) {
+          const subj = subjMap.get(rev.subjectId);
+          foundRev = {
+            id: rev.id,
+            date: isoDay(hit.date, tzOffset)!,
+            subjectCode: subj?.code,
+            chapterTitle: rev.chapterTitle,
+            prevConf: hit.confidence,
+            curStab: Math.round(rev.fsrs?.stability ?? rev.intervalDays),
+          };
+          break;
+        }
       }
     }
     if (foundRev) {
+      usedRevisionIds.add(foundRev.id);
       echoes.push({
         offsetDays,
         date: foundRev.date,
         subjectCode: foundRev.subjectCode,
         headline: `Revised ${foundRev.chapterTitle}`,
         thenSummary: `Rated ${foundRev.prevConf.toUpperCase()} confidence`,
-        nowSummary: `Now at ${foundRev.curStab}d stability`,
+        nowSummary: `At ${foundRev.curStab}d stability`,
       });
       continue;
     }

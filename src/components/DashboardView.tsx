@@ -724,7 +724,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   >
                     {dueCount} DUE BLOCK{dueCount === 1 ? '' : 'S'}
                   </strong>{' '}
-                  · STEP-BACK PROTOCOL ACTIVE
+                  · Repair due before advancing
                 </span>
                 <InfoTip
                   label="About the queue load meter"

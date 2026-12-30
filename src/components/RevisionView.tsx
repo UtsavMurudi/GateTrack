@@ -26,6 +26,7 @@ import {
   PanelFrame,
   StatusDot,
   ActionButton,
+  OverflowMenu,
 } from './ui';
 import { ActiveRevisionCard } from './revision/ActiveRevisionCard';
 import { RevisionRowDetails } from './revision/RevisionRowDetails';
@@ -445,23 +446,21 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           <span className={`badge ${dueCount > 0 ? 'badge-red' : 'badge-olive'}`}>
             {dueCount} DUE / {rows.length} TOTAL
           </span>
-          <button
-            type="button"
-            className="btn-rect"
-            onClick={() => void handleExport('csv')}
-            title="Download your revision queue as a CSV file"
-          >
-            <Download size={12} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
-            Export CSV
-          </button>
-          <button
-            type="button"
-            className="btn-rect"
-            onClick={() => void handleExport('tsv')}
-            title="Download as tab-separated values for pasting into Google Sheets"
-          >
-            Export TSV (Sheets)
-          </button>
+          <OverflowMenu
+            label="Export revision queue"
+            items={[
+              {
+                label: 'Export CSV',
+                icon: <Download size={12} />,
+                onSelect: () => void handleExport('csv'),
+              },
+              {
+                label: 'Export TSV (Sheets)',
+                icon: <Download size={12} />,
+                onSelect: () => void handleExport('tsv'),
+              },
+            ]}
+          />
           <button
             type="button"
             className="btn-rect"
@@ -793,7 +792,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                           label="About Mark Revised buttons"
                           placement="below"
                           align="end"
-                          text="Log today's review with FSRS-6. Numbers show the next scheduled interval; ✓ highlights your previous saved confidence."
+                          text="Log today's review with FSRS-6. Numbers show the next scheduled interval. Previous rating appears in the Confidence column."
                         />
                       </span>
                     </th>
@@ -923,7 +922,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                           <td>
                             <div className="flex-row gap-1">
                               {CONF_OPTIONS.map((opt) => {
-                                const isSelected = row.confidence === opt.level;
                                 const isPending =
                                   pendingReview?.id === row.id &&
                                   pendingReview.confidence === opt.level;
@@ -932,14 +930,12 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                                   <button
                                     key={opt.level}
                                     type="button"
-                                    className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
-                                    aria-pressed={isSelected}
+                                    className={`conf-btn conf-btn-${opt.level} tabular-nums${isPending ? ' is-pending' : ''}`}
                                     disabled={busyRowIds.has(row.id)}
                                     onClick={() => void handleReview(row, opt.level)}
                                     title={gradeTooltip(row, opt)}
-                                    style={{ padding: '0 7px', fontSize: '10.5px', gap: '3px' }}
+                                    style={{ padding: '0 7px', fontSize: '11px', gap: '3px' }}
                                   >
-                                    {isSelected && <Check size={10} />}
                                     {previewDays !== undefined ? `${opt.label} ${previewDays}d` : opt.label}
                                   </button>
                                 );

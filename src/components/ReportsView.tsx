@@ -41,7 +41,7 @@ function inlineDeltaClass(current: number, previous: number, deltaPct: number | 
 }
 
 function inlineMinuteDeltaText(diff: number): string {
-  if (diff === 0) return '0';
+  if (diff === 0) return '±0m';
   return diff > 0 ? `↑ ${formatMinutes(diff)}` : `↓ ${formatMinutes(Math.abs(diff))}`;
 }
 

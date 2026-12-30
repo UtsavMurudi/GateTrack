@@ -158,7 +158,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* Clean Quick Facts header + date/refresh controls */}
       <section className="flex-col" style={{ gap: '16px' }} aria-label="Quick facts">
         <div className="rpt-page-head">
-          <h2 className="rpt-title-underline">Quick Facts</h2>
+          <h1 className="rpt-title-underline">Quick Facts</h1>
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
             <div style={{ width: '144px' }}>
               <FieldInput

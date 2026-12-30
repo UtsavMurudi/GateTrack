@@ -209,9 +209,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="flex-between flex-wrap gap-2">
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="section-label-muted">WORKSPACE &amp; THEME</span>
-          <h2 className="page-title-mono" style={{ margin: 0 }}>
+          <h1 className="page-title-mono" style={{ margin: 0 }}>
             Settings
-          </h2>
+          </h1>
         </div>
         <span className={`badge ${meta.isDemo ? 'badge-amber' : 'badge-olive'}`}>
           <StatusDot color={meta.isDemo ? 'amber' : 'olive'} />

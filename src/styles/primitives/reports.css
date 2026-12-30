@@ -1,45 +1,45 @@
-/* Study Reports ("The Session Logbook") — streamlined Last.fm-inspired layout in GateGrind tokens */
+/* Study Reports ("The Session Logbook") — GateGrind steel-blue & emerald workbench palette */
 
 :root,
 [data-theme="dark"] {
-  --rpt-bar-cur: #f94e4e;
-  --rpt-bar-prev: #591c1e;
-  --rpt-bar-best-cap: #ff9e9e;
+  --rpt-bar-cur: #60a5fa;
+  --rpt-bar-prev: #243347;
+  --rpt-bar-best-cap: #bfdbfe;
   --rpt-wheel-empty: #171717;
   --rpt-wheel-gap: #060606;
   --rpt-hub-bg: #060606;
-  --rpt-tt: #f94e4e;
-  --rpt-sw: #4ade80;
-  --rpt-best-line: #ff8a8a;
-  --rpt-avg-line: #4ade80;
+  --rpt-tt: #60a5fa;
+  --rpt-sw: #34d399;
+  --rpt-best-line: #93c5fd;
+  --rpt-avg-line: #34d399;
   --rpt-hatch: rgba(138, 157, 180, 0.2);
   --rpt-pin: #ffe066;
   --rpt-pin-ink: #181203;
-  --rpt-delta-up-bg: rgba(74, 222, 128, 0.14);
-  --rpt-delta-up-ink: #4ade80;
-  --rpt-delta-down-bg: rgba(248, 113, 113, 0.16);
-  --rpt-delta-down-ink: #f87171;
+  --rpt-delta-up-bg: rgba(52, 211, 153, 0.14);
+  --rpt-delta-up-ink: #34d399;
+  --rpt-delta-down-bg: rgba(229, 72, 77, 0.16);
+  --rpt-delta-down-ink: #ff8f94;
   --rpt-tile-bg: #121417;
   --rpt-tile-border: rgba(83, 100, 119, 0.28);
 }
 
 [data-theme="light"] {
-  --rpt-bar-cur: #e13b3b;
-  --rpt-bar-prev: #f2c6c6;
-  --rpt-bar-best-cap: #b91c1c;
+  --rpt-bar-cur: #21569f;
+  --rpt-bar-prev: #d6e8fc;
+  --rpt-bar-best-cap: #132f53;
   --rpt-wheel-empty: #eef2f7;
   --rpt-wheel-gap: #ffffff;
   --rpt-hub-bg: #ffffff;
-  --rpt-tt: #e13b3b;
-  --rpt-sw: #15803d;
-  --rpt-best-line: #b91c1c;
-  --rpt-avg-line: #15803d;
+  --rpt-tt: #21569f;
+  --rpt-sw: #0f5c48;
+  --rpt-best-line: #1d4ed8;
+  --rpt-avg-line: #0f5c48;
   --rpt-hatch: rgba(110, 128, 149, 0.2);
   --rpt-pin: #ffe066;
   --rpt-pin-ink: #181203;
-  --rpt-delta-up-bg: #dcfce7;
-  --rpt-delta-up-ink: #15803d;
-  --rpt-delta-down-bg: #fee2e2;
+  --rpt-delta-up-bg: #e7f6ee;
+  --rpt-delta-up-ink: #0f5c48;
+  --rpt-delta-down-bg: #fdecec;
   --rpt-delta-down-ink: #b91c1c;
   --rpt-tile-bg: #f3f6fa;
   --rpt-tile-border: rgba(110, 128, 149, 0.22);
@@ -77,7 +77,7 @@
   background: var(--text-primary);
 }
 
-/* Last.fm Quick Facts chamfered matte tiles */
+/* Quick Facts chamfered matte tiles */
 .rpt-facts-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -15,7 +15,7 @@ import {
   passRuleLabel,
   previewDaysFor,
 } from './revisionHelpers';
-import { Check, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 export interface ActiveRevisionCardProps {
   nextDueRow?: EnrichedRevisionRow | null;
@@ -70,6 +70,25 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
               </span>
             )}
             <span className="badge badge-neutral tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <StatusDot
+                color={
+                  nextDueRow.confidence === 'low'
+                    ? 'red'
+                    : nextDueRow.confidence === 'medium'
+                      ? 'amber'
+                      : 'olive'
+                }
+              />
+              <span>
+                Last:{' '}
+                {nextDueRow.confidence === 'low'
+                  ? 'Low'
+                  : nextDueRow.confidence === 'medium'
+                    ? 'Med'
+                    : 'High'}
+              </span>
+            </span>
+            <span className="badge badge-neutral tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
               <span>
                 {formatStageBadge(nextDueRow.stageIndex, nextDueRow.stageLabel)} · {nextDueRow.daysSinceRevision}d elapsed
                 {nextDueRow.daysOverdue > 0 ? ` (+${nextDueRow.daysOverdue}d overdue)` : ''}
@@ -123,13 +142,12 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
           </div>
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
             <InfoTip
-              label="About grading buttons and checkmark"
+              label="About grading buttons"
               align="end"
               placement="above"
-              text={'Buttons show the live next interval if graded today.\nLow = Again (1–3d lapse repair)\nMed = Hard\nHigh = Good\n\n✓ marks your previous saved confidence — not a queued selection.'}
+              text={'Buttons show the live next interval if graded today.\nLow = Again (1–3d lapse repair)\nMed = Hard\nHigh = Good\n\nYour previous rating is shown as "Last" in the header above.'}
             />
             {CONF_OPTIONS.filter((opt) => opt.level !== 'high').map((opt) => {
-              const isSelected = nextDueRow.confidence === opt.level;
               const isPending =
                 pendingReview?.id === nextDueRow.id &&
                 pendingReview.confidence === opt.level;
@@ -138,13 +156,11 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 <button
                   key={opt.level}
                   type="button"
-                  className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
-                  aria-pressed={isSelected}
+                  className={`conf-btn conf-btn-${opt.level} tabular-nums${isPending ? ' is-pending' : ''}`}
                   disabled={isBusy}
                   onClick={() => onReview(nextDueRow, opt.level)}
                   title={gradeTooltip(nextDueRow, opt)}
                 >
-                  {isSelected && <Check size={11} />}
                   {isPending
                     ? 'Saving…'
                     : previewDays !== undefined
@@ -156,7 +172,6 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
             <button
               type="button"
               className="btn-pop tabular-nums"
-              aria-pressed={nextDueRow.confidence === 'high'}
               disabled={isBusy}
               onClick={() => onReview(nextDueRow, 'high')}
               title={gradeTooltip(nextDueRow, highOpt)}
@@ -166,12 +181,9 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
               pendingReview.confidence === 'high' ? (
                 'Saving…'
               ) : (
-                <>
-                  {nextDueRow.confidence === 'high' && <Check size={13} />}
-                  {highPreviewDays !== undefined
-                    ? `Mark High (Good) · ${highPreviewDays}d`
-                    : 'Mark High (Good)'}
-                </>
+                highPreviewDays !== undefined
+                  ? `Mark High (Good) · ${highPreviewDays}d`
+                  : 'Mark High (Good)'
               )}
             </button>
           </div>

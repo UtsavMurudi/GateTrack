@@ -41,7 +41,7 @@ export const SurfaceCard: React.FC<SurfaceCardProps> = ({
               </div>
             )}
           </div>
-          {headerRight && <div className="flex-row gap-2 flex-wrap">{headerRight}</div>}
+          {headerRight && <div className="surface-card-header-right">{headerRight}</div>}
         </header>
       )}
       <div className="surface-card-body">{children}</div>

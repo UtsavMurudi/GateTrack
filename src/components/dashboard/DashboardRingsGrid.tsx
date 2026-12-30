@@ -7,7 +7,7 @@ import type {
   OverallMasterySummary,
 } from '@shared/types';
 import { formatMinutes } from '@/utils/format';
-import { ActionButton, PanelFrame, ProgressRing, StatusDot, SurfaceCard } from '../ui';
+import { PanelFrame, ProgressRing, StatusDot, SurfaceCard } from '../ui';
 import { ArrowRight } from 'lucide-react';
 
 export interface DashboardRingsGridProps {
@@ -54,28 +54,44 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
   const nextBlock =
     todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
 
+  const cardTriggerProps = (label: string, tab: string) => ({
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': label,
+    onClick: () => onNavigate(tab),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onNavigate(tab);
+      }
+    },
+    style: {
+      display: 'flex',
+      flexDirection: 'column' as const,
+      borderRadius: 'var(--radius-card, 16px)',
+    },
+  });
+
   return (
     <div className="bento-grid">
       {/* Today's Execution Dial */}
       <div
-        className="col-span-4"
+        className="col-span-4 dash-card-trigger"
         data-tour="dash-today-ring"
-        style={{ display: 'flex', flexDirection: 'column' }}
+        {...cardTriggerProps("Open Timetable for Today's Progress", 'timetable')}
       >
         <SurfaceCard
-          className="flex-1"
+          className="interactive-card flex-1"
           code="Today's Progress"
           status={totalBlocks === 0 ? 'off' : completedBlocks === totalBlocks ? 'olive' : 'cobalt'}
           headerRight={
-            <button
-              type="button"
+            <span
               className="flex-row gap-1 font-mono-tech text-cobalt"
-              style={{ appearance: 'none', border: 0, background: 'transparent', padding: 0, fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
-              onClick={() => onNavigate('timetable')}
+              style={{ fontSize: '11px', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}
             >
               Details
               <ArrowRight size={12} className="nudge-arrow" />
-            </button>
+            </span>
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
@@ -153,23 +169,21 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
 
       {/* TickTick Effort Ring */}
       <div
-        className="col-span-4"
+        className="col-span-4 dash-card-trigger"
         data-tour="dash-effort-ring"
-        style={{ display: 'flex', flexDirection: 'column' }}
+        {...cardTriggerProps('Open Effort Telemetry for Focus Effort', 'ticktick')}
       >
         <SurfaceCard
-          className="flex-1"
+          className="interactive-card flex-1"
           code="Focus Effort"
           headerRight={
-            <button
-              type="button"
+            <span
               className="flex-row gap-1 font-mono-tech text-cobalt"
-              style={{ appearance: 'none', border: 0, background: 'transparent', padding: 0, fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
-              onClick={() => onNavigate('ticktick')}
+              style={{ fontSize: '11px', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}
             >
               Details
               <ArrowRight size={12} className="nudge-arrow" />
-            </button>
+            </span>
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
@@ -235,31 +249,26 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
 
       {/* Subject Mastery 40/20/40 */}
       <div
-        className="col-span-4"
+        className="col-span-4 dash-card-trigger"
         data-tour="dash-mastery-ring"
-        style={{ display: 'flex', flexDirection: 'column' }}
+        {...cardTriggerProps(
+          showingActiveSubjects
+            ? 'Open Curriculum for Subject Mastery (currently studying)'
+            : 'Open Curriculum for Subject Mastery',
+          'curriculum',
+        )}
       >
         <SurfaceCard
-          className="flex-1"
-          code={showingActiveSubjects ? 'Subject Mastery · Studying' : 'Subject Mastery'}
+          className="interactive-card flex-1"
+          code="Subject Mastery"
           headerRight={
-            <button
-              type="button"
+            <span
               className="flex-row gap-1 font-mono-tech text-cobalt"
-              style={{
-                appearance: 'none',
-                border: 0,
-                background: 'transparent',
-                padding: 0,
-                fontSize: '11px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-              onClick={() => onNavigate('curriculum')}
+              style={{ fontSize: '11px', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}
             >
               Details
               <ArrowRight size={12} className="nudge-arrow" />
-            </button>
+            </span>
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
@@ -278,16 +287,9 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
                 <span className="font-mono-tech text-muted" style={{ fontSize: '11px' }}>
                   No subjects synced yet
                 </span>
-                <ActionButton
-                  size="sm"
-                  variant="ghost"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigate('curriculum');
-                  }}
-                >
+                <span className="action-btn action-btn-ghost action-btn-sm">
                   Add Subject
-                </ActionButton>
+                </span>
               </div>
             ) : (
               <div

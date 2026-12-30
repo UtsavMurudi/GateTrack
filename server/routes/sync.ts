@@ -10,6 +10,7 @@ import type {
 import {
   createBackup,
   getDatabase,
+  getDbEpoch,
   getTodayLocal,
   listBackups,
   loadDemoWorkspace,
@@ -46,6 +47,7 @@ import {
 } from '../services/previewQueue.js';
 import { parsePastedText } from '../services/textParser.js';
 import { ensureTimetableInitialized, recalculateFutureOnly } from '../services/scheduler.js';
+import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 import { sortRevisionsByUrgency } from '../services/spacedRepetition.js';
 import { csvCell } from '../services/csv.js';
 
@@ -112,16 +114,18 @@ function buildCsv(db: AppDatabase, scope: string, today: string): { filename: st
 
 function applyWithBackup(payload: GateGrindSyncPayload, overwritePyqSolved: boolean) {
   const backup = createBackup('pre-gg-sync', false);
-  return mutateDatabase((mutDb) => {
+  const applied = mutateDatabase((mutDb) => {
     const today = getTodayLocal(mutDb.settings.timezoneOffset);
-    const applied = applyGateGrindSync(mutDb, payload, today, { overwritePyqSolved });
+    const result = applyGateGrindSync(mutDb, payload, today, { overwritePyqSolved });
     if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
       mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
     }
     ensureTimetableInitialized(mutDb, today, 14);
     recalculateFutureOnly(mutDb, today, 13);
-    return applied;
+    return result;
   });
+  scheduleTickTickTaskSync('gategrind_sync');
+  return applied;
 }
 
 function sendCsv(res: import('express').Response, scope: string): void {
@@ -240,8 +244,15 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
     return;
   }
   const mode = (req.body as { mode?: string } | undefined)?.mode === 'preview' ? 'preview' : 'apply';
+  const startEpoch = getDbEpoch();
   try {
     const payload = await fetchGateGrindPayloadWithKey(key);
+    if (getDbEpoch() !== startEpoch) {
+      res.status(409).json({
+        error: 'Workspace changed during GATE Grind sync. Retry in the active workspace.',
+      });
+      return;
+    }
     if (mode === 'preview') {
       const preview = previewGateGrindSync(getDatabase(), payload);
       storePendingPreview('gategrind', payload, preview);
@@ -398,10 +409,12 @@ syncRouter.post('/seed-subjects', (req, res) => {
     if (pendingAdditions > 0) {
       createBackup('pre-subject-seed', false);
     }
+    let rolledOver = false;
     const outcome = mutateDatabase((db) => {
       const merged = mergeSubjectTemplate(db.subjects, template.subjects, subjectIds);
       const today = getTodayLocal(db.settings.timezoneOffset);
-      ensureTimetableInitialized(db, today, 14);
+      const { changed } = ensureTimetableInitialized(db, today, 14);
+      rolledOver = changed;
       recalculateFutureOnly(db, today, 13);
       return {
         ...merged,
@@ -409,6 +422,9 @@ syncRouter.post('/seed-subjects', (req, res) => {
         subjects: [...db.subjects].sort((a, b) => a.order - b.order),
       };
     });
+    if (rolledOver) {
+      scheduleTickTickTaskSync('rollover');
+    }
     res.json(outcome);
   } catch (err) {
     res.status(500).json({

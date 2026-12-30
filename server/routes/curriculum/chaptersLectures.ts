@@ -93,6 +93,7 @@ curriculumChaptersLecturesRouter.delete('/subjects/:subjectId/chapters/:chapterI
     res.status(404).json({ error: 'Chapter not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_chapter_delete');
   res.json({ deleted: true });
 });
 
@@ -104,9 +105,18 @@ curriculumChaptersLecturesRouter.post('/subjects/:subjectId/chapters/:chapterId/
     return;
   }
   const parsedDuration =
-    durationMinutes !== undefined ? parseFiniteInt(durationMinutes, 5) : 90;
+    durationMinutes !== undefined ? parseFiniteInt(durationMinutes, 5, undefined, false) : 90;
   if (parsedDuration === null) {
-    res.status(400).json({ error: 'durationMinutes must be a valid finite number.' });
+    res.status(400).json({ error: 'durationMinutes must be an integer >= 5.' });
+    return;
+  }
+  if (
+    plannedDate !== undefined &&
+    plannedDate !== null &&
+    plannedDate !== '' &&
+    !isValidIsoDate(plannedDate)
+  ) {
+    res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
     return;
   }
   const lecture = mutateDatabase((db) => {
@@ -121,7 +131,7 @@ curriculumChaptersLecturesRouter.post('/subjects/:subjectId/chapters/:chapterId/
       completed: false,
       notes,
       source: 'manual',
-      plannedDate: isValidIsoDate(plannedDate) ? plannedDate : undefined,
+      plannedDate: plannedDate ? plannedDate : undefined,
       durationOverride: durationMinutes !== undefined ? true : undefined,
     };
     ch.lectures.push(lec);
@@ -134,19 +144,27 @@ curriculumChaptersLecturesRouter.post('/subjects/:subjectId/chapters/:chapterId/
     res.status(404).json({ error: 'Subject or chapter not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_lecture_create');
   res.status(201).json({ lecture });
 });
 
 curriculumChaptersLecturesRouter.patch('/subjects/:subjectId/chapters/:chapterId/lectures/:lectureId', (req, res) => {
   const body = req.body as Partial<Lecture>;
   const parsedDuration =
-    body.durationMinutes !== undefined ? parseFiniteInt(body.durationMinutes, 5) : undefined;
+    body.durationMinutes !== undefined
+      ? parseFiniteInt(body.durationMinutes, 5, undefined, false)
+      : undefined;
   const parsedActual =
     body.actualMinutes !== undefined && body.actualMinutes !== null
-      ? parseFiniteInt(body.actualMinutes, 1)
+      ? parseFiniteInt(body.actualMinutes, 1, undefined, false)
       : undefined;
   if (parsedDuration === null || parsedActual === null) {
-    res.status(400).json({ error: 'Lecture duration fields must be valid finite numbers.' });
+    res.status(400).json({
+      error:
+        parsedDuration === null
+          ? 'durationMinutes must be an integer >= 5.'
+          : 'actualMinutes must be a positive integer or null.',
+    });
     return;
   }
   if (

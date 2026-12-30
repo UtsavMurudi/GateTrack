@@ -304,8 +304,14 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
       timingChanged = true;
     }
     if (status && ['pending', 'completed', 'skipped'].includes(status)) {
+      const wasCompleted = block.status === 'completed';
       block.status = status;
-      block.completedAt = status === 'completed' ? new Date().toISOString() : undefined;
+      block.completedAt =
+        status === 'completed'
+          ? wasCompleted && block.completedAt
+            ? block.completedAt
+            : new Date().toISOString()
+          : undefined;
       timingChanged = true;
     }
 

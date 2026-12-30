@@ -103,6 +103,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   onRemoveBlock,
 }) => {
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
+  const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(() => new Set());
   const activeFocusBlock =
     todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
   const remainingBlocks = todayPlan
@@ -110,6 +111,27 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
       ? todayPlan.blocks.filter((b) => b.id !== activeFocusBlock.id)
       : todayPlan.blocks
     : [];
+  const toggleSelectBlock = (id: string) => {
+    setSelectedBlockIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const handleBatchDefer = () => {
+    if (!todayPlan || todayPlan.closed) return;
+    const toDefer = remainingBlocks.filter(
+      (b) =>
+        selectedBlockIds.has(b.id) &&
+        b.status !== 'completed' &&
+        (b.type === 'lecture' || b.type === 'dpp' || b.type === 'revision' || b.type === 'test'),
+    );
+    for (const block of toDefer) {
+      onDeferBlock(todayPlan.date, block);
+    }
+    setSelectedBlockIds(new Set());
+  };
   const todayCompletedMinutes = todayPlan
     ? todayPlan.blocks
         .filter((b) => b.status === 'completed')
@@ -411,20 +433,58 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               )
             </span>
           )}
+          {selectedBlockIds.size > 0 && todayPlan && !todayPlan.closed && (
+            <div
+              className="flex-between flex-wrap gap-2"
+              role="region"
+              aria-label="Batch timetable actions"
+              style={{
+                padding: '7px 10px',
+                background: 'var(--control-selected)',
+                border: '1px solid var(--control-selected-line)',
+                borderRadius: '6px',
+              }}
+            >
+              <span className="font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700 }}>
+                {selectedBlockIds.size} selected
+              </span>
+              <div className="flex-row gap-2">
+                <ActionButton size="sm" variant="primary" onClick={handleBatchDefer}>
+                  Defer → Tomorrow
+                </ActionButton>
+                <ActionButton size="sm" variant="ghost" onClick={() => setSelectedBlockIds(new Set())}>
+                  Clear
+                </ActionButton>
+              </div>
+            </div>
+          )}
           {remainingBlocks.map((block) => {
             const done = block.status === 'completed';
             const isExpanded = expandedBlockIds.has(block.id);
             const linkedRev = resolveBlockRevision(block, revisions);
             const loggedConf = resolveBlockConfidence(block, todayPlan.date, linkedRev);
             const confMeta = loggedConf ? confidenceBadgeMeta(loggedConf) : null;
+            const canDefer =
+              !done &&
+              !isTodayClosed &&
+              (block.type === 'lecture' || block.type === 'dpp' || block.type === 'revision' || block.type === 'test');
             return (
               <div
                 key={block.id}
+                data-kbd-row="true"
                 className={`ui-list-item flex-col tt-block-${block.type} ${done ? 'ui-list-item-done' : ''}`}
                 style={{ alignItems: 'stretch', gap: '8px' }}
               >
                 <div className="flex-between gap-2 flex-wrap" style={{ width: '100%' }}>
                   <div className="flex-row gap-2 flex-1" style={{ minWidth: 0 }}>
+                    {canDefer && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${block.title} for batch defer`}
+                        checked={selectedBlockIds.has(block.id)}
+                        onChange={() => toggleSelectBlock(block.id)}
+                      />
+                    )}
                     <button
                       type="button"
                       className={`ui-checkbox hit-expand ${done ? 'ui-checkbox-checked' : ''}`}

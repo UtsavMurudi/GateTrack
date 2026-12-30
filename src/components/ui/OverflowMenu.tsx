@@ -20,16 +20,47 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    const menuItems = () =>
+      Array.from(
+        menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+      );
+    const first = menuItems()[0];
+    first?.focus();
+
+    const closeAndRestore = () => {
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
     const onPointerDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      const els = menuItems();
+      const idx = els.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAndRestore();
+      } else if (e.key === 'ArrowDown' && els.length > 0) {
+        e.preventDefault();
+        els[(idx + 1 + els.length) % els.length]?.focus();
+      } else if (e.key === 'ArrowUp' && els.length > 0) {
+        e.preventDefault();
+        els[(idx - 1 + els.length) % els.length]?.focus();
+      } else if (e.key === 'Home' && els.length > 0) {
+        e.preventDefault();
+        els[0]?.focus();
+      } else if (e.key === 'End' && els.length > 0) {
+        e.preventDefault();
+        els[els.length - 1]?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKey);
@@ -44,6 +75,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
   return (
     <span ref={wrapRef} className="row-overflow-wrap">
       <button
+        ref={triggerRef}
         type="button"
         className="action-btn action-btn-ghost action-btn-sm hit-expand"
         aria-label={label}
@@ -58,7 +90,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
         <MoreHorizontal size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div role="menu" className="row-overflow-menu">
+        <div ref={menuRef} role="menu" className="row-overflow-menu">
           {items.map((item) => (
             <button
               key={item.label}
@@ -69,6 +101,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
               onClick={(e) => {
                 e.stopPropagation();
                 setOpen(false);
+                triggerRef.current?.focus();
                 item.onSelect();
               }}
             >

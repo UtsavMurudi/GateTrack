@@ -156,6 +156,7 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 <button
                   key={opt.level}
                   type="button"
+                  data-kbd-grade={opt.level}
                   className={`conf-btn conf-btn-${opt.level} tabular-nums${isPending ? ' is-pending' : ''}`}
                   disabled={isBusy}
                   onClick={() => onReview(nextDueRow, opt.level)}
@@ -171,6 +172,7 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
             })}
             <button
               type="button"
+              data-kbd-grade="high"
               className="btn-pop tabular-nums"
               disabled={isBusy}
               onClick={() => onReview(nextDueRow, 'high')}

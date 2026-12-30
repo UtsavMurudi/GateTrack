@@ -81,9 +81,9 @@ export const WalkthroughHubModal: React.FC<WalkthroughHubModalProps> = ({
     >
       <div className="wt-hub-header">
         <div style={{ minWidth: 0 }}>
-          <h1 id={titleId} className="wt-hub-title">
+          <h2 id={titleId} className="wt-hub-title">
             Interactive Feature Walkthroughs
-          </h1>
+          </h2>
           <p className="wt-hub-sub">
             Step-by-step live spotlights for every day-to-day workflow ({WALKTHROUGHS.length} tours · {totalSteps} steps).
           </p>

@@ -584,6 +584,26 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         onAdded={onRefresh}
         onNotify={onNotify}
       />
+
+      {/* Sticky mobile thumb-zone bar (<= 640px) */}
+      <div className="mobile-thumb-bar" role="region" aria-label="Quick timetable actions">
+        <button
+          type="button"
+          className="btn-rect"
+          onClick={() => setAddModalDate(todayPlan?.date ?? today)}
+        >
+          + Add Item
+        </button>
+        <ActionButton
+          size="sm"
+          variant={isTodayClosed ? 'default' : 'primary'}
+          status={isTodayClosed ? 'olive' : 'amber'}
+          disabled={!todayPlan}
+          onClick={onOpenCloseDay}
+        >
+          {isTodayClosed ? 'Re-close Day' : 'Close Day'}
+        </ActionButton>
+      </div>
     </div>
   );
 };

@@ -263,13 +263,15 @@
 .info-tip-start .info-tip-bubble { left: 0; }
 .info-tip-end .info-tip-bubble { right: 0; }
 .info-tip:hover .info-tip-bubble,
-.info-tip:focus-within .info-tip-bubble {
+.info-tip:focus-within .info-tip-bubble,
+.info-tip.is-open .info-tip-bubble {
   visibility: visible;
   opacity: 1;
   transform: translateY(0);
 }
 .info-tip-center:hover .info-tip-bubble,
-.info-tip-center:focus-within .info-tip-bubble {
+.info-tip-center:focus-within .info-tip-bubble,
+.info-tip-center.is-open .info-tip-bubble {
   transform: translate(-50%, 0);
 }
 @media (max-width: 640px) {
@@ -290,8 +292,10 @@
   }
   .info-tip:hover .info-tip-bubble,
   .info-tip:focus-within .info-tip-bubble,
+  .info-tip.is-open .info-tip-bubble,
   .info-tip-center:hover .info-tip-bubble,
-  .info-tip-center:focus-within .info-tip-bubble {
+  .info-tip-center:focus-within .info-tip-bubble,
+  .info-tip-center.is-open .info-tip-bubble {
     transform: translateY(0);
   }
 }

@@ -103,6 +103,40 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [filterMode, setFilterMode] = useState<'all' | 'due' | 'overdue'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [addFormOpen, setAddFormOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBatchGrade = async (level: ConfidenceLevel) => {
+    const ids = Array.from(selectedIds).filter((id) => rows.some((r) => r.id === id));
+    if (ids.length === 0 || batchBusy) return;
+    setBatchBusy(true);
+    let graded = 0;
+    try {
+      for (const id of ids) {
+        await api.post(`/revision/${id}/review`, {
+          confidence: level,
+          reviewDate: effectiveToday,
+        });
+        graded += 1;
+      }
+      setSelectedIds(new Set());
+      await onRefresh();
+      onNotify(`Batch-graded ${graded} chapter${graded === 1 ? '' : 's'} as ${confidenceLabel(level)}.`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Batch review failed.', 'red');
+    } finally {
+      setBatchBusy(false);
+    }
+  };
   const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
 
   const loadInterleaved = async () => {
@@ -587,12 +621,13 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
               ))}
             </div>
             <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <div style={{ width: '240px', maxWidth: '100%' }}>
+              <div style={{ width: '240px', maxWidth: '100%' }} data-shortcut-search-wrap="true">
                 <FieldInput
                   placeholder="Search chapter or subject…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label="Search revision queue"
+                  data-shortcut-search="true"
                 />
               </div>
               {rows.length > 0 && (
@@ -747,9 +782,57 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   UP NEXT ({tableRows.length} OTHER{tableRows.length === 1 ? '' : 'S'} · ACTIVE CHAPTER ABOVE)
                 </div>
               )}
+              {selectedIds.size > 0 && (
+                <div
+                  className="flex-between flex-wrap gap-2"
+                  role="region"
+                  aria-label="Batch revision actions"
+                  style={{
+                    padding: '8px 12px',
+                    marginBottom: '8px',
+                    background: 'var(--control-selected)',
+                    border: '1px solid var(--control-selected-line)',
+                    borderRadius: '8px',
+                  }}
+                >
+                  <span className="font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700 }}>
+                    {selectedIds.size} selected
+                  </span>
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                    {CONF_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.level}
+                        type="button"
+                        className={`conf-btn conf-btn-${opt.level}`}
+                        disabled={batchBusy}
+                        onClick={() => void handleBatchGrade(opt.level)}
+                      >
+                        Grade {opt.label}
+                      </button>
+                    ))}
+                    <ActionButton size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+                      Clear
+                    </ActionButton>
+                  </div>
+                </div>
+              )}
               <table className="ui-table">
                 <thead>
                   <tr>
+                    <th style={{ width: '32px' }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible chapters"
+                        checked={tableRows.length > 0 && tableRows.every((r) => selectedIds.has(r.id))}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds(new Set(tableRows.map((r) => r.id)));
+                          } else {
+                            setSelectedIds(new Set());
+                          }
+                        }}
+                      />
+                    </th>
                     <th>Chapter</th>
                     <th>
                       <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
@@ -817,6 +900,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                     return (
                       <React.Fragment key={row.id}>
                         <tr
+                          data-kbd-row="true"
                           className={rowCls}
                           style={{
                             boxShadow:
@@ -827,6 +911,14 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                                   : 'inset 3px 0 0 #34d399',
                           }}
                         >
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${row.chapterTitle}`}
+                              checked={selectedIds.has(row.id)}
+                              onChange={() => toggleSelectRow(row.id)}
+                            />
+                          </td>
                           <td>
                             <div className="text-bright" style={{ fontWeight: 600 }}>
                               {row.chapterTitle}
@@ -988,6 +1080,56 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         </PanelFrame>
       </SurfaceCard>
       </div>
+
+      {/* Sticky mobile thumb-zone quick-grade bar (<= 640px) */}
+      {(selectedIds.size > 0 || nextDueRow) && (
+        <div className="mobile-thumb-bar" role="region" aria-label="Quick revision actions">
+          {selectedIds.size > 0 ? (
+            <>
+              <span className="font-mono-tech tabular-nums" style={{ fontSize: '11px', fontWeight: 700 }}>
+                {selectedIds.size} sel
+              </span>
+              <div className="flex-row gap-1">
+                {CONF_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.level}
+                    type="button"
+                    className={`conf-btn conf-btn-${opt.level}`}
+                    disabled={batchBusy}
+                    onClick={() => void handleBatchGrade(opt.level)}
+                    style={{ padding: '0 8px', fontSize: '11px' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : nextDueRow ? (
+            <>
+              <span
+                className="font-mono-tech"
+                style={{ fontSize: '11px', fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {nextDueRow.chapterTitle}
+              </span>
+              <div className="flex-row gap-1" style={{ flexShrink: 0 }}>
+                {CONF_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.level}
+                    type="button"
+                    className={`conf-btn conf-btn-${opt.level}`}
+                    disabled={busyRowIds.has(nextDueRow.id)}
+                    onClick={() => void handleReview(nextDueRow, opt.level)}
+                    style={{ padding: '0 8px', fontSize: '11px' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 };

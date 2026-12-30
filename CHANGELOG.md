@@ -2,6 +2,41 @@
 
 All notable changes to **GATE Command Center** are documented here.
 
+## [2.1.0] - 2026-12-30
+
+### Added
+- **Static browser demo mode (`gatetrack.pages.dev`, #61–#66, #81):** Full-year in-browser interactive demo powered by `src/demo/demoApi.ts` with static bundling, error boundary recovery, shortened quick tour (including Goal Planner step), and demo-only HTML title.
+- **Flat hue-shifted Study Heatmap palettes (#107, #108):** Replaced the earned-foil ramp with 6 selectable flat hue-shifted palettes (**Ember Glow**, **GitHub Green**, **Nordic Cobalt**, **Abyssal Mint**, **Sunset Orchid**, **Graphite**), renamed **Contribution Graph / Study Calendar** to **Study Heatmap**, reset the grid yearly on Jan 1, and removed missed-block penalty tiles.
+- **One-way TickTick timetable block → task sync (#74, #75):** Syncs scheduled timetable blocks to TickTick tasks with link persistence, serialized concurrency, raised timeouts, and settings controls (`TickTickTaskSyncPanel`).
+- **Curriculum chapter batch tag toggle (#105):** Drives chapter batch tags from each subject's `programLabel` with a **Batch tags** visibility toggle.
+- **Accessibility & keyboard navigation (#85):** Added global keyboard shortcuts, `j`/`k` row navigation, keyboard-accessible `InfoTip`/menus, thumb bars, and batch actions.
+
+### Changed
+- **Grouped sidebar & merged Reports & Effort (#80):** Reorganized navigation into **Study** (5 views) and **Insights** (**Reports & Effort**), merging **TickTick Effort** as a tab inside **Reports & Effort**.
+- **Dashboard, mobile & design-system polish (#76–#79, #82–#84, #86, #88–#92, #94, #100):** Eliminated horizontal overflow across all 8 views at `390px`, unified button chrome and typography rhythm (`11px` floor, opaque badge fills, WCAG negative ink), removed duplicate hero KPIs/rows, restored the Revision Queue layout/colors with mobile sizing, preserved chamfered Quick Facts tiles in Reports, fixed undefined CSS tokens (`--ink-heading`, `--accent-cobalt`), and refreshed `DESIGN.md` / `design-full.md` / `design.json`.
+- **Modular architecture & token reduction (#68, #104):** Split `App.tsx` and `RevisionView.tsx` into cohesive modules and trimmed redundant docs/code paths to reduce agent token burn.
+
+### Fixed
+- **GATE Grind Daily Aptitude sync & security (#106):** Included Daily Aptitude tests/question IDs/daily completion alongside regular General Aptitude, removed legacy CORS ingress, and added sync provenance logging.
+- **Updater & release integrity (#73):** Enforced `package.json` / `package-lock.json` / tag version parity in `.github/workflows/release.yml`, verified built git SHA in `apply-update.mjs`, and eliminated supervisor restart race conditions.
+- **Multi-wave bug-hunter & ponytail audits (#67, #70–#72, #95–#99):** Resolved dozens of confirmed runtime, logic, data-integrity, concurrency, and contract bugs across `server/services/`, `server/routes/`, `src/demo/routes/`, UI components, Revision, Timetable, store, and installer.
+
+### CI, Testing & Docs
+- Added `build:demo` and desktop + mobile `verify:ui` smoke checks in CI (#101).
+- Added dynamic server-to-demo route parity enforcement test (#102).
+- Documented scoped `bug-hunter` audits (#69), PowerShell `gh pr create --body-file` (#103), signed release tags (#109), and release doc updates (#110) in `AGENTS.md`.
+- Refreshed `README.md` and Demo Workspace screenshots in `docs/screenshots/`.
+
+## [2.0.1] - 2026-12-28
+
+### Changed
+- **Modular refactors & cleanup:** Split `ReportsView`, `DashboardView`, `TimetableView`, `OnboardingWizard`, `CurriculumView`, `RevisionView`, `SettingsView`, curriculum routes, highlights service, `App` helpers, and scheduler modules; removed Phase 7 Recall Roulette & AI while keeping Prep Echoes.
+
+### Fixed
+- **Auto-sync & Study Clock (#60):** Ignored runtime directories in auto-sync dirty checks, logged dirty files clearly, and animated the Study Clock.
+- **Release SHA-256 enforcement & updater hardening:** Enforced `sha256:<64-hex>` asset digest verification in `.github/workflows/release.yml` and hardened rollback, SHA-256 checks, zip-slip protection, scripts, and `sw.js`.
+- **Server, UI & audit fixes:** Resolved store recovery, sync, scheduler, validation, route, stopwatch, focus, modal, and view bugs (plus ponytail audit round 4 findings).
+
 ## [2.0.0] - 2026-12-26
 
 ### Added

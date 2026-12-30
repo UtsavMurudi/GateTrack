@@ -52,6 +52,8 @@ import { CloseDayModal } from '@/components/CloseDayModal';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
 import { WalkthroughSpotlight } from '@/components/WalkthroughSpotlight';
+import { ShortcutsModal } from '@/components/ShortcutsModal';
+import { useGlobalShortcuts } from '@/hooks/useGlobalShortcuts';
 import {
   readCompletedWalkthroughs,
   WALKTHROUGHS,
@@ -62,6 +64,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  Keyboard,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -167,6 +170,7 @@ export const App: React.FC = () => {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingAutoShownRef = useRef(false);
   const [walkthroughHubOpen, setWalkthroughHubOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [activeWalkthrough, setActiveWalkthrough] = useState<WalkthroughItem | null>(null);
   const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
   const [tourSequence, setTourSequence] = useState<string[] | null>(null);
@@ -176,6 +180,20 @@ export const App: React.FC = () => {
   const [tourExpandGoalSeq, setTourExpandGoalSeq] = useState(0);
 
   const { toasts, notify, dismissToast, pauseToast, resumeToast } = useToasts();
+  const handleShortcutNav = useCallback(
+    (tab: string) => {
+      if (isNavKey(tab)) setActiveTab(tab);
+    },
+    [setActiveTab],
+  );
+  const handleToggleShortcuts = useCallback(() => {
+    setShortcutsOpen((v) => !v);
+  }, []);
+  useGlobalShortcuts({
+    activeTab,
+    onNavigate: handleShortcutNav,
+    onToggleHelp: handleToggleShortcuts,
+  });
   const {
     updateStatus,
     updateJob,
@@ -609,6 +627,9 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       {/* Mobile rail backdrop */}
       <div
         className={`side-rail-backdrop ${railOpen ? 'open' : ''}`}
@@ -833,7 +854,7 @@ export const App: React.FC = () => {
       </aside>
 
       {/* MAIN INSTRUMENT BAY */}
-      <main className="workspace-main">
+      <main id="main-content" tabIndex={-1} className="workspace-main">
         {/* TOP COMMAND DECK HEADER */}
         <header className="top-bar">
           <div className="top-bar-left">
@@ -856,6 +877,15 @@ export const App: React.FC = () => {
                 setActiveTab('timetable');
               }}
             />
+            <ActionButton
+              size="sm"
+              variant="ghost"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard size={14} aria-hidden="true" />
+            </ActionButton>
             <div data-tour="topbar-theme" style={{ display: 'inline-flex' }}>
               <ThemeSwitch mode={mode} onChange={handleModeChange} variant="dropdown" />
             </div>
@@ -1132,6 +1162,8 @@ export const App: React.FC = () => {
         onBackToHub={handleBackToWalkthroughHub}
         onClose={handleCloseWalkthrough}
       />
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {/* STICKY MOBILE BOTTOM NAV (<= 640px) */}
       <nav className="mobile-bottom-nav" aria-label="Quick navigation">

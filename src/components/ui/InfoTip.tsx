@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 
 export interface InfoTipProps {
@@ -17,13 +17,47 @@ export const InfoTip: React.FC<InfoTipProps> = ({
   className = '',
 }) => {
   const tipId = useId();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   return (
-    <span className={`info-tip info-tip-${align} info-tip-${placement} ${className}`.trim()}>
+    <span
+      ref={wrapRef}
+      className={`info-tip info-tip-${align} info-tip-${placement}${open ? ' is-open' : ''} ${className}`.trim()}
+    >
       <button
         type="button"
         className="info-tip-trigger"
         aria-label={label}
+        aria-expanded={open}
         aria-describedby={tipId}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
       >
         <Info size={12} aria-hidden="true" />
       </button>

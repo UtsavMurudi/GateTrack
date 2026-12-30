@@ -117,5 +117,5 @@
   .col-span-3, .col-span-4, .col-span-5, .col-span-6, .col-span-7, .col-span-8 { grid-column: span 12 / span 12; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
   .top-bar-divider, .top-bar-target { display: none; }
-  .workspace-main { padding-bottom: 84px; }
+  .workspace-main { padding-bottom: 132px; }
 }

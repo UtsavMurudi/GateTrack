@@ -268,9 +268,9 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
       aria-label="Full day timing tape"
     >
       <div className="rpt-section-head">
-        <h3 className="rpt-section-title">
+        <h2 className="rpt-section-title">
           Full Day · {formatDateShort(date)} (12:00 AM – 12:00 AM)
-        </h3>
+        </h2>
         {report && (
           <span
             className="font-mono-tech text-secondary tabular-nums"

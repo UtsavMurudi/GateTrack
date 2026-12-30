@@ -274,7 +274,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
         {report && (
           <span
             className="font-mono-tech text-secondary tabular-nums"
-            style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
+            style={{ fontSize: '11px' }}
           >
             6 AM–12 AM gap:{' '}
             <strong className="text-bright">

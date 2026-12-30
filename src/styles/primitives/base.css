@@ -163,6 +163,7 @@ html {
   flex-direction: column;
   gap: 14px;
   padding: 20px;
+  min-width: 0;
   background: var(--bg-container);
   border: 1px solid var(--surface-line, var(--border-primary));
   border-radius: var(--radius-card, 16px);

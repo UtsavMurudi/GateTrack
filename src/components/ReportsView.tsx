@@ -493,7 +493,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             />
           </div>
           {report && (
-            <span className="font-mono-tech text-secondary tabular-nums" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+            <span className="font-mono-tech text-secondary tabular-nums" style={{ fontSize: '11px' }}>
               {formatMinutes(report.ridgelineYearTotalMinutes)} studied ·{' '}
               <strong className="text-bright">{report.ridgelineActiveWeeks} / 52</strong> weeks active
             </span>

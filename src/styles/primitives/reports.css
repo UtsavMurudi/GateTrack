@@ -436,9 +436,21 @@
   border-top: 0;
 }
 
+@keyframes rpt-skel-shimmer {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.92; }
+}
+
 .rpt-skel {
-  background: color-mix(in srgb, var(--surface-line) 14%, var(--bg-canvas));
+  background: color-mix(in srgb, var(--surface-line) 16%, var(--bg-canvas));
   border-radius: 6px;
+  animation: rpt-skel-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpt-skel {
+    animation: none;
+  }
 }
 
 @media (max-width: 1180px) {

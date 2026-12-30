@@ -19,6 +19,7 @@ import {
   PanelFrame,
   StatusDot,
   ActionButton,
+  OverflowMenu,
   ProgressRing,
 } from './ui';
 import { Check, ExternalLink, Plus, RefreshCw, Target, Upload } from 'lucide-react';
@@ -227,28 +228,10 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         <div className="flex-row gap-2 flex-wrap" data-tour="pyq-header-controls" style={{ alignItems: 'center' }}>
           <button
             type="button"
-            className="declutter-chip"
-            aria-pressed={showProgress}
-            onClick={toggleShowProgress}
-          >
-            {showProgress && <Check size={11} />}
-            Show progress
-          </button>
-          <button
-            type="button"
-            className="declutter-chip"
-            aria-pressed={incompleteOnly}
-            onClick={toggleIncompleteOnly}
-          >
-            {incompleteOnly && <Check size={11} />}
-            Incomplete only
-          </button>
-          <ActionButton
-            size="sm"
-            variant="primary"
-            status="olive"
+            className="btn-pop"
             disabled={syncingDirect}
             onClick={() => void handleSyncNow()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
             <RefreshCw size={12} />
             {syncingDirect
@@ -258,18 +241,22 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                 : directStatus?.configured
                   ? 'Sync Now'
                   : 'GATE Grind Sync'}
-          </ActionButton>
-          <ActionButton size="sm" onClick={() => onOpenSyncModal('paste')}>
-            <Upload size={12} />
-            Paste Text / CSV
-          </ActionButton>
-          <button
-            type="button"
-            className="btn-pop"
-            onClick={() => onOpenSyncModal('json')}
-          >
-            Import JSON
           </button>
+          <OverflowMenu
+            label="Import options"
+            items={[
+              {
+                label: 'Paste Text / CSV',
+                icon: <Upload size={12} />,
+                onSelect: () => onOpenSyncModal('paste'),
+              },
+              {
+                label: 'Import JSON',
+                icon: <Upload size={12} />,
+                onSelect: () => onOpenSyncModal('json'),
+              },
+            ]}
+          />
         </div>
       </div>
 
@@ -455,7 +442,31 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid-2" data-tour="pyq-subjects-grid" style={{ gap: '14px' }}>
+            <>
+          <div className="flex-between flex-wrap gap-2" style={{ marginBottom: '10px', alignItems: 'center' }}>
+            <span className="section-label-muted">SUBJECTS ({visibleSubjects.length})</span>
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={showProgress}
+                onClick={toggleShowProgress}
+              >
+                {showProgress && <Check size={11} />}
+                Show progress
+              </button>
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={incompleteOnly}
+                onClick={toggleIncompleteOnly}
+              >
+                {incompleteOnly && <Check size={11} />}
+                Incomplete only
+              </button>
+            </div>
+          </div>
+          <div className="grid-2" data-tour="pyq-subjects-grid" style={{ gap: '14px' }}>
               {visibleSubjects.map((subject) => {
                 const pct =
                   subject.pyqTarget > 0
@@ -602,6 +613,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                 );
               })}
             </div>
+          </>
           )}
 
           {gateGrindSnapshot?.lists && gateGrindSnapshot.lists.length > 0 && (

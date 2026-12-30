@@ -222,35 +222,24 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
           <div className="flex-row gap-3 flex-wrap" style={{ alignItems: 'center' }}>
             <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Closed or past day with unfinished scheduled blocks">
               <span className="gh-cell gh-legend foil-penalty" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Missed</span>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>Missed</span>
             </div>
             <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Some activity logged, below full daily baseline">
               <span className="gh-cell gh-legend foil-lvl-1" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Partial</span>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>Partial</span>
             </div>
             <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Completed all scheduled baseline blocks for the day">
               <span className="gh-cell gh-legend foil-lvl-2" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>Base</span>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>Base</span>
             </div>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="1 extra lecture, DPP, or revision beyond baseline">
-              <span className="gh-cell gh-legend foil-lvl-3" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+1</span>
-            </div>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="2 extra lectures, DPPs, or revisions beyond baseline">
-              <span className="gh-cell gh-legend foil-lvl-4" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+2</span>
-            </div>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="3 extra lectures, DPPs, or revisions beyond baseline">
-              <span className="gh-cell gh-legend foil-lvl-5" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+3</span>
-            </div>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="4 extra lectures, DPPs, or revisions beyond baseline">
-              <span className="gh-cell gh-legend foil-lvl-6" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+4</span>
-            </div>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="5+ extra lectures, DPPs, or revisions beyond baseline">
-              <span className="gh-cell gh-legend foil-lvl-7" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>+5+</span>
+            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }}>
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>Less</span>
+              <span className="gh-cell gh-legend foil-lvl-3" title="+1 extra beyond baseline" aria-label="+1 extra beyond baseline" />
+              <span className="gh-cell gh-legend foil-lvl-4" title="+2 extra beyond baseline" aria-label="+2 extra beyond baseline" />
+              <span className="gh-cell gh-legend foil-lvl-5" title="+3 extra beyond baseline" aria-label="+3 extra beyond baseline" />
+              <span className="gh-cell gh-legend foil-lvl-6" title="+4 extra beyond baseline" aria-label="+4 extra beyond baseline" />
+              <span className="gh-cell gh-legend foil-lvl-7" title="+5+ extra beyond baseline" aria-label="+5+ extra beyond baseline" />
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>More</span>
             </div>
           </div>
         </div>

@@ -5,7 +5,7 @@ import type {
   TickTickStatus,
   TickTickTaskSyncResult,
 } from '@shared/types';
-import { api } from '@/utils/api';
+import { ApiError, api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import {
   ActionButton,
@@ -96,6 +96,8 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
     try {
       const res = await api.post<{ result: TickTickTaskSyncResult; status: TickTickStatus }>(
         '/ticktick/sync-tasks',
+        undefined,
+        { timeoutMs: 60_000 },
       );
       await onRefresh();
       const r = res.result;
@@ -110,6 +112,9 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
         onNotify(`TickTick tasks synced (${summary}).`, 'olive');
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 408) {
+        await onRefresh();
+      }
       onNotify(err instanceof Error ? err.message : 'Failed to sync tasks to TickTick.', 'red');
     } finally {
       setBusy(null);
@@ -121,7 +126,7 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
     try {
       const res = await api.post<{
         result: { deleted: number; keptCompleted: number; failed: number; errors: string[] };
-      }>('/ticktick/sync-tasks/clear');
+      }>('/ticktick/sync-tasks/clear', undefined, { timeoutMs: 60_000 });
       await onRefresh();
       const r = res.result;
       onNotify(
@@ -129,6 +134,9 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
         r.failed > 0 ? 'amber' : 'olive',
       );
     } catch (err) {
+      if (err instanceof ApiError && err.status === 408) {
+        await onRefresh();
+      }
       onNotify(err instanceof Error ? err.message : 'Failed to clear synced tasks.', 'red');
     } finally {
       setBusy(null);

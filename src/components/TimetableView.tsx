@@ -11,7 +11,7 @@ import type {
   TickTickStatus,
   TickTickTaskSyncResult,
 } from '@shared/types';
-import { api } from '@/utils/api';
+import { ApiError, api } from '@/utils/api';
 import {
   resolveBlockConfidence,
   resolveBlockRevision,
@@ -154,7 +154,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const handlePushTickTick = async () => {
     setTicktickPushBusy(true);
     try {
-      const res = await api.post<{ result: TickTickTaskSyncResult }>('/ticktick/sync-tasks');
+      const res = await api.post<{ result: TickTickTaskSyncResult }>(
+        '/ticktick/sync-tasks',
+        undefined,
+        { timeoutMs: 60_000 },
+      );
       await onRefresh();
       const r = res.result;
       if (r.skipped) {
@@ -169,6 +173,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         r.failed > 0 || r.errors.length > 0 ? 'amber' : 'olive',
       );
     } catch (err) {
+      if (err instanceof ApiError && err.status === 408) {
+        await onRefresh();
+      }
       onNotify(err instanceof Error ? err.message : 'Failed to push blocks to TickTick.', 'red');
     } finally {
       setTicktickPushBusy(false);

@@ -393,6 +393,35 @@ test('store normalization clamps invalid ticktickTaskSync horizonDays and preser
   assert.equal(loaded.ticktickCache.taskLinks?.['bad:entry'], undefined);
 });
 
+test('concurrent manual and background sync calls serialize without creating duplicates', async () => {
+  seedDb({
+    0: [makeBlock({ id: 'b1', lectureId: 'lec-1', title: 'L1' })],
+  });
+  let createCalls = 0;
+  const slowFetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/open/v1/task') && init?.method === 'POST') {
+      createCalls += 1;
+      await new Promise((r) => setTimeout(r, 40));
+      return new Response(
+        JSON.stringify({ id: `tt-serial-${createCalls}`, projectId: 'proj-gate', status: 0 }),
+        { status: 200 },
+      );
+    }
+    return new Response('{}', { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const [r1, r2] = await Promise.all([
+    syncTimetableTasksToTickTick({ deps: { fetchFn: slowFetch } }),
+    syncTimetableTasksToTickTick({ manual: true, deps: { fetchFn: slowFetch } }),
+  ]);
+
+  assert.equal(createCalls, 1);
+  assert.equal(r1.created, 1);
+  assert.equal(r2.created, 0);
+  assert.equal(r2.unchanged, 1);
+});
+
 test('demo sandbox mirrors new ticktick task sync routes as local-only errors', async () => {
   await assert.rejects(() => handleDemoRequest('GET', '/ticktick/projects'), /demo/i);
   await assert.rejects(() => handleDemoRequest('POST', '/ticktick/sync-tasks'), /demo/i);

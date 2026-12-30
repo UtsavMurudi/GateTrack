@@ -33,24 +33,39 @@ const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
 
 const COMPLETED_LINK_RETENTION_DAYS = 30;
 const DEBOUNCE_MS = 1500;
-const CONCURRENCY = 2;
+const CONCURRENCY = 4;
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-let inFlightPromise: Promise<void> | null = null;
+let syncQueue: Promise<void> = Promise.resolve();
 let pendingRerun = false;
+let inFlightBackground = false;
 let lastTaskSyncError: string | undefined;
+
+function cancelDebounceTimer(): void {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+}
+
+function enqueueSerialized<T>(fn: () => Promise<T>): Promise<T> {
+  const next = syncQueue.then(fn, fn);
+  syncQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
 
 export function getLastTaskSyncError(): string | undefined {
   return lastTaskSyncError;
 }
 
 export function resetTickTickTaskSyncState(): void {
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  }
-  inFlightPromise = null;
+  cancelDebounceTimer();
+  syncQueue = Promise.resolve();
   pendingRerun = false;
+  inFlightBackground = false;
   lastTaskSyncError = undefined;
 }
 
@@ -241,13 +256,17 @@ function emptyResult(reason: string, horizonDays: number, syncedAt: string, skip
 export async function syncTimetableTasksToTickTick(
   opts: SyncTaskOptions = {},
 ): Promise<TickTickTaskSyncResult> {
-  if (opts.manual && inFlightPromise) {
-    try {
-      await inFlightPromise;
-    } catch {
-      // Proceed with manual run after prior background pass settles
-    }
+  if (opts.manual) {
+    // Manual sync supersedes any pending debounced background pass.
+    cancelDebounceTimer();
+    pendingRerun = false;
   }
+  return enqueueSerialized(() => runSyncTimetableTasksToTickTick(opts));
+}
+
+async function runSyncTimetableTasksToTickTick(
+  opts: SyncTaskOptions = {},
+): Promise<TickTickTaskSyncResult> {
   const nowIso = opts.nowIso ?? new Date().toISOString();
   const db = getDatabase();
   const config = db.settings.ticktickTaskSync;
@@ -490,6 +509,14 @@ export async function syncTimetableTasksToTickTick(
 export async function clearManagedTickTickTasks(
   deps: TickTickFetchDeps = {},
 ): Promise<{ deleted: number; keptCompleted: number; failed: number; errors: string[] }> {
+  cancelDebounceTimer();
+  pendingRerun = false;
+  return enqueueSerialized(() => runClearManagedTickTickTasks(deps));
+}
+
+async function runClearManagedTickTickTasks(
+  deps: TickTickFetchDeps = {},
+): Promise<{ deleted: number; keptCompleted: number; failed: number; errors: string[] }> {
   const token = readTickTickToken();
   const startEpoch = getDbEpoch();
   const db = getDatabase();
@@ -551,16 +578,15 @@ export function scheduleTickTickTaskSync(_reason = 'mutation'): void {
   if (!config?.enabled || config.autoSync === false) return;
   if (!readTickTickToken()) return;
 
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-  }
+  cancelDebounceTimer();
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    if (inFlightPromise) {
+    if (inFlightBackground) {
       pendingRerun = true;
       return;
     }
-    const run = async () => {
+    inFlightBackground = true;
+    void (async () => {
       try {
         do {
           pendingRerun = false;
@@ -569,10 +595,9 @@ export function scheduleTickTickTaskSync(_reason = 'mutation'): void {
       } catch (err) {
         lastTaskSyncError = err instanceof Error ? err.message : 'Background TickTick task sync failed.';
       } finally {
-        inFlightPromise = null;
+        inFlightBackground = false;
       }
-    };
-    inFlightPromise = run();
+    })();
   }, DEBOUNCE_MS);
   // Allow Node processes/tests to exit cleanly if only a debounce timer is pending.
   debounceTimer.unref?.();

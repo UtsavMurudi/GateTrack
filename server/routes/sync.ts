@@ -159,14 +159,29 @@ syncRouter.delete('/pending-previews/:id', (req, res) => {
 });
 
 syncRouter.post('/preview/gategrind', (req, res) => {
-  const body = req.body as Record<string, unknown> | null;
-  const validated = validateGateGrindPayload(body);
+  const body = req.body as (Record<string, unknown> & { previewId?: string; overwritePyqSolved?: boolean }) | null;
+  const overwritePyqSolved = Boolean(body?.overwritePyqSolved);
+  let rawPayload: unknown = body;
+  if (body?.previewId && !Array.isArray(body.subjects)) {
+    const cached = getPendingPreview(body.previewId);
+    if (!cached || cached.kind !== 'gategrind') {
+      res.status(404).json({ error: 'Pending preview not found or expired.' });
+      return;
+    }
+    rawPayload = cached.payload;
+  } else if (body && typeof body === 'object') {
+    const { overwritePyqSolved: _omitOverwrite, previewId: _omitId, ...rest } = body;
+    void _omitOverwrite;
+    void _omitId;
+    rawPayload = rest;
+  }
+  const validated = validateGateGrindPayload(rawPayload as Record<string, unknown> | null);
   if (!validated.ok) {
     res.status(400).json({ error: validated.error });
     return;
   }
   const db = getDatabase();
-  const preview = previewGateGrindSync(db, validated.payload);
+  const preview = previewGateGrindSync(db, validated.payload, { overwritePyqSolved });
   if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
     if (isGateGrindSyncNoOp(db, validated.payload)) {
       res.json({ ...preview, autoApplied: true, unchanged: true });

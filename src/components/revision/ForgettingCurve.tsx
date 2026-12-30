@@ -75,7 +75,8 @@ export const ForgettingCurve: React.FC<ForgettingCurveProps> = ({
 
   const showGoalCross = elapsedDays < daysToGoalTotal && daysToGoalTotal <= horizonDays;
   const goalCrossX = xOf(daysToGoalTotal);
-  const goalCrossDate = addDays(lastRevisedDate, Math.ceil(daysToGoalTotal));
+  const goalCrossDay = Math.ceil(daysToGoalTotal);
+  const goalCrossDate = addDays(lastRevisedDate, goalCrossDay);
 
   const midDay = Math.round(horizonDays / 2);
 
@@ -187,7 +188,7 @@ export const ForgettingCurve: React.FC<ForgettingCurveProps> = ({
             stroke="var(--status-warning)"
             strokeWidth={2}
           >
-            <title>{`Crosses ${goalPct}% goal on ${formatDateShort(goalCrossDate)} (day ${Math.round(daysToGoalTotal)})`}</title>
+            <title>{`Crosses ${goalPct}% goal on ${formatDateShort(goalCrossDate)} (day ${goalCrossDay})`}</title>
           </circle>
         )}
 

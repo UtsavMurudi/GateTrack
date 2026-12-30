@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   GateGrindDirectStatus,
   GateGrindProgressSnapshot,
@@ -63,8 +63,31 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   onNotify,
 }) => {
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [busyListId, setBusyListId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const [busyListIds, setBusyListIds] = useState<Set<string>>(() => new Set());
+  const inFlightSubjectRef = useRef<Set<string>>(new Set());
+  const inFlightListRef = useRef<Set<string>>(new Set());
+
+  const startSubjectBusy = (id: string): boolean => {
+    if (inFlightSubjectRef.current.has(id)) return false;
+    inFlightSubjectRef.current.add(id);
+    setBusyIds(new Set(inFlightSubjectRef.current));
+    return true;
+  };
+  const endSubjectBusy = (id: string) => {
+    inFlightSubjectRef.current.delete(id);
+    setBusyIds(new Set(inFlightSubjectRef.current));
+  };
+  const startListBusy = (id: string): boolean => {
+    if (inFlightListRef.current.has(id)) return false;
+    inFlightListRef.current.add(id);
+    setBusyListIds(new Set(inFlightListRef.current));
+    return true;
+  };
+  const endListBusy = (id: string) => {
+    inFlightListRef.current.delete(id);
+    setBusyListIds(new Set(inFlightListRef.current));
+  };
   const [syncingDirect, setSyncingDirect] = useState(false);
   const [directStatus, setDirectStatus] = useState<GateGrindDirectStatus | null>(null);
   const [showProgress, setShowProgress] = useState<boolean>(() =>
@@ -151,7 +174,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     mastery.pyqTarget > 0 ? Math.min(100, Math.round((mastery.pyqSolved / mastery.pyqTarget) * 100)) : 0;
 
   const handleQuickLog = async (subject: Subject, delta: number) => {
-    setBusyId(subject.id);
+    if (!startSubjectBusy(subject.id)) return;
     try {
       await api.post(`/curriculum/subjects/${subject.id}/pyqs`, {
         count: delta,
@@ -162,7 +185,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to log PYQs.', 'red');
     } finally {
-      setBusyId(null);
+      endSubjectBusy(subject.id);
     }
   };
 
@@ -171,7 +194,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     if (raw === undefined || raw.trim() === '') return;
     const nextTarget = Math.max(0, Math.round(Number(raw)));
     if (!Number.isFinite(nextTarget)) return;
-    setBusyId(subject.id);
+    if (!startSubjectBusy(subject.id)) return;
     try {
       await api.patch(`/curriculum/subjects/${subject.id}`, {
         pyqTarget: nextTarget,
@@ -187,7 +210,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update target.', 'red');
     } finally {
-      setBusyId(null);
+      endSubjectBusy(subject.id);
     }
   };
 
@@ -195,7 +218,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     list: GateGrindSavedList,
     patch: { subjectId?: string | null; showOnPass?: ListPassRule }
   ) => {
-    setBusyListId(list.id);
+    if (!startListBusy(list.id)) return;
     try {
       await api.patch(`/sync/gategrind/lists/${encodeURIComponent(list.id)}`, patch);
       await onRefresh();
@@ -203,7 +226,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update list mapping.', 'red');
     } finally {
-      setBusyListId(null);
+      endListBusy(list.id);
     }
   };
 
@@ -527,7 +550,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                               key={delta}
                               size="sm"
                               className="hit-expand"
-                              disabled={busyId === subject.id}
+                              disabled={busyIds.has(subject.id)}
                               onClick={() => void handleQuickLog(subject, delta)}
                             >
                               <Plus size={11} />
@@ -561,7 +584,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                         size="sm"
                         variant="ghost"
                         className="hit-expand"
-                        disabled={busyId === subject.id}
+                        disabled={busyIds.has(subject.id)}
                         onClick={() => void handleSaveTarget(subject)}
                       >
                         Save Target
@@ -663,7 +686,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                               className="field-select"
                               aria-label={`Subject for list ${list.name}`}
                               value={list.subjectId ?? ''}
-                              disabled={busyListId === list.id}
+                              disabled={busyListIds.has(list.id)}
                               onChange={(e) =>
                                 void handleUpdateList(list, {
                                   subjectId: e.target.value || null,
@@ -683,7 +706,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                               className="field-select"
                               aria-label={`Show on pass for list ${list.name}`}
                               value={list.showOnPass}
-                              disabled={busyListId === list.id}
+                              disabled={busyListIds.has(list.id)}
                               onChange={(e) =>
                                 void handleUpdateList(list, {
                                   showOnPass: e.target.value as ListPassRule,

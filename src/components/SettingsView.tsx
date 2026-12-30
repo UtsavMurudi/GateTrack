@@ -80,34 +80,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   } | null>(null);
   const [syncRefreshToken, setSyncRefreshToken] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
   const [statusWarning, setStatusWarning] = useState<string | null>(null);
   const [pendingRestoreFilename, setPendingRestoreFilename] = useState<string | null>(null);
   const restoreInFlightRef = useRef(false);
+  const backupsLoadSeqRef = useRef(0);
 
   useEffect(() => {
     setExamDate(settings.examDate);
+  }, [settings.examDate]);
+
+  useEffect(() => {
     setTimezoneOffset(settings.timezoneOffset);
+  }, [settings.timezoneOffset]);
+
+  useEffect(() => {
     setDraftWeekdayCapMin(settings.weekdayCapacityMinutes);
+  }, [settings.weekdayCapacityMinutes]);
+
+  useEffect(() => {
     setDraftWeekendCapMin(settings.weekendCapacityMinutes);
+  }, [settings.weekendCapacityMinutes]);
+
+  useEffect(() => {
     setDraftDailyEffortMin(settings.dailyEffortTargetMinutes);
+  }, [settings.dailyEffortTargetMinutes]);
+
+  useEffect(() => {
     setDraftDesiredRetention(settings.srDesiredRetention ?? 0.9);
+  }, [settings.srDesiredRetention]);
+
+  useEffect(() => {
     setDraftWeights(settings.masteryWeights);
   }, [
-    settings.examDate,
-    settings.timezoneOffset,
-    settings.weekdayCapacityMinutes,
-    settings.weekendCapacityMinutes,
-    settings.dailyEffortTargetMinutes,
-    settings.srDesiredRetention,
-    settings.masteryWeights,
+    settings.masteryWeights.lectures,
+    settings.masteryWeights.dpps,
+    settings.masteryWeights.pyqs,
   ]);
 
   const loadBackups = useCallback(async () => {
+    const seq = ++backupsLoadSeqRef.current;
     const [bRes, dRes, hRes] = await Promise.allSettled([
       api.get<{ backups: BackupInfo[] }>('/sync/backups'),
       api.get<DiagnosticsReport>('/settings/diagnostics'),
       api.get<{ version?: string; gitSha?: string | null; startedAt?: string; distServerMtime?: string | null }>('/health'),
     ]);
+    if (seq !== backupsLoadSeqRef.current) return;
     const failed: string[] = [];
     if (bRes.status === 'fulfilled') setBackups(bRes.value.backups);
     else failed.push('backups');
@@ -187,7 +205,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (restoreInFlightRef.current) return;
     restoreInFlightRef.current = true;
     setPendingRestoreFilename(null);
-    setBusy('restore');
+    setRestoreBusy(true);
     try {
       await api.post('/sync/restore', { filename });
       await Promise.all([onRefresh(), loadBackups()]);
@@ -197,7 +215,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onNotify(err instanceof Error ? err.message : 'Failed to restore snapshot.', 'red');
     } finally {
       restoreInFlightRef.current = false;
-      setBusy(null);
+      setRestoreBusy(false);
     }
   };
 
@@ -384,8 +402,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="grid-2" style={{ gap: '20px' }}>
               <RangeSlider
-                min={2}
-                max={10}
+                min={1}
+                max={12}
                 step={0.5}
                 value={+(draftWeekdayCapMin / 60).toFixed(1)}
                 onChange={(v) => setDraftWeekdayCapMin(Math.round(v * 60))}
@@ -399,8 +417,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 accentColor="cobalt"
               />
               <RangeSlider
-                min={2}
-                max={12}
+                min={1}
+                max={14}
                 step={0.5}
                 value={+(draftWeekendCapMin / 60).toFixed(1)}
                 onChange={(v) => setDraftWeekendCapMin(Math.round(v * 60))}
@@ -582,7 +600,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <GateGrindSyncCard
         refreshToken={syncRefreshToken}
-        restoreBusy={busy === 'restore'}
+        restoreBusy={restoreBusy}
         onRefresh={onRefresh}
         onDataChanged={loadBackups}
         onRestoreBackup={requestRestoreServerBackup}
@@ -596,7 +614,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         healthInfo={healthInfo}
         updateStatus={updateStatus}
         backupBusy={busy === 'backup'}
-        restoreBusy={busy === 'restore'}
+        restoreBusy={restoreBusy}
         onCreateBackup={handleBackup}
         onDownloadJson={handleDownloadJson}
         onRestoreServerBackup={requestRestoreServerBackup}
@@ -611,7 +629,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onClose={() => setPendingRestoreFilename(null)}
         danger
         title="Restore Server Snapshot?"
-        confirmLabel={busy === 'restore' ? 'Restoring…' : 'Restore Snapshot'}
+        confirmLabel={restoreBusy ? 'Restoring…' : 'Restore Snapshot'}
         description={
           <>
             This replaces your current workspace data with{' '}

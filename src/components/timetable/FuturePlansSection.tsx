@@ -165,14 +165,15 @@ export const FuturePlansSection: React.FC<FuturePlansSectionProps> = ({
                               variant="ghost"
                               size="sm"
                               active={block.locked}
+                              disabled={Boolean(day.closed)}
                               className="hit-expand"
                               onClick={() => void onToggleLock(day.date, block)}
-                              title={block.locked ? 'Unlock block' : 'Lock block'}
+                              title={day.closed ? 'Day is closed' : block.locked ? 'Unlock block' : 'Lock block'}
                               aria-label={block.locked ? 'Unlock block' : 'Lock block'}
                             >
                               {block.locked ? <Lock size={11} /> : <Unlock size={11} />}
                             </ActionButton>
-                            {block.status !== 'completed' && (
+                            {block.status !== 'completed' && !day.closed && (
                               <ActionButton
                                 variant="ghost"
                                 size="sm"

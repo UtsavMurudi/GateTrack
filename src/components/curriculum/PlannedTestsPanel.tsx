@@ -197,7 +197,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
           value={newTestDate}
           onChange={(e) => onNewTestDateChange(e.target.value)}
         />
-        <ActionButton type="submit" size="sm" variant="primary" disabled={!newTestTitle.trim() || !newTestDate || Boolean(busyKeys?.has('test-add'))}>
+        <ActionButton type="submit" size="sm" variant="primary" disabled={!newTestTitle.trim() || !newTestDate || Boolean(busyKeys?.has(`test-add:${subject.id}`))}>
           <Plus size={13} />
           Add Test
         </ActionButton>

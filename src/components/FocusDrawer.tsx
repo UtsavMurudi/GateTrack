@@ -8,6 +8,7 @@ import {
 } from '@/utils/format';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
+  STOPWATCH_EVENT,
   elapsedToActualMinutes,
   pauseStopwatch,
   readStopwatch,
@@ -113,13 +114,23 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   }, [loggedConfidence]);
 
   useEffect(() => {
-    if (!running || !block) return;
-    const syncTick = () => {
+    if (!block) return;
+    const syncState = () => {
       const state = readStopwatch(block.id);
       setElapsedSeconds(state.elapsedSeconds);
+      setRunning(state.running);
     };
-    const timer = window.setInterval(syncTick, 1000);
-    return () => window.clearInterval(timer);
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === `gcc-stopwatch:${block.id}`) syncState();
+    };
+    window.addEventListener(STOPWATCH_EVENT, syncState);
+    window.addEventListener('storage', onStorage);
+    const timer = running ? window.setInterval(syncState, 1000) : null;
+    return () => {
+      window.removeEventListener(STOPWATCH_EVENT, syncState);
+      window.removeEventListener('storage', onStorage);
+      if (timer !== null) window.clearInterval(timer);
+    };
   }, [running, block?.id]);
 
   const drawerRef = useDialogFocus(Boolean(block), onClose);

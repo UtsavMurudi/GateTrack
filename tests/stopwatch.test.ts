@@ -65,6 +65,25 @@ test('manual pause keeps stopwatch visible in top bar even when previously seede
   assert.equal(readStopwatch('blk-1').elapsedSeconds, 185);
 });
 
+test('readStopwatch preserves newly paused time on a completed block when server actualMinutes is unchanged', () => {
+  installMockLocalStorage();
+
+  // Initial open seeds 30m (1800s) from completed block's actualMinutes = 30.
+  assert.equal(readStopwatch('blk-done', 30).elapsedSeconds, 1800);
+
+  // User starts, runs to 35m (2100s), and pauses manually.
+  startStopwatch('blk-done', 1800);
+  pauseStopwatch('blk-done', 2100);
+  assert.equal(listActiveStopwatches().length, 1);
+
+  // Reopening FocusDrawer with unchanged actualMinutes=30 keeps 2100s and top-bar pill.
+  assert.equal(readStopwatch('blk-done', 30).elapsedSeconds, 2100);
+  assert.equal(listActiveStopwatches().length, 1);
+
+  // Changing server actualMinutes to 45 still adopts the new server value.
+  assert.equal(readStopwatch('blk-done', 45).elapsedSeconds, 2700);
+});
+
 test('recordStudySegment queues offline segments and flushes them on reconnect', async () => {
   const storage = installMockLocalStorage();
   const prevFetch = globalThis.fetch;

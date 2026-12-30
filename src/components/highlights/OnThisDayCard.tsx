@@ -51,11 +51,15 @@ export const OnThisDayCard: React.FC = () => {
           {data.echoes.length === 0 ? (
             <div className="otd-echo-item">
               <span className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                First echo unlocks in {daysUntilFirstEcho} day{daysUntilFirstEcho === 1 ? '' : 's'}
+                {daysUntilFirstEcho > 0
+                  ? `First echo unlocks in ${daysUntilFirstEcho} day${daysUntilFirstEcho === 1 ? '' : 's'}`
+                  : 'No echo within ±2 days of today'}
               </span>
               <span className="font-mono-tech text-secondary" style={{ fontSize: '11px' }}>
                 {data.earliestActivityDate
-                  ? `Tracking since ${formatDateShort(data.earliestActivityDate)} (${data.daysTracked}d logged). Keep going — past milestones will echo here automatically.`
+                  ? daysUntilFirstEcho > 0
+                    ? `Tracking since ${formatDateShort(data.earliestActivityDate)} (${data.daysTracked}d logged). Keep going — past milestones will echo here automatically.`
+                    : `Tracking since ${formatDateShort(data.earliestActivityDate)} (${data.daysTracked}d logged). No revision, PYQ log, or completed lecture matched the 30/90/180/365-day windows today.`
                   : 'Complete a lecture, PYQ batch, or revision to start building your timeline.'}
               </span>
             </div>

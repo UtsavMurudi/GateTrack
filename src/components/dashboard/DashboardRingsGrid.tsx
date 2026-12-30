@@ -17,6 +17,7 @@ export interface DashboardRingsGridProps {
   dueCount: number;
   effortSummary: AppBootstrapResponse['effortSummary'];
   effortPct: number;
+  weeklyEffortPct: number;
   mastery: OverallMasterySummary;
   featuredSubjects: OverallMasterySummary['subjects'];
   showingActiveSubjects: boolean;
@@ -31,6 +32,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
   dueCount,
   effortSummary,
   effortPct,
+  weeklyEffortPct,
   mastery,
   featuredSubjects,
   showingActiveSubjects,
@@ -52,7 +54,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
   const execPct =
     totalBlocks > 0 ? Math.round((completedBlocks / totalBlocks) * 100) : 0;
   const nextBlock =
-    todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
+    todayPlan?.blocks.find((b) => b.status === 'pending') ?? null;
 
   const cardTriggerProps = (label: string, tab: string) => ({
     role: 'button' as const,
@@ -240,7 +242,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
                 }}
               >
                 <span>7d: {formatMinutes(effortSummary.weeklyTotalMinutes)}</span>
-                <span className="text-cobalt" style={{ fontWeight: 600 }}>{effortPct}%</span>
+                <span className="text-cobalt" style={{ fontWeight: 600 }}>{weeklyEffortPct}%</span>
               </div>
             </PanelFrame>
           </div>

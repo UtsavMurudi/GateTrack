@@ -27,7 +27,9 @@ export function formatGateGrindSyncMessage(
 }
 
 export function pullGateGrind(): Promise<GateGrindPullResponse> {
-  return api.post<GateGrindPullResponse>('/sync/gategrind/pull');
+  return api.post<GateGrindPullResponse>('/sync/gategrind/pull', undefined, {
+    timeoutMs: 60_000,
+  });
 }
 
 export function listsForSubject(

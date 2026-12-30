@@ -19,12 +19,17 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
   items,
 }) => {
   const [open, setOpen] = useState(false);
+  const [flipLeft, setFlipLeft] = useState(false);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      setFlipLeft(rect.right < 180);
+    }
     const menuItems = () =>
       Array.from(
         menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
@@ -36,12 +41,17 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
       setOpen(false);
       triggerRef.current?.focus();
     };
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        setOpen(false);
+        return;
+      }
+      if (!wrapRef.current?.contains(document.activeElement)) return;
       const els = menuItems();
       const idx = els.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === 'Escape') {
@@ -63,9 +73,11 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
       }
     };
     document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
@@ -90,7 +102,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
         <MoreHorizontal size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div ref={menuRef} role="menu" className="row-overflow-menu">
+        <div ref={menuRef} role="menu" className={`row-overflow-menu${flipLeft ? ' is-flip-left' : ''}`}>
           {items.map((item) => (
             <button
               key={item.label}

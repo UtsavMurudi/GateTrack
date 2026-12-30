@@ -74,11 +74,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const loadSeqRef = useRef(0);
+  const activeDateRef = useRef(date);
+  const activeRangeRef = useRef(clockRange);
+  activeDateRef.current = date;
+  activeRangeRef.current = clockRange;
 
   const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange): Promise<boolean> => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
+    setReport((prev) =>
+      prev && prev.date === targetDate && prev.clockRange === targetRange ? prev : null,
+    );
     try {
       const res = await api.get<StudyClockResponse>(
         `/ticktick/clock?date=${encodeURIComponent(targetDate)}&clockRange=${encodeURIComponent(targetRange)}`,
@@ -89,6 +96,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       return true;
     } catch (err) {
       if (seq !== loadSeqRef.current) return false;
+      setReport(null);
       setError(err instanceof Error ? err.message : 'Failed to load Study Reports.');
       return false;
     } finally {
@@ -113,8 +121,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     setDeletingId(session.id);
     try {
       await api.delete(`/ticktick/study-sessions/${encodeURIComponent(session.id)}`);
-      await loadReport(date, clockRange);
-      onNotify(`Deleted GateTrack stopwatch session (${session.durationMinutes}m).`, 'olive');
+      const reloaded = await loadReport(activeDateRef.current, activeRangeRef.current);
+      if (reloaded) {
+        onNotify(`Deleted GateTrack stopwatch session (${session.durationMinutes}m).`, 'olive');
+      } else {
+        onNotify(`Deleted GateTrack stopwatch session (${session.durationMinutes}m); refresh to update view.`, 'amber');
+      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to delete session.', 'red');
     } finally {

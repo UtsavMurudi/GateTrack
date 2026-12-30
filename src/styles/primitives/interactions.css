@@ -262,12 +262,22 @@
 .info-tip-center .info-tip-bubble { left: 50%; transform: translate(-50%, 4px); }
 .info-tip-start .info-tip-bubble { left: 0; }
 .info-tip-end .info-tip-bubble { right: 0; }
+.info-tip-bubble {
+  /* Base positioning overridden when portaled or on mobile */
+  position: fixed;
+  z-index: 110;
+}
 .info-tip:hover .info-tip-bubble,
 .info-tip:focus-within .info-tip-bubble,
 .info-tip.is-open .info-tip-bubble {
   visibility: visible;
   opacity: 1;
   transform: translateY(0);
+}
+.info-tip.is-dismissed:hover .info-tip-bubble,
+.info-tip.is-dismissed:focus-within .info-tip-bubble {
+  visibility: hidden;
+  opacity: 0;
 }
 .info-tip-center:hover .info-tip-bubble,
 .info-tip-center:focus-within .info-tip-bubble,
@@ -365,6 +375,10 @@
   gap: 2px;
   z-index: 70;
   animation: modal-panel-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.row-overflow-menu.is-flip-left {
+  left: 0;
+  right: auto;
 }
 .row-overflow-item {
   appearance: none;

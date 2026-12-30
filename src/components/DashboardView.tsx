@@ -71,12 +71,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [dayClock, setDayClock] = useState<StudyClockResponse | null>(null);
   const [dayClockLoading, setDayClockLoading] = useState(true);
   const [dayClockError, setDayClockError] = useState<string | null>(null);
-  const [draftCapacityMin, setDraftCapacityMin] = useState(settings.weekdayCapacityMinutes);
+  const todayDow = new Date(`${data.today}T00:00:00Z`).getUTCDay();
+  const isTodayWeekend = todayDow === 0 || todayDow === 6;
+  const todayCapacityMinutes = isTodayWeekend
+    ? settings.weekendCapacityMinutes
+    : settings.weekdayCapacityMinutes;
+  const [draftCapacityMin, setDraftCapacityMin] = useState(todayCapacityMinutes);
   const dayClockSeqRef = useRef(0);
 
   useEffect(() => {
-    setDraftCapacityMin(settings.weekdayCapacityMinutes);
-  }, [settings.weekdayCapacityMinutes]);
+    setDraftCapacityMin(todayCapacityMinutes);
+  }, [todayCapacityMinutes]);
 
   const todayCompletedCount = todayPlan
     ? todayPlan.blocks.filter((b) => b.status === 'completed').length
@@ -137,6 +142,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const effortPct =
     settings.dailyEffortTargetMinutes > 0
       ? Math.min(100, Math.round((effortSummary.dailyTotalMinutes / settings.dailyEffortTargetMinutes) * 100))
+      : 0;
+  const weeklyEffortPct =
+    settings.weeklyEffortTargetMinutes > 0
+      ? Math.min(100, Math.round((effortSummary.weeklyTotalMinutes / settings.weeklyEffortTargetMinutes) * 100))
       : 0;
   const topRevisions = revisions.slice(0, 5);
   const dueCount = revisions.filter((r) => r.isDue).length;
@@ -316,6 +325,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         dueCount={dueCount}
         effortSummary={effortSummary}
         effortPct={effortPct}
+        weeklyEffortPct={weeklyEffortPct}
         mastery={mastery}
         featuredSubjects={featuredSubjects}
         showingActiveSubjects={showingActiveSubjects}
@@ -550,7 +560,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onChange={(val) => setDraftCapacityMin(Math.round(val * 60))}
             onCommit={(val) => {
               void onCapacityChange(Math.round(val * 60)).then((ok) => {
-                if (ok === false) setDraftCapacityMin(settings.weekdayCapacityMinutes);
+                if (ok === false) setDraftCapacityMin(todayCapacityMinutes);
               });
             }}
             label={`Daily Capacity · ${capacityHours.toFixed(1)} hrs`}

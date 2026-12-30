@@ -78,6 +78,8 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
     () => computeTargetRadii(hourlyMinutes, clockMax),
     [hourlyMinutes, clockMax],
   );
+  const targetRadiiRef = useRef<number[]>(targetRadii);
+  targetRadiiRef.current = targetRadii;
   const targetKey = targetRadii.map((r) => r.toFixed(2)).join(',');
   const [displayRadii, setDisplayRadii] = useState<number[]>(() => targetRadii);
   const currentRadiiRef = useRef<number[]>(targetRadii);
@@ -87,6 +89,7 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
   useEffect(() => {
     if (targetKey === prevKeyRef.current) return;
     prevKeyRef.current = targetKey;
+    const goalRadii = targetRadiiRef.current;
 
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -99,8 +102,8 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (reducedMotion) {
-      currentRadiiRef.current = targetRadii;
-      setDisplayRadii(targetRadii);
+      currentRadiiRef.current = goalRadii;
+      setDisplayRadii(goalRadii);
       return;
     }
 
@@ -110,7 +113,7 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
     const step = (now: number) => {
       const elapsed = now - startTs;
       let done = true;
-      const next = targetRadii.map((toR, h) => {
+      const next = goalRadii.map((toR, h) => {
         const delay = (h / 23) * SWEEP_STAGGER_MS;
         const localT = (elapsed - delay) / MORPH_MS;
         if (localT <= 0) {
@@ -139,7 +142,7 @@ export const StudyClockWheel: React.FC<StudyClockWheelProps> = ({
         rafRef.current = null;
       }
     };
-  }, [targetKey, targetRadii]);
+  }, [targetKey]);
 
   const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
   const hourColor = (h: number): string => {

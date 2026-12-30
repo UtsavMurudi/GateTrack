@@ -16,6 +16,7 @@ interface StoredStopwatch {
   updatedAtMs?: number;
   dismissedFromBar?: boolean;
   seededFromActualMinutes?: number;
+  lastSyncedActualMinutes?: number;
 }
 
 const PREFIX = 'gcc-stopwatch:';
@@ -167,12 +168,24 @@ function readRaw(blockId: string): StoredStopwatch | null {
       Number.isFinite(parsed.seededFromActualMinutes)
         ? parsed.seededFromActualMinutes
         : undefined;
+    const lastSyncedActualMinutes =
+      typeof parsed.lastSyncedActualMinutes === 'number' &&
+      Number.isFinite(parsed.lastSyncedActualMinutes)
+        ? parsed.lastSyncedActualMinutes
+        : undefined;
     const updatedAtMs =
       typeof parsed.updatedAtMs === 'number' && Number.isFinite(parsed.updatedAtMs)
         ? parsed.updatedAtMs
         : undefined;
     const dismissedFromBar = Boolean(parsed.dismissedFromBar);
-    return { accumulatedSeconds, startedAtMs, updatedAtMs, dismissedFromBar, seededFromActualMinutes };
+    return {
+      accumulatedSeconds,
+      startedAtMs,
+      updatedAtMs,
+      dismissedFromBar,
+      seededFromActualMinutes,
+      lastSyncedActualMinutes,
+    };
   } catch {
     return null;
   }
@@ -268,11 +281,13 @@ export function readStopwatch(
   }
 
   // If the block is completed with a server actualMinutes value that differs from
-  // what we last seeded, adopt it so stopwatch time and actual time stay identical.
+  // what we last adopted (without overwriting manual post-seed timer runs), adopt it
+  // so stopwatch time and actual time stay identical.
   if (
     syncedActualMinutes !== undefined &&
     syncedActualMinutes > 0 &&
-    stored?.seededFromActualMinutes !== syncedActualMinutes
+    stored?.seededFromActualMinutes !== syncedActualMinutes &&
+    stored?.lastSyncedActualMinutes !== syncedActualMinutes
   ) {
     const seconds = Math.round(syncedActualMinutes * 60);
     writeRaw(blockId, {
@@ -281,6 +296,7 @@ export function readStopwatch(
       updatedAtMs: Date.now(),
       dismissedFromBar: true,
       seededFromActualMinutes: syncedActualMinutes,
+      lastSyncedActualMinutes: syncedActualMinutes,
     });
     return { elapsedSeconds: seconds, running: false };
   }
@@ -292,6 +308,7 @@ export function readStopwatch(
 }
 
 export function startStopwatch(blockId: string, currentElapsedSeconds: number): void {
+  const existing = readRaw(blockId);
   const now = Date.now();
   writeRaw(blockId, {
     accumulatedSeconds: Math.max(0, Math.floor(currentElapsedSeconds)),
@@ -299,6 +316,8 @@ export function startStopwatch(blockId: string, currentElapsedSeconds: number): 
     updatedAtMs: now,
     dismissedFromBar: false,
     seededFromActualMinutes: undefined,
+    lastSyncedActualMinutes:
+      existing?.lastSyncedActualMinutes ?? existing?.seededFromActualMinutes,
   });
 }
 
@@ -327,6 +346,9 @@ export function pauseStopwatch(
     updatedAtMs: now,
     dismissedFromBar: isCompletedSeed,
     seededFromActualMinutes: isCompletedSeed ? seededFromActualMinutes : undefined,
+    lastSyncedActualMinutes: isCompletedSeed
+      ? seededFromActualMinutes
+      : existing?.lastSyncedActualMinutes ?? existing?.seededFromActualMinutes,
   });
   return segment;
 }
@@ -371,5 +393,6 @@ export function resetStopwatch(blockId: string, seededFromActualMinutes?: number
     updatedAtMs: Date.now(),
     dismissedFromBar: true,
     seededFromActualMinutes,
+    lastSyncedActualMinutes: seededFromActualMinutes,
   });
 }

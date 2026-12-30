@@ -50,7 +50,7 @@ export const PeriodComparisonCard: React.FC<PeriodComparisonCardProps> = ({
     const svgW = 820;
     const svgH = 264;
     const padL = 44;
-    const padR = 104;
+    const padR = 128;
     const padT = 18;
     const padB = 30;
     const plotW = svgW - padL - padR;
@@ -69,7 +69,19 @@ export const PeriodComparisonCard: React.FC<PeriodComparisonCardProps> = ({
     const yBest = comp.bestMinutes > 0 ? yFor(comp.bestMinutes) : null;
     const yAvg = comp.avgMinutes > 0 ? yFor(comp.avgMinutes) : null;
     const closeLines = yBest !== null && yAvg !== null && Math.abs(yAvg - yBest) < 16;
-    const avgLabelY = yAvg !== null ? (closeLines ? Math.min(padT + plotH - 4, yAvg + 13) : yAvg) : null;
+    const bottomLabelY = padT + plotH - 4;
+    const avgLabelY =
+      yAvg !== null
+        ? closeLines
+          ? Math.min(bottomLabelY, yAvg + 13)
+          : Math.min(bottomLabelY, yAvg)
+        : null;
+    const bestLabelY =
+      yBest !== null
+        ? closeLines && avgLabelY !== null && Math.abs(avgLabelY - yBest) < 13
+          ? Math.max(padT + 8, avgLabelY - 13)
+          : Math.min(bottomLabelY, yBest)
+        : null;
 
     return (
       <svg
@@ -230,7 +242,7 @@ export const PeriodComparisonCard: React.FC<PeriodComparisonCardProps> = ({
           </g>
         )}
 
-        {yBest !== null && (
+        {yBest !== null && bestLabelY !== null && (
           <g pointerEvents="none">
             <line
               x1={padL}
@@ -244,13 +256,13 @@ export const PeriodComparisonCard: React.FC<PeriodComparisonCardProps> = ({
             />
             <text
               x={padL + plotW + 10}
-              y={yBest + 3.5}
+              y={bestLabelY + 3.5}
               fontFamily="var(--font-mono)"
               fontSize={9.5}
               fontWeight={700}
               fill="var(--rpt-best-line)"
             >
-              THIS WK BEST {formatMinutes(comp.bestMinutes)}
+              {compMode === 'week' ? 'WK BEST' : 'MO BEST'} {formatMinutes(comp.bestMinutes)}
             </text>
           </g>
         )}

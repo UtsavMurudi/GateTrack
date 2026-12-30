@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { GateGrindDirectStatus } from '@shared/types';
-import { api } from '@/utils/api';
+import { ApiError, api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { formatGateGrindSyncMessage, pullGateGrind } from '@/utils/gategrind';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
@@ -45,13 +45,16 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
   const [syncAudit, setSyncAudit] = useState<SyncAuditEntry[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [statusWarning, setStatusWarning] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadSyncState = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     const [cRes, aRes, ggRes] = await Promise.allSettled([
       api.get<CanaryHealth>('/sync/gategrind/canary'),
       api.get<{ entries: SyncAuditEntry[] }>('/sync/audit'),
       api.get<GateGrindDirectStatus>('/sync/gategrind/status'),
     ]);
+    if (seq !== loadSeqRef.current) return;
     const failed: string[] = [];
     if (cRes.status === 'fulfilled') setCanary(cRes.value);
     else failed.push('canary');
@@ -113,6 +116,9 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
       await Promise.all([onRefresh(), onDataChanged(), loadSyncState()]);
       onNotify(formatGateGrindSyncMessage(res.counts, res.warnings), 'olive');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 408) {
+        await Promise.all([onRefresh(), onDataChanged(), loadSyncState()]);
+      }
       onNotify(err instanceof Error ? err.message : 'GATE Grind sync failed.', 'red');
     } finally {
       setBusy(null);
@@ -142,7 +148,7 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
                   size="sm"
                   variant="primary"
                   status="olive"
-                  disabled={busy === 'gg-pull'}
+                  disabled={busy !== null}
                   onClick={() => void handlePullGateGrind()}
                 >
                   <RefreshCw size={12} />
@@ -164,7 +170,7 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
               type="submit"
               size="sm"
               variant="primary"
-              disabled={busy === 'gg-key' || !gateGrindKey.trim()}
+              disabled={busy !== null || !gateGrindKey.trim()}
             >
               Save to .env
             </ActionButton>
@@ -173,7 +179,7 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={busy === 'gg-remove'}
+                disabled={busy !== null}
                 onClick={() => void handleRemoveGateGrindKey()}
               >
                 Remove

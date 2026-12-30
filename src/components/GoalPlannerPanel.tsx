@@ -405,6 +405,7 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
                   label="Anchored Target Date"
                   value={currentTargetDate}
                   min={today}
+                  disabled={busy}
                   onChange={(e) =>
                     void onPatchGoal({ targetDate: e.target.value || null })
                   }
@@ -553,6 +554,7 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
                           type="date"
                           value={perSubjDate}
                           min={today}
+                          disabled={busy}
                           aria-label={`Target date for ${st.subjectName}`}
                           onChange={(e) =>
                             void onPatchGoal({

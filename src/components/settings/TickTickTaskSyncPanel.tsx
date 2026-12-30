@@ -42,14 +42,23 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
     includeSkipped: false,
   };
 
-  const patchTaskSync = async (patch: Partial<NonNullable<AppSettings['ticktickTaskSync']>>) => {
+  const patchTaskSync = async (
+    patch: Partial<{
+      enabled: boolean;
+      autoSync: boolean;
+      projectId: string | null;
+      projectName: string | null;
+      horizonDays: 1 | 7 | 14;
+      includeSkipped: boolean;
+    }>,
+  ) => {
     setBusy('save');
     try {
       await onUpdateSettings({
         ticktickTaskSync: {
           ...taskSync,
           ...patch,
-        },
+        } as AppSettings['ticktickTaskSync'],
       });
     } finally {
       setBusy(null);
@@ -122,6 +131,7 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
   };
 
   const handleClearTasks = async () => {
+    if (busy === 'clear') return;
     setBusy('clear');
     try {
       const res = await api.post<{
@@ -129,8 +139,12 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
       }>('/ticktick/sync-tasks/clear', undefined, { timeoutMs: 60_000 });
       await onRefresh();
       const r = res.result;
+      const errSuffix =
+        r.failed > 0 || r.errors.length > 0
+          ? ` (${r.failed} failed${r.errors[0] ? `: ${r.errors[0]}` : ''})`
+          : '';
       onNotify(
-        `Removed ${r.deleted} uncompleted task(s) from TickTick${r.keptCompleted > 0 ? ` (${r.keptCompleted} completed kept)` : ''}.`,
+        `Removed ${r.deleted} uncompleted task(s) from TickTick${r.keptCompleted > 0 ? ` (${r.keptCompleted} completed kept)` : ''}${errSuffix}.`,
         r.failed > 0 ? 'amber' : 'olive',
       );
     } catch (err) {
@@ -209,8 +223,8 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
               const id = e.target.value;
               const match = projects.find((p) => p.id === id);
               void patchTaskSync({
-                projectId: id || undefined,
-                projectName: id ? match?.name ?? taskSync.projectName : undefined,
+                projectId: id || null,
+                projectName: id ? match?.name ?? taskSync.projectName ?? null : null,
               });
             }}
             options={projectOptions}
@@ -296,6 +310,7 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
         open={confirmClear}
         onClose={() => setConfirmClear(false)}
         danger
+        busy={busy === 'clear'}
         title="Remove Synced TickTick Tasks?"
         confirmLabel={busy === 'clear' ? 'Removing…' : 'Remove Uncompleted Tasks'}
         description={

@@ -42,12 +42,17 @@ export const ThemeSwitch: React.FC<ThemeSwitchProps> = ({
       setOpen(false);
       triggerRef.current?.focus();
     };
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        setOpen(false);
+        return;
+      }
+      if (!wrapRef.current?.contains(document.activeElement)) return;
       const els = menuItems();
       const idx = els.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === 'Escape') {
@@ -69,9 +74,11 @@ export const ThemeSwitch: React.FC<ThemeSwitchProps> = ({
       }
     };
     document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [variant, open]);

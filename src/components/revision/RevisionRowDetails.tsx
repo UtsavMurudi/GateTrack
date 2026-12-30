@@ -91,16 +91,18 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
     elapsed,
     effectiveDesiredRetention,
   );
-  const goalDate = addDays(effectiveToday, Math.ceil(daysToGoalRemaining));
-  const roundedToGoal = Math.round(daysToGoalRemaining);
+  const daysToGoalWhole = Math.ceil(daysToGoalRemaining);
+  const goalDate = addDays(effectiveToday, daysToGoalWhole);
   const milestones = buildOutlookMilestones(goalPct);
 
   const headline =
-    row.isDue || rTodayPct <= goalPct
+    rTodayPct <= goalPct
       ? `Estimated recall is ~${rTodayPct}% — at or below your ${goalPct}% goal. Revise today to rebuild memory.`
-      : roundedToGoal <= 1
-        ? `Estimated recall is ~${rTodayPct}%. Revise tomorrow (${formatDateShort(goalDate)}) to stay above your ${goalPct}% goal.`
-        : `Estimated recall is ~${rTodayPct}%. Revise in ${roundedToGoal} days (${formatDateShort(goalDate)}) to stay above your ${goalPct}% goal.`;
+      : row.isDue
+        ? `Due today (estimated recall is ~${rTodayPct}%, still above your ${goalPct}% goal). Revise today to keep your schedule on track.`
+        : daysToGoalWhole <= 1
+          ? `Estimated recall is ~${rTodayPct}%. Revise tomorrow (${formatDateShort(goalDate)}) to stay above your ${goalPct}% goal.`
+          : `Estimated recall is ~${rTodayPct}%. Revise in ${daysToGoalWhole} days (${formatDateShort(goalDate)}) to stay above your ${goalPct}% goal.`;
 
   return (
     <tr className={isLastLogged ? 'rev-row-saved' : undefined}>

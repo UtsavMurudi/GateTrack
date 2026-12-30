@@ -65,7 +65,7 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
       <div className="poster-head">
         <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
           <h3 className="rpt-title-underline" style={{ fontSize: '16px', paddingBottom: '6px' }}>
-            Stats Poster · {poster?.periodLabel ?? 'LOADING'}
+            Stats Poster · {loading ? 'LOADING…' : (poster?.periodLabel ?? 'LOADING')}
           </h3>
           <InfoTip text="Distilled annual and monthly prep summary — hero totals, top 4 milestones, subject mastery distribution, and weekday rhythm." />
         </div>
@@ -88,6 +88,7 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
           <ActionButton
             size="sm"
             status="cobalt"
+            disabled={loading || !poster}
             onClick={() => window.print()}
             aria-label="Print stats poster"
           >

@@ -72,9 +72,24 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
     setBusyKeys(new Set(inFlightKeysRef.current));
   };
 
+  const flashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const flashSaved = (id: string) => {
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
     setSavedFlashId(id);
-    window.setTimeout(() => {
+    flashTimerRef.current = window.setTimeout(() => {
+      flashTimerRef.current = null;
       setSavedFlashId((prev) => (prev === id ? null : prev));
     }, 1800);
   };
@@ -121,15 +136,19 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
 
   const handleSaveChapterTitle = async (ch: Chapter) => {
     if (!chapterTitleDraft.trim()) return;
+    const key = `ch:${ch.id}`;
+    if (!startBusyKey(key)) return;
     try {
       await api.patch(`/curriculum/subjects/${subject.id}/chapters/${ch.id}`, {
         title: chapterTitleDraft.trim(),
       });
-      setEditingChapterId(null);
+      setEditingChapterId((prev) => (prev === ch.id ? null : prev));
       await onRefresh();
       onNotify('Chapter renamed.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update chapter.', 'red');
+    } finally {
+      endBusyKey(key);
     }
   };
 
@@ -162,7 +181,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
           notes: lectureEditDraft.notes,
         }
       );
-      setEditingLectureId(null);
+      setEditingLectureId((prev) => (prev === lec.id ? null : prev));
       await onRefresh();
       onNotify(`Updated "${lectureEditDraft.title.trim()}".`, 'olive');
     } catch (err) {
@@ -175,6 +194,12 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   const handleAddLecture = async (ch: Chapter) => {
     const draft = lectureDrafts[ch.id] ?? { title: '', min: '90' };
     if (!draft.title.trim()) return;
+    const rawMin = draft.min.trim();
+    const parsedMin = rawMin === '' ? 90 : Math.round(Number(rawMin));
+    if (!Number.isFinite(parsedMin) || parsedMin < 5) {
+      onNotify('Planned minutes must be at least 5.', 'red');
+      return;
+    }
     const key = `lec-add:${ch.id}`;
     if (!startBusyKey(key)) return;
     try {
@@ -182,7 +207,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
         `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures`,
         {
           title: draft.title.trim(),
-          durationMinutes: Math.max(5, Number(draft.min) || 90),
+          durationMinutes: parsedMin,
         }
       );
       setLectureDrafts((prev) => ({ ...prev, [ch.id]: { title: '', min: '90' } }));
@@ -222,12 +247,12 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
     if (raw === undefined) return;
     const clearDraft = () =>
       setActualDrafts((prev) => {
-        if (!(lec.id in prev)) return prev;
+        if (!(lec.id in prev) || prev[lec.id] !== raw) return prev;
         const next = { ...prev };
         delete next[lec.id];
         return next;
       });
-    const key = `lec-actual:${lec.id}`;
+    const key = `lec:${lec.id}`;
     if (raw.trim() === '') {
       if (lec.actualMinutes === undefined) {
         clearDraft();
@@ -249,8 +274,9 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
       }
       return;
     }
-    const minutes = Math.max(1, Math.round(Number(raw)));
-    if (!Number.isFinite(minutes)) {
+    const minutes = Math.round(Number(raw));
+    if (!Number.isFinite(minutes) || minutes < 1) {
+      onNotify('Actual minutes must be at least 1 (or leave blank to clear).', 'red');
       clearDraft();
       return;
     }

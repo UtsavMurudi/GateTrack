@@ -18,7 +18,12 @@ function formatReadableDate(iso: string): string {
   return formatUtcDateShort(iso);
 }
 
+function isPenaltyVisible(cell: ActivityHeatmapDay): boolean {
+  return Boolean(cell.isPenalty && !(cell.isToday && cell.isActive));
+}
+
 function formatDayDetail(cell: ActivityHeatmapDay): string {
+  const showPenalty = isPenaltyVisible(cell);
   const parts: string[] = [];
   if (cell.tier === 'plus5') {
     parts.push(`+${cell.extraUnits ?? 5} over baseline`);
@@ -32,7 +37,7 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
     parts.push('+1 over baseline');
   } else if (cell.tier === 'baseline') {
     parts.push('Baseline met');
-  } else if (cell.tier === 'partial' && !cell.isPenalty) {
+  } else if (cell.tier === 'partial' && !showPenalty) {
     parts.push('Partial');
   }
   if (cell.lecturesDone > 0) parts.push(`${cell.lecturesDone} lecture${cell.lecturesDone === 1 ? '' : 's'}`);
@@ -42,7 +47,7 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
   if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} block${cell.blocksDone === 1 ? '' : 's'}`);
   const stopwatchTotal = cell.ticktickMinutes + (cell.stopwatchMinutes ?? 0);
   if (stopwatchTotal > 0) parts.push(`${stopwatchTotal}m stopwatch`);
-  if (cell.isPenalty && (cell.missedBlocks ?? 0) > 0) {
+  if (showPenalty && (cell.missedBlocks ?? 0) > 0) {
     parts.push(`MISSED ${cell.missedBlocks} block${cell.missedBlocks === 1 ? '' : 's'}`);
   }
   return parts.length === 0 ? 'No study activity' : parts.join(' · ');
@@ -54,7 +59,7 @@ function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
       sum +
       Math.max(d.blocksDone, d.lecturesDone + d.dppsDone + d.revisionsDone) +
       (d.pyqsSolved > 0 ? 1 : 0) +
-      (d.ticktickMinutes + (d.stopwatchMinutes ?? 0) >= 15 ? 1 : 0),
+      (d.ticktickMinutes >= 15 || (d.stopwatchMinutes ?? 0) >= 15 ? 1 : 0),
     0,
   );
 }
@@ -122,13 +127,18 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
     return map;
   }, [weeks]);
 
-  const focusCellAt = (col: number, row: number) => {
-    const clampedCol = Math.max(0, Math.min(weeks.length - 1, col));
+  const focusCellAt = (col: number, row: number, dir: 1 | -1 = 1) => {
     const clampedRow = Math.max(0, Math.min(6, row));
-    const target = weeks[clampedCol]?.[clampedRow];
-    if (!target) return;
-    setSelectedDate(target.date);
-    cellRefs.current.get(target.date)?.focus();
+    let c = Math.max(0, Math.min(weeks.length - 1, col));
+    while (c >= 0 && c < weeks.length) {
+      const target = weeks[c]?.[clampedRow];
+      if (target) {
+        setSelectedDate(target.date);
+        cellRefs.current.get(target.date)?.focus();
+        return;
+      }
+      c += dir;
+    }
   };
 
   const handleCellKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, date: string) => {
@@ -136,10 +146,10 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
     if (!pos) return;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      focusCellAt(pos.col + 1, pos.row);
+      focusCellAt(pos.col + 1, pos.row, 1);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      focusCellAt(pos.col - 1, pos.row);
+      focusCellAt(pos.col - 1, pos.row, -1);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       focusCellAt(pos.col, pos.row + 1);
@@ -226,7 +236,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                       const readable = formatReadableDate(cell.date);
                       const detail = formatDayDetail(cell);
                       const aria = `${detail} on ${readable}`;
-                      const showPenalty = cell.isPenalty && !(cell.isToday && cell.isActive);
+                      const showPenalty = isPenaltyVisible(cell);
                       const cls = [
                         'gh-cell',
                         showPenalty ? 'foil-penalty' : `foil-lvl-${cell.level}`,
@@ -263,10 +273,10 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
 
         <div className="flex-between flex-wrap gap-2" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
           <div className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <StatusDot color={activeDetail?.isPenalty ? 'red' : activeDetail?.isActive ? 'olive' : 'off'} />
+            <StatusDot color={activeDetail && isPenaltyVisible(activeDetail) ? 'red' : activeDetail?.isActive ? 'olive' : 'off'} />
             {activeDetail ? (
               <span>
-                <strong className={activeDetail.isPenalty ? 'text-red' : 'text-bright'}>
+                <strong className={isPenaltyVisible(activeDetail) ? 'text-red' : 'text-bright'}>
                   {formatDayDetail(activeDetail)}
                 </strong>{' '}
                 on {formatReadableDate(activeDetail.date)}

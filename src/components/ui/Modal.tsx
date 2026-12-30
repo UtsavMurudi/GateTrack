@@ -57,7 +57,9 @@ export const Modal: React.FC<ModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      inert={closing || undefined}
       onMouseDown={(e) => {
+        if (closing) return;
         if (e.target === e.currentTarget) onClose();
       }}
     >

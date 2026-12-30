@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-30T09:49:23Z",
+  "generatedAt": "2026-12-30T10:03:00Z",
   "title": "Design System: GATE Command Center (GateGrind Theme)",
   "extensions": {
     "colorMeta": {
@@ -842,21 +842,38 @@
     {
       "name": "Chamfered Quick Facts Tile",
       "kind": "card",
+      "refersTo": "fact-tile",
       "description": "Reports & Effort summary metric tile with signature 14px top-right chamfered clip-path and sky/steel-blue accent framing.",
       "html": "<div class=\"ds-fact-tile\"><span class=\"ds-fact-label\">Built-in Stopwatch</span><span class=\"ds-fact-value\">14h 20m</span></div>",
-      "css": ".ds-fact-tile { background: #141b24; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; color: #ffffff; } .ds-fact-label { font-size: 11px; font-weight: 500; color: #a3a3a3; } .ds-fact-value { font-size: 20px; font-weight: 700; color: #60a5fa; font-variant-numeric: tabular-nums; }"
+      "css": ".ds-fact-tile { background: #121417; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; color: #ffffff; } .ds-fact-label { font-size: 11px; font-weight: 500; color: #b0b8c2; } .ds-fact-value { font-size: 22px; font-weight: 700; color: #60a5fa; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Keyboard Keycap",
+      "kind": "custom",
+      "refersTo": "kbd-cap",
+      "description": "Sharp 0px monospace keycap badge used inside the Shortcuts dialog.",
+      "html": "<kbd class=\"ds-kbd\">g</kbd> <kbd class=\"ds-kbd\">r</kbd>",
+      "css": ".ds-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 700; color: #ffffff; background: #243347; border: 1px solid #8a9db4; border-radius: 0; }"
+    },
+    {
+      "name": "Sticky Mobile Thumb Bar",
+      "kind": "nav",
+      "refersTo": "mobile-thumb-bar",
+      "description": "Mobile-only action bar docked directly above the 5-column bottom nav on Timetable and Revision.",
+      "html": "<div class=\"ds-thumb-bar\"><span class=\"ds-thumb-title\">Active Block</span><button class=\"ds-thumb-btn\">Close Day</button></div>",
+      "css": ".ds-thumb-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: #111111; border: 1px solid #536477; border-radius: 12px; color: #ffffff; font-family: 'JetBrains Mono', ui-monospace, monospace; box-shadow: 0 12px 34px -16px rgba(0,0,0,0.7); } .ds-thumb-title { font-size: 12px; font-weight: 600; } .ds-thumb-btn { padding: 0 12px; height: 32px; border-radius: 9999px; border: 1px solid #a2c8fa; background: #21569f; color: #ffffff; font-family: inherit; font-size: 11.5px; font-weight: 600; }"
     }
   ],
   "narrative": {
     "northStar": "The Engineer's Workbench",
-    "overview": "Modelled directly on **The GATE Grind** (`https://thegategrind.online/`), this dark-first design system fuses the sharp, utilitarian precision of a compiler terminal with the unmistakable warmth of physical engineering stationery. Monospace typography (`JetBrains Mono`) drives nearly every surface, table, badge, and control, while cool steel-blue hairlines (`#536477` in dark mode, `#aab6c5` in light mode) frame stark obsidian (`#090909`) and crisp paper-white (`#ffffff`) canvases.\n\nUnlike generic SaaS dashboards built on blurred purple gradients or soft gray cards, this system embraces **tactile desk textures as first-class components**: triple-tier emerald cutting-mat blueprint grids (`#0f5c48`), corkboard mock-test pinboards with tilted pastel sticky notes in `Caveat`, brushed gunmetal/aluminum referral cards, halftone dot masks, radial `22px` dot-grids, and occasional holographic pixel wordmarks (`Jersey 10`). Those expressive materials coexist harmoniously with stripped-down, zero-distraction study frames (sharp `0px` stem boxes, cool slate-blue option rows, and calm emerald pace timers).\n\nEvery interface alternates intentionally between high-contrast density and focused calm: pill-shaped interactive controls (`9999px`) pop against square structural frames (`0px`), and hard neo-brutalist offset shadows (`3px 3px #60a5fa`, `4px 4px 0 #ffffff`) reward active state and key actions without noisy animation.",
+    "overview": "Modelled on **The GATE Grind**, this dark-first design system fuses the sharp, utilitarian precision of a compiler terminal with the warmth of physical engineering stationery. Monospace typography (`JetBrains Mono`) drives nearly every surface, table, badge, and control, while cool steel-blue hairlines (`#536477` in dark mode, `#aab6c5` in light mode) frame stark obsidian (`#090909`) and crisp paper-white (`#ffffff`) canvases overlaid with a subtle radial-masked `22px` dot-grid.\n\nUnlike generic SaaS dashboards built on blurred purple gradients or soft gray cards, this system treats **tactile desk textures as first-class components**: triple-tier emerald cutting-mat blueprint grids (`#0f5c48`), corkboard mock-test pinboards with tilted pastel sticky notes in `Caveat`, brushed gunmetal/aluminum snapshot cards, chamfered matte metric tiles, and sharp Pop Yellow CTAs (`#ffe066`). Those expressive materials coexist with stripped-down, zero-distraction study frames (sharp `0px` stem boxes, cool slate-blue option rows, and calm emerald pace pills).\n\nEvery operational screen pairs high-contrast density with disciplined restraint: pill-shaped interactive controls (`9999px`) contrast against sharp structural frames (`0px`), hard neo-brutalist offset shadows (`3px 3px 0 #60a5fa`, `4px 4px 0 #ffffff`, `5px 5px 0 #091a24`) reward active state and key actions, and **every semantic badge fill is strictly opaque** so contrast stays at or above WCAG `4.5:1` across resting, hover, and selected row states.",
     "keyCharacteristics": [
-      "**Dark-first stark canvas:** True obsidian (`#090909`) and crisp charcoal (`#111111`) paired with pure paper-white (`#ffffff`) and `#fafafa` light mode — zero fuzzy ambient glow orbs.",
+      "**Dark-first stark canvas:** True obsidian (`#090909`) and charcoal (`#111111`) paired with exact paper-white (`#ffffff`) and `#fafafa` light-mode parity — zero fuzzy ambient glow orbs.",
       "**Cool steel-blue UI chrome:** Hairline borders (`#536477` dark / `#aab6c5` light) and blueprint-tinted control fills (`#243347` dark / `#edf3fa` light) replace generic neutral grays.",
-      "**Monospace everywhere:** `JetBrains Mono` carries body, labels, navigation, tables, and uppercase headings, contrasted selectively with `Inter Tight` display titles, `Caveat` sticky notes, and `Jersey 10` pixel accents.",
-      "**Mandatory tactile accents:** Emerald cutting-mat grids, corkboards with pushed-pin sticky notes, brushed metal surfaces, `#ffe066` brutalist pop actions, halftone dots, and radial dot-grids are active members of the visual language.",
-      "**Dual-corner geometry:** Pill buttons and tags (`9999px`) live beside rounded shells (`12px–20px`) and deliberate sharp `0px` stem boxes, segmented controls, and utility CTAs.",
-      "**Three-tier depth:** Soft ambient card elevation, cool liquid-glass bevels on primary actions, and crisp hard-edge offset shadows on active/pop elements."
+      "**Monospace everywhere with an `11px` floor:** `JetBrains Mono` carries body, labels, navigation, tables, and uppercase titles with `tabular-nums`; no CSS `font-size` drops below `11px`.",
+      "**Mandatory tactile accents:** Triple-nested emerald cutting-mat grids (`10px`/`50px`/`200px`), corkboards with sticky notes, brushed metal snapshot card, `#ffe066` brutalist pop actions, chamfered Quick Facts tiles, and the radial `22px` dot-grid.",
+      "**Dual-corner geometry:** Pill buttons and tags (`9999px`) sit beside rounded containers (`12px–20px`), crisp `6px` list items, and sharp `0px` stem boxes, segmented switchers, keycaps, and utility CTAs.",
+      "**Accessible interaction grammar:** Full keyboard navigation (`g` chords, `/`, `j/k` rows, `1/2/3` grading, `?` shortcuts dialog), click/tap + `Escape` tooltips, WAI-ARIA arrow-key menus, and sticky mobile thumb-zone bars on `Timetable` and `Revision`."
     ],
     "rules": [
       {
@@ -871,42 +888,54 @@
       },
       {
         "name": "The Pop-With-Purpose Rule",
-        "body": "Reserve `#ffe066` Pop Yellow, `#e5675f` Coral Ring, and `#c4f5c8` Mint for one clear focal signal per view (primary action, active toggle, or discovery prompt). Study/reading content stays cool steel-blue, emerald (correct), and crimson (wrong).",
+        "body": "Reserve `#ffe066` Pop Yellow, `#e5675f` Coral Ring, and `#c4f5c8` Mint for one clear focal signal per view (primary action, active toggle, or discovery prompt). Study and Reports content stays cool steel-blue, emerald (positive/stopwatch), and crimson (negative deltas only).",
+        "section": "colors"
+      },
+      {
+        "name": "The Opaque Semantic Fill Rule",
+        "body": "Every status and block-kind badge fill uses a solid opaque background paired with tuned ink (`--status-negative-ink`, `--kind-*-fg`) so text maintains `≥ 4.5:1` contrast regardless of parent row hover or selection tint.",
         "section": "colors"
       },
       {
         "name": "The Monospace Everywhere Rule",
-        "body": "Keep `JetBrains Mono` as the default font for all UI chrome, data tables, buttons, and uppercase titles. Reserve `Inter Tight` for hero/display scale, `Caveat` for physical sticky notes, and `Jersey 10` for rare single-word pixel moments — never mix them inside dense form controls or body paragraphs.",
+        "body": "Keep `JetBrains Mono` as the default font for all UI chrome, data tables, buttons, and uppercase titles. Reserve `Inter Tight` for hero/display scale, `Caveat` for physical sticky notes, and `Jersey 10` for rare single-word pixel moments.",
+        "section": "typography"
+      },
+      {
+        "name": "The `11px` Micro-Text Floor",
+        "body": "No stylesheet rule in `src/styles/` drops below `11px`. Domain acronyms such as `FSRS` and `EWMA` stay visible wherever paired with explicit labels or interactive `InfoTip` tooltips.",
         "section": "typography"
       },
       {
         "name": "The Earned Offset Rule",
-        "body": "Hard offset shadows (`3px`, `4px`, `5px`) are earned exclusively by active navigation pills, `#ffe066` pop CTAs, hovered tactile buttons, and feedback callout squares. Standard content cards stay flat with `1px` steel-blue hairlines and optional ambient `--surface-shadow`.",
+        "body": "Hard offset shadows (`3px`, `4px`, `5px`) belong exclusively to active navigation pills, `.skip-link`, `#ffe066` pop CTAs, hovered sharp utility buttons, and feedback/tooltip surfaces. Standard content cards stay flat with `1px` steel-blue hairlines.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** lead with dark mode (`#090909` canvas, `#111111` surface, `#ffffff` ink) and support exact light-mode parity (`#ffffff` canvas, `#fafafa` subtle, `#000000` ink).",
-      "**Do** use cool steel-blue hairlines (`#536477` dark / `#aab6c5` light) and tinted control fills (`#243347` dark / `#edf3fa` light) across every interactive shell.",
-      "**Do** use `JetBrains Mono` as the primary UI, body, badge, and tabular-numeric font across the entire app.",
-      "**Do** actively integrate the tactile accents — emerald cutting-mat (`#0f5c48`), corkboard sticky notes (`Caveat`), brushed metal card (`.gt-share`), radial dot-grid (`22px`), halftone banners, and `#ffe066` brutalist pop actions — on hub, launcher, milestone, and planning modules.",
-      "**Do** keep Study/Focus/Exam reading surfaces calm by using sharp `0px` stem boxes, cool slate-blue option rows (`12px` radius), and the deep emerald Pace Timer pill.",
-      "**Do** pair pill controls (`9999px`) against deliberate sharp `0px` frames for GateGrind's signature visual tension.",
-      "**Do** preserve `3px 3px 0 #60a5fa` strictly for the active nav pill and `4px 4px 0` / `5px 5px 0` hard offset shadows for pop/feedback elements.",
-      "**Do** respect `@media (prefers-reduced-motion: reduce)` for sticky-note rotations, float loops, and spring transitions."
+      "**Do** lead with dark mode (`#090909` canvas, `#111111` surface, `#ffffff` ink) and maintain exact light-mode parity (`#ffffff` canvas, `#fafafa` subtle, `#000000` ink).",
+      "**Do** use cool steel-blue hairlines (`#536477` dark / `#aab6c5` light) and blueprint-tinted control fills (`#243347` dark / `#edf3fa` light) across every interactive shell.",
+      "**Do** keep opaque semantic fills for all status and block-kind badges (`--status-negative-soft`/`--status-negative-ink`, `--kind-*-bg`/`--kind-*-fg`) so contrast stays `≥ 4.5:1` on every row state.",
+      "**Do** keep `JetBrains Mono` with `tabular-nums` as the default font and enforce the `11px` minimum CSS `font-size` floor.",
+      "**Do** preserve the chamfered `clip-path` on `.rpt-fact-tile`, the sky/steel-blue Reports palette (red for negative deltas only), and labeled `FSRS`/`EWMA` metrics paired with `InfoTip` tooltips.",
+      "**Do** keep keyboard accessibility intact: `.skip-link`, `InfoTip` click/tap + `Escape`, WAI-ARIA arrow-key menus with focus restore, and global shortcuts (`g` chords, `/`, `j/k`, `1/2/3`, `?`).",
+      "**Do** keep `390×844` mobile views at zero horizontal overflow (`scrollWidth === 390`) with `.mobile-thumb-bar` and `padding-bottom: 132px`.",
+      "**Do** respect `prefers-reduced-motion: reduce` across transitions, sticky-note rotations, and shimmer states."
     ],
     "donts": [
-      "**Don't** add blurred neon purple/indigo SaaS background orbs or `backdrop-filter: blur(20px)` glass sheets across the entire viewport; keep canvases stark (`#090909` / `#ffffff`).",
+      "**Don't** add blurred neon SaaS glow orbs or viewport-wide `backdrop-filter: blur(...)` sheets; keep canvases stark (`#090909` / `#ffffff`).",
       "**Don't** replace cool steel-blue borders (`#536477` / `#aab6c5`) with flat neutral grays (`#27272a`, `#333333`, `#e5e7eb`).",
-      "**Don't** soften question stem boxes, segmented toggles, or `.btn-pop` CTAs with `16px` rounded corners — keep those sharp at `0px`.",
-      "**Don't** scatter `#ffe066` Pop Yellow or `Jersey 10` pixel typography across dense data tables or every card; keep each purposeful and high-impact.",
-      "**Don't** overload tilted sticky notes inside tight tabular rows where horizontal alignment matters; reserve sticky notes for hub/launcher/mock/sprint pinboards.",
-      "**Don't** animate transitions slower than `260ms` on everyday clicks — interactions must feel instantaneous and mechanical."
+      "**Don't** soften `.stem-box`, `.seg`, `.kbd-cap`, `.btn-rect`, or `.btn-pop` corners with rounded radii — keep those sharp at `0px`.",
+      "**Don't** drop CSS `font-size` below `11px` or use translucent alpha badge fills that lose contrast over hovered or selected rows.",
+      "**Don't** put decorative status dots on plain utility buttons (`Reload`, `Refresh`) or `✓` checkmarks on grading action triggers.",
+      "**Don't** scatter `#ffe066` Pop Yellow or `Jersey 10` pixel typography across dense tables; reserve `#ffe066` for one focal action per view.",
+      "**Don't** let multi-word pill badges use unbreakable `white-space: nowrap` inside narrow mobile cards (`<= 640px`).",
+      "**Don't** animate routine clicks slower than `240ms` — interactions must feel crisp and mechanical."
     ]
   },
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "f72f2ee65eb2b5350843a4a32352677587b086cdb19dec62820421e54df93e97"
+    "digest": "b50b18a2801e26534fdc0c51e11276c61b99d5c92fdeaf4baa484cd7de46f9a1"
   }
 }

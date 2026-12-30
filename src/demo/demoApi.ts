@@ -60,6 +60,11 @@ function buildBootstrapPayload(): AppBootstrapResponse {
       cachedSessionCount: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
       unassignedCount: db.ticktickCache.sessions.filter((s) => s.type === 1 && !s.subjectId).length,
       timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
+      taskSyncEnabled: false,
+      taskSyncAuto: true,
+      taskSyncHorizonDays: 7,
+      taskSyncIncludeSkipped: false,
+      linkedTaskCount: 0,
     },
     effortSummary: {
       dailyTotalMinutes: focus.dailyTotalMinutes,

@@ -3,6 +3,7 @@ import type {
   AppSettings,
   Subject,
   TickTickFocusResponse,
+  TickTickStatus,
 } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatMinutes as formatMin, formatTimeInOffset } from '@/utils/format';
@@ -24,6 +25,7 @@ export interface TickTickViewProps {
   today: string;
   subjects: Subject[];
   settings: AppSettings;
+  ticktickStatus?: TickTickStatus;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onRefreshBootstrap: () => Promise<void>;
   onOpenSettings?: () => void;
@@ -34,6 +36,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
   today,
   subjects,
   settings,
+  ticktickStatus,
   onUpdateSettings,
   onRefreshBootstrap,
   onOpenSettings,
@@ -256,8 +259,14 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
             />
           </div>
 
-          <div className="flex-between font-mono-tech tabular-nums" style={{ fontSize: '11px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', color: 'inherit', opacity: 0.88 }}>
+          <div className="flex-between font-mono-tech tabular-nums flex-wrap gap-2" style={{ fontSize: '11px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', color: 'inherit', opacity: 0.88 }}>
             <span>OFFSET: {focus?.timezoneOffset ?? settings.timezoneOffset}</span>
+            <span>
+              TASKS:{' '}
+              {ticktickStatus?.taskSyncEnabled
+                ? `${ticktickStatus.linkedTaskCount ?? 0} LINKED → ${(ticktickStatus.taskSyncProjectName || 'Inbox').toUpperCase()}`
+                : 'OFF'}
+            </span>
             <span>SOURCE: {(focus?.source ?? 'cache').toUpperCase()}</span>
           </div>
         </section>

@@ -16,10 +16,10 @@ import { sortRevisionsByUrgency } from './services/spacedRepetition.js';
 import { readGateGrindKey } from './services/gateGrindDirect.js';
 import {
   buildTickTickFocusResponse,
-  getEnvFilePath,
-  normalizeOffset,
+  buildTickTickStatus,
   readTickTickToken,
 } from './services/ticktick.js';
+import { getLastTaskSyncError, scheduleTickTickTaskSync } from './services/ticktickTaskSync.js';
 import { syncRouter } from './routes/sync.js';
 import { curriculumRouter } from './routes/curriculum.js';
 import { timetableRouter } from './routes/timetable.js';
@@ -179,7 +179,10 @@ export function createApp(): express.Express {
     const db = getDatabase();
     const today = getTodayLocal(db.settings.timezoneOffset);
     const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(db, today, 14);
-    if (changed) saveDatabase(db);
+    if (changed) {
+      saveDatabase(db);
+      scheduleTickTickTaskSync('rollover');
+    }
     const subjects = [...db.subjects].sort((a, b) => a.order - b.order);
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
@@ -210,14 +213,9 @@ export function createApp(): express.Express {
       activityHeatmap,
       doneListToday,
       nextNearestWins,
-      ticktickStatus: {
-        configured: hasToken,
-        envPath: getEnvFilePath(),
-        lastSyncedAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
-        cachedSessionCount: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
-        unassignedCount: db.ticktickCache.sessions.filter((s) => s.type === 1 && !s.subjectId).length,
-        timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
-      },
+      ticktickStatus: buildTickTickStatus(db, {
+        lastTaskSyncError: getLastTaskSyncError(),
+      }),
       effortSummary: {
         dailyTotalMinutes: focus.dailyTotalMinutes,
         weeklyTotalMinutes: focus.weeklyTotalMinutes,

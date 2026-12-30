@@ -7,14 +7,21 @@ import { isValidIsoDate } from '../services/validation.js';
 import { buildStudyClockResponse } from '../services/studyClock.js';
 import {
   buildTickTickFocusResponse,
+  buildTickTickStatus,
+  createTickTickProject,
   fetchTickTickFocusRecords,
-  getEnvFilePath,
+  fetchTickTickProjects,
   mergeTickTickSessions,
-  normalizeOffset,
   readTickTickToken,
   toLocalDateString,
   writeTickTickToken,
 } from '../services/ticktick.js';
+import {
+  clearManagedTickTickTasks,
+  getLastTaskSyncError,
+  scheduleTickTickTaskSync,
+  syncTimetableTasksToTickTick,
+} from '../services/ticktickTaskSync.js';
 
 const VALID_CLOCK_RANGES: StudyClockRange[] = ['week', '30d', 'all'];
 const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
@@ -32,20 +39,88 @@ function pruneSyncedWindowCache(nowMs = Date.now()): void {
 export const ticktickRouter = Router();
 
 function buildStatus(): TickTickStatus {
-  const db = getDatabase();
-  const token = readTickTickToken();
-  return {
-    configured: Boolean(token),
-    envPath: getEnvFilePath(),
-    lastSyncedAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
-    cachedSessionCount: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
-    unassignedCount: db.ticktickCache.sessions.filter((s) => s.type === 1 && !s.subjectId).length,
-    timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
-  };
+  return buildTickTickStatus(getDatabase(), {
+    lastTaskSyncError: getLastTaskSyncError(),
+  });
 }
 
 ticktickRouter.get('/status', (_req, res) => {
   res.json(buildStatus());
+});
+
+ticktickRouter.get('/projects', async (_req, res) => {
+  const token = readTickTickToken();
+  if (!token) {
+    res.status(400).json({ error: 'TickTick Personal API token is not configured.' });
+    return;
+  }
+  try {
+    const projects = await fetchTickTickProjects(token);
+    res.json({ projects });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Unable to fetch TickTick projects.',
+    });
+  }
+});
+
+ticktickRouter.post('/projects', async (req, res) => {
+  const token = readTickTickToken();
+  if (!token) {
+    res.status(400).json({ error: 'TickTick Personal API token is not configured.' });
+    return;
+  }
+  const rawName = (req.body as { name?: unknown } | undefined)?.name;
+  const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim().slice(0, 80) : 'GateTrack';
+  try {
+    const project = await createTickTickProject(token, name);
+    mutateDatabase((db) => {
+      const prev = db.settings.ticktickTaskSync ?? {
+        enabled: false,
+        autoSync: true,
+        horizonDays: 7 as const,
+        includeSkipped: false,
+      };
+      db.settings.ticktickTaskSync = {
+        ...prev,
+        projectId: project.id,
+        projectName: project.name,
+      };
+    });
+    scheduleTickTickTaskSync('project_created');
+    res.status(201).json({ project, status: buildStatus() });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Unable to create TickTick project.',
+    });
+  }
+});
+
+ticktickRouter.post('/sync-tasks', async (_req, res) => {
+  const token = readTickTickToken();
+  if (!token) {
+    res.status(400).json({ error: 'TickTick Personal API token is not configured.' });
+    return;
+  }
+  try {
+    const result = await syncTimetableTasksToTickTick({ manual: true });
+    res.json({ result, status: buildStatus() });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Failed to sync timetable tasks to TickTick.',
+    });
+  }
+});
+
+ticktickRouter.post('/sync-tasks/clear', async (_req, res) => {
+  try {
+    const result = await clearManagedTickTickTasks();
+    res.json({ result, status: buildStatus() });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Failed to clear synced TickTick tasks.',
+    });
+  }
 });
 
 ticktickRouter.post('/token', (req, res) => {

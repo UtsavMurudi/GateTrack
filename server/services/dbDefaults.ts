@@ -31,6 +31,12 @@ export function createDefaultSettings(): AppSettings {
       includeRevisions: true,
       includeTests: false,
     },
+    ticktickTaskSync: {
+      enabled: false,
+      autoSync: true,
+      horizonDays: 7,
+      includeSkipped: false,
+    },
   };
 }
 
@@ -56,6 +62,7 @@ export function createEmptyDatabase(
     ticktickCache: {
       sessions: [],
       taskTitles: {},
+      taskLinks: {},
     },
     studySessions: [],
   };

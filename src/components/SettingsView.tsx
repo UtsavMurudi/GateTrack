@@ -22,6 +22,7 @@ import {
 } from './ui';
 import { GateGrindSyncCard } from './settings/GateGrindSyncCard';
 import { BackupsDiagnosticsCard } from './settings/BackupsDiagnosticsCard';
+import { TickTickTaskSyncPanel } from './settings/TickTickTaskSyncPanel';
 import { Database, Download, ExternalLink, KeyRound, Play, RefreshCw } from 'lucide-react';
 
 export interface SettingsViewProps {
@@ -538,6 +539,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
                 Stored exclusively in {ticktickStatus.envPath}. Never echoed back to the browser.
               </span>
+              <TickTickTaskSyncPanel
+                settings={settings}
+                ticktickStatus={ticktickStatus}
+                onUpdateSettings={onUpdateSettings}
+                onRefresh={onRefresh}
+                onNotify={onNotify}
+              />
             </PanelFrame>
           </SurfaceCard>
         </div>

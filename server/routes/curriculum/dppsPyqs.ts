@@ -7,6 +7,7 @@ import {
   syncBlocksForEntity,
 } from '../../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../../services/validation.js';
+import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
 import { id } from './shared.js';
 
 export const curriculumDppsPyqsRouter = Router();
@@ -140,6 +141,7 @@ curriculumDppsPyqsRouter.patch('/subjects/:subjectId/dpps/:dppId', (req, res) =>
     res.status(404).json({ error: 'DPP not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_dpp');
   res.json({ dpp });
 });
 
@@ -159,6 +161,7 @@ curriculumDppsPyqsRouter.delete('/subjects/:subjectId/dpps/:dppId', (req, res) =
     res.status(404).json({ error: 'DPP not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_dpp_delete');
   res.json({ deleted: true });
 });
 

@@ -345,6 +345,27 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeTests: Boolean(rawGoal?.includeTests),
   };
 
+  const rawTaskSync = raw.settings?.ticktickTaskSync;
+  const rawHorizon = rawTaskSync?.horizonDays;
+  const horizonDays: 1 | 7 | 14 =
+    rawHorizon === 1 || rawHorizon === 14 ? rawHorizon : 7;
+  const projectId =
+    typeof rawTaskSync?.projectId === 'string' && rawTaskSync.projectId.trim()
+      ? rawTaskSync.projectId.trim()
+      : undefined;
+  const projectName =
+    typeof rawTaskSync?.projectName === 'string' && rawTaskSync.projectName.trim()
+      ? rawTaskSync.projectName.trim()
+      : undefined;
+  const ticktickTaskSync = {
+    enabled: Boolean(rawTaskSync?.enabled),
+    autoSync: rawTaskSync?.autoSync !== false,
+    ...(projectId ? { projectId } : {}),
+    ...(projectName ? { projectName } : {}),
+    horizonDays,
+    includeSkipped: Boolean(rawTaskSync?.includeSkipped),
+  };
+
   return {
     meta: { ...base.meta, ...(raw.meta ?? {}) },
     settings: {
@@ -366,6 +387,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       subjectTargetDates,
       timetableGoal,
       srDesiredRetention: clampDesiredRetention(raw.settings?.srDesiredRetention),
+      ticktickTaskSync,
     },
     subjects: rawSubjects,
     revisions: Array.isArray(raw.revisions)
@@ -397,6 +419,27 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
           ? raw.ticktickCache.taskTitles
           : {},
       lastSyncedAt: raw.ticktickCache?.lastSyncedAt,
+      taskLinks:
+        raw.ticktickCache?.taskLinks &&
+        typeof raw.ticktickCache.taskLinks === 'object' &&
+        !Array.isArray(raw.ticktickCache.taskLinks)
+          ? Object.fromEntries(
+              Object.entries(raw.ticktickCache.taskLinks).filter(
+                ([, link]) =>
+                  Boolean(
+                    link &&
+                      typeof link === 'object' &&
+                      typeof link.taskId === 'string' &&
+                      typeof link.projectId === 'string' &&
+                      typeof link.identityKey === 'string',
+                  ),
+              ),
+            )
+          : {},
+      lastTaskSyncAt:
+        typeof raw.ticktickCache?.lastTaskSyncAt === 'string'
+          ? raw.ticktickCache.lastTaskSyncAt
+          : undefined,
     },
     gateGrindSnapshot:
       raw.gateGrindSnapshot && typeof raw.gateGrindSnapshot === 'object'

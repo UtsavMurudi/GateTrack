@@ -15,7 +15,7 @@ import {
   passRuleLabel,
   previewDaysFor,
 } from './revisionHelpers';
-import { ExternalLink } from 'lucide-react';
+import { Check, ExternalLink } from 'lucide-react';
 
 export interface ActiveRevisionCardProps {
   nextDueRow?: EnrichedRevisionRow | null;
@@ -69,7 +69,7 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 }}
               >
                 <span>
-                  Recall {nextDueRow.retrievabilityPct}% · Stability {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · Diff {nextDueRow.fsrsDifficulty ?? 5}
+                  R {nextDueRow.retrievabilityPct}% · S {nextDueRow.fsrsStabilityDays ?? nextDueRow.intervalDays}d · D {nextDueRow.fsrsDifficulty ?? 5}
                 </span>
                 <InfoTip
                   label="About R, S, and D memory metrics"
@@ -79,35 +79,6 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 />
               </span>
             )}
-            <span
-              className="badge badge-neutral tabular-nums"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                maxWidth: '100%',
-                whiteSpace: 'normal',
-                lineHeight: 1.35,
-              }}
-            >
-              <StatusDot
-                color={
-                  nextDueRow.confidence === 'low'
-                    ? 'red'
-                    : nextDueRow.confidence === 'medium'
-                      ? 'amber'
-                      : 'olive'
-                }
-              />
-              <span>
-                Last:{' '}
-                {nextDueRow.confidence === 'low'
-                  ? 'Low'
-                  : nextDueRow.confidence === 'medium'
-                    ? 'Med'
-                    : 'High'}
-              </span>
-            </span>
             <span
               className="badge badge-neutral tabular-nums"
               style={{
@@ -184,12 +155,13 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
           </div>
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
             <InfoTip
-              label="About grading buttons"
+              label="About grading buttons and checkmark"
               align="end"
               placement="above"
-              text={'Buttons show the live next interval if graded today.\nLow = Again (1–3d lapse repair)\nMed = Hard\nHigh = Good\n\nYour previous rating is shown as "Last" in the header above.'}
+              text={'Buttons show the live next interval if graded today.\nLow = Again (1–3d lapse repair)\nMed = Hard\nHigh = Good\n\n✓ marks your previous saved confidence — not a queued selection.'}
             />
             {CONF_OPTIONS.filter((opt) => opt.level !== 'high').map((opt) => {
+              const isSelected = nextDueRow.confidence === opt.level;
               const isPending =
                 pendingReview?.id === nextDueRow.id &&
                 pendingReview.confidence === opt.level;
@@ -199,11 +171,13 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                   key={opt.level}
                   type="button"
                   data-kbd-grade={opt.level}
-                  className={`conf-btn conf-btn-${opt.level} tabular-nums${isPending ? ' is-pending' : ''}`}
+                  className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
+                  aria-pressed={isSelected}
                   disabled={isBusy}
                   onClick={() => onReview(nextDueRow, opt.level)}
                   title={gradeTooltip(nextDueRow, opt)}
                 >
+                  {isSelected && !isPending && <Check size={10} />}
                   {isPending
                     ? 'Saving…'
                     : previewDays !== undefined

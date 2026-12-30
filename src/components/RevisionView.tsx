@@ -101,6 +101,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [filterMode, setFilterMode] = useState<'all' | 'due' | 'overdue'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [addFormOpen, setAddFormOpen] = useState(false);
   const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
 
   const loadInterleaved = async () => {
@@ -305,6 +306,14 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const overdueCount = rows.filter((r) => r.daysOverdue > 0).length;
   const highConfCount = rows.filter((r) => r.confidence === 'high').length;
   const nextDueRow = rows.find((r) => r.isDue) ?? null;
+  const hideActiveFromTable =
+    Boolean(nextDueRow) &&
+    !searchQuery.trim() &&
+    !expandedIds.has(nextDueRow!.id);
+  const tableRows = hideActiveFromTable
+    ? filteredRows.filter((r) => r.id !== nextDueRow!.id)
+    : filteredRows;
+  const showAddForm = addFormOpen || rows.length === 0;
   const nextUpcomingRow =
     !nextDueRow && rows.length > 0
       ? [...rows].sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))[0]
@@ -558,75 +567,125 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           </div>
         }
       >
-        <form onSubmit={(e) => void handleAdd(e)} data-tour="rev-add-form" className="flex-col gap-2">
-          <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
-            <FieldInput
-              label="Add Chapter Manually"
-              placeholder="e.g. Deadlocks"
-              value={chapterTitle}
-              onChange={(e) => setChapterTitle(e.target.value)}
-            />
-            <FieldSelect
-              label="Subject"
-              value={subjectId}
-              onChange={(e) => setSubjectId(e.target.value)}
-              options={[
-                { value: 'general', label: 'General' },
-                ...subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
-              ]}
-            />
-            <FieldSelect
-              label="Initial Confidence"
-              value={confidence}
-              onChange={(e) => setConfidence(e.target.value as ConfidenceLevel)}
-              options={[
-                { value: 'low', label: 'Low (Repair)' },
-                { value: 'medium', label: 'Medium (Repeat)' },
-                { value: 'high', label: 'High (Advance)' },
-              ]}
-            />
-            <FieldInput
-              label="Completed Date"
-              type="date"
-              value={addCompletedDate}
-              onChange={(e) => {
-                setAddDateTouched(true);
-                setAddCompletedDate(e.target.value);
-              }}
-            />
-          </div>
+        <div data-tour="rev-add-form" className="flex-col gap-2">
           <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
-            <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-              Type or pick when the chapter was completed (defaults to {effectiveToday}).
-            </span>
-            {nextDueRow ? (
-              <ActionButton
-                type="submit"
-                variant="primary"
-                size="md"
-                disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
-              >
-                <Plus size={13} />
-                Add to Queue
-              </ActionButton>
-            ) : (
-              <button
-                type="submit"
-                className="btn-pop"
-                disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
-                style={{
-                  opacity:
-                    busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)
-                      ? 0.5
-                      : 1,
-                }}
-              >
-                <Plus size={13} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
-                Add to Queue
-              </button>
-            )}
+            <div className="seg" role="tablist" aria-label="Filter revision queue">
+              {([
+                ['all', `All (${rows.length})`],
+                ['due', `Due (${dueCount})`],
+                ['overdue', `Overdue (${overdueCount})`],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  className="seg-btn"
+                  aria-selected={filterMode === key}
+                  onClick={() => setFilterMode(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ width: '240px', maxWidth: '100%' }}>
+                <FieldInput
+                  placeholder="Search chapter or subject…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search revision queue"
+                />
+              </div>
+              {rows.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-rect"
+                  aria-expanded={showAddForm}
+                  onClick={() => setAddFormOpen((prev) => !prev)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', flexShrink: 0, height: '38px' }}
+                >
+                  {showAddForm ? <X size={12} /> : <Plus size={12} />}
+                  {showAddForm ? 'Close' : 'Add Chapter'}
+                </button>
+              )}
+            </div>
           </div>
-        </form>
+
+          {showAddForm && (
+            <form
+              onSubmit={(e) => void handleAdd(e)}
+              className="panel-frame panel-sm flex-col gap-2"
+            >
+              <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
+                <FieldInput
+                  label="Add Chapter Manually"
+                  placeholder="e.g. Deadlocks"
+                  value={chapterTitle}
+                  onChange={(e) => setChapterTitle(e.target.value)}
+                />
+                <FieldSelect
+                  label="Subject"
+                  value={subjectId}
+                  onChange={(e) => setSubjectId(e.target.value)}
+                  options={[
+                    { value: 'general', label: 'General' },
+                    ...subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
+                  ]}
+                />
+                <FieldSelect
+                  label="Initial Confidence"
+                  value={confidence}
+                  onChange={(e) => setConfidence(e.target.value as ConfidenceLevel)}
+                  options={[
+                    { value: 'low', label: 'Low (Repair)' },
+                    { value: 'medium', label: 'Medium (Repeat)' },
+                    { value: 'high', label: 'High (Advance)' },
+                  ]}
+                />
+                <FieldInput
+                  label="Completed Date"
+                  type="date"
+                  value={addCompletedDate}
+                  onChange={(e) => {
+                    setAddDateTouched(true);
+                    setAddCompletedDate(e.target.value);
+                  }}
+                />
+              </div>
+              <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+                <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                  Type or pick when the chapter was completed (defaults to {effectiveToday}).
+                </span>
+                {nextDueRow ? (
+                  <ActionButton
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
+                  >
+                    <Plus size={13} />
+                    Add to Queue
+                  </ActionButton>
+                ) : (
+                  <button
+                    type="submit"
+                    className="btn-pop"
+                    disabled={busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
+                    style={{
+                      opacity:
+                        busyId === 'add' || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)
+                          ? 0.5
+                          : 1,
+                    }}
+                  >
+                    <Plus size={13} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
+                    Add to Queue
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </div>
 
         {lastLogged && (
           <div
@@ -663,50 +722,32 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           </div>
         )}
 
-        <div className="flex-between flex-wrap gap-2" style={{ marginBottom: '10px' }}>
-          <div className="seg" role="tablist" aria-label="Filter revision queue">
-            {([
-              ['all', `All (${rows.length})`],
-              ['due', `Due (${dueCount})`],
-              ['overdue', `Overdue (${overdueCount})`],
-            ] as const).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                className="seg-btn"
-                aria-selected={filterMode === key}
-                onClick={() => setFilterMode(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div style={{ width: 'min(260px, 100%)' }}>
-            <FieldInput
-              placeholder="Search chapter or subject…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search revision queue"
-            />
-          </div>
-        </div>
-
         <PanelFrame padding="sm">
-          {filteredRows.length === 0 ? (
+          {tableRows.length === 0 ? (
             <div className="ui-empty-state">
               <StatusDot color="olive" />
               <h3 className="ui-empty-title">
-                {rows.length === 0 ? 'No chapters in revision queue' : 'No matching revisions'}
+                {rows.length === 0
+                  ? 'No chapters in revision queue'
+                  : hideActiveFromTable && filteredRows.length > 0
+                    ? 'Active chapter is shown above'
+                    : 'No matching revisions'}
               </h3>
               <p className="ui-empty-desc">
                 {rows.length === 0
                   ? 'Finish the last PW lecture of any chapter to auto-enroll it here, or add a chapter manually above.'
-                  : 'Try clearing the search query or switching back to All.'}
+                  : hideActiveFromTable && filteredRows.length > 0
+                    ? 'No other chapters match this filter.'
+                    : 'Try clearing the search query or switching back to All.'}
               </p>
             </div>
           ) : (
             <div className="ui-table-wrap">
+              {hideActiveFromTable && (
+                <div className="section-label-muted" style={{ fontSize: '10px', padding: '2px 10px 6px' }}>
+                  UP NEXT ({tableRows.length} OTHER{tableRows.length === 1 ? '' : 'S'} · ACTIVE CHAPTER ABOVE)
+                </div>
+              )}
               <table className="ui-table">
                 <thead>
                   <tr>
@@ -760,7 +801,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRows.map((row, idx) => {
+                  {tableRows.map((row, idx) => {
                     const badge = confidenceBadge(row.confidence);
                     const isExpanded = expandedIds.has(row.id);
                     const rowLists = listsForRevisionRow(row, gateGrindSnapshot);

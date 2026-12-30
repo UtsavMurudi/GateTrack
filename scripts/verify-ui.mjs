@@ -108,7 +108,8 @@ async function main() {
   const tempEnvFile = path.join(tempDir, '.env');
   fs.writeFileSync(tempEnvFile, '', 'utf8');
   const liveDb = path.join(ROOT, 'server', 'data', 'db.json');
-  if (fs.existsSync(liveDb)) {
+  const seededFromLive = fs.existsSync(liveDb);
+  if (seededFromLive) {
     fs.copyFileSync(liveDb, path.join(tempDataDir, 'db.json'));
   }
 
@@ -142,6 +143,11 @@ async function main() {
     assert.equal(health.service, 'gate-command-center', 'health.service should be gate-command-center');
     assert.ok(health.startedAt, 'health.startedAt missing');
 
+    if (!seededFromLive) {
+      const seedRes = await fetch(`${baseUrl}/api/sync/demo/load`, { method: 'POST' });
+      assert.equal(seedRes.ok, true, `Failed to seed demo workspace: HTTP ${seedRes.status}`);
+    }
+
     const boot = await waitForJson(`${baseUrl}/api/bootstrap`);
     assert.ok(Array.isArray(boot.subjects), 'bootstrap.subjects should be array');
 
@@ -161,6 +167,7 @@ async function main() {
       browserPath,
       [
         '--headless=new',
+        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         `--remote-debugging-port=${cdpPort}`,
         `--user-data-dir=${profileDir}`,
         '--no-first-run',
@@ -199,30 +206,65 @@ async function main() {
         console.error('Mount failed:', waitMount.result.value, 'CDP errors:', cdp.errors);
       }
 
-      for (const navKey of NAV_KEYS) {
-        const res = await cdp.send('Runtime.evaluate', {
+      const viewports = [
+        { name: 'desktop', width: 1440, height: 900, mobile: false },
+        { name: 'mobile', width: 390, height: 844, mobile: true },
+      ];
+      for (const vp of viewports) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width: vp.width,
+          height: vp.height,
+          deviceScaleFactor: 1,
+          mobile: vp.mobile,
+        });
+        await cdp.send('Page.navigate', { url: `${baseUrl}/` });
+        const ready = await cdp.send('Runtime.evaluate', {
           returnByValue: true,
           awaitPromise: true,
           expression: `(async () => {
-            const btn = document.querySelector('nav button[data-nav-key=' + ${JSON.stringify(navKey)} + ']');
-            if (btn) btn.click();
-            await new Promise(r => setTimeout(r, 250));
-            return {
-              clicked: Boolean(btn),
-              overflow: document.documentElement.scrollWidth - window.innerWidth,
-              textLen: document.body.innerText.trim().length,
-            };
+            const deadline = Date.now() + 10000;
+            while (Date.now() < deadline) {
+              if (document.body && document.body.innerText.trim().length > 0 && document.querySelector('nav button[data-nav-key]')) return { ok: true };
+              await new Promise(r => setTimeout(r, 150));
+            }
+            return { ok: false };
           })()`,
         });
-        const val = res.result.value;
-        assert.equal(val.clicked, true, `Nav button not found for ${navKey}`);
-        assert.ok(val.textLen > 0, `Empty body on ${navKey}`);
-        assert.ok(val.overflow <= 2, `Horizontal overflow (${val.overflow}px) on ${navKey}`);
-        console.log(`  view ${navKey}: clicked=${val.clicked} overflow=${val.overflow}px`);
+        assert.equal(ready.result.value.ok, true, `Timed out waiting for nav mount on ${vp.name}`);
+
+        for (const navKey of NAV_KEYS) {
+          const res = await cdp.send('Runtime.evaluate', {
+            returnByValue: true,
+            awaitPromise: true,
+            expression: `(async () => {
+              const key = ${JSON.stringify(navKey)};
+              let btn = document.querySelector('nav button[data-nav-key=' + key + ']');
+              if (!btn && key === 'ticktick') {
+                const reportsBtn = document.querySelector('nav button[data-nav-key="reports"]');
+                if (reportsBtn) reportsBtn.click();
+                await new Promise(r => setTimeout(r, 150));
+                btn = [...document.querySelectorAll('[aria-label="Reports data source"] button')]
+                  .find((el) => /ticktick/i.test(el.textContent || ''));
+              }
+              if (btn) btn.click();
+              await new Promise(r => setTimeout(r, 250));
+              return {
+                clicked: Boolean(btn),
+                overflow: document.documentElement.scrollWidth - window.innerWidth,
+                textLen: document.body.innerText.trim().length,
+              };
+            })()`,
+          });
+          const val = res.result.value;
+          assert.equal(val.clicked, true, `Nav button not found for ${navKey} (${vp.name})`);
+          assert.ok(val.textLen > 0, `Empty body on ${navKey} (${vp.name})`);
+          assert.ok(val.overflow <= 2, `Horizontal overflow (${val.overflow}px) on ${navKey} (${vp.name})`);
+          console.log(`  [${vp.name}] view ${navKey}: clicked=${val.clicked} overflow=${val.overflow}px`);
+        }
       }
 
       assert.equal(cdp.errors.length, 0, `Browser errors:\n${cdp.errors.join('\n')}`);
-      console.log('UI smoke PASS (zero errors, zero overflow).');
+      console.log('UI smoke PASS (zero errors, zero overflow on desktop + mobile).');
     } finally {
       cdp.close();
     }

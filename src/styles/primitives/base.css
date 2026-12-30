@@ -257,6 +257,15 @@ html {
   border-color: color-mix(in srgb, var(--control-selected-line, #9ac5ff) 55%, var(--text-primary));
 }
 
+.dash-card-trigger:focus-visible {
+  outline: none;
+}
+
+.dash-card-trigger:focus-visible > .surface-card {
+  outline: 2px solid var(--sky-pop, #60a5fa);
+  outline-offset: 2px;
+}
+
 .surface-card-header {
   display: flex;
   align-items: center;
@@ -269,7 +278,17 @@ html {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+.surface-card-header-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .surface-card-code {
@@ -280,6 +299,9 @@ html {
   text-transform: uppercase;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .surface-card-title {

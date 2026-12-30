@@ -15,6 +15,8 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
 > **Try it in 10 seconds with zero install:** Visit **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** to explore the full-year **Demo Workspace**, then click **Start My Workspace** to track your own GATE prep privately in your browser (export/import JSON anytime).  
 > Want auto-backups, TickTick sync, or direct GATE Grind API sync? Run the optional **local desktop app** — all data stays exclusively on your computer (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
+![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)
+
 ---
 
 ## Quick Start
@@ -77,12 +79,6 @@ npm run seed:subjects
 ```
 
 For Windows background autostart with zero terminal window, see `scripts/install-autostart.ps1` (runs detached via `scripts/launch-hidden.vbs` → `scripts/run-server-hidden.ps1`).
-
----
-
-![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)
-
-*All screenshots below are captured from the isolated Demo Workspace (zero personal data).*
 
 ---
 

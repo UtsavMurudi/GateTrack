@@ -71,7 +71,9 @@ export function buildOnThisDay(
     // Priority 2: PYQ log near that date
     let foundPyq: OnThisDayEcho | null = null;
     for (const subj of db.subjects) {
-      const log = (subj.pyqLogs ?? []).find((l) => inRange(isoDay(l.date, tzOffset), windowStart, windowEnd));
+      const log = (subj.pyqLogs ?? []).find(
+        (l) => (l.count || 0) > 0 && inRange(isoDay(l.date, tzOffset), windowStart, windowEnd),
+      );
       if (log) {
         foundPyq = {
           offsetDays,

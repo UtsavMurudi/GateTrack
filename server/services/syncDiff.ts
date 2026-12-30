@@ -78,7 +78,7 @@ function computeSubjectSyncDelta(
   apiMode: boolean,
   overwritePyqSolved = false,
 ): SubjectSyncDelta {
-  const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+  const inTarget = inSubj.pyqTotal ?? inSubj.pyqTarget;
   const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
 
   const nextSolved =
@@ -155,7 +155,7 @@ export function previewGateGrindSync(
     const matched = resolveIncomingSubject(inSubj.name, db.subjects);
 
     if (!matched) {
-      const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+      const inTarget = inSubj.pyqTotal ?? inSubj.pyqTarget;
       const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
       counts.added += 1;
       const extras: string[] = [];
@@ -517,7 +517,7 @@ export function applyGateGrindSync(
     let subject = resolveIncomingSubject(inSubj.name, db.subjects);
 
     if (!subject) {
-      const inTarget = inSubj.pyqTarget ?? inSubj.pyqTotal;
+      const inTarget = inSubj.pyqTotal ?? inSubj.pyqTarget;
       const inAcc = clampAccuracyPct(inSubj.accuracyPercent);
       const hasCheckpoints =
         inSubj.checkpointsDone !== undefined || inSubj.checkpointsTotal !== undefined;

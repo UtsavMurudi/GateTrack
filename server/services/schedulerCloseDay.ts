@@ -21,6 +21,7 @@ import {
   computeBlockEffectiveAdjustedMinutes,
   computeEwma,
   DEFAULT_EWMA_ALPHA,
+  getCapacityForDate,
   recomputeDayTotals,
   replayPaceHistory,
 } from './schedulerPace.js';
@@ -200,7 +201,7 @@ export function mirrorBlockToEntity(
   }
 
   const effectiveRevStatus =
-    status && ['pending', 'completed'].includes(status)
+    status && ['pending', 'completed', 'skipped'].includes(status)
       ? status
       : opts.confidence !== undefined && block.status === 'completed'
         ? 'completed'
@@ -261,7 +262,17 @@ export function runCloseDay(
   const targetDate = req.date || defaultToday;
   const plan =
     db.timetable[targetDate] ??
-    deps.ensureTimetableInitialized(db, targetDate, horizonDays).todayPlan;
+    (targetDate === defaultToday
+      ? deps.ensureTimetableInitialized(db, targetDate, horizonDays).todayPlan
+      : (db.timetable[targetDate] = {
+          date: targetDate,
+          frozen: true,
+          closed: false,
+          capacityMinutes: getCapacityForDate(targetDate, db.settings),
+          plannedMinutes: 0,
+          adjustedMinutes: 0,
+          blocks: [],
+        }));
 
   const overrideMap = new Map(
     (req.blockOverrides ?? []).map((o) => [o.blockId, o]),

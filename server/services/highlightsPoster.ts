@@ -94,6 +94,7 @@ export function buildStatsPoster(
       }
     }
     for (const log of subj.pyqLogs ?? []) {
+      if ((log.count || 0) <= 0) continue;
       const d = isoDay(log.date, tzOffset);
       if (scope === 'all' || within(d)) {
         pyqs += Math.max(0, log.count || 0);

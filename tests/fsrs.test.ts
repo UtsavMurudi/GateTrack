@@ -108,3 +108,29 @@ test('daysForRetrievability inverts computeRetrievability across thresholds and 
   assert.ok(rem80 > 0);
   assert.ok(Math.abs(rem80 - (daysForRetrievability(stability, 0.8) - 4)) < 1e-6);
 });
+
+test('C2-BUG-5: rating Good honors higher desiredRetention instead of clamping to 0.90 floor', () => {
+  const highStability = { stability: 100, difficulty: 5, reps: 5, lapses: 0 };
+  const early94 = stepFsrs(highStability, 3, 0, 0.94);
+  const early90 = stepFsrs(highStability, 3, 0, 0.9);
+  assert.ok(
+    early94.intervalDays < early90.intervalDays,
+    `Expected dr=0.94 (${early94.intervalDays}) < dr=0.90 (${early90.intervalDays})`,
+  );
+  assert.equal(early94.intervalDays, nextIntervalFromStability(100, 0.94) + 1);
+
+  const day10_94 = stepFsrs(highStability, 3, 10, 0.94);
+  assert.ok(day10_94.intervalDays < 100, `Expected < 100d at dr=0.94, got ${day10_94.intervalDays}`);
+});
+
+test('C2-BUG-7: stepFsrs guards non-finite stability and clamps difficulty before formulas', () => {
+  const outOfRange = { stability: 30, difficulty: 15, reps: 3, lapses: 0 };
+  const recalled = stepFsrs(outOfRange, 3, 30, 0.9);
+  assert.ok(recalled.nextState.stability >= 30, `Expected stability >= 30, got ${recalled.nextState.stability}`);
+  assert.ok(recalled.nextState.difficulty >= 1 && recalled.nextState.difficulty <= 10);
+
+  const nonFinite = { stability: Number.NaN, difficulty: Number.NaN, reps: 2, lapses: 0 };
+  const recovered = stepFsrs(nonFinite, 3, 5, 0.9);
+  assert.ok(Number.isFinite(recovered.nextState.stability) && recovered.nextState.stability > 0);
+  assert.ok(Number.isFinite(recovered.nextState.difficulty) && recovered.nextState.difficulty >= 1);
+});

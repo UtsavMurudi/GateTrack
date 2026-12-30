@@ -145,7 +145,9 @@ function sanitizeAllowedUrl(raw: string | undefined): string | undefined {
   if (parsed.protocol !== 'https:' || (host !== 'thegategrind.online' && host !== 'www.thegategrind.online')) {
     throw new Error('lists[].url must point to https://thegategrind.online.');
   }
-  // Drop any sensitive query parameters / fragments defensively.
+  // Drop any embedded credentials, sensitive query parameters, or fragments defensively.
+  parsed.username = '';
+  parsed.password = '';
   parsed.search = '';
   parsed.hash = '';
   return parsed.toString();

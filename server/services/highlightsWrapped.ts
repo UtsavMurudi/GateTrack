@@ -120,6 +120,7 @@ export function buildWrappedSummary(
       if (a) a.dppsDone += 1;
     }
     for (const log of subj.pyqLogs ?? []) {
+      if ((log.count || 0) <= 0) continue;
       const d = isoDay(log.date, tzOffset);
       if (!inRange(d, start, end)) continue;
       totalPyqs += Math.max(0, log.count || 0);

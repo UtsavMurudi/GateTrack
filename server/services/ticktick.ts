@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
@@ -84,6 +85,7 @@ export function writeEnvValue(key: string, value: string, rootDir?: string): str
  */
 export function deleteEnvValue(key: string, rootDir?: string): void {
   delete process.env[key];
+  if (key === 'TICKTICK_TOKEN') missingTaskLookupCache.clear();
   const envPath = getEnvFilePath(rootDir);
   if (!fs.existsSync(envPath)) return;
   const re = new RegExp(`^\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=`);
@@ -101,6 +103,7 @@ export function deleteEnvValue(key: string, rootDir?: string): void {
  * Never returns the token value.
  */
 export function writeTickTickToken(token: string, rootDir?: string): string {
+  missingTaskLookupCache.clear();
   return writeEnvValue('TICKTICK_TOKEN', token, rootDir);
 }
 
@@ -418,6 +421,10 @@ function durationToMinutes(raw: RawTickTickFocusItem): number {
 const MISSING_TASK_TTL_MS = 24 * 60 * 60_000;
 const missingTaskLookupCache = new Map<string, number>();
 
+function getTokenFingerprint(token: string): string {
+  return createHash('sha256').update(token).digest('hex').slice(0, 12);
+}
+
 async function resolveTaskTitles(
   token: string,
   taskIds: string[],
@@ -426,14 +433,15 @@ async function resolveTaskTitles(
 ): Promise<Record<string, string>> {
   const cache = { ...existingCache };
   const now = Date.now();
-  for (const [id, failedAt] of missingTaskLookupCache) {
+  const tokenPrefix = `${getTokenFingerprint(token)}:`;
+  for (const [key, failedAt] of missingTaskLookupCache) {
     if (now - failedAt > MISSING_TASK_TTL_MS) {
-      missingTaskLookupCache.delete(id);
+      missingTaskLookupCache.delete(key);
     }
   }
   const missing = taskIds.filter((id) => {
     if (!id || cache[id]) return false;
-    return !missingTaskLookupCache.has(id);
+    return !missingTaskLookupCache.has(`${tokenPrefix}${id}`);
   });
   if (missing.length === 0) return cache;
 
@@ -468,7 +476,7 @@ async function resolveTaskTitles(
             for (const task of data.tasks ?? []) {
               if (task.id && task.title) {
                 cache[task.id] = task.title;
-                missingTaskLookupCache.delete(task.id);
+                missingTaskLookupCache.delete(`${tokenPrefix}${task.id}`);
               }
             }
           } catch {
@@ -479,7 +487,7 @@ async function resolveTaskTitles(
     }
     if (fetchedAllProjects) {
       for (const id of missing) {
-        if (!cache[id]) missingTaskLookupCache.set(id, now);
+        if (!cache[id]) missingTaskLookupCache.set(`${tokenPrefix}${id}`, now);
       }
     }
   } catch {
@@ -514,10 +522,13 @@ export async function fetchTickTickFocusRecords(
     }
     const rawBody = (await res.json()) as
       | RawTickTickFocusItem[]
-      | { focusList?: RawTickTickFocusItem[]; data?: RawTickTickFocusItem[] };
+      | { focusList?: RawTickTickFocusItem[]; data?: RawTickTickFocusItem[] }
+      | null;
     const list = Array.isArray(rawBody)
       ? rawBody
-      : rawBody.focusList ?? rawBody.data ?? [];
+      : rawBody && typeof rawBody === 'object'
+        ? (rawBody.focusList ?? rawBody.data ?? [])
+        : [];
     return list
       .map((item) => ({ ...item, type: item.type === 0 || item.type === 1 ? item.type : type }))
       .filter((item) => item.type === 1);

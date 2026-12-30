@@ -319,13 +319,19 @@ export function computeGoalSummary(db: AppDatabase, today: string): GoalSummary 
   const effectiveTargetDate =
     goal.mode === 'syllabus_in_days'
       ? goal.targetDate || db.settings.examDate
-      : goal.targetDate;
+      : goal.mode === 'active_in_days'
+        ? goal.targetDate
+        : undefined;
   const daysUntilTarget = effectiveTargetDate
     ? Math.max(1, diffDays(today, effectiveTargetDate))
     : undefined;
 
   let requiredMinutesPerDay = todayCap;
   let daysBehind = 0;
+  const hasDeadlinePressure =
+    (goal.mode === 'syllabus_in_days' && daysUntilTarget !== undefined) ||
+    hasAnySubjectDeadline ||
+    (goal.mode === 'active_in_days' && daysUntilTarget !== undefined);
 
   if (goal.mode === 'syllabus_in_days' && daysUntilTarget !== undefined) {
     requiredMinutesPerDay =
@@ -339,23 +345,27 @@ export function computeGoalSummary(db: AppDatabase, today: string): GoalSummary 
     daysBehind = Math.max(0, neededDaysAtCap - daysUntilTarget);
   } else if (hasAnySubjectDeadline) {
     requiredMinutesPerDay = datedRequiredSum;
+    const datedStatuses = subjectStatuses.filter(
+      (st) => !st.isComplete && st.daysUntilTarget !== undefined,
+    );
+    const datedRemainingAdjustedMinutes = datedStatuses.reduce(
+      (sum, st) => sum + st.remainingAdjustedMinutes,
+      0,
+    );
     const neededDaysAtCap =
-      activeRemainingAdjustedMinutes > 0
-        ? Math.ceil(activeRemainingAdjustedMinutes / avgDailyCap)
+      datedRemainingAdjustedMinutes > 0
+        ? Math.ceil(datedRemainingAdjustedMinutes / avgDailyCap)
         : 0;
     if (daysUntilTarget !== undefined) {
       daysBehind = Math.max(0, neededDaysAtCap - daysUntilTarget);
     } else if (requiredMinutesPerDay > todayCap) {
       let maxSubjectBehind = 0;
-      for (const st of subjectStatuses) {
-        if (st.isComplete || st.daysUntilTarget === undefined) continue;
+      for (const st of datedStatuses) {
         const subjNeeded = Math.ceil(st.remainingAdjustedMinutes / avgDailyCap);
-        maxSubjectBehind = Math.max(maxSubjectBehind, subjNeeded - st.daysUntilTarget);
+        maxSubjectBehind = Math.max(maxSubjectBehind, subjNeeded - st.daysUntilTarget!);
       }
       const latestDatedDays = Math.max(
-        ...subjectStatuses
-          .filter((s) => !s.isComplete && s.daysUntilTarget !== undefined)
-          .map((s) => s.daysUntilTarget!),
+        ...datedStatuses.map((s) => s.daysUntilTarget!),
         1,
       );
       daysBehind = Math.max(0, maxSubjectBehind, neededDaysAtCap - latestDatedDays);
@@ -391,9 +401,9 @@ export function computeGoalSummary(db: AppDatabase, today: string): GoalSummary 
     (goal.mode !== 'syllabus_in_days' && activeRemainingAdjustedMinutes === 0)
   ) {
     status = 'all_done';
-  } else if (requiredMinutesPerDay > todayCap) {
+  } else if (hasDeadlinePressure && requiredMinutesPerDay > todayCap) {
     status = 'behind';
-  } else if (requiredMinutesPerDay > todayCap * 0.85) {
+  } else if (hasDeadlinePressure && requiredMinutesPerDay > todayCap * 0.85) {
     status = 'tight';
   }
 

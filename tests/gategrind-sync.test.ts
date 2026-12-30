@@ -492,3 +492,58 @@ test('API-mode sync authoritatively replaces stale snapshot sections, corrects s
   assert.ok(snap.tests.some((t) => t.kind === 'subject_test' && t.subjectId === 'subj-algo' && t.score === 20));
   assert.ok(!snap.tests.some((t) => t.title.includes('A full paper')));
 });
+
+test('validateGateGrindPayload strips URL credentials and matches syncDiff pyqTotal precedence', () => {
+  const validated = validateGateGrindPayload({
+    source: 'thegategrind.online',
+    strategy: 'api-v1',
+    apiVersion: 1,
+    progress: { overallPyqSolved: 80, overallPyqTotal: 100 },
+    subjects: [
+      { name: 'Algorithms', pyqSolved: 80, pyqTarget: 50, pyqTotal: 100 },
+      { name: 'Operating Systems', pyqSolved: 5, pyqTarget: 0, pyqTotal: 120 },
+    ],
+    aptitude: { topics: [] },
+    lists: [
+      {
+        id: 'cred-list',
+        name: 'Cred Test',
+        url: 'https://user:secret@thegategrind.online/lists/1?token=abc#frag',
+      },
+    ],
+    tests: [],
+  });
+
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+
+  assert.equal(validated.payload.lists?.[0].url, 'https://thegategrind.online/lists/1');
+
+  const db = createEmptyDatabase('+0530');
+  const preview = previewGateGrindSync(db, validated.payload);
+  const algoPreview = preview.items.find((i) => i.subjectName === 'Algorithms');
+  assert.equal(algoPreview?.after?.pyqTarget, 100);
+
+  applyGateGrindSync(db, validated.payload, '2026-12-30');
+  const algo = db.subjects.find((s) => s.name === 'Algorithms')!;
+  const os = db.subjects.find((s) => s.name === 'Operating Systems')!;
+  assert.equal(algo.pyqSolved, 80);
+  assert.equal(algo.pyqTarget, 100);
+  assert.equal(os.pyqSolved, 5);
+  assert.equal(os.pyqTarget, 120);
+  assert.equal(db.gateGrindSnapshot?.lists[0].url, 'https://thegategrind.online/lists/1');
+
+  // Re-applying update also honors pyqTotal over a stale lower pyqTarget.
+  applyGateGrindSync(
+    db,
+    {
+      source: 'thegategrind.online',
+      strategy: 'api-v1',
+      apiVersion: 1,
+      subjects: [{ name: 'Algorithms', pyqSolved: 85, pyqTarget: 40, pyqTotal: 110 }],
+    },
+    '2026-12-30',
+  );
+  assert.equal(algo.pyqSolved, 85);
+  assert.equal(algo.pyqTarget, 110);
+});

@@ -44,7 +44,8 @@ export function createEmptyDatabase(
   tzOffset = '+0530',
   opts?: { isDemo?: boolean; setupDismissed?: boolean },
 ): AppDatabase {
-  const today = toLocalDateString(new Date().toISOString(), tzOffset);
+  const normalizedOffset = normalizeOffset(tzOffset);
+  const today = toLocalDateString(new Date().toISOString(), normalizedOffset);
   return {
     meta: {
       schemaVersion: 1,
@@ -55,7 +56,10 @@ export function createEmptyDatabase(
       paceHistory: [],
       setupDismissed: Boolean(opts?.setupDismissed),
     },
-    settings: createDefaultSettings(),
+    settings: {
+      ...createDefaultSettings(),
+      timezoneOffset: normalizedOffset,
+    },
     subjects: [],
     revisions: [],
     timetable: {},

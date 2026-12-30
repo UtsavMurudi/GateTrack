@@ -1694,6 +1694,73 @@ describe('HTTP routes & store security/integrity integration', () => {
       400,
     );
 
+    // C3-BUG-9: PATCH /plan deduplicates chapterIds on create & update, and rebalance 409 summary matches
+    const dupSubjRes = (await req('/api/curriculum/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Dup Plan Subject', code: 'DPS' }),
+    })).json() as { subject: { id: string } };
+    const dupSubjId = dupSubjRes.subject.id;
+    const dupChRes = (await req(`/api/curriculum/subjects/${dupSubjId}/chapters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Dup Chapter' }),
+    })).json() as { chapter: { id: string } };
+    const dupChId = dupChRes.chapter.id;
+    await req(`/api/curriculum/subjects/${dupSubjId}/chapters/${dupChId}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Dup L1', durationMinutes: 90 }),
+    });
+    await req(`/api/curriculum/subjects/${dupSubjId}/chapters/${dupChId}/lectures`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Dup L2', durationMinutes: 90 }),
+    });
+    const planCreateRes = await req(`/api/curriculum/subjects/${dupSubjId}/plan`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sections: [{ id: 'sec-dup', label: 'Main', targetHours: 2, chapterIds: [dupChId, dupChId] }],
+      }),
+    });
+    assert.equal(planCreateRes.status, 200);
+    assert.deepEqual(
+      (planCreateRes.json() as { subject: { planSections: Array<{ chapterIds: string[] }> } }).subject.planSections[0].chapterIds,
+      [dupChId],
+    );
+    const planUpdateRes = await req(`/api/curriculum/subjects/${dupSubjId}/plan`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sections: [{ id: 'sec-dup', chapterIds: [dupChId, dupChId] }],
+      }),
+    });
+    assert.equal(planUpdateRes.status, 200);
+    assert.deepEqual(
+      (planUpdateRes.json() as { subject: { planSections: Array<{ chapterIds: string[] }> } }).subject.planSections[0].chapterIds,
+      [dupChId],
+    );
+    const rebalPreview = await req(`/api/curriculum/subjects/${dupSubjId}/rebalance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(rebalPreview.status, 409);
+    assert.equal((rebalPreview.json() as { incompleteLectures: number }).incompleteLectures, 2);
+    const rebalApply = await req(`/api/curriculum/subjects/${dupSubjId}/rebalance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true }),
+    });
+    assert.equal(rebalApply.status, 200);
+    const rebalDurations = (
+      rebalApply.json() as {
+        subject: { chapters: Array<{ lectures: Array<{ durationMinutes: number }> }> };
+      }
+    ).subject.chapters[0].lectures.map((l) => l.durationMinutes);
+    assert.deepEqual(rebalDurations, [60, 60]);
+
     // BUG-4: POST /revision/restore rejects malformed/null history entries
     assert.equal(
       (

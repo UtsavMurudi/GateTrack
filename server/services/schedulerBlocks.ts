@@ -250,9 +250,10 @@ export function addManualBlockToDate(
     };
   }
 
+  const usedIds = new Set(plan.blocks.map((b) => b.id));
   const block: ScheduledBlock = {
     ...newBlock,
-    id: `blk-${date}-m-${Date.now().toString(36)}-${plan.blocks.length + 1}`,
+    id: allocateUniqueBlockId(date, newBlock.subjectCode, plan.blocks.length + 1, usedIds),
     status: 'pending',
     locked: true,
     order: plan.blocks.length + 1,

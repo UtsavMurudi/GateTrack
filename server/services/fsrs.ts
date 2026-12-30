@@ -185,7 +185,7 @@ export function stepFsrs(
   const dr = clampDesiredRetention(desiredRetention);
   const t = Math.max(0, elapsedDays);
 
-  if (!prevState || prevState.stability <= 0) {
+  if (!prevState || !Number.isFinite(prevState.stability) || prevState.stability <= 0) {
     const stability = clampStability(w[rating - 1]);
     const difficulty = initDifficulty(rating, w);
     const intervalDays = rating === 1 ? 1 : Math.max(2, nextIntervalFromStability(stability, dr, w[20]));
@@ -203,22 +203,27 @@ export function stepFsrs(
     };
   }
 
-  const r = computeRetrievability(t, prevState.stability, w[20]);
-  const nextD = nextDifficulty(prevState.difficulty, rating, w);
+  const prevStability = clampStability(prevState.stability);
+  const prevDifficulty = Number.isFinite(prevState.difficulty)
+    ? clampDifficulty(prevState.difficulty)
+    : 5;
+  const r = computeRetrievability(t, prevStability, w[20]);
+  const nextD = nextDifficulty(prevDifficulty, rating, w);
   let nextS: number;
   let lapses = prevState.lapses || 0;
   let intervalDays: number;
 
   if (rating === 1) {
-    nextS = stabilityOnForget(prevState.difficulty, prevState.stability, r, w);
+    nextS = stabilityOnForget(prevDifficulty, prevStability, r, w);
     lapses += 1;
     // Cap lapse repair interval to 1..3 days so forgotten topics return fast
     intervalDays = Math.max(1, Math.min(3, nextIntervalFromStability(nextS, dr, w[20])));
   } else {
-    nextS = stabilityOnRecall(prevState.difficulty, prevState.stability, r, rating, w);
+    nextS = stabilityOnRecall(prevDifficulty, prevStability, r, rating, w);
     intervalDays = nextIntervalFromStability(nextS, dr, w[20]);
     if (rating === 3) {
-      intervalDays = Math.max(Math.round(prevState.stability) + 1, intervalDays);
+      const prevIntervalFloor = nextIntervalFromStability(prevStability, dr, w[20]);
+      intervalDays = Math.max(prevIntervalFloor + 1, intervalDays);
     }
   }
 

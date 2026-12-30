@@ -14,6 +14,19 @@ import {
 import { cleanTrimmedString, parseFiniteFloat, parseFiniteInt } from '../../services/validation.js';
 import { ACCENTS, SOURCE_KINDS, SWITCH_MODES, id, validateHttpUrl } from './shared.js';
 
+function dedupeValidChapterIds(raw: unknown, validIds: Set<string>): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const chapterId of raw) {
+    if (typeof chapterId === 'string' && validIds.has(chapterId) && !seen.has(chapterId)) {
+      seen.add(chapterId);
+      result.push(chapterId);
+    }
+  }
+  return result;
+}
+
 export const curriculumSubjectsRouter = Router();
 
 curriculumSubjectsRouter.get('/', (_req, res) => {
@@ -199,6 +212,7 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
     const sections: SubjectPlanSection[] = Array.isArray(subj.planSections)
       ? [...subj.planSections]
       : [];
+    const validChapterIds = new Set(subj.chapters.map((chapter) => chapter.id));
     for (let i = 0; i < body.sections!.length; i += 1) {
       const incoming = body.sections![i];
       const cleanId = cleanTrimmedString(incoming.id);
@@ -212,19 +226,10 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/plan', (req, res) => {
         }
         if (incoming.sourceFile !== undefined) existing.sourceFile = cleanTrimmedString(incoming.sourceFile);
         if (Array.isArray(incoming.chapterIds)) {
-          existing.chapterIds = incoming.chapterIds.filter(
-            (chapterId): chapterId is string =>
-              typeof chapterId === 'string' && subj.chapters.some((chapter) => chapter.id === chapterId),
-          );
+          existing.chapterIds = dedupeValidChapterIds(incoming.chapterIds, validChapterIds);
         }
       } else if (cleanId && cleanTrimmedString(incoming.label) && parsedHours !== undefined) {
-        const chapterIds = Array.isArray(incoming.chapterIds)
-          ? incoming.chapterIds.filter(
-              (chapterId): chapterId is string =>
-                typeof chapterId === 'string' &&
-                subj.chapters.some((chapter) => chapter.id === chapterId),
-            )
-          : [];
+        const chapterIds = dedupeValidChapterIds(incoming.chapterIds, validChapterIds);
         sections.push({
           id: cleanId,
           label: cleanTrimmedString(incoming.label)!,
@@ -255,7 +260,9 @@ curriculumSubjectsRouter.post('/subjects/:subjectId/rebalance', (req, res) => {
   const sections = existing.planSections ?? [];
   const chapterById = new Map(existing.chapters.map((chapter) => [chapter.id, chapter]));
   const lectures = sections.flatMap((section) =>
-    section.chapterIds.flatMap((chapterId) => chapterById.get(chapterId)?.lectures ?? []),
+    [...new Set(section.chapterIds)].flatMap(
+      (chapterId) => chapterById.get(chapterId)?.lectures ?? [],
+    ),
   );
   const incompleteLectures = lectures.filter((lecture) => !lecture.completed).length;
   const completedLectures = lectures.length - incompleteLectures;

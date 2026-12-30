@@ -365,9 +365,11 @@ revisionRouter.post('/restore', (req, res) => {
         typeof raw.fsrs.stability === 'number' &&
         Number.isFinite(raw.fsrs.stability) &&
         raw.fsrs.stability > 0 &&
+        raw.fsrs.stability <= 3650 &&
         typeof raw.fsrs.difficulty === 'number' &&
         Number.isFinite(raw.fsrs.difficulty) &&
-        raw.fsrs.difficulty > 0
+        raw.fsrs.difficulty > 0 &&
+        raw.fsrs.difficulty <= 10
           ? raw.fsrs
           : undefined,
     };

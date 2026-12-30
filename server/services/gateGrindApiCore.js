@@ -484,8 +484,8 @@ export async function gateGrindApiCore(env) {
     return item;
   });
 
-  const aptitudeTotal = Number(aptAttempts && aptAttempts.total);
-  const timedTestsTaken = Number.isFinite(aptitudeTotal)
+  const aptitudeTotal = toFiniteNumberOrUndefined(aptAttempts && aptAttempts.total);
+  const timedTestsTaken = aptitudeTotal !== undefined
     ? Math.max(0, aptitudeTotal - dailyAptAttemptCount)
     : nonDailyAptAttempts.length;
 

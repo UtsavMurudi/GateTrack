@@ -451,3 +451,80 @@ test('buildActivityHeatmap credits built-in GateTrack stopwatch studySessions wi
   assert.ok(tCell.score >= 2);
   assert.equal(heatmap.find((d) => d.date === '2026-12-25')?.isActive, false);
 });
+
+test('C2-BUG-4: buildDoneList deduplicates completed timetable revision blocks against revision history', () => {
+  const today = '2026-12-30';
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 50,
+      pyqSolved: 0,
+      pyqLogs: [],
+      chapters: [],
+      dpps: [],
+    },
+  ];
+  db.revisions = [
+    {
+      id: 'rev-1',
+      subjectId: 'subj-os',
+      subjectName: 'Operating Systems',
+      chapterTitle: 'Paging',
+      stageIndex: 1,
+      intervalDays: 7,
+      lastRevisedDate: today,
+      nextDueDate: addDays(today, 7),
+      confidence: 'high',
+      totalRevisions: 1,
+      autoAdded: false,
+      actionMethod: 'Active Recall',
+      history: [
+        {
+          date: today,
+          confidence: 'high',
+          prevStage: 0,
+          nextStage: 1,
+          prevIntervalDays: 3,
+          nextIntervalDays: 7,
+          actionMethod: 'Active Recall',
+        },
+      ],
+    },
+  ];
+  db.timetable = {
+    [today]: {
+      date: today,
+      frozen: true,
+      closed: false,
+      capacityMinutes: 240,
+      plannedMinutes: 40,
+      adjustedMinutes: 40,
+      blocks: [
+        {
+          id: 'blk-rev-1',
+          type: 'revision',
+          subjectId: 'subj-os',
+          subjectCode: 'OS',
+          subjectName: 'Operating Systems',
+          revisionId: 'rev-1',
+          title: 'Revise: Paging',
+          plannedMinutes: 40,
+          adjustedMinutes: 40,
+          status: 'completed',
+          completedAt: today,
+          locked: false,
+          order: 1,
+        },
+      ],
+    },
+  };
+
+  const done = buildDoneList(db, today, '+0530');
+  assert.equal(done.length, 1);
+  assert.equal(done[0].kind, 'block');
+  assert.equal(done[0].id, 'blk-blk-rev-1');
+});

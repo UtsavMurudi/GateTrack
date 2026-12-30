@@ -12,6 +12,7 @@ import {
   normalizeOffset,
   toLocalDateString,
   writeEnvValue,
+  writeTickTickToken,
 } from '../server/services/ticktick.js';
 import { formatTimeInOffset } from '../src/utils/format.js';
 
@@ -503,6 +504,118 @@ test('writeEnvValue does not append extra blank lines on repeated saves', () => 
   } finally {
     if (prev === undefined) delete process.env.GCC_TEST_ENV_KEY;
     else process.env.GCC_TEST_ENV_KEY = prev;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('fetchTickTickFocusRecords treats JSON null body as an empty list', async () => {
+  const nullFetch = (async () =>
+    new Response('null', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as unknown as typeof fetch;
+
+  const result = await fetchTickTickFocusRecords(
+    'token-null-test',
+    '2026-12-26',
+    '2026-12-26',
+    '+0530',
+    {},
+    { fetchFn: nullFetch },
+  );
+  assert.deepEqual(result.sessions, []);
+});
+
+test('missingTaskLookupCache is scoped by token and cleared on writeTickTickToken', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-tt-cache-test-'));
+  const prevEnv = process.env.TICKTICK_TOKEN;
+  const prevEnvFile = process.env.GCC_ENV_FILE;
+  let projectCalls = 0;
+
+  const mockFetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get('Authorization');
+    if (url.includes('/open/v1/focus')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'f-missing',
+            taskId: 'task-rot-1',
+            type: 1,
+            startTime: '2026-12-26T09:00:00+0530',
+            endTime: '2026-12-26T09:30:00+0530',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/open/v1/project')) {
+      projectCalls += 1;
+      return new Response(JSON.stringify([{ id: 'p1' }]), { status: 200 });
+    }
+    if (url.includes('/open/v1/project/p1/data')) {
+      const tasks =
+        auth === 'Bearer token-new-rot'
+          ? [{ id: 'task-rot-1', title: 'Unlocked Title' }]
+          : [];
+      return new Response(JSON.stringify({ tasks }), { status: 200 });
+    }
+    return new Response('[]', { status: 200 });
+  }) as unknown as typeof fetch;
+
+  try {
+    process.env.GCC_ENV_FILE = path.join(tmpDir, '.env');
+    // First lookup under old token caches task-rot-1 as missing.
+    const first = await fetchTickTickFocusRecords(
+      'token-old-rot',
+      '2026-12-26',
+      '2026-12-26',
+      '+0530',
+      {},
+      { fetchFn: mockFetch },
+    );
+    assert.equal(first.taskTitles['task-rot-1'], undefined);
+    assert.equal(projectCalls, 1);
+
+    // Repeat with same token hits negative cache (no extra /project call).
+    await fetchTickTickFocusRecords(
+      'token-old-rot',
+      '2026-12-26',
+      '2026-12-26',
+      '+0530',
+      {},
+      { fetchFn: mockFetch },
+    );
+    assert.equal(projectCalls, 1);
+
+    // Rotating to a different token must retry lookup and resolve the title.
+    const rotated = await fetchTickTickFocusRecords(
+      'token-new-rot',
+      '2026-12-26',
+      '2026-12-26',
+      '+0530',
+      {},
+      { fetchFn: mockFetch },
+    );
+    assert.equal(rotated.taskTitles['task-rot-1'], 'Unlocked Title');
+    assert.equal(projectCalls, 2);
+
+    // writeTickTickToken clears cached misses even if the same token string is reused.
+    writeTickTickToken('token-old-rot');
+    await fetchTickTickFocusRecords(
+      'token-old-rot',
+      '2026-12-26',
+      '2026-12-26',
+      '+0530',
+      {},
+      { fetchFn: mockFetch },
+    );
+    assert.equal(projectCalls, 3);
+  } finally {
+    if (prevEnv === undefined) delete process.env.TICKTICK_TOKEN;
+    else process.env.TICKTICK_TOKEN = prevEnv;
+    if (prevEnvFile === undefined) delete process.env.GCC_ENV_FILE;
+    else process.env.GCC_ENV_FILE = prevEnvFile;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

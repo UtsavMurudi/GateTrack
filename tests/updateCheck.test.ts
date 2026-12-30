@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -9,6 +10,7 @@ import {
   checkForUpdates,
   clearUpdateCheckCache,
   dismissUpdateJobStatus,
+  getUpdateLockPath,
   getUpdateStatusPath,
   isNewerVersion,
   isUpdateJobActive,
@@ -282,6 +284,7 @@ describe('updateCheck service', () => {
                     name: 'GateTrack-v1.5.0-win-portable.zip',
                     browser_download_url:
                       'https://github.com/UtsavMurudi/GateTrack/releases/download/v1.5.0/GateTrack-v1.5.0-win-portable.zip',
+                    digest: `sha256:${'b'.repeat(64)}`,
                   },
                 ],
               }),
@@ -366,6 +369,184 @@ describe('updateCheck service', () => {
       assert.equal(fs.existsSync(statusPath), false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('blocks portable auto-update when release asset lacks a valid SHA-256 digest', async () => {
+    const appDir = makeTempPortableApp('1.2.0', 'old');
+    const dataDir = path.join(appDir, 'server', 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    let workerCalled = false;
+    const missingDigestFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: 'v1.5.0',
+          html_url: 'https://github.com/UtsavMurudi/GateTrack/releases/tag/v1.5.0',
+          assets: [
+            {
+              name: 'GateTrack-v1.5.0-win-portable.zip',
+              browser_download_url:
+                'https://github.com/UtsavMurudi/GateTrack/releases/download/v1.5.0/GateTrack-v1.5.0-win-portable.zip',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    try {
+      const check = await checkForUpdates({
+        repoRoot: appDir,
+        currentVersion: '1.2.0',
+        installMode: 'portable',
+        fetchImpl: missingDigestFetch,
+        disableNetwork: false,
+      });
+      assert.equal(check.assetDigest, null);
+      assert.equal(check.autoUpdateSupported, false);
+      assert.match(check.autoUpdateReason ?? '', /SHA-256/i);
+
+      const trigger = await triggerSelfUpdate({
+        repoRoot: appDir,
+        dataDir,
+        port: 3001,
+        checkOptions: {
+          currentVersion: '1.2.0',
+          installMode: 'portable',
+          disableNetwork: false,
+          fetchImpl: missingDigestFetch,
+        },
+        spawnWorker: () => {
+          workerCalled = true;
+        },
+      });
+      assert.equal(trigger.httpStatus, 400);
+      assert.equal(trigger.shouldExitServer, false);
+      assert.equal(workerCalled, false);
+      assert.match(String(trigger.body.error ?? ''), /SHA-256/i);
+    } finally {
+      fs.rmSync(appDir, { recursive: true, force: true });
+    }
+  });
+
+  it('dismissUpdateJobStatus refuses to delete an active update.lock during preflight', async () => {
+    const appDir = makeTempPortableApp('1.2.0', 'old');
+    const dataDir = path.join(appDir, 'server', 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const lockPath = getUpdateLockPath(dataDir);
+    let releaseFetch!: () => void;
+    let fetchStarted!: () => void;
+    const fetchStartedPromise = new Promise<void>((resolve) => {
+      fetchStarted = resolve;
+    });
+
+    try {
+      const triggerPromise = triggerSelfUpdate({
+        repoRoot: appDir,
+        dataDir,
+        port: 3001,
+        checkOptions: {
+          currentVersion: '1.2.0',
+          installMode: 'portable',
+          disableNetwork: false,
+          fetchImpl: async () => {
+            fetchStarted();
+            await new Promise<void>((resolve) => {
+              releaseFetch = resolve;
+            });
+            return new Response(
+              JSON.stringify({
+                tag_name: 'v1.2.0',
+                html_url: 'https://github.com/UtsavMurudi/GateTrack/releases/tag/v1.2.0',
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            );
+          },
+        },
+      });
+
+      await fetchStartedPromise;
+      assert.equal(fs.existsSync(lockPath), true);
+
+      const dismissDuringFetch = dismissUpdateJobStatus(dataDir);
+      assert.equal(dismissDuringFetch.ok, false);
+      assert.equal(dismissDuringFetch.httpStatus, 409);
+      assert.equal(fs.existsSync(lockPath), true);
+
+      releaseFetch();
+      await triggerPromise;
+      assert.equal(fs.existsSync(lockPath), false);
+
+      // Fresh standalone update.lock (without update-status.json) must also block dismiss
+      fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid }), 'utf8');
+      const blockedByLock = dismissUpdateJobStatus(dataDir, Date.now());
+      assert.equal(blockedByLock.ok, false);
+      assert.equal(blockedByLock.httpStatus, 409);
+      assert.equal(fs.existsSync(lockPath), true);
+
+      // Expired update.lock (> 10 min) can be dismissed cleanly
+      const futureMs = Date.now() + 15 * 60 * 1000;
+      const cleared = dismissUpdateJobStatus(dataDir, futureMs);
+      assert.equal(cleared.ok, true);
+      assert.equal(cleared.httpStatus, 200);
+      assert.equal(fs.existsSync(lockPath), false);
+    } finally {
+      fs.rmSync(appDir, { recursive: true, force: true });
+    }
+  });
+
+  it('triggerSelfUpdate waits for spawn event and returns 500 without exiting on async spawn error', async () => {
+    const appDir = makeTempPortableApp('1.2.0', 'old');
+    const dataDir = path.join(appDir, 'server', 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const lockPath = getUpdateLockPath(dataDir);
+    let capturedScript = '';
+    let capturedJob = '';
+
+    try {
+      const res = await triggerSelfUpdate({
+        repoRoot: appDir,
+        dataDir,
+        port: 3001,
+        checkOptions: {
+          currentVersion: '1.2.0',
+          installMode: 'portable',
+          disableNetwork: false,
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({
+                tag_name: 'v1.5.0',
+                html_url: 'https://github.com/UtsavMurudi/GateTrack/releases/tag/v1.5.0',
+                assets: [
+                  {
+                    name: 'GateTrack-v1.5.0-win-portable.zip',
+                    browser_download_url:
+                      'https://github.com/UtsavMurudi/GateTrack/releases/download/v1.5.0/GateTrack-v1.5.0-win-portable.zip',
+                    digest: `sha256:${'c'.repeat(64)}`,
+                  },
+                ],
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+        },
+        spawnChild: ((_cmd: string, args: readonly string[]) => {
+          capturedScript = args[0] ?? '';
+          capturedJob = args[1] ?? '';
+          const fakeChild = new EventEmitter() as EventEmitter & { unref: () => void };
+          fakeChild.unref = () => {};
+          setImmediate(() => fakeChild.emit('error', new Error('spawn EACCES')));
+          return fakeChild as unknown as ReturnType<typeof import('node:child_process').spawn>;
+        }) as typeof import('node:child_process').spawn,
+      });
+
+      assert.equal(res.httpStatus, 500);
+      assert.equal(res.shouldExitServer, false);
+      assert.match(String(res.body.error ?? ''), /EACCES/);
+      assert.equal(fs.existsSync(lockPath), false);
+      assert.equal(capturedScript ? fs.existsSync(capturedScript) : false, false);
+      assert.equal(capturedJob ? fs.existsSync(capturedJob) : false, false);
+      assert.equal(readUpdateJobStatus(dataDir).state, 'error');
+    } finally {
+      fs.rmSync(appDir, { recursive: true, force: true });
     }
   });
 });

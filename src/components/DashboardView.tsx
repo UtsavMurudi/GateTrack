@@ -426,7 +426,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           headerRight={
             <ActionButton
               size="sm"
-              status={todayPlan?.closed ? 'olive' : undefined}
+              variant={todayPlan?.closed ? 'default' : 'primary'}
               onClick={onOpenCloseDay}
               disabled={!todayPlan}
             >

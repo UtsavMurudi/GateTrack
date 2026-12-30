@@ -172,7 +172,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
             <ActionButton
               size="sm"
-              status="cobalt"
               disabled={loading}
               onClick={() => void handleReload()}
             >

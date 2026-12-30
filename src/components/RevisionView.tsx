@@ -11,7 +11,6 @@ import {
   clampDesiredRetention,
 } from '@shared/services/fsrs';
 import {
-  confidenceBadgeMeta as confidenceBadge,
   confidenceLabel,
   getLocalTodayIso,
   isIsoDateInput,
@@ -20,23 +19,17 @@ import {
 import type { NotifyOptions } from '@/App';
 import {
   SurfaceCard,
-  FieldInput,
-  FieldSelect,
   InfoTip,
   PanelFrame,
   StatusDot,
   ActionButton,
 } from './ui';
 import { ActiveRevisionCard } from './revision/ActiveRevisionCard';
-import { RevisionRowDetails } from './revision/RevisionRowDetails';
-import {
-  CONF_OPTIONS,
-  formatStageBadge,
-  gradeTooltip,
-  listsForRevisionRow,
-  previewDaysFor,
-} from './revision/revisionHelpers';
-import { Check, ChevronDown, Download, Plus, Trash2, X } from 'lucide-react';
+import { RevisionMobileBar } from './revision/RevisionMobileBar';
+import { RevisionQueueRow } from './revision/RevisionQueueRow';
+import { RevisionToolbar } from './revision/RevisionToolbar';
+import { CONF_OPTIONS, listsForRevisionRow } from './revision/revisionHelpers';
+import { ChevronDown, Download, X } from 'lucide-react';
 
 export interface RevisionViewProps {
   rows: EnrichedRevisionRow[];
@@ -643,161 +636,35 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
           </div>
         }
       >
-        <div data-tour="rev-add-form" className="flex-col gap-2">
-          <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
-            <div className="seg" role="tablist" aria-label="Filter revision queue">
-              {([
-                ['all', `All (${rows.length})`],
-                ['due', `Due (${dueCount})`],
-                ['overdue', `Overdue (${overdueCount})`],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  className="seg-btn"
-                  aria-selected={filterMode === key}
-                  onClick={() => setFilterMode(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <div style={{ width: '240px', maxWidth: '100%' }} data-shortcut-search-wrap="true">
-                <FieldInput
-                  placeholder="Search chapter or subject…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Search revision queue"
-                  data-shortcut-search="true"
-                />
-              </div>
-              {rows.length > 0 && (
-                <button
-                  type="button"
-                  className="btn-rect"
-                  aria-expanded={showAddForm}
-                  onClick={() => setAddFormOpen((prev) => !prev)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', flexShrink: 0, height: '38px' }}
-                >
-                  {showAddForm ? <X size={12} /> : <Plus size={12} />}
-                  {showAddForm ? 'Close' : 'Add Chapter'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {showAddForm && (
-            <form
-              onSubmit={(e) => void handleAdd(e)}
-              className="panel-frame panel-sm flex-col gap-2"
-            >
-              <div className="grid-4" style={{ gap: '8px', alignItems: 'end' }}>
-                <FieldInput
-                  label="Add Chapter Manually"
-                  placeholder="e.g. Deadlocks"
-                  value={chapterTitle}
-                  onChange={(e) => setChapterTitle(e.target.value)}
-                />
-                <FieldSelect
-                  label="Subject"
-                  value={subjectId}
-                  onChange={(e) => setSubjectId(e.target.value)}
-                  options={[
-                    { value: 'general', label: 'General' },
-                    ...subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
-                  ]}
-                />
-                <FieldSelect
-                  label="Initial Confidence"
-                  value={confidence}
-                  onChange={(e) => setConfidence(e.target.value as ConfidenceLevel)}
-                  options={[
-                    { value: 'low', label: 'Low (Repair)' },
-                    { value: 'medium', label: 'Medium (Repeat)' },
-                    { value: 'high', label: 'High (Advance)' },
-                  ]}
-                />
-                <FieldInput
-                  label="Completed Date"
-                  type="date"
-                  value={addCompletedDate}
-                  onChange={(e) => {
-                    setAddDateTouched(true);
-                    setAddCompletedDate(e.target.value);
-                  }}
-                />
-              </div>
-              <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
-                <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-                  Type or pick when the chapter was completed (defaults to {effectiveToday}).
-                </span>
-                {nextDueRow ? (
-                  <ActionButton
-                    type="submit"
-                    variant="primary"
-                    size="md"
-                    disabled={adding || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
-                  >
-                    <Plus size={13} />
-                    Add to Queue
-                  </ActionButton>
-                ) : (
-                  <button
-                    type="submit"
-                    className="btn-pop"
-                    disabled={adding || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)}
-                    style={{
-                      opacity:
-                        adding || !chapterTitle.trim() || !isIsoDateInput(addCompletedDate)
-                          ? 0.5
-                          : 1,
-                    }}
-                  >
-                    <Plus size={13} style={{ marginRight: '6px', verticalAlign: '-2px' }} />
-                    Add to Queue
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
-
-        {lastLogged && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="feedback-callout flex-between flex-wrap gap-2"
-            style={{ padding: '10px 14px' }}
-          >
-            <span
-              className="font-mono-tech"
-              style={{
-                fontSize: '12px',
-                color: 'inherit',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Check size={13} />
-              <span>
-                Logged <strong>&ldquo;{lastLogged.chapterTitle}&rdquo;</strong> as{' '}
-                <strong>{confidenceLabel(lastLogged.confidence)}</strong> · {lastLogged.summary}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="btn-rect hit-expand"
-              onClick={() => setLastLogged(null)}
-              aria-label="Dismiss confirmation"
-              style={{ padding: '3px 8px', display: 'inline-flex', alignItems: 'center' }}
-            >
-              <X size={12} />
-            </button>
-          </div>
-        )}
+        <RevisionToolbar
+          totalRows={rows.length}
+          dueCount={dueCount}
+          overdueCount={overdueCount}
+          filterMode={filterMode}
+          onFilterModeChange={setFilterMode}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          showAddForm={showAddForm}
+          onToggleAddForm={() => setAddFormOpen((prev) => !prev)}
+          subjects={subjects}
+          chapterTitle={chapterTitle}
+          onChapterTitleChange={setChapterTitle}
+          subjectId={subjectId}
+          onSubjectIdChange={setSubjectId}
+          confidence={confidence}
+          onConfidenceChange={setConfidence}
+          addCompletedDate={addCompletedDate}
+          onAddCompletedDateChange={(v) => {
+            setAddDateTouched(true);
+            setAddCompletedDate(v);
+          }}
+          effectiveToday={effectiveToday}
+          adding={adding}
+          hasNextDueRow={Boolean(nextDueRow)}
+          onSubmitAdd={(e) => void handleAdd(e)}
+          lastLogged={lastLogged}
+          onDismissLastLogged={() => setLastLogged(null)}
+        />
 
         <PanelFrame padding="sm">
           {tableRows.length === 0 ? (
@@ -927,198 +794,38 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {tableRows.map((row, idx) => {
-                    const badge = confidenceBadge(row.confidence);
-                    const isExpanded = expandedIds.has(row.id);
-                    const rowLists = listsForRevisionRow(row, gateGrindSnapshot);
-                    const rowCls = [
-                      idx === 0 && row.isDue
-                        ? 'row-focus-active'
-                        : !row.isDue && row.id !== lastLogged?.id
-                          ? 'row-focus-dimmed'
-                          : '',
-                      row.id === lastLogged?.id ? 'rev-row-saved' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
-                    return (
-                      <React.Fragment key={row.id}>
-                        <tr
-                          data-kbd-row="true"
-                          className={rowCls}
-                          style={{
-                            boxShadow:
-                              row.daysOverdue > 0 || row.confidence === 'low'
-                                ? 'inset 3px 0 0 #e5484d'
-                                : row.confidence === 'medium'
-                                  ? 'inset 3px 0 0 #ffe066'
-                                  : 'inset 3px 0 0 #34d399',
-                          }}
-                        >
-                          <td>
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${row.chapterTitle}`}
-                              checked={selectedIds.has(row.id)}
-                              onChange={() => toggleSelectRow(row.id)}
-                            />
-                          </td>
-                          <td>
-                            <div className="text-bright" style={{ fontWeight: 600 }}>
-                              {row.chapterTitle}
-                            </div>
-                            <div className="font-mono-tech text-dim flex-row flex-wrap tabular-nums" style={{ fontSize: '10px', alignItems: 'center', gap: '2px 8px' }}>
-                              <span style={{ whiteSpace: 'nowrap' }}>{row.subjectName}</span>
-                              <button
-                                type="button"
-                                onClick={() => openDateEditor(row.id)}
-                                aria-label={`Edit completion date for ${row.chapterTitle}`}
-                                title="Click to edit chapter completion and revision dates"
-                                style={{
-                                  appearance: 'none',
-                                  background: 'transparent',
-                                  border: 0,
-                                  padding: 0,
-                                  font: 'inherit',
-                                  color: 'var(--control-selected-line, #9ac5ff)',
-                                  textDecoration: 'underline',
-                                  textUnderlineOffset: '2px',
-                                  cursor: 'pointer',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                Completed {row.completedDate ?? row.lastRevisedDate}
-                              </button>
-                              {(row.totalRevisions || 0) > 0 &&
-                                row.completedDate &&
-                                row.completedDate !== row.lastRevisedDate && (
-                                  <span style={{ whiteSpace: 'nowrap' }}>· Revised {row.lastRevisedDate}</span>
-                                )}
-                              <span style={{ whiteSpace: 'nowrap' }}>
-                                · Due {row.nextDueDate}
-                                {row.autoAdded ? ' · AUTO' : ''}
-                              </span>
-                              {rowLists.length > 0 && (
-                                <span className="badge badge-cobalt" style={{ fontSize: '9px', padding: '1px 6px' }}>
-                                  {rowLists.length} list{rowLists.length === 1 ? '' : 's'} ready
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td
-                            className={`font-mono-tech tabular-nums ${row.isDue ? 'text-amber' : 'text-body'}`}
-                            style={{ fontWeight: 700 }}
-                          >
-                            {row.daysSinceRevision}d
-                            {row.daysOverdue > 0 && (
-                              <div className="text-red" style={{ fontSize: '9px' }}>
-                                +{row.daysOverdue}d overdue
-                              </div>
-                            )}
-                          </td>
-                          <td className="font-mono-tech">
-                            <span className="badge badge-neutral">
-                              {formatStageBadge(row.stageIndex, row.stageLabel)}
-                            </span>
-                            {row.retrievabilityPct !== undefined && (
-                              <div className="text-dim tabular-nums" style={{ fontSize: '10px', marginTop: '3px', whiteSpace: 'nowrap' }}>
-                                <span
-                                  className={
-                                    row.retrievabilityPct >= 90
-                                      ? 'text-olive'
-                                      : row.retrievabilityPct >= 75
-                                        ? 'text-amber'
-                                        : 'text-red'
-                                  }
-                                  style={{ fontWeight: 700 }}
-                                >
-                                  R {row.retrievabilityPct}%
-                                </span>{' '}
-                                · S {row.fsrsStabilityDays ?? row.intervalDays}d
-                              </div>
-                            )}
-                          </td>
-                          <td>
-                            <span className={badge.cls}>
-                              <StatusDot color={badge.led} />
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn-expand hit-expand"
-                              aria-expanded={isExpanded}
-                              onClick={() => toggleExpand(row.id)}
-                            >
-                              {isExpanded ? 'Hide' : 'Method'}
-                              <ChevronDown size={12} className="expand-chevron" />
-                            </button>
-                          </td>
-                          <td>
-                            <div className="flex-row gap-1">
-                              {CONF_OPTIONS.map((opt) => {
-                                const isSelected = row.confidence === opt.level;
-                                const isPending =
-                                  pendingReviews[row.id] === opt.level;
-                                const previewDays = previewDaysFor(row, opt.level);
-                                return (
-                                  <button
-                                    key={opt.level}
-                                    type="button"
-                                    className={`conf-btn conf-btn-${opt.level} tabular-nums${isSelected ? ' is-selected' : ''}${isPending ? ' is-pending' : ''}`}
-                                    aria-pressed={isSelected}
-                                    disabled={busyRowIds.has(row.id)}
-                                    onClick={() => void handleReview(row, opt.level)}
-                                    title={gradeTooltip(row, opt)}
-                                    style={{ padding: '0 7px', fontSize: '11px', gap: '3px' }}
-                                  >
-                                    {isSelected && <Check size={10} />}
-                                    {previewDays !== undefined ? `${opt.label} ${previewDays}d` : opt.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </td>
-                          <td>
-                            <ActionButton
-                              size="sm"
-                              variant="ghost"
-                              className="hit-expand"
-                              disabled={busyRowIds.has(row.id)}
-                              onClick={() => void handleDelete(row)}
-                              aria-label={`Remove ${row.chapterTitle}`}
-                            >
-                              <Trash2 size={12} />
-                            </ActionButton>
-                          </td>
-                        </tr>
-                        {isExpanded && (
-                          <RevisionRowDetails
-                            row={row}
-                            isLastLogged={row.id === lastLogged?.id}
-                            effectiveToday={effectiveToday}
-                            effectiveDesiredRetention={effectiveDesiredRetention}
-                            draft={getRowDraft(row)}
-                            historyDrafts={historyDrafts}
-                            rowLists={rowLists}
-                            busyId={busyId}
-                            rowBusy={busyRowIds.has(row.id)}
-                            onUpdateRowDraft={updateRowDraft}
-                            onSaveDates={(r) => void handleSaveDates(r)}
-                            onReview={(r, level, reviewDate) => void handleReview(r, level, reviewDate)}
-                            onChangeHistoryDraft={(key, value, originalDate) =>
-                              setHistoryDrafts((prev) => ({
-                                ...prev,
-                                [key]: { value, originalDate },
-                              }))
-                            }
-                            onSaveHistoryDate={(r, idx) => void handleSaveHistoryDate(r, idx)}
-                          />
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
+                  {tableRows.map((row, idx) => (
+                    <RevisionQueueRow
+                      key={row.id}
+                      row={row}
+                      isFirstDue={idx === 0}
+                      isLastLogged={row.id === lastLogged?.id}
+                      isSelected={selectedIds.has(row.id)}
+                      isExpanded={expandedIds.has(row.id)}
+                      pendingConfidence={pendingReviews[row.id]}
+                      rowBusy={busyRowIds.has(row.id)}
+                      busyId={busyId}
+                      effectiveToday={effectiveToday}
+                      effectiveDesiredRetention={effectiveDesiredRetention}
+                      draft={getRowDraft(row)}
+                      historyDrafts={historyDrafts}
+                      rowLists={listsForRevisionRow(row, gateGrindSnapshot)}
+                      onToggleSelect={toggleSelectRow}
+                      onToggleExpand={toggleExpand}
+                      onOpenDateEditor={openDateEditor}
+                      onReview={(r, level, reviewDate) => void handleReview(r, level, reviewDate)}
+                      onDelete={(r) => void handleDelete(r)}
+                      onUpdateRowDraft={updateRowDraft}
+                      onSaveDates={(r) => void handleSaveDates(r)}
+                      onChangeHistoryDraft={(key, value, originalDate) =>
+                        setHistoryDrafts((prev) => ({
+                          ...prev,
+                          [key]: { value, originalDate },
+                        }))
+                      }
+                      onSaveHistoryDate={(r, histIdx) => void handleSaveHistoryDate(r, histIdx)}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1127,55 +834,14 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       </SurfaceCard>
       </div>
 
-      {/* Sticky mobile thumb-zone quick-grade bar (<= 640px) */}
-      {(visibleSelectedIds.length > 0 || nextDueRow) && (
-        <div className="mobile-thumb-bar" role="region" aria-label="Quick revision actions">
-          {visibleSelectedIds.length > 0 ? (
-            <>
-              <span className="font-mono-tech tabular-nums" style={{ fontSize: '11px', fontWeight: 700 }}>
-                {visibleSelectedIds.length} sel
-              </span>
-              <div className="flex-row gap-1">
-                {CONF_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.level}
-                    type="button"
-                    className={`conf-btn conf-btn-${opt.level}`}
-                    disabled={batchBusy}
-                    onClick={() => void handleBatchGrade(opt.level)}
-                    style={{ padding: '0 8px', fontSize: '11px' }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : nextDueRow ? (
-            <>
-              <span
-                className="font-mono-tech"
-                style={{ fontSize: '11px', fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-              >
-                {nextDueRow.chapterTitle}
-              </span>
-              <div className="flex-row gap-1" style={{ flexShrink: 0 }}>
-                {CONF_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.level}
-                    type="button"
-                    className={`conf-btn conf-btn-${opt.level}`}
-                    disabled={busyRowIds.has(nextDueRow.id)}
-                    onClick={() => void handleReview(nextDueRow, opt.level)}
-                    style={{ padding: '0 8px', fontSize: '11px' }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-        </div>
-      )}
+      <RevisionMobileBar
+        selectedCount={visibleSelectedIds.length}
+        batchBusy={batchBusy}
+        nextDueRow={nextDueRow}
+        nextDueBusy={nextDueRow ? busyRowIds.has(nextDueRow.id) : false}
+        onBatchGrade={(level) => void handleBatchGrade(level)}
+        onReview={(row, level) => void handleReview(row, level)}
+      />
     </div>
   );
 };

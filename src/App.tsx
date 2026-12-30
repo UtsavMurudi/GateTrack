@@ -372,7 +372,7 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (IS_DEMO_MODE || loading || !data || onboardingAutoShownRef.current) return;
+    if ((IS_DEMO_MODE && data?.meta.isDemo) || loading || !data || onboardingAutoShownRef.current) return;
     const isFreshEmpty =
       data.subjects.length === 0 &&
       data.revisions.length === 0 &&
@@ -407,10 +407,52 @@ export const App: React.FC = () => {
     setBusyAction('wipe');
     try {
       await api.post('/sync/demo/wipe');
+      onboardingAutoShownRef.current = false;
       await loadBootstrap();
-      notify('Workspace wiped to clean empty state targeting Feb 5, 2028.', 'olive');
+      notify(
+        IS_DEMO_MODE
+          ? 'Personal workspace ready — pick your subjects and exam date.'
+          : 'Workspace wiped to clean empty state.',
+        'olive',
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to wipe workspace.', 'red');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleExportJson = async () => {
+    if (busyAction !== null) return;
+    setBusyAction('export');
+    try {
+      const json = await api.downloadText('/sync/export-json');
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `gatetrack-backup-${data?.today ?? 'export'}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('Exported GateTrack JSON backup.', 'olive');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to export JSON backup.', 'red');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleImportJson = async (file: File) => {
+    if (busyAction !== null) return;
+    setBusyAction('import');
+    try {
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      await api.post('/sync/restore', { data: parsed });
+      await loadBootstrap();
+      notify(`Restored workspace from ${file.name}.`, 'olive');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Invalid backup JSON file.', 'red');
     } finally {
       setBusyAction(null);
     }
@@ -634,8 +676,13 @@ export const App: React.FC = () => {
 
         {IS_DEMO_MODE && (
           <DemoBanner
+            isDemo={data?.meta.isDemo ?? true}
+            busy={busyAction !== null}
             resetting={busyAction === 'demo'}
+            onStartWorkspace={() => void handleWipeDemo()}
             onReset={() => void handleLoadDemo()}
+            onExportJson={() => void handleExportJson()}
+            onImportJson={(file) => void handleImportJson(file)}
           />
         )}
 

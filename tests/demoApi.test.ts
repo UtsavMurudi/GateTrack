@@ -623,4 +623,43 @@ describe('demoApi (in-browser static demo adapter)', () => {
     const csv = await handleDemoRequest<string>('GET', '/sync/export-csv?scope=revisions');
     assert.ok(csv.startsWith('Code,Subject,Lectures Done'));
   });
+
+  it('supports personal browser workspace wipe (onboarding open) and JSON restore', async () => {
+    await handleDemoRequest('POST', '/sync/demo/load');
+    const exportedJson = await handleDemoRequest<string>('GET', '/sync/export-json');
+    const snapshot = JSON.parse(exportedJson) as Record<string, unknown>;
+
+    const wiped = await handleDemoRequest<{ wiped: boolean; isDemo: boolean; subjectCount: number }>(
+      'POST',
+      '/sync/demo/wipe',
+    );
+    assert.equal(wiped.wiped, true);
+    assert.equal(wiped.isDemo, false);
+    assert.equal(wiped.subjectCount, 0);
+
+    const afterWipe = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+    assert.equal(afterWipe.meta.isDemo, false);
+    assert.equal(afterWipe.meta.setupDismissed, false);
+
+    // Disk filename restore stays local-only in browser mode.
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/sync/restore', { filename: 'backup.json' }),
+      /local installs/i,
+    );
+
+    // Invalid payload is rejected cleanly.
+    await assert.rejects(
+      () => handleDemoRequest('POST', '/sync/restore', { data: { broken: true } }),
+      /Invalid GateTrack JSON/i,
+    );
+
+    // Full JSON backup restores state cleanly.
+    const restored = await handleDemoRequest<{
+      restored: boolean;
+      isDemo: boolean;
+      subjectsCount: number;
+    }>('POST', '/sync/restore', { data: snapshot });
+    assert.equal(restored.restored, true);
+    assert.ok(restored.subjectsCount > 0);
+  });
 });

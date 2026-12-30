@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/UtsavMurudi/GateTrack/discussions
+    about: Ask questions, share study setups, or contribute syllabus templates for other GATE branches.
   - name: README & Setup Guide
     url: https://github.com/UtsavMurudi/GateTrack#readme
     about: Quick start, data privacy notes, and troubleshooting.

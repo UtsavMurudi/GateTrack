@@ -38,10 +38,10 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
       <div className="flex-between flex-wrap gap-2">
         <div>
           <h2 id={titleId} className="onboarding-title">
-            Welcome to GATE Command Center
+            Welcome to GateTrack
           </h2>
           <p className="onboarding-subtitle">
-            Local-first study workbench — adaptive timetable, FSRS revision, PYQs &amp; effort rings. Takes ~45 seconds.
+            GATE Command Center — private study workbench with adaptive timetable, FSRS revision, PYQs &amp; effort rings. Takes ~45 seconds.
           </p>
         </div>
         <span className="badge onboarding-local-badge">

@@ -220,9 +220,9 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
       <div className="flex-between flex-wrap gap-2">
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="section-label-muted">THE GATE GRIND</span>
-          <h2 className="page-title-mono" style={{ margin: 0 }}>
+          <h1 className="page-title-mono" style={{ margin: 0 }}>
             PYQ Mastery Tracker
-          </h2>
+          </h1>
         </div>
         <div className="flex-row gap-2 flex-wrap" data-tour="pyq-header-controls" style={{ alignItems: 'center' }}>
           <button

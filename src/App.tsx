@@ -630,7 +630,7 @@ export const App: React.FC = () => {
           {/* Brand Header + Live Countdown */}
           <div className="rail-brand-row">
             {!railCollapsed && (
-              <h1
+              <span
                 className="rail-brand-title"
                 style={{
                   fontFamily: 'var(--font-mono)',
@@ -639,7 +639,7 @@ export const App: React.FC = () => {
                 }}
               >
                 GATE Command
-              </h1>
+              </span>
             )}
             <ActionButton
               size="sm"

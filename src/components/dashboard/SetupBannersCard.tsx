@@ -64,7 +64,7 @@ export const SetupBannersCard: React.FC<SetupBannersCardProps> = ({
               variant="primary"
               size="sm"
               status="olive"
-              disabled={busyAction === 'seed'}
+              disabled={busyAction !== null}
               onClick={() => void onSeedTemplate()}
             >
               <BookOpen size={13} aria-hidden="true" />
@@ -72,7 +72,7 @@ export const SetupBannersCard: React.FC<SetupBannersCardProps> = ({
             </ActionButton>
             <ActionButton
               size="sm"
-              disabled={busyAction === 'demo'}
+              disabled={busyAction !== null}
               onClick={() => void onLoadDemo()}
             >
               <Sparkles size={13} aria-hidden="true" />
@@ -108,7 +108,7 @@ export const SetupBannersCard: React.FC<SetupBannersCardProps> = ({
                     <div className="ui-list-item-meta">{step.desc}</div>
                   </div>
                 </div>
-                <ActionButton size="sm" variant="ghost" onClick={step.onClick}>
+                <ActionButton size="sm" variant="ghost" disabled={busyAction !== null} onClick={step.onClick}>
                   {step.actionLabel}
                   <ArrowRight size={12} aria-hidden="true" />
                 </ActionButton>
@@ -158,7 +158,7 @@ export const SetupBannersCard: React.FC<SetupBannersCardProps> = ({
                   </div>
                 </div>
                 {!step.done && (
-                  <ActionButton size="sm" variant="ghost" onClick={step.onClick}>
+                  <ActionButton size="sm" variant="ghost" disabled={busyAction !== null} onClick={step.onClick}>
                     {step.actionLabel}
                   </ActionButton>
                 )}

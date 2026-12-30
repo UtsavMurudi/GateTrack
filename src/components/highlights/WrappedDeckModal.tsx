@@ -193,7 +193,7 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (
         e.target instanceof Element &&
-        e.target.closest('input, textarea, select, [contenteditable="true"], [role="tab"]')
+        e.target.closest('input, textarea, select, [contenteditable="true"]')
       ) {
         return;
       }

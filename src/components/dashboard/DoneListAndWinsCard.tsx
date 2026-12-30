@@ -62,7 +62,7 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
                         {item.subjectCode ? `${item.subjectCode} · ` : ''}
                         {item.title}
                       </div>
-                      {(item.detail || item.minutes) && (
+                      {Boolean(item.detail || item.minutes) && (
                         <div className="ui-list-item-meta" style={{ fontSize: '11px' }}>
                           {[item.detail, item.minutes ? `${item.minutes}m` : null].filter(Boolean).join(' · ')}
                         </div>

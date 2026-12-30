@@ -55,7 +55,7 @@ export function useGlobalShortcuts({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isEditableElement(e.target)) return;
-      if (document.querySelector('.modal-backdrop')) return;
+      if (document.querySelector('.modal-backdrop, [aria-modal="true"]')) return;
 
       const key = e.key;
 

@@ -146,10 +146,12 @@ function computeSubjectSyncDelta(
 export function previewGateGrindSync(
   db: AppDatabase,
   payload: GateGrindSyncPayload,
+  options?: { overwritePyqSolved?: boolean },
 ): SyncPreviewResult {
   const items: SyncDiffItem[] = [];
   const counts = { added: 0, updated: 0, kept: 0 };
   const apiMode = isGateGrindApiPayload(payload);
+  const overwritePyqSolved = Boolean(options?.overwritePyqSolved);
 
   for (const inSubj of payload.subjects ?? []) {
     const matched = resolveIncomingSubject(inSubj.name, db.subjects);
@@ -175,7 +177,7 @@ export function previewGateGrindSync(
       continue;
     }
 
-    const d = computeSubjectSyncDelta(matched, inSubj, apiMode);
+    const d = computeSubjectSyncDelta(matched, inSubj, apiMode, overwritePyqSolved);
     if (d.pyqChanged) {
       counts.updated += 1;
       items.push({

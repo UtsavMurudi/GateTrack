@@ -328,6 +328,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
+  const timezoneOffsetValid = /^[+-](?:0\d|1[0-4]):?[0-5]\d$/.test(timezoneOffset.trim());
+
   const handleFinish = async () => {
     setBusy('finish');
     setInlineError(null);
@@ -337,13 +339,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         return;
       }
 
+      if (!timezoneOffsetValid) {
+        setInlineError('Enter a valid UTC offset like +0530 or -0400.');
+        return;
+      }
+
       if (startPath === 'template') {
         await api.post('/sync/seed-subjects');
       }
 
       await api.patch('/settings', {
         examDate,
-        timezoneOffset,
+        timezoneOffset: timezoneOffset.trim(),
         weekdayCapacityMinutes: weekdayMin,
         weekendCapacityMinutes: weekendMin,
         ...(startPath !== 'keep'
@@ -355,8 +362,31 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         themeMode,
       });
 
-      const validSelected =
+      let validSelected =
         startPath === 'template' || startPath === 'keep' ? selectedSubjectIds : [];
+
+      if (startPath === 'template' && data.subjects.length > 0 && validSelected.length > 0) {
+        const selectedCodesUpper = new Set(
+          templateSubjects
+            .filter((s) => validSelected.includes(s.id))
+            .map((s) => s.code.toUpperCase()),
+        );
+        const existingByCode = new Map(
+          data.subjects.map((s) => [s.code.toUpperCase(), s.id]),
+        );
+        validSelected = validSelected.map((id) => {
+          const tpl = templateSubjects.find((s) => s.id === id);
+          if (!tpl) return id;
+          return existingByCode.get(tpl.code.toUpperCase()) ?? id;
+        });
+        // Also preserve any existing subject matching selected codes
+        for (const code of selectedCodesUpper) {
+          const existingId = existingByCode.get(code);
+          if (existingId && !validSelected.includes(existingId)) {
+            validSelected.push(existingId);
+          }
+        }
+      }
 
       await api.patch('/timetable/goal', {
         mode: goalMode,
@@ -392,6 +422,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       setInlineError('Enter a valid exam date (YYYY-MM-DD) before continuing.');
       return;
     }
+    if (step === 1 && !timezoneOffsetValid) {
+      setInlineError('Enter a valid UTC offset like +0530 or -0400 before continuing.');
+      return;
+    }
     if (step < totalSteps - 1) {
       setStep((prev) => prev + 1);
       return;
@@ -419,6 +453,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       {...({ closedby: 'closerequest' } as Record<string, string>)}
       onCancel={(e) => {
         e.preventDefault();
+        if (busy !== null) return;
         void onSkip();
       }}
     >

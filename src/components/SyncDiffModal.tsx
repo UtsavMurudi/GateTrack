@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type {
   GateGrindSyncPayload,
   ParsedTextResult,
@@ -50,10 +50,19 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const previewSeqRef = useRef(0);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const lastPayloadRef = useRef<GateGrindSyncPayload | null>(null);
 
   React.useEffect(() => {
+    if (!open) {
+      previewSeqRef.current += 1;
+      return;
+    }
     if (open) {
       setParsed(null);
+      lastPayloadRef.current = null;
       if (initialPreview) {
         setPreview(initialPreview);
         setTab('preview');
@@ -66,15 +75,30 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
     }
   }, [open, initialPreview, initialTab]);
 
-  const runPreview = async (payload: GateGrindSyncPayload) => {
+  const runPreview = async (
+    payload: GateGrindSyncPayload | { previewId: string },
+    overwrite = false,
+    keepOverwriteFlag = false,
+  ) => {
+    const seq = ++previewSeqRef.current;
     setBusy(true);
     setError(null);
     try {
+      const requestBody =
+        'previewId' in payload
+          ? { previewId: payload.previewId, overwritePyqSolved: overwrite }
+          : { ...payload, overwritePyqSolved: overwrite };
+      if (!('previewId' in payload)) {
+        lastPayloadRef.current = payload;
+      }
       const result = await api.post<SyncPreviewResult & { unchanged?: boolean }>(
         '/sync/preview/gategrind',
-        payload,
+        requestBody,
       );
-      setOverwritePyqSolved(false);
+      if (!openRef.current || seq !== previewSeqRef.current) return;
+      if (!keepOverwriteFlag) {
+        setOverwritePyqSolved(false);
+      }
       if (result.autoApplied) {
         onApplied({
           applied: !result.unchanged,
@@ -97,9 +121,12 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
       setPreview(result);
       setTab('preview');
     } catch (err) {
+      if (!openRef.current || seq !== previewSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to build sync preview.');
     } finally {
-      setBusy(false);
+      if (seq === previewSeqRef.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -216,7 +243,7 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
             PRESERVES COMPLETED TICKS, ACTUAL MINUTES, PLANNED TESTS & NOTES
           </span>
           <div className="flex-row gap-2">
-            <ActionButton variant="ghost" size="sm" onClick={onClose}>
+            <ActionButton variant="ghost" size="sm" disabled={busy} onClick={onClose}>
               Cancel
             </ActionButton>
             {tab === 'preview' && preview && (
@@ -417,14 +444,32 @@ export const SyncDiffModal: React.FC<SyncDiffModalProps> = ({
                       <label className="flex-row gap-2 font-mono-tech text-bright" style={{ fontSize: '11.5px', cursor: 'pointer' }}>
                         <input
                           type="checkbox"
+                          disabled={busy}
                           checked={overwritePyqSolved}
-                          onChange={(e) => setOverwritePyqSolved(e.target.checked)}
+                          onChange={(e) => {
+                            const next = e.target.checked;
+                            setOverwritePyqSolved(next);
+                            const source = lastPayloadRef.current ?? (preview.previewId ? { previewId: preview.previewId } : null);
+                            if (source) {
+                              void runPreview(source, next, true);
+                            }
+                          }}
                         />
                         <span>Trust GATE Grind exact PYQ count (allow overwrite)</span>
                       </label>
                       <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
                         Default keeps monotonic max() · legacy payload
                       </span>
+                    </div>
+                  )}
+                  {parsed && parsed.warnings.length > 0 && (
+                    <div className="ui-alert ui-alert-warn" style={{ fontSize: '11.5px' }}>
+                      <StatusDot color="amber" />
+                      <div className="flex-col gap-1">
+                        {parsed.warnings.map((w, idx) => (
+                          <span key={idx}>{w}</span>
+                        ))}
+                      </div>
                     </div>
                   )}
                   {preview.warnings && preview.warnings.length > 0 && (

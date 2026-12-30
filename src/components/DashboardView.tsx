@@ -138,6 +138,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     settings.dailyEffortTargetMinutes > 0
       ? Math.min(100, Math.round((effortSummary.dailyTotalMinutes / settings.dailyEffortTargetMinutes) * 100))
       : 0;
+  const weeklyEffortPct =
+    settings.weeklyEffortTargetMinutes > 0
+      ? Math.min(100, Math.round((effortSummary.weeklyTotalMinutes / settings.weeklyEffortTargetMinutes) * 100))
+      : 0;
   const topRevisions = revisions.slice(0, 5);
   const dueCount = revisions.filter((r) => r.isDue).length;
   const todayPendingCount = todayPlan
@@ -316,6 +320,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         dueCount={dueCount}
         effortSummary={effortSummary}
         effortPct={effortPct}
+        weeklyEffortPct={weeklyEffortPct}
         mastery={mastery}
         featuredSubjects={featuredSubjects}
         showingActiveSubjects={showingActiveSubjects}

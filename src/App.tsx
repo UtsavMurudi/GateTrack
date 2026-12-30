@@ -381,6 +381,7 @@ export const App: React.FC = () => {
   }, [loading, data]);
 
   const handleLoadDemo = async () => {
+    if (busyAction !== null) return;
     setBusyAction('demo');
     try {
       await api.post('/sync/demo/load');
@@ -412,6 +413,7 @@ export const App: React.FC = () => {
   };
 
   const handleSeedTemplate = async () => {
+    if (busyAction !== null) return;
     setBusyAction('seed');
     try {
       const res = await api.post<{ addedSubjects: number; skippedSubjects: number }>(

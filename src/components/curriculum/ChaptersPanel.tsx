@@ -175,6 +175,12 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   const handleAddLecture = async (ch: Chapter) => {
     const draft = lectureDrafts[ch.id] ?? { title: '', min: '90' };
     if (!draft.title.trim()) return;
+    const rawMin = draft.min.trim();
+    const parsedMin = rawMin === '' ? 90 : Math.round(Number(rawMin));
+    if (!Number.isFinite(parsedMin) || parsedMin < 5) {
+      onNotify('Planned minutes must be at least 5.', 'red');
+      return;
+    }
     const key = `lec-add:${ch.id}`;
     if (!startBusyKey(key)) return;
     try {
@@ -182,7 +188,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
         `/curriculum/subjects/${subject.id}/chapters/${ch.id}/lectures`,
         {
           title: draft.title.trim(),
-          durationMinutes: Math.max(5, Number(draft.min) || 90),
+          durationMinutes: parsedMin,
         }
       );
       setLectureDrafts((prev) => ({ ...prev, [ch.id]: { title: '', min: '90' } }));
@@ -222,12 +228,12 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
     if (raw === undefined) return;
     const clearDraft = () =>
       setActualDrafts((prev) => {
-        if (!(lec.id in prev)) return prev;
+        if (!(lec.id in prev) || prev[lec.id] !== raw) return prev;
         const next = { ...prev };
         delete next[lec.id];
         return next;
       });
-    const key = `lec-actual:${lec.id}`;
+    const key = `lec:${lec.id}`;
     if (raw.trim() === '') {
       if (lec.actualMinutes === undefined) {
         clearDraft();
@@ -249,8 +255,9 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
       }
       return;
     }
-    const minutes = Math.max(1, Math.round(Number(raw)));
-    if (!Number.isFinite(minutes)) {
+    const minutes = Math.round(Number(raw));
+    if (!Number.isFinite(minutes) || minutes < 1) {
+      onNotify('Actual minutes must be at least 1 (or leave blank to clear).', 'red');
       clearDraft();
       return;
     }

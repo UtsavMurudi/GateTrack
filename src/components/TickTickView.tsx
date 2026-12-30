@@ -102,7 +102,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
 
   const handleAssign = async (sessionId: string, subjectId: string) => {
     const reqDate = date;
-    const reqSeq = loadSeqRef.current;
+    const reqSeq = ++loadSeqRef.current;
     try {
       const res = await api.post<TickTickFocusResponse>('/ticktick/assign', {
         sessionId,
@@ -171,7 +171,9 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
                 <FieldInput
                   type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    if (e.target.value) setDate(e.target.value);
+                  }}
                   aria-label="Select focus date"
                 />
               </div>

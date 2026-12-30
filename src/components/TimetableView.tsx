@@ -198,6 +198,8 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   };
 
   const handleRebuildToday = async () => {
+    if (goalPatchInFlightRef.current) return;
+    goalPatchInFlightRef.current = true;
     setGoalBusy(true);
     try {
       await api.post('/timetable/rebuild-today');
@@ -206,6 +208,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to rebuild Today.', 'red');
     } finally {
+      goalPatchInFlightRef.current = false;
       setGoalBusy(false);
     }
   };
@@ -228,7 +231,12 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     }
   };
 
+  const removingBlockIdsRef = useRef<Set<string>>(new Set());
+
   const handleRemoveBlock = async (date: string, block: ScheduledBlock) => {
+    const key = `${date}:${block.id}`;
+    if (removingBlockIdsRef.current.has(key)) return;
+    removingBlockIdsRef.current.add(key);
     try {
       await api.delete(`/timetable/days/${date}/blocks/${block.id}`);
       await onRefresh();
@@ -268,6 +276,8 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to remove block.', 'red');
+    } finally {
+      removingBlockIdsRef.current.delete(key);
     }
   };
 
@@ -293,8 +303,15 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         'olive',
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to defer block.', 'red');
+      const msg = err instanceof Error ? err.message : 'Failed to defer block.';
+      onNotify(
+        deferred > 0
+          ? `Deferred ${deferred} of ${blocks.length} block(s) before error: ${msg}`
+          : msg,
+        'red',
+      );
       await onRefresh();
+      throw err;
     }
   };
 

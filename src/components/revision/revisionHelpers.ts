@@ -17,11 +17,10 @@ export function formatDecayDays(days: number): string {
 
 export function formatRelativeDays(days: number): string {
   if (days <= 0) return 'Already passed';
-  const rounded = Math.round(days);
-  if (rounded === 0) return 'Today';
-  if (rounded === 1) return 'Tomorrow';
-  if (rounded < 60) return `in ${rounded} days`;
-  const months = Math.round(rounded / 30);
+  const whole = Math.ceil(days);
+  if (whole === 1) return 'Tomorrow';
+  if (whole < 60) return `in ${whole} days`;
+  const months = Math.round(whole / 30);
   return months === 1 ? 'in ~1 month' : `in ~${months} months`;
 }
 
@@ -137,10 +136,14 @@ export function listsForRevisionRow(
       (Boolean(list.subjectId) && list.subjectId === row.subjectId) ||
       (Boolean(rowSubjNorm) && Boolean(list.subjectName) && normMatch(list.subjectName!) === rowSubjNorm);
     if (!subjectMatches) return false;
-    // Also exclude list-specific prefixes like "ALGO", "DBMS", "COA" when deriving tokens
+    // Only exclude leading prefix words that actually match this subject's name/initials/code
+    // (avoid stripping GATE CS topic acronyms like SQL, TCP, CPU, DFA, NFA, AVL, BST, etc.).
     const listSubjTokens = new Set(subjTokens);
-    const firstWord = list.name.trim().split(/\s+/)[0] ?? '';
-    if (/^[A-Z]{2,5}$/.test(firstWord)) listSubjTokens.add(firstWord.toLowerCase());
+    const firstWord = (list.name.trim().split(/\s+/)[0] ?? '').toLowerCase();
+    const rowCode = (row as { subjectCode?: string }).subjectCode?.toLowerCase();
+    if (firstWord && (firstWord === rowCode || firstWord === initials || subjTokens.has(firstWord))) {
+      listSubjTokens.add(firstWord);
+    }
     // If the list name carries topic-specific words beyond the subject name,
     // require at least one overlap with this chapter so unrelated lists don't leak across chapters.
     const listTokens = extractTopicTokens(list.name, listSubjTokens);

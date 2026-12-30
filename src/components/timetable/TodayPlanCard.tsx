@@ -107,6 +107,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(() => new Set());
   const [batchDeferBusy, setBatchDeferBusy] = useState(false);
+  const isTodayClosed = Boolean(todayPlan?.closed);
   const activeFocusBlock =
     todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
   const remainingBlocks = todayPlan
@@ -114,6 +115,28 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
       ? todayPlan.blocks.filter((b) => b.id !== activeFocusBlock.id)
       : todayPlan.blocks
     : [];
+  const eligibleRemainingIds = remainingBlocks
+    .filter(
+      (b) =>
+        b.status !== 'completed' &&
+        (b.type === 'lecture' || b.type === 'dpp' || b.type === 'revision' || b.type === 'test'),
+    )
+    .map((b) => b.id);
+  const visibleSelectedIds = eligibleRemainingIds.filter((id) => selectedBlockIds.has(id));
+
+  React.useEffect(() => {
+    setSelectedBlockIds(new Set());
+    setGradingBlockId(null);
+  }, [todayPlan?.date, isTodayClosed]);
+
+  React.useEffect(() => {
+    if (!gradingBlockId) return;
+    const match = todayPlan?.blocks.find((b) => b.id === gradingBlockId);
+    if (!match || match.status === 'completed') {
+      setGradingBlockId(null);
+    }
+  }, [gradingBlockId, todayPlan?.blocks]);
+
   const toggleSelectBlock = (id: string) => {
     setSelectedBlockIds((prev) => {
       const next = new Set(prev);
@@ -124,12 +147,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   };
   const handleBatchDefer = async () => {
     if (!todayPlan || todayPlan.closed || batchDeferBusy) return;
-    const toDefer = remainingBlocks.filter(
-      (b) =>
-        selectedBlockIds.has(b.id) &&
-        b.status !== 'completed' &&
-        (b.type === 'lecture' || b.type === 'dpp' || b.type === 'revision' || b.type === 'test'),
-    );
+    const toDefer = remainingBlocks.filter((b) => visibleSelectedIds.includes(b.id));
     if (toDefer.length === 0) return;
     setBatchDeferBusy(true);
     try {
@@ -141,6 +159,8 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
         }
       }
       setSelectedBlockIds(new Set());
+    } catch {
+      // Partial failure already reported by handler; keep remaining selection visible
     } finally {
       setBatchDeferBusy(false);
     }
@@ -156,7 +176,6 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   const todayDonePct = todayPlannedMinutes > 0
     ? Math.min(100, Math.round((todayCompletedMinutes / todayPlannedMinutes) * 100))
     : 0;
-  const isTodayClosed = Boolean(todayPlan?.closed);
   const sortedPaceHistory = [...meta.paceHistory].sort((a, b) => a.date.localeCompare(b.date));
   const todayHistoryIdx = todayPlan
     ? sortedPaceHistory.findIndex((h) => h.date === todayPlan.date)
@@ -320,14 +339,16 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                 <Play size={11} />
                 Focus
               </button>
-              {activeFocusBlock.type === 'revision' && gradingBlockId === activeFocusBlock.id ? (
+              {!isTodayClosed && activeFocusBlock.type === 'revision' && gradingBlockId === activeFocusBlock.id ? (
                 <div className="flex-row gap-1" style={{ alignItems: 'center' }} role="group" aria-label="Select revision confidence">
                   {(['low', 'medium', 'high'] as const).map((lvl) => (
                     <button
                       key={lvl}
                       type="button"
+                      disabled={isTodayClosed}
                       className={`conf-btn conf-btn-${lvl}`}
                       onClick={() => {
+                        if (isTodayClosed) return;
                         setGradingBlockId(null);
                         void onToggleBlock(todayPlan.date, activeFocusBlock, undefined, lvl);
                       }}
@@ -446,7 +467,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               )
             </span>
           )}
-          {selectedBlockIds.size > 0 && todayPlan && !todayPlan.closed && (
+          {visibleSelectedIds.length > 0 && todayPlan && !todayPlan.closed && (
             <div
               className="flex-between flex-wrap gap-2"
               role="region"
@@ -459,7 +480,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               }}
             >
               <span className="font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700 }}>
-                {selectedBlockIds.size} selected
+                {visibleSelectedIds.length} selected
               </span>
               <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
                 <ActionButton size="sm" variant="primary" disabled={batchDeferBusy} onClick={() => void handleBatchDefer()}>
@@ -596,7 +617,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                     <StatusDot color={blockLed(block.type, done)} />
                   </div>
                 </div>
-                {!done && block.type === 'revision' && gradingBlockId === block.id && (
+                {!done && !isTodayClosed && block.type === 'revision' && gradingBlockId === block.id && (
                   <div
                     className="flex-between flex-wrap gap-2"
                     role="group"
@@ -615,8 +636,10 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                         <button
                           key={lvl}
                           type="button"
+                          disabled={isTodayClosed}
                           className={`conf-btn conf-btn-${lvl}`}
                           onClick={() => {
+                            if (isTodayClosed) return;
                             setGradingBlockId(null);
                             void onToggleBlock(todayPlan.date, block, undefined, lvl);
                           }}

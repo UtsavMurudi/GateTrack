@@ -4,8 +4,8 @@ import type {
   DoneListItem,
   NextWinMilestone,
 } from '../types.js';
-import { addDays, sortRevisionsByUrgency } from './spacedRepetition.js';
-import { isoDay } from './dateUtils.js';
+import { sortRevisionsByUrgency } from './spacedRepetition.js';
+import { addDays, diffDays, isoDay } from './dateUtils.js';
 
 interface DayBucket {
   lecturesDone: number;
@@ -193,33 +193,36 @@ function classifyDayTier(
   return { level: 1, tier: 'partial', overCount: 0 };
 }
 
-export function buildActivityHeatmap(
+function buildActivityHeatmapRange(
   db: AppDatabase,
   today: string,
-  days = 112,
+  start: string,
+  end: string,
   tzOffset = db.settings.timezoneOffset,
 ): ActivityHeatmapDay[] {
-  const safeDays = Math.max(7, Math.min(365, Math.round(days)));
+  const totalDays = diffDays(start, end) + 1;
+  if (totalDays <= 0) return [];
   const buckets = collectDailyBuckets(db, tzOffset);
   const minTt = 15;
-  const start = addDays(today, -(safeDays - 1));
   const out: ActivityHeatmapDay[] = [];
 
-  for (let i = 0; i < safeDays; i += 1) {
+  for (let i = 0; i < totalDays; i += 1) {
     const date = addDays(start, i);
     const b = buckets.get(date) ?? emptyBucket();
+    const isFuture = date > today;
     const isActive =
-      b.lecturesDone > 0 ||
-      b.dppsDone > 0 ||
-      b.pyqsSolved > 0 ||
-      b.revisionsDone > 0 ||
-      b.blocksDone > 0 ||
-      b.ticktickMinutes >= minTt ||
-      b.stopwatchMinutes >= minTt;
-    const score = dayActivityScore(b);
+      !isFuture &&
+      (b.lecturesDone > 0 ||
+        b.dppsDone > 0 ||
+        b.pyqsSolved > 0 ||
+        b.revisionsDone > 0 ||
+        b.blocksDone > 0 ||
+        b.ticktickMinutes >= minTt ||
+        b.stopwatchMinutes >= minTt);
+    const score = isFuture ? 0 : dayActivityScore(b);
     const isPastDay = date < today;
     // Mark penalty red when a past day OR a closed today still had incomplete scheduled blocks.
-    const isPenalty = b.missedBlocks > 0 && (isPastDay || b.dayClosed);
+    const isPenalty = !isFuture && b.missedBlocks > 0 && (isPastDay || b.dayClosed);
     const { level, tier, overCount } = classifyDayTier(b, isActive);
     out.push({
       date,
@@ -230,18 +233,45 @@ export function buildActivityHeatmap(
       score,
       isActive,
       isPenalty,
-      missedBlocks: b.missedBlocks,
+      missedBlocks: isFuture ? 0 : b.missedBlocks,
       isToday: date === today,
-      lecturesDone: b.lecturesDone,
-      dppsDone: b.dppsDone,
-      pyqsSolved: b.pyqsSolved,
-      revisionsDone: b.revisionsDone,
-      blocksDone: b.blocksDone,
-      ticktickMinutes: b.ticktickMinutes,
-      stopwatchMinutes: b.stopwatchMinutes,
+      ...(isFuture ? { isFuture: true } : {}),
+      lecturesDone: isFuture ? 0 : b.lecturesDone,
+      dppsDone: isFuture ? 0 : b.dppsDone,
+      pyqsSolved: isFuture ? 0 : b.pyqsSolved,
+      revisionsDone: isFuture ? 0 : b.revisionsDone,
+      blocksDone: isFuture ? 0 : b.blocksDone,
+      ticktickMinutes: isFuture ? 0 : b.ticktickMinutes,
+      stopwatchMinutes: isFuture ? 0 : b.stopwatchMinutes,
     });
   }
   return out;
+}
+
+export function buildActivityHeatmap(
+  db: AppDatabase,
+  today: string,
+  days = 112,
+  tzOffset = db.settings.timezoneOffset,
+): ActivityHeatmapDay[] {
+  const safeDays = Math.max(7, Math.min(365, Math.round(days)));
+  const start = addDays(today, -(safeDays - 1));
+  return buildActivityHeatmapRange(db, today, start, today, tzOffset);
+}
+
+/**
+ * Builds a calendar-year heatmap (Jan 1 through Dec 31, inclusive) so each new year
+ * resets with January 1 anchored on the left edge (366 days in leap years such as 2028).
+ */
+export function buildYearActivityHeatmap(
+  db: AppDatabase,
+  today: string,
+  tzOffset = db.settings.timezoneOffset,
+  year = Number(today.slice(0, 4)),
+): ActivityHeatmapDay[] {
+  const safeYear =
+    Number.isInteger(year) && year >= 1970 && year <= 9999 ? year : Number(today.slice(0, 4));
+  return buildActivityHeatmapRange(db, today, `${safeYear}-01-01`, `${safeYear}-12-31`, tzOffset);
 }
 
 export function buildDoneList(

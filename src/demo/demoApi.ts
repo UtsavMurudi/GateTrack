@@ -1,7 +1,7 @@
 import type { AppBootstrapResponse } from '@shared/types';
 import { computeOverallMastery } from '@shared/services/mastery';
 import { computeCountdown, computeGoalSummary, ensureTimetableInitialized } from '@shared/services/scheduler';
-import { buildActivityHeatmap, buildDoneList, computeNextNearestWins } from '@shared/services/activity';
+import { buildYearActivityHeatmap, buildDoneList, computeNextNearestWins } from '@shared/services/activity';
 import { sortRevisionsByUrgency } from '@shared/services/spacedRepetition';
 import { normalizeOffset } from '@shared/services/dateUtils';
 import { buildDemoTickTickFocusResponse, getDemoDatabase, getDemoTodayLocal, saveDemoDatabase } from './demoStore';
@@ -34,7 +34,7 @@ function buildBootstrapPayload(): AppBootstrapResponse {
   const hasCompletedBlock = Object.values(db.timetable).some((plan) =>
     plan.blocks.some((b) => b.status === 'completed'),
   );
-  const activityHeatmap = buildActivityHeatmap(db, today, 365, db.settings.timezoneOffset);
+  const activityHeatmap = buildYearActivityHeatmap(db, today, db.settings.timezoneOffset);
   const doneListToday = buildDoneList(db, today, db.settings.timezoneOffset);
   const nextNearestWins = computeNextNearestWins(db, today, 3);
 

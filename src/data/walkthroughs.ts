@@ -90,7 +90,7 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
     category: 'Getting Started',
     tab: 'dashboard',
     durationLabel: '~1 min',
-    keywords: ['dashboard', 'rings', 'mastery', 'effort', 'corkboard', 'heatmap', 'earned foil', 'done today', 'next wins'],
+    keywords: ['dashboard', 'rings', 'mastery', 'effort', 'corkboard', 'heatmap', 'study calendar', 'earned foil', 'done today', 'next wins'],
     steps: [
       {
         id: 'dash-hero',
@@ -131,8 +131,8 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         id: 'dash-heatmap',
         tab: 'dashboard',
         target: 'dash-heatmap',
-        title: 'Earned-Foil Activity Heatmap',
-        description: 'Full-year contribution graph with Base and +1 to +5+ overachievement tiers, plus hatched penalty tiles if planned blocks were missed on a past or closed day.',
+        title: 'Earned-Foil Study Calendar',
+        description: 'Calendar-year study heatmap (Jan 1–Dec 31, resetting every new year) with Base and +1 to +5+ overachievement tiers, plus hatched penalty tiles if planned blocks were missed on a past or closed day.',
         action: 'Click any tile to inspect that exact day’s lectures, DPPs, PYQs, revisions, and stopwatch minutes.',
         emptyNote: 'Appears once bootstrap activity data loads.',
       },

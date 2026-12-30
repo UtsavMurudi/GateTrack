@@ -4,6 +4,7 @@ import { createEmptyDatabase } from '../server/store.js';
 import {
   buildActivityHeatmap,
   buildDoneList,
+  buildYearActivityHeatmap,
   computeNextNearestWins,
 } from '../server/services/activity.js';
 import { addDays } from '../server/services/spacedRepetition.js';
@@ -527,4 +528,85 @@ test('C2-BUG-4: buildDoneList deduplicates completed timetable revision blocks a
   assert.equal(done.length, 1);
   assert.equal(done[0].kind, 'block');
   assert.equal(done[0].id, 'blk-blk-rev-1');
+});
+
+test('buildYearActivityHeatmap resets on Jan 1 for common and leap years and flags future days safely', () => {
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [
+    {
+      id: 'subj-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 10,
+      pyqSolved: 0,
+      pyqLogs: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          subjectId: 'subj-os',
+          title: 'Intro',
+          order: 1,
+          lectures: [
+            { id: 'l-2027', title: 'End 2027', order: 1, durationMinutes: 60, completed: true, completedAt: '2027-12-31' },
+            { id: 'l-2028', title: 'Start 2028', order: 2, durationMinutes: 60, completed: true, completedAt: '2028-01-01' },
+          ],
+        },
+      ],
+      dpps: [],
+    },
+  ];
+  // Future day with an unfinished block (even if marked closed) must never appear as penalty or active.
+  db.timetable = {
+    '2028-06-15': {
+      date: '2028-06-15',
+      frozen: true,
+      closed: true,
+      capacityMinutes: 240,
+      plannedMinutes: 60,
+      adjustedMinutes: 60,
+      blocks: [
+        {
+          id: 'b-future',
+          type: 'lecture',
+          subjectId: 'subj-os',
+          subjectCode: 'OS',
+          subjectName: 'OS',
+          title: 'Future Lecture',
+          plannedMinutes: 60,
+          adjustedMinutes: 60,
+          status: 'pending',
+          locked: false,
+          order: 1,
+        },
+      ],
+    },
+  };
+
+  // Common year (2027)
+  const y2027 = buildYearActivityHeatmap(db, '2027-01-02', '+0530');
+  assert.equal(y2027.length, 365);
+  assert.equal(y2027[0].date, '2027-01-01');
+  assert.equal(y2027[y2027.length - 1].date, '2027-12-31');
+  assert.equal(y2027[0].isFuture, undefined);
+  assert.equal(y2027[1].isToday, true);
+  assert.equal(y2027[1].isFuture, undefined);
+  assert.equal(y2027[2].isFuture, true);
+  // Activity logged on 2027-12-31 is in the future when today is 2027-01-02.
+  assert.equal(y2027[y2027.length - 1].isActive, false);
+
+  // Leap year (2028): resets on Jan 1 and excludes 2027-12-31
+  const y2028 = buildYearActivityHeatmap(db, '2028-01-01', '+0530');
+  assert.equal(y2028.length, 366);
+  assert.equal(y2028[0].date, '2028-01-01');
+  assert.equal(y2028[0].isToday, true);
+  assert.equal(y2028[0].isActive, true);
+  assert.equal(y2028[y2028.length - 1].date, '2028-12-31');
+  assert.ok(y2028.some((d) => d.date === '2028-02-29'));
+  assert.equal(y2028.some((d) => d.date === '2027-12-31'), false);
+  const futureCell = y2028.find((d) => d.date === '2028-06-15')!;
+  assert.equal(futureCell.isFuture, true);
+  assert.equal(futureCell.isPenalty, false);
+  assert.equal(futureCell.missedBlocks, 0);
+  assert.equal(futureCell.isActive, false);
 });

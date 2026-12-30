@@ -427,3 +427,70 @@ test('demo sandbox mirrors new ticktick task sync routes as local-only errors', 
   await assert.rejects(() => handleDemoRequest('POST', '/ticktick/sync-tasks'), /demo/i);
   await assert.rejects(() => handleDemoRequest('POST', '/ticktick/sync-tasks/clear'), /demo/i);
 });
+
+test('clearManagedTickTickTasks preserves completed taskLinks so reopening updates instead of duplicating', async () => {
+  const today = seedDb({
+    0: [
+      makeBlock({ id: 'b-done', lectureId: 'lec-done', title: 'Completed Lecture' }),
+      makeBlock({ id: 'b-pend', lectureId: 'lec-pend', title: 'Pending Lecture' }),
+    ],
+  });
+  const mock = createMockTickTickServer();
+
+  // Create both tasks, then complete b-done.
+  await syncTimetableTasksToTickTick({ deps: { fetchFn: mock.fetchFn } });
+  mutateDatabase((db) => {
+    db.timetable[today].blocks[0].status = 'completed';
+  });
+  await syncTimetableTasksToTickTick({ deps: { fetchFn: mock.fetchFn } });
+
+  // Clear deletes only pending task and keeps completed link in taskLinks.
+  const cleared = await clearManagedTickTickTasks({ fetchFn: mock.fetchFn });
+  assert.equal(cleared.deleted, 1);
+  assert.equal(cleared.keptCompleted, 1);
+  assert.equal(cleared.failed, 0);
+  const linksAfterClear = getDatabase().ticktickCache.taskLinks ?? {};
+  assert.ok(linksAfterClear['lecture:lec-done']);
+  assert.equal(linksAfterClear['lecture:lec-pend'], undefined);
+
+  // Reopen the completed block and re-sync: must update existing tt-1 instead of POST /task.
+  mutateDatabase((db) => {
+    db.timetable[today].blocks = [makeBlock({ id: 'b-done', lectureId: 'lec-done', title: 'Completed Lecture', status: 'pending' })];
+  });
+  mock.calls.length = 0;
+  const r = await syncTimetableTasksToTickTick({ deps: { fetchFn: mock.fetchFn } });
+  assert.equal(r.created, 0);
+  assert.equal(r.reopened, 1);
+  assert.equal(mock.calls.length, 1);
+  assert.ok(mock.calls[0].url.endsWith('/open/v1/task/tt-1'));
+});
+
+test('mapBlockToTickTickPayload evaluates candidate IANA timezone offset at the block date', () => {
+  const OriginalDTF = Intl.DateTimeFormat;
+  const patchedDTF = function (this: Intl.DateTimeFormat, ...args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+    const inst = new OriginalDTF(...args);
+    const origResolved = inst.resolvedOptions.bind(inst);
+    inst.resolvedOptions = () => ({ ...origResolved(), timeZone: 'America/New_York' });
+    return inst;
+  } as unknown as typeof Intl.DateTimeFormat;
+  Object.setPrototypeOf(patchedDTF, OriginalDTF);
+  patchedDTF.supportedLocalesOf = OriginalDTF.supportedLocalesOf;
+  Intl.DateTimeFormat = patchedDTF;
+
+  try {
+    const block = makeBlock({ title: 'DST Check' });
+    // On 2026-10-25, America/New_York is EDT (-0400).
+    const edtMatch = mapBlockToTickTickPayload(block, '2026-10-25', '-0400', 'proj-1');
+    const edtMismatch = mapBlockToTickTickPayload(block, '2026-10-25', '-0500', 'proj-1');
+    assert.equal(edtMatch.payload.timeZone, 'America/New_York');
+    assert.equal(edtMismatch.payload.timeZone, undefined);
+
+    // On 2026-11-10 (after US fall-back on Nov 1), America/New_York is EST (-0500).
+    const estMatch = mapBlockToTickTickPayload(block, '2026-11-10', '-0500', 'proj-1');
+    const estMismatch = mapBlockToTickTickPayload(block, '2026-11-10', '-0400', 'proj-1');
+    assert.equal(estMatch.payload.timeZone, 'America/New_York');
+    assert.equal(estMismatch.payload.timeZone, undefined);
+  } finally {
+    Intl.DateTimeFormat = OriginalDTF;
+  }
+});

@@ -134,8 +134,13 @@ export function applyFsrsRevisionReview(
   let nextFsrs = prevFsrs;
   let lastStepBack = false;
 
-  if (typeof overrideStageIndex === 'number' && Number.isFinite(overrideStageIndex)) {
-    nextStage = clampStageIndex(overrideStageIndex);
+  const normalizedOverrideStage =
+    typeof overrideStageIndex === 'number' && Number.isFinite(overrideStageIndex)
+      ? clampStageIndex(overrideStageIndex)
+      : undefined;
+
+  if (normalizedOverrideStage !== undefined) {
+    nextStage = normalizedOverrideStage;
     nextIntervalDays = intervalForStage(nextStage);
     nextFsrs = {
       ...prevFsrs,
@@ -164,6 +169,7 @@ export function applyFsrsRevisionReview(
     nextIntervalDays,
     actionMethod,
     note,
+    ...(normalizedOverrideStage !== undefined ? { overrideStageIndex: normalizedOverrideStage } : {}),
     prevConfidence: row.confidence,
     prevLastRevisedDate: row.lastRevisedDate,
     prevNextDueDate: row.nextDueDate,
@@ -255,7 +261,14 @@ export function upsertRevisionReviewByDate(
     let updated = restoreRevisionBeforeEntry(row, earlierHistory, entry, totalRevisions);
     updated = applyFsrsRevisionReview(updated, confidence, reviewDate, note ?? entry.note, dr);
     for (const later of laterHistory) {
-      updated = applyFsrsRevisionReview(updated, later.confidence, later.date, later.note, dr);
+      updated = applyFsrsRevisionReview(
+        updated,
+        later.confidence,
+        later.date,
+        later.note,
+        dr,
+        later.overrideStageIndex,
+      );
     }
     return updated;
   }
@@ -271,7 +284,14 @@ export function upsertRevisionReviewByDate(
   let updated = restoreRevisionBeforeEntry(row, earlierHistory, laterHistory[0], totalRevisions);
   updated = applyFsrsRevisionReview(updated, confidence, reviewDate, note, dr);
   for (const later of laterHistory) {
-    updated = applyFsrsRevisionReview(updated, later.confidence, later.date, later.note, dr);
+    updated = applyFsrsRevisionReview(
+      updated,
+      later.confidence,
+      later.date,
+      later.note,
+      dr,
+      later.overrideStageIndex,
+    );
   }
   return updated;
 }
@@ -303,7 +323,14 @@ export function revertRevisionReviewByDate(
   if (laterHistory.length > 0) {
     const dr = clampDesiredRetention(row.fsrs?.desiredRetention ?? DEFAULT_DESIRED_RETENTION);
     for (const later of laterHistory) {
-      reverted = applyFsrsRevisionReview(reverted, later.confidence, later.date, later.note, dr);
+      reverted = applyFsrsRevisionReview(
+        reverted,
+        later.confidence,
+        later.date,
+        later.note,
+        dr,
+        later.overrideStageIndex,
+      );
     }
   }
 

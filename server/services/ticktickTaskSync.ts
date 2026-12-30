@@ -77,16 +77,21 @@ function sanitizeTag(raw: string): string {
     .slice(0, 32);
 }
 
-function resolveMatchingIanaTimeZone(tzOffset: string): string | undefined {
+function resolveMatchingIanaTimeZone(tzOffset: string, date?: string): string | undefined {
   try {
     const candidate = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!candidate) return undefined;
-    // Compare current offset of the system IANA zone against the configured offset.
-    const now = new Date();
+    // Compare the system IANA zone's offset at the scheduled date (noon UTC)
+    // rather than "now" so horizons crossing a DST transition stay consistent.
+    const sample =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? new Date(`${date}T12:00:00Z`)
+        : new Date();
+    const refDate = Number.isNaN(sample.getTime()) ? new Date() : sample;
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: candidate,
       timeZoneName: 'longOffset',
-    }).formatToParts(now);
+    }).formatToParts(refDate);
     const tzName = parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
     const m = tzName.match(/GMT([+-]\d{2}):?(\d{2})?/i);
     const sysOffset =
@@ -133,7 +138,7 @@ export function mapBlockToTickTickPayload(
 
   const startDate = formatTickTickTimestamp(date, '00:00:00', offset);
   const dueDate = formatTickTickTimestamp(date, '00:00:00', offset);
-  const timeZone = resolveMatchingIanaTimeZone(offset);
+  const timeZone = resolveMatchingIanaTimeZone(offset, date);
 
   const payload: TickTickTaskPayload = {
     ...(projectId ? { projectId } : {}),
@@ -550,16 +555,14 @@ async function runClearManagedTickTickTasks(
 
   if (getDbEpoch() === startEpoch) {
     mutateDatabase((mut) => {
-      if (failedKeys.size === 0) {
-        mut.ticktickCache.taskLinks = {};
-      } else {
-        const current = mut.ticktickCache.taskLinks ?? {};
-        const remaining: Record<string, TickTickTaskLink> = {};
-        for (const k of failedKeys) {
-          if (current[k]) remaining[k] = current[k];
+      const current = mut.ticktickCache.taskLinks ?? {};
+      const remaining: Record<string, TickTickTaskLink> = {};
+      for (const [k, link] of Object.entries(current)) {
+        if (link.status === 'completed' || failedKeys.has(k)) {
+          remaining[k] = link;
         }
-        mut.ticktickCache.taskLinks = remaining;
       }
+      mut.ticktickCache.taskLinks = remaining;
     });
   }
 

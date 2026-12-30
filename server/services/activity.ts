@@ -252,6 +252,7 @@ export function buildDoneList(
   const items: DoneListItem[] = [];
   const seenLectureIds = new Set<string>();
   const seenDppIds = new Set<string>();
+  const seenRevisionIds = new Set<string>();
 
   const plan = db.timetable[date];
   if (plan && Array.isArray(plan.blocks)) {
@@ -259,6 +260,7 @@ export function buildDoneList(
       if (blk.status !== 'completed') continue;
       if (blk.lectureId) seenLectureIds.add(blk.lectureId);
       if (blk.dppId) seenDppIds.add(blk.dppId);
+      if (blk.revisionId) seenRevisionIds.add(blk.revisionId);
       items.push({
         id: `blk-${blk.id}`,
         kind: 'block',
@@ -316,6 +318,7 @@ export function buildDoneList(
   const subjById = new Map(db.subjects.map((s) => [s.id, s]));
 
   for (const rev of db.revisions) {
+    if (seenRevisionIds.has(rev.id)) continue;
     const subj = subjById.get(rev.subjectId);
     for (let i = 0; i < (rev.history ?? []).length; i += 1) {
       const h = rev.history[i];

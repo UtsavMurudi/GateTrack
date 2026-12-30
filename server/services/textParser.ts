@@ -62,9 +62,9 @@ export function parsePastedText(
     if (cells.length === 0) continue;
     if (cells.length >= 2 && isHeaderRow(cells)) continue;
 
-    // Pattern 1: "OS: 42/120 PYQs" or "Operating Systems | 42 / 120"
+    // Pattern 1: "OS: 42/120 PYQs", "C: 42/120", or "Operating Systems | 42 / 120"
     const pyqSlash = rawLine.match(
-      /^([A-Za-z][A-Za-z0-9\s&()\-]{1,40}?)[\s:|,\-–—]+(\d{1,4})\s*\/\s*(\d{1,4})(?:\s*(?:pyqs?|questions?|qs?))?/i,
+      /^([A-Za-z][A-Za-z0-9\s&()\-]{0,40}?)[\s:|,\-–—]+(\d{1,4})\s*\/\s*(\d{1,4})(?:\s*(?:pyqs?|questions?|qs?))?/i,
     );
     if (pyqSlash) {
       pyqEntries.push({
@@ -77,19 +77,47 @@ export function parsePastedText(
 
     // Pattern 2: free-text mentioning PYQ/questions
     if (/\bpyq/i.test(rawLine)) {
-      const nums = rawLine.match(/\d+/g)?.map(Number) ?? [];
-      const namePart = rawLine
-        .replace(/pyqs?/gi, '')
-        .replace(/\d+\s*\/\s*\d+/g, '')
-        .replace(/\d+/g, '')
-        .replace(/[:|,\-–—()]+/g, ' ')
-        .trim();
-      if (nums.length >= 1) {
-        pyqEntries.push({
+      const slashMatch = rawLine.match(/(\d+)\s*\/\s*(\d+)/);
+      const ofMatch = !slashMatch ? rawLine.match(/(\d+)\s*(?:out\s+of|of)\s*(\d+)/i) : null;
+      const beforePyqMatch =
+        !slashMatch && !ofMatch ? rawLine.match(/(\d+)\s*(?:pyqs?|questions?|qs?)\b/i) : null;
+      const afterPyqMatch =
+        !slashMatch && !ofMatch && !beforePyqMatch
+          ? rawLine.match(/\bpyqs?\b(?:\s*(?:solved|done|completed|count|total))?\s*[:=\-–—]?\s*(\d+)/i)
+          : null;
+
+      let pyqSolved: number | undefined;
+      let pyqTarget: number | undefined;
+      let matchedSpan = '';
+      if (slashMatch) {
+        pyqSolved = Number(slashMatch[1]);
+        pyqTarget = Number(slashMatch[2]);
+        matchedSpan = slashMatch[0];
+      } else if (ofMatch) {
+        pyqSolved = Number(ofMatch[1]);
+        pyqTarget = Number(ofMatch[2]);
+        matchedSpan = ofMatch[0];
+      } else if (beforePyqMatch) {
+        pyqSolved = Number(beforePyqMatch[1]);
+        matchedSpan = beforePyqMatch[0];
+      } else if (afterPyqMatch) {
+        pyqSolved = Number(afterPyqMatch[1]);
+        matchedSpan = afterPyqMatch[0];
+      }
+
+      if (pyqSolved !== undefined) {
+        const namePart = rawLine
+          .replace(matchedSpan, ' ')
+          .replace(/\bpyqs?\b/gi, ' ')
+          .replace(/[:|,\-–—()]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const entry: IncomingGateGrindSubject = {
           name: namePart || subjectName || 'General',
-          pyqSolved: nums[0],
-          pyqTarget: nums[1],
-        });
+          pyqSolved,
+        };
+        if (pyqTarget !== undefined) entry.pyqTarget = pyqTarget;
+        pyqEntries.push(entry);
         continue;
       }
     }

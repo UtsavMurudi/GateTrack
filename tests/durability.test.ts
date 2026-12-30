@@ -214,9 +214,33 @@ test('acquireExclusiveLockFile reclaims stale lock cleanly without leaving tombs
     assert.equal(acquireExclusiveLockFile(lockPath, 'reclaimed', 1000), true);
     assert.equal(fs.readFileSync(lockPath, 'utf8'), 'reclaimed');
     assert.deepEqual(fs.readdirSync(tmpDir), ['update.lock']);
+
+    // A fresh .reclaim guard prevents competing reclaimers from touching lockPath.
+    fs.utimesSync(lockPath, oldTime, oldTime);
+    const reclaimPath = `${lockPath}.reclaim`;
+    fs.writeFileSync(reclaimPath, 'other-pid\n', 'utf8');
+    assert.equal(acquireExclusiveLockFile(lockPath, 'blocked', 1000), false);
+    assert.equal(fs.readFileSync(lockPath, 'utf8'), 'reclaimed');
+
+    // A stale .reclaim guard is safely reclaimed alongside the stale lock.
+    fs.utimesSync(reclaimPath, oldTime, oldTime);
+    assert.equal(acquireExclusiveLockFile(lockPath, 'after-stale-reclaim', 1000), true);
+    assert.equal(fs.readFileSync(lockPath, 'utf8'), 'after-stale-reclaim');
+    assert.deepEqual(fs.readdirSync(tmpDir), ['update.lock']);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('createEmptyDatabase applies normalized tzOffset to settings.timezoneOffset', () => {
+  const est = createEmptyDatabase('-05:00');
+  assert.equal(est.settings.timezoneOffset, '-0500');
+
+  const neg = createEmptyDatabase('-0500');
+  assert.equal(neg.settings.timezoneOffset, '-0500');
+
+  const fallback = createEmptyDatabase('invalid-tz');
+  assert.equal(fallback.settings.timezoneOffset, '+0530');
 });
 
 test('mutateDatabase leaves cachedDb untouched on throw and restoreBackup rejects bad revisions/studySessions', () => {

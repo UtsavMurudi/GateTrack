@@ -57,9 +57,61 @@ export function writeFileDurable(
   }
 }
 
+function tryCreateLockFile(lockPath: string, payload: string): boolean {
+  try {
+    const fd = fs.openSync(lockPath, 'wx');
+    try {
+      fs.writeFileSync(fd, payload, 'utf8');
+    } catch (writeErr) {
+      fs.closeSync(fd);
+      try { fs.rmSync(lockPath, { force: true }); } catch {}
+      throw writeErr;
+    }
+    fs.closeSync(fd);
+    return true;
+  } catch (err) {
+    const code = err && typeof err === 'object' ? (err as NodeJS.ErrnoException).code : undefined;
+    if (code === 'EEXIST') return false;
+    throw err;
+  }
+}
+
+function acquireReclaimGuard(reclaimPath: string, reclaimStaleMs: number): boolean {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (tryCreateLockFile(reclaimPath, `${process.pid}\n`)) {
+      return true;
+    }
+    try {
+      const stat = fs.statSync(reclaimPath);
+      if (attempt === 0 && Date.now() - stat.mtimeMs >= reclaimStaleMs) {
+        const staleReclaim = `${reclaimPath}.${process.pid}.${randomUUID().slice(0, 8)}.stale`;
+        try {
+          fs.renameSync(reclaimPath, staleReclaim);
+          try {
+            const movedStat = fs.statSync(staleReclaim);
+            if (Date.now() - movedStat.mtimeMs < reclaimStaleMs) {
+              try { fs.linkSync(staleReclaim, reclaimPath); } catch {}
+              try { fs.rmSync(staleReclaim, { force: true }); } catch {}
+              return false;
+            }
+          } catch {}
+          try { fs.rmSync(staleReclaim, { force: true }); } catch {}
+          continue;
+        } catch {
+          return false;
+        }
+      }
+    } catch {
+      if (attempt === 0) continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 /**
  * Atomically create an exclusive lockfile ('wx'), reclaiming it once if older
- * than `staleMs`. Returns null when another live holder owns the lock.
+ * than `staleMs`. Returns false when another live holder owns the lock.
  */
 export function acquireExclusiveLockFile(
   lockPath: string,
@@ -67,44 +119,50 @@ export function acquireExclusiveLockFile(
   staleMs: number,
 ): boolean {
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const fd = fs.openSync(lockPath, 'wx');
-      try {
-        fs.writeFileSync(fd, payload, 'utf8');
-      } finally {
-        fs.closeSync(fd);
-      }
-      return true;
-    } catch (err) {
-      const code = err && typeof err === 'object' ? (err as NodeJS.ErrnoException).code : undefined;
-      if (code !== 'EEXIST') throw err;
-      try {
-        const stat = fs.statSync(lockPath);
-        if (Date.now() - stat.mtimeMs >= staleMs && attempt === 0) {
-          const tombstone = `${lockPath}.${process.pid}.${randomUUID().slice(0, 8)}.stale`;
-          try {
-            fs.renameSync(lockPath, tombstone);
-          } catch {
-            continue;
-          }
-          try {
-            const movedStat = fs.statSync(tombstone);
-            if (Date.now() - movedStat.mtimeMs < staleMs) {
-              // Another process replaced the stale lock before our rename; restore without overwriting.
-              try { fs.linkSync(tombstone, lockPath); } catch {}
-              try { fs.rmSync(tombstone, { force: true }); } catch {}
-              return false;
-            }
-          } catch {}
-          try { fs.rmSync(tombstone, { force: true }); } catch {}
-          continue;
-        }
-      } catch {
-        if (attempt === 0) continue;
-      }
-      return false;
-    }
+  if (tryCreateLockFile(lockPath, payload)) return true;
+
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(lockPath);
+  } catch {
+    return tryCreateLockFile(lockPath, payload);
   }
-  return false;
+  if (Date.now() - stat.mtimeMs < staleMs) return false;
+
+  // Serialize stale-lock reclamation so two reclaimers cannot rename away a freshly acquired lock.
+  const reclaimPath = `${lockPath}.reclaim`;
+  const reclaimStaleMs = Math.min(Math.max(staleMs, 1_000), 30_000);
+  if (!acquireReclaimGuard(reclaimPath, reclaimStaleMs)) return false;
+
+  try {
+    let currentStat: fs.BigIntStats;
+    try {
+      currentStat = fs.statSync(lockPath, { bigint: true });
+    } catch {
+      return tryCreateLockFile(lockPath, payload);
+    }
+    if (Date.now() - Number(currentStat.mtimeMs) < staleMs) return false;
+
+    const tombstone = `${lockPath}.${process.pid}.${randomUUID().slice(0, 8)}.stale`;
+    try {
+      fs.renameSync(lockPath, tombstone);
+    } catch {
+      return tryCreateLockFile(lockPath, payload);
+    }
+    try {
+      const movedStat = fs.statSync(tombstone, { bigint: true });
+      const identityChanged =
+        currentStat.ino !== 0n && movedStat.ino !== 0n && movedStat.ino !== currentStat.ino;
+      if (Date.now() - Number(movedStat.mtimeMs) < staleMs || identityChanged) {
+        // Another process replaced the lock before our rename; restore without overwriting.
+        try { fs.linkSync(tombstone, lockPath); } catch {}
+        try { fs.rmSync(tombstone, { force: true }); } catch {}
+        return false;
+      }
+    } catch {}
+    try { fs.rmSync(tombstone, { force: true }); } catch {}
+    return tryCreateLockFile(lockPath, payload);
+  } finally {
+    try { fs.rmSync(reclaimPath, { force: true }); } catch {}
+  }
 }

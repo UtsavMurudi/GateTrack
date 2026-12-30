@@ -482,3 +482,26 @@ test('gateGrindApiCore clamps pyqSolved with warning, ignores non-numeric checkp
     /thegategrind\.online/i,
   );
 });
+
+test('gateGrindApiCore falls back to nonDailyAptAttempts.length when aptitude total is null, blank, or boolean', async () => {
+  for (const badTotal of [null, '', false]) {
+    const { env } = createMockEnv();
+    const baseFetch = env.fetch;
+    env.fetch = async (url: string, opts?: { headers?: Record<string, string>; method?: string; body?: string }) => {
+      if (url.endsWith('/api/aptitude/attempts')) {
+        return jsonResponse(200, {
+          total: badTotal,
+          attempts: [
+            { id: 1, kind: 'DAILY', date: '2026-12-14' },
+            { id: 2, kind: 'RANDOM', date: '2026-12-15' },
+            { id: 3, kind: 'PRACTICE', date: '2026-12-16' },
+          ],
+          topics: [],
+        });
+      }
+      return baseFetch(url, opts);
+    };
+    const payload = await gateGrindApiCore(env as never);
+    assert.equal(payload.aptitude.timedTestsTaken, 2, `expected fallback for total=${JSON.stringify(badTotal)}`);
+  }
+});

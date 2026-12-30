@@ -523,3 +523,53 @@ test('buildWrappedSummary counts revision history entries in peakDayActions', ()
   const summary = buildWrappedSummary(db, '2026-12-26', 'month', '2026-12');
   assert.equal(summary.studyRhythm.peakDayActions, 4); // 1 baseline active-day + 3 revision entries
 });
+
+test('ignores non-positive pyqLogs correction entries across OnThisDay, Poster, and Wrapped', () => {
+  const db = createEmptyDb();
+  db.subjects = [
+    {
+      id: 'sub-os',
+      code: 'OS',
+      name: 'Operating Systems',
+      order: 1,
+      pyqTarget: 100,
+      pyqSolved: 15,
+      pyqLogs: [
+        // 30 days before 2026-12-26 (inside ±2d window) and in a separate month
+        { id: 'neg-30', subjectId: 'sub-os', date: '2026-11-26', count: -5, source: 'gategrind' },
+        { id: 'zero-30', subjectId: 'sub-os', date: '2026-11-25', count: 0, source: 'gategrind' },
+        // Bridge day between two active days in December
+        { id: 'neg-bridge', subjectId: 'sub-os', date: '2026-12-11', count: -2, source: 'gategrind' },
+      ],
+      dpps: [],
+      chapters: [],
+    },
+  ];
+
+  // C3-BUG-1 & C3-BUG-2: On This Day ignores negative/zero correction logs
+  const otd = buildOnThisDay(db, '2026-12-26');
+  assert.equal(otd.echoes.length, 0);
+  assert.equal(otd.earliestActivityDate, null);
+  assert.equal(otd.daysTracked, 0);
+
+  // C3-BUG-2 & C3-BUG-4: Wrapped does not create empty periods or count negative logs as active
+  const wrapped = buildWrappedSummary(db, '2026-12-26', 'month', '2026-12');
+  assert.equal(wrapped.hasData, false);
+  assert.equal(wrapped.activeDaysInPeriod, 0);
+  assert.equal(wrapped.bestStreakDays, 0);
+  assert.deepEqual(
+    wrapped.availableKeys.map((k) => k.key),
+    ['2026-12'],
+  );
+
+  // C3-BUG-3: Poster does not bridge streaks or bump weekday actions on negative correction days
+  db.subjects[0].pyqLogs.push(
+    { id: 'pos-10', subjectId: 'sub-os', date: '2026-12-10', count: 5, source: 'manual' },
+    { id: 'pos-12', subjectId: 'sub-os', date: '2026-12-12', count: 5, source: 'manual' },
+  );
+  const poster = buildStatsPoster(db, '2026-12-26', 'month');
+  assert.equal(poster.totals.pyqs, 10);
+  assert.equal(poster.totals.longestStreak, 1); // 2026-12-11 (-2) must NOT bridge Dec 10 and Dec 12
+  // 2026-12-11 is a Friday (index 4 in Mon-first array)
+  assert.equal(poster.byWeekday[4].actions, 0);
+});

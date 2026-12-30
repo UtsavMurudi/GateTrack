@@ -263,6 +263,7 @@ function extractPortableAsset(rawAssets: unknown): {
 function computeAutoUpdateCapability(
   installMode: UpdateInstallMode,
   assetUrl: string | null,
+  assetDigest: string | null,
   repoRoot: string,
 ): { supported: boolean; reason?: string } {
   const updaterPath = path.join(repoRoot, 'scripts', 'apply-update.mjs');
@@ -276,6 +277,12 @@ function computeAutoUpdateCapability(
     return {
       supported: false,
       reason: 'No portable Windows zip asset was found on this release.',
+    };
+  }
+  if (installMode === 'portable' && !assetDigest) {
+    return {
+      supported: false,
+      reason: 'Portable release asset is missing a valid SHA-256 digest.',
     };
   }
   return { supported: true };
@@ -406,7 +413,7 @@ export async function checkForUpdates(
           : false;
       const updateAvailable = semverNewer && !tagContainedInHead;
       const { assetName, assetUrl, assetDigest } = extractPortableAsset(payload.assets);
-      const capability = computeAutoUpdateCapability(installMode, assetUrl, repoRoot);
+      const capability = computeAutoUpdateCapability(installMode, assetUrl, assetDigest, repoRoot);
 
       const status: UpdateCheckStatus = {
         currentVersion,
@@ -513,12 +520,27 @@ export interface DismissUpdateStatusResult {
   error?: string;
 }
 
+function isUpdateLockActive(dataDir: string, nowMs = Date.now()): boolean {
+  const lockPath = getUpdateLockPath(dataDir);
+  try {
+    const stat = fs.statSync(lockPath);
+    return nowMs - stat.mtimeMs < ACTIVE_JOB_STALE_MS;
+  } catch {
+    return false;
+  }
+}
+
 export function dismissUpdateJobStatus(
   dataDir: string,
   nowMs = Date.now(),
 ): DismissUpdateStatusResult {
   const current = readUpdateJobStatus(dataDir);
-  if (isUpdateJobActive(current, nowMs)) {
+  const resolvedDataDir = path.resolve(dataDir);
+  if (
+    isUpdateJobActive(current, nowMs) ||
+    activeTriggerDataDirs.has(resolvedDataDir) ||
+    isUpdateLockActive(dataDir, nowMs)
+  ) {
     return {
       ok: false,
       httpStatus: 409,
@@ -529,7 +551,9 @@ export function dismissUpdateJobStatus(
   const statusPath = getUpdateStatusPath(dataDir);
   try {
     fs.rmSync(statusPath, { force: true });
-    releaseUpdateLock(getUpdateLockPath(dataDir));
+    if (!activeTriggerDataDirs.has(resolvedDataDir) && !isUpdateLockActive(dataDir, nowMs)) {
+      releaseUpdateLock(getUpdateLockPath(dataDir));
+    }
   } catch {
     // Best-effort clear; if file couldn't be removed, report failure cleanly.
     return {
@@ -591,6 +615,7 @@ export interface TriggerUpdateOptions {
   gccEnvFile?: string | null;
   checkOptions?: CheckForUpdatesOptions;
   spawnWorker?: (tempScriptPath: string, jobFilePath: string) => void;
+  spawnChild?: typeof spawn;
 }
 
 export interface TriggerUpdateResult {
@@ -670,6 +695,12 @@ export async function triggerSelfUpdate(
         body: { error: 'No portable Windows zip asset found for the latest release.' },
         shouldExitServer: false,
       };
+    } else if (!check.assetDigest || !/^sha256:[0-9a-f]{64}$/i.test(check.assetDigest)) {
+      return {
+        httpStatus: 400,
+        body: { error: 'Portable release asset is missing a valid SHA-256 digest.' },
+        shouldExitServer: false,
+      };
     }
 
     const updaterSrc = path.join(repoRoot, 'scripts', 'apply-update.mjs');
@@ -739,35 +770,24 @@ export async function triggerSelfUpdate(
       if (options.spawnWorker) {
         options.spawnWorker(tempScriptPath, jobFilePath);
       } else {
-        const child = spawn(process.execPath, [tempScriptPath, jobFilePath], {
+        const spawnImpl = options.spawnChild ?? spawn;
+        const child = spawnImpl(process.execPath, [tempScriptPath, jobFilePath], {
           detached: true,
           stdio: 'ignore',
           windowsHide: true,
           cwd: os.tmpdir(),
         });
-        child.once('error', (spawnErr) => {
-          try { fs.rmSync(tempScriptPath, { force: true }); } catch {}
-          try { fs.rmSync(jobFilePath, { force: true }); } catch {}
-          try {
-            const current = readUpdateJobStatus(options.dataDir);
-            if (current.state === 'starting' && current.startedAt === nowIso) {
-              writeFileDurable(
-                getUpdateStatusPath(options.dataDir),
-                JSON.stringify(
-                  {
-                    ...initialStatus,
-                    state: 'error',
-                    updatedAt: new Date().toISOString(),
-                    error: spawnErr.message || 'Failed to launch updater process.',
-                    message: 'Could not start updater.',
-                  },
-                  null,
-                  2,
-                ),
-              );
-            }
-          } catch {}
-          if (lockPath) releaseUpdateLock(lockPath);
+        await new Promise<void>((resolve, reject) => {
+          const onSpawn = () => {
+            child.removeListener('error', onError);
+            resolve();
+          };
+          const onError = (spawnErr: Error) => {
+            child.removeListener('spawn', onSpawn);
+            reject(spawnErr);
+          };
+          child.once('spawn', onSpawn);
+          child.once('error', onError);
         });
         child.unref();
       }

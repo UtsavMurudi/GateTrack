@@ -283,3 +283,32 @@ test('planner re-import preserves manual lecture duration overrides, and GATE Gr
   assert.equal(db.gateGrindSnapshot?.tests[0].title, 'GATE Grind Full Mock 1');
   assert.equal(em.pyqSolved, 99);
 });
+
+test('rebalanceSubjectDurations deduplicates duplicate chapterIds in a plan section', () => {
+  const done: Lecture = { id: 'l-done', title: 'Done', order: 1, durationMinutes: 30, completed: true };
+  const inc1: Lecture = { id: 'l-1', title: 'L1', order: 2, durationMinutes: 90, completed: false };
+  const inc2: Lecture = { id: 'l-2', title: 'L2', order: 3, durationMinutes: 90, completed: false };
+  const subject: Subject = {
+    id: 's-dup',
+    code: 'DUP',
+    name: 'Dup Test',
+    order: 1,
+    chapters: [
+      { id: 'ch-1', subjectId: 's-dup', title: 'Ch 1', order: 1, lectures: [done, inc1, inc2] },
+    ],
+    dpps: [],
+    pyqTarget: 0,
+    pyqSolved: 0,
+    pyqLogs: [],
+    planSections: [
+      { id: 'sec-1', label: 'Sec 1', targetHours: 2.5, chapterIds: ['ch-1', 'ch-1'] }, // 150m - 30m = 120m -> 60m each
+    ],
+  };
+
+  const result = rebalanceSubjectDurations(subject);
+  assert.equal(result.sections[0].lectureCount, 3);
+  assert.equal(result.sections[0].completedLectures, 1);
+  assert.equal(done.durationMinutes, 30);
+  assert.equal(inc1.durationMinutes, 60);
+  assert.equal(inc2.durationMinutes, 60);
+});

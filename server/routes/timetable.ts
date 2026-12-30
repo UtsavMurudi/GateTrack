@@ -91,6 +91,8 @@ timetableRouter.patch('/goal', (req, res) => {
       goal.targetDate = undefined;
     } else if (body.targetDate !== undefined) {
       goal.targetDate = body.targetDate;
+    } else if (body.mode === 'hours_per_day') {
+      goal.targetDate = undefined;
     }
     if (body.includeDpps !== undefined) goal.includeDpps = Boolean(body.includeDpps);
     if (body.includePyqs !== undefined) goal.includePyqs = Boolean(body.includePyqs);

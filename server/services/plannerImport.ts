@@ -137,7 +137,7 @@ function findSectionHandler(
   const chapterMap = new Map(subject.chapters.map((chapter) => [chapter.id, chapter]));
   if (!section) return { section: undefined, chapters: [] };
 
-  let chapters = section.chapterIds
+  let chapters = [...new Set(section.chapterIds)]
     .map((chapterId) => chapterMap.get(chapterId))
     .filter((chapter): chapter is Chapter => Boolean(chapter));
 

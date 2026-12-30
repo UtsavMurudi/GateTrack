@@ -117,6 +117,7 @@ export function collectAllActivityDates(db: AppDatabase, tzOffset: string): Set<
       }
     }
     for (const log of subj.pyqLogs ?? []) {
+      if ((log.count || 0) <= 0) continue;
       const d = isoDay(log.date, tzOffset);
       if (d) dates.add(d);
     }

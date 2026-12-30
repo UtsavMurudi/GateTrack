@@ -155,6 +155,7 @@ export interface RevisionHistoryEntry {
   nextIntervalDays: number;
   actionMethod: string;
   note?: string;
+  overrideStageIndex?: number;
   prevConfidence?: ConfidenceLevel;
   prevLastRevisedDate?: string;
   prevNextDueDate?: string;

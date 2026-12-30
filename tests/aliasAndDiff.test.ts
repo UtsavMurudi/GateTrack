@@ -42,20 +42,32 @@ test('textParser extracts GATE Grind PYQ rows and warns on unrecognized lines', 
     [
       'Subject: Operating Systems',
       'OS: 42/120 PYQs',
+      'C: 42/120',
       'DBMS, 45, 150',
       'Algorithms | 30 / 140',
+      'GATE 2026 OS: 42 PYQs',
+      'OS: 42 of 120 PYQs',
+      'CN PYQs: 18',
+      '2026 COA: 15/90 PYQs',
+      'I should practice PYQs in 2026',
       'unrecognized free text line',
     ].join('\n'),
   );
 
   assert.equal(parsed.detectedKind, 'gategrind');
   assert.equal(parsed.subjectName, 'Operating Systems');
-  assert.equal(parsed.pyqEntries.length, 3);
+  assert.equal(parsed.pyqEntries.length, 8);
   assert.deepEqual(parsed.pyqEntries[0], { name: 'OS', pyqSolved: 42, pyqTarget: 120 });
-  assert.deepEqual(parsed.pyqEntries[1], { name: 'DBMS', pyqSolved: 45, pyqTarget: 150 });
-  assert.deepEqual(parsed.pyqEntries[2], { name: 'Algorithms', pyqSolved: 30, pyqTarget: 140 });
-  assert.equal(parsed.warnings.length, 1);
-  assert.match(parsed.warnings[0], /unrecognized/i);
+  assert.deepEqual(parsed.pyqEntries[1], { name: 'C', pyqSolved: 42, pyqTarget: 120 });
+  assert.deepEqual(parsed.pyqEntries[2], { name: 'DBMS', pyqSolved: 45, pyqTarget: 150 });
+  assert.deepEqual(parsed.pyqEntries[3], { name: 'Algorithms', pyqSolved: 30, pyqTarget: 140 });
+  assert.deepEqual(parsed.pyqEntries[4], { name: 'GATE 2026 OS', pyqSolved: 42 });
+  assert.deepEqual(parsed.pyqEntries[5], { name: 'OS', pyqSolved: 42, pyqTarget: 120 });
+  assert.deepEqual(parsed.pyqEntries[6], { name: 'CN', pyqSolved: 18 });
+  assert.deepEqual(parsed.pyqEntries[7], { name: '2026 COA', pyqSolved: 15, pyqTarget: 90 });
+  assert.equal(parsed.warnings.length, 2);
+  assert.match(parsed.warnings[0], /2026/);
+  assert.match(parsed.warnings[1], /unrecognized/i);
 });
 
 test('legacy GATE Grind sync deduplicates existing tests carrying attemptId', () => {

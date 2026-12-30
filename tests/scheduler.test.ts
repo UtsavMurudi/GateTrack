@@ -1218,3 +1218,145 @@ test('mirrorBlockToEntity keeps revision history chronological when editing or c
   assert.equal(blk2.confidence, 'medium');
 });
 
+test('C2-BUG-1: closing an uninitialized past date does not clobber or unfreeze today or rewind lastDateOpened', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 240;
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60, 60])];
+  db.settings.activeSubjectIds = ['s1'];
+
+  const init = ensureTimetableInitialized(db, '2026-12-30', 14);
+  assert.equal(init.todayPlan.frozen, true);
+  assert.equal(db.meta.lastDateOpened, '2026-12-30');
+  const todayBlocksBefore = init.todayPlan.blocks.map((b) => b.id);
+  assert.ok(todayBlocksBefore.length > 0);
+  const pastDate = '2026-12-20';
+  assert.equal(pastDate in db.timetable, false);
+
+  const result = closeDay(db, { date: pastDate, note: 'retro' }, '2026-12-30', 14);
+  assert.equal(result.closedDate, pastDate);
+  const closedPast = db.timetable[pastDate];
+  assert.ok(closedPast);
+  assert.equal(closedPast.closed, true);
+  assert.equal(closedPast.blocks.length, 0);
+  assert.equal(db.timetable['2026-12-30'].frozen, true);
+  assert.deepEqual(
+    db.timetable['2026-12-30'].blocks.map((b) => b.id),
+    todayBlocksBefore,
+  );
+  assert.equal(db.meta.lastDateOpened, '2026-12-30');
+});
+
+test('C2-BUG-2: marking a completed revision block skipped reverts the review and clears confidence', () => {
+  const db = createEmptyDatabase('+0530');
+  db.revisions = [
+    createRevisionRow({
+      id: 'rev-skip-1',
+      subjectId: 's1',
+      subjectName: 'Operating Systems',
+      chapterId: 'c1',
+      chapterTitle: 'Deadlocks',
+      date: '2026-12-20',
+      stageIndex: 0,
+      confidence: 'medium',
+    }),
+  ];
+  const blk: ScheduledBlock = {
+    id: 'blk-rev-1',
+    type: 'revision',
+    subjectId: 's1',
+    subjectCode: 'OS',
+    subjectName: 'Operating Systems',
+    chapterId: 'c1',
+    revisionId: 'rev-skip-1',
+    title: 'Revise: Deadlocks',
+    plannedMinutes: 40,
+    adjustedMinutes: 40,
+    status: 'completed',
+    locked: false,
+    order: 1,
+  };
+
+  mirrorBlockToEntity(db, blk, '2026-12-30', { status: 'completed', confidence: 'high' });
+  assert.equal(db.revisions[0].totalRevisions, 1);
+  assert.equal(blk.confidence, 'high');
+
+  blk.status = 'skipped';
+  mirrorBlockToEntity(db, blk, '2026-12-30', { status: 'skipped' });
+  assert.equal(db.revisions[0].totalRevisions, 0);
+  assert.equal(db.revisions[0].lastRevisedDate, '2026-12-20');
+  assert.equal(db.revisions[0].history.length, 0);
+  assert.equal(blk.confidence, undefined);
+});
+
+test('C2-BUG-3 & C2-BUG-6: hours_per_day reports on_track, ignores stale targetDate, and excludes undated subjects from daysBehind', () => {
+  const db = createEmptyDatabase('+0530');
+  db.settings.weekdayCapacityMinutes = 240;
+  db.settings.weekendCapacityMinutes = 240;
+  db.subjects = [
+    makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60]), // 120 + 45 = 165m
+    makeSubject('s2', 'CN', 'Computer Networks', 2, [240, 240, 240, 240, 240]), // huge undated
+  ];
+  db.settings.activeSubjectIds = ['s1', 's2'];
+  db.settings.timetableGoal = {
+    mode: 'hours_per_day',
+    targetDate: '2026-12-26', // stale targetDate from earlier mode
+    includeDpps: true,
+    includePyqs: false,
+    includeRevisions: false,
+  };
+
+  const unconstrained = computeGoalSummary(db, '2026-12-25');
+  assert.equal(unconstrained.status, 'on_track');
+  assert.equal(unconstrained.targetDate, undefined);
+  assert.equal(unconstrained.daysUntilTarget, undefined);
+  assert.equal(unconstrained.daysBehind, 0);
+
+  // Adding a tight per-subject deadline on s1 (165m in 1 day, cap 240m -> not behind)
+  // must NOT pull s2's huge undated minutes into daysBehind or use stale goal.targetDate.
+  db.settings.subjectTargetDates = { s1: '2026-12-26' };
+  const dated = computeGoalSummary(db, '2026-12-25');
+  assert.equal(dated.targetDate, undefined);
+  assert.equal(dated.requiredMinutesPerDay, 165);
+  assert.equal(dated.daysBehind, 0);
+  assert.equal(dated.status, 'on_track');
+
+  // If s1 itself exceeds capacity (165m * 2 -> 330m in 1 day vs 240m cap), daysBehind reflects only s1.
+  db.subjects[0].chapters[0].lectures.push({
+    id: 'lec-s1-extra',
+    title: 'OS Lec Extra',
+    order: 3,
+    durationMinutes: 200,
+    completed: false,
+  });
+  const over = computeGoalSummary(db, '2026-12-25');
+  assert.equal(over.status, 'behind');
+  assert.equal(over.daysBehind, 1); // ceil(365 / 240) - 1 = 1 (not inflated by s2)
+});
+
+test('C2-BUG-8: addManualBlockToDate generates unique IDs across rapid add/remove/add in same ms', () => {
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60, 60, 60])];
+  const first = addManualBlockToDate(db, '2026-12-30', {
+    type: 'lecture',
+    subjectId: 's1',
+    chapterId: 'ch-s1-1',
+    lectureId: 'lec-s1-1',
+  });
+  const second = addManualBlockToDate(db, '2026-12-30', {
+    type: 'lecture',
+    subjectId: 's1',
+    chapterId: 'ch-s1-1',
+    lectureId: 'lec-s1-2',
+  });
+  removeBlockFromDate(db, '2026-12-30', first.block.id);
+  const third = addManualBlockToDate(db, '2026-12-30', {
+    type: 'lecture',
+    subjectId: 's1',
+    chapterId: 'ch-s1-1',
+    lectureId: 'lec-s1-3',
+  });
+  assert.notEqual(second.block.id, third.block.id);
+  const ids = db.timetable['2026-12-30'].blocks.map((b) => b.id);
+  assert.equal(ids.length, new Set(ids).size);
+});
+

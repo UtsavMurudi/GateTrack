@@ -299,7 +299,13 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
           )}
         </div>
       ) : loading && !report ? (
-        <div className="rpt-skel" style={{ height: '112px' }} />
+        <div
+          className="rpt-skel"
+          role="status"
+          aria-busy="true"
+          aria-label="Loading day timeline"
+          style={{ height: '112px' }}
+        />
       ) : report ? (
         <>
           {renderTimingTape(report)}

@@ -60,27 +60,22 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
       <div
         className="col-span-4"
         data-tour="dash-today-ring"
-        role="button"
-        tabIndex={0}
-        aria-label="Open Timetable for Today's Progress"
-        onClick={() => onNavigate('timetable')}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onNavigate('timetable');
-          }
-        }}
-        style={{ display: 'flex', flexDirection: 'column', cursor: 'pointer' }}
+        style={{ display: 'flex', flexDirection: 'column' }}
       >
         <SurfaceCard
-          className="interactive-card flex-1"
+          className="flex-1"
           code="Today's Progress"
           status={totalBlocks === 0 ? 'off' : completedBlocks === totalBlocks ? 'olive' : 'cobalt'}
           headerRight={
-            <span className="flex-row gap-1 font-mono-tech text-cobalt" style={{ fontSize: '11px', fontWeight: 600 }}>
+            <button
+              type="button"
+              className="flex-row gap-1 font-mono-tech text-cobalt"
+              style={{ appearance: 'none', border: 0, background: 'transparent', padding: 0, fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+              onClick={() => onNavigate('timetable')}
+            >
               Details
               <ArrowRight size={12} className="nudge-arrow" />
-            </span>
+            </button>
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
@@ -97,7 +92,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
             <PanelFrame
               padding="sm"
               className="flex-col"
-              style={{ alignItems: 'center', justifyContent: 'center', width: '124px', flexShrink: 0 }}
+              style={{ alignItems: 'center', justifyContent: 'center', width: '104px', flexShrink: 0 }}
             >
               <ProgressRing
                 percent={totalBlocks > 0 ? (completedBlocks / totalBlocks) * 100 : 0}
@@ -122,8 +117,10 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
                   fontSize: '12px',
                   marginTop: '4px',
                   overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  lineHeight: 1.35,
                 }}
                 title={nextBlock ? `${nextBlock.subjectCode} · ${nextBlock.title}` : undefined}
               >
@@ -158,26 +155,21 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
       <div
         className="col-span-4"
         data-tour="dash-effort-ring"
-        role="button"
-        tabIndex={0}
-        aria-label="Open Effort Telemetry"
-        onClick={() => onNavigate('ticktick')}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onNavigate('ticktick');
-          }
-        }}
-        style={{ display: 'flex', flexDirection: 'column', cursor: 'pointer' }}
+        style={{ display: 'flex', flexDirection: 'column' }}
       >
         <SurfaceCard
-          className="interactive-card flex-1"
+          className="flex-1"
           code="Focus Effort"
           headerRight={
-            <span className="flex-row gap-1 font-mono-tech text-cobalt" style={{ fontSize: '11px', fontWeight: 600 }}>
+            <button
+              type="button"
+              className="flex-row gap-1 font-mono-tech text-cobalt"
+              style={{ appearance: 'none', border: 0, background: 'transparent', padding: 0, fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+              onClick={() => onNavigate('ticktick')}
+            >
               Details
               <ArrowRight size={12} className="nudge-arrow" />
-            </span>
+            </button>
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
@@ -192,7 +184,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
             <PanelFrame
               padding="sm"
               className="flex-col"
-              style={{ alignItems: 'center', justifyContent: 'center', width: '124px', flexShrink: 0, gap: '4px' }}
+              style={{ alignItems: 'center', justifyContent: 'center', width: '104px', flexShrink: 0, gap: '4px' }}
             >
               <ProgressRing
                 percent={effortPct}
@@ -248,7 +240,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
         style={{ display: 'flex', flexDirection: 'column' }}
       >
         <SurfaceCard
-          className="interactive-card flex-1"
+          className="flex-1"
           code={showingActiveSubjects ? 'Subject Mastery · Studying' : 'Subject Mastery'}
           headerRight={
             <button
@@ -304,7 +296,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
                   gridTemplateColumns:
                     featuredSubjects.length === 1
                       ? '1fr'
-                      : featuredSubjects.length === 2
+                      : featuredSubjects.length === 2 || featuredSubjects.length === 4
                         ? 'repeat(2, minmax(0, 1fr))'
                         : 'repeat(3, minmax(0, 1fr))',
                   gap: '8px',
@@ -326,7 +318,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
                     {s.pyqAccuracyPct !== undefined && (
                       <span
                         className="font-mono-tech tabular-nums text-muted"
-                        style={{ fontSize: '9.5px', fontWeight: 600 }}
+                        style={{ fontSize: '11px', fontWeight: 600 }}
                       >
                         acc {Math.round(s.pyqAccuracyPct)}%
                       </span>

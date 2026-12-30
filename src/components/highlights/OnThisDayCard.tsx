@@ -66,7 +66,7 @@ export const OnThisDayCard: React.FC = () => {
                 className={`otd-echo-item otd-echo-item--${echo.offsetDays}`}
               >
                 <div className="flex-between gap-2">
-                  <span className="font-mono-tech" style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--text-tertiary)' }}>
+                  <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.03em', color: 'var(--text-tertiary)' }}>
                     {echo.offsetDays} DAYS AGO · {formatDateShort(echo.date)}
                   </span>
                   {echo.subjectCode && (

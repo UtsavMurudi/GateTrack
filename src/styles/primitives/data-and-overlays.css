@@ -82,7 +82,7 @@
   padding: 11px 14px;
   background: var(--bg-container);
   border: 1px solid var(--border-subtle, color-mix(in srgb, var(--surface-line, #536477) 45%, transparent));
-  border-radius: var(--radius-panel, 12px);
+  border-radius: 6px;
   transition:
     opacity 180ms ease,
     border-color 150ms ease,
@@ -664,10 +664,12 @@
   background: linear-gradient(135deg, #7dd3fc 0%, #c4f5c8 55%, #f0fdf4 100%);
 }
 .gh-today {
-  /* Intentionally no thick box outline; inspect via hover caption */
+  outline: 1.5px solid var(--text-primary);
+  outline-offset: 1px;
 }
 .gh-selected {
-  /* Intentionally no persistent outline box */
+  outline: 2px solid var(--sky-pop, #60a5fa);
+  outline-offset: 1px;
 }
 
 /* Light mode — Steel Sky parity with NO foil effect */

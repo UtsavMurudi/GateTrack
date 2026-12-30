@@ -35,9 +35,9 @@ export const DoneListAndWinsCard: React.FC<DoneListAndWinsCardProps> = ({
         </span>
       }
     >
-      <PanelFrame padding="sm" className="grid-2" style={{ gap: '16px', alignItems: 'stretch' }}>
+      <PanelFrame padding="sm" className="grid-2" style={{ gap: '16px', alignItems: 'start' }}>
         <div className="flex-col gap-1" style={{ minHeight: 0 }}>
-          <div className="section-label-muted" style={{ fontSize: '9.5px' }}>
+          <div className="section-label-muted" style={{ fontSize: '11px' }}>
             TODAY&apos;S DONE LIST
           </div>
           {doneList.length === 0 ? (

@@ -237,10 +237,10 @@ html {
   border-top: 1px solid var(--border-subtle, color-mix(in srgb, var(--surface-line, #536477) 45%, transparent));
 }
 
-/* Soft recessed inner container */
+/* Soft recessed inner container (borderless tint to avoid triple-nested card frames) */
 .panel-frame {
   background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle, color-mix(in srgb, var(--surface-line, #536477) 45%, transparent));
+  border: 1px solid transparent;
   border-radius: var(--radius-panel, 12px);
   min-width: 0;
 }

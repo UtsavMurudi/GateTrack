@@ -213,7 +213,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const showCompactChecklist = !isEmpty && !meta.setupDismissed && !coreChecklistDone;
 
   return (
-    <div className="flex-col gap-4">
+    <div className="flex-col gap-3">
       <h1 className="sr-only">Dashboard</h1>
       {/* COMPACT BLUEPRINT STRIP: Heading, Readiness Snapshot & Single Pop CTA */}
       {(() => {
@@ -430,7 +430,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={onOpenCloseDay}
               disabled={!todayPlan}
             >
-              {todayPlan?.closed ? 'Day Closed · Re-close' : 'Close Day & Update Pace'}
+              {todayPlan?.closed ? 'Re-close Day' : 'Close Day'}
             </ActionButton>
           }
         >

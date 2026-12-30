@@ -50,7 +50,7 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
   if (showPenalty && (cell.missedBlocks ?? 0) > 0) {
     parts.push(`MISSED ${cell.missedBlocks} block${cell.missedBlocks === 1 ? '' : 's'}`);
   }
-  return parts.length === 0 ? 'No study activity' : parts.join(' · ');
+  return parts.length === 0 ? (cell.isFuture ? 'Upcoming' : 'No study activity') : parts.join(' · ');
 }
 
 function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
@@ -65,7 +65,8 @@ function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
 }
 
 export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatmap }) => {
-  const todayCell = heatmap[heatmap.length - 1] ?? null;
+  const todayCell = heatmap.find((d) => d.isToday) ?? heatmap[heatmap.length - 1] ?? null;
+  const displayYear = heatmap[0]?.date.slice(0, 4) ?? todayCell?.date.slice(0, 4) ?? '';
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const activeDetail = (selectedDate ? heatmap.find((d) => d.date === selectedDate) : null) ?? todayCell;
   const focusedDate = activeDetail?.date ?? todayCell?.date ?? null;
@@ -175,8 +176,8 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   return (
     <SurfaceCard
       className="col-span-12"
-      code="CONTRIBUTION GRAPH · EARNED FOIL"
-      title={`${totalActions} study activities in the last year`}
+      code="STUDY HEATMAP · EARNED FOIL"
+      title={`${totalActions} ${totalActions === 1 ? 'study activity' : 'study activities'}${displayYear ? ` in ${displayYear}` : ''}`}
       status={totalActiveDays > 0 ? 'olive' : 'cobalt'}
       titleBadge={
         <span className="badge badge-neutral tabular-nums">
@@ -187,7 +188,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
       <PanelFrame padding="md" className="flex-col gap-3">
         <div className="mobile-swipe-hint">Swipe calendar →</div>
         <div className="gh-heatmap-scroll">
-          <div className="gh-heatmap-outer" role="region" aria-label="Yearly study activity heatmap">
+          <div className="gh-heatmap-outer" role="region" aria-label={`${displayYear ? `${displayYear} ` : ''}study heatmap`}>
             {/* Top month labels row */}
             <div className="gh-months-row" aria-hidden="true">
               <div className="gh-day-spacer" />
@@ -240,6 +241,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                       const cls = [
                         'gh-cell',
                         showPenalty ? 'foil-penalty' : `foil-lvl-${cell.level}`,
+                        cell.isFuture && !cell.isActive && !showPenalty ? 'gh-future' : '',
                         cell.isToday ? 'gh-today' : '',
                         activeDetail?.date === cell.date ? 'gh-selected' : '',
                       ]

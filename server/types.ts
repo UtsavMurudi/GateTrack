@@ -1038,6 +1038,7 @@ export interface ActivityHeatmapDay {
   isPenalty?: boolean;
   missedBlocks?: number;
   isToday: boolean;
+  isFuture?: boolean;
   lecturesDone: number;
   dppsDone: number;
   pyqsSolved: number;

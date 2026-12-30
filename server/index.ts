@@ -8,7 +8,7 @@ import { getDatabase, getTodayLocal, loadDatabase, saveDatabase } from './store.
 import { computeOverallMastery } from './services/mastery.js';
 import { computeCountdown, computeGoalSummary, ensureTimetableInitialized } from './services/scheduler.js';
 import {
-  buildActivityHeatmap,
+  buildYearActivityHeatmap,
   buildDoneList,
   computeNextNearestWins,
 } from './services/activity.js';
@@ -169,7 +169,7 @@ export function createApp(): express.Express {
     const hasCompletedBlock = Object.values(db.timetable).some((plan) =>
       plan.blocks.some((b) => b.status === 'completed'),
     );
-    const activityHeatmap = buildActivityHeatmap(db, today, 365, db.settings.timezoneOffset);
+    const activityHeatmap = buildYearActivityHeatmap(db, today, db.settings.timezoneOffset);
     const doneListToday = buildDoneList(db, today, db.settings.timezoneOffset);
     const nextNearestWins = computeNextNearestWins(db, today, 3);
 

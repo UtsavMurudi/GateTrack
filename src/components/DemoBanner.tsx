@@ -30,7 +30,7 @@ export const DemoBanner: React.FC<DemoBannerProps> = ({ resetting = false, onRes
       <div className="flex-row gap-2" style={{ alignItems: 'center', minWidth: 0 }}>
         <StatusDot color="amber" />
         <span>
-          <strong style={{ color: 'var(--ink-heading, #ffffff)' }}>Interactive Demo</strong>
+          <strong style={{ color: 'var(--text-primary)' }}>Interactive Demo</strong>
           {' — '}
           lived-in fake data stored privately in your browser.
         </span>
@@ -56,7 +56,7 @@ export const DemoBanner: React.FC<DemoBannerProps> = ({ resetting = false, onRes
             padding: '5px 12px',
             borderRadius: '999px',
             border: '1px solid var(--feedback-line, #507185)',
-            color: 'var(--ink-heading, #ffffff)',
+            color: 'var(--feedback-accent, #c3dfef)',
             textDecoration: 'none',
             fontSize: '12px',
             fontWeight: 500,

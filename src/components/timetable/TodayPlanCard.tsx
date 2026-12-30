@@ -525,7 +525,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                           width: '14px',
                           height: '14px',
                           marginRight: '4px',
-                          accentColor: 'var(--accent-cobalt)',
+                          accentColor: 'var(--accent-primary)',
                           cursor: 'pointer',
                           flexShrink: 0,
                         }}

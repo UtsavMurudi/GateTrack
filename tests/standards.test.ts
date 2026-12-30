@@ -141,3 +141,38 @@ test('revision UI contracts and installer SHA-256 verification stay intact', () 
   assert.ok(hashIdx > -1 && expandIdx > hashIdx, 'install.ps1 must verify SHA-256 before Expand-Archive');
   assert.ok(installer.includes('sha256:'), 'install.ps1 must enforce sha256:<hex> digest format');
 });
+
+test('all CSS custom properties referenced via var(--...) are defined in src/', () => {
+  const cssFiles = listFiles('src', /\.css$/);
+  const codeFiles = listFiles('src', /\.(ts|tsx|css)$/);
+
+  const defined = new Set<string>();
+  for (const file of cssFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
+      defined.add(match[1]);
+    }
+  }
+  for (const file of codeFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/setProperty\(\s*['"](--[a-zA-Z0-9_-]+)['"]/g)) {
+      defined.add(match[1]);
+    }
+    for (const match of content.matchAll(/['"](--[a-zA-Z0-9_-]+)['"]\s*:/g)) {
+      defined.add(match[1]);
+    }
+  }
+
+  const undefinedRefs: string[] = [];
+  for (const file of codeFiles) {
+    const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+    const content = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const match of content.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
+      if (!defined.has(match[1])) {
+        undefinedRefs.push(`${rel}: ${match[1]}`);
+      }
+    }
+  }
+
+  assert.deepEqual([...new Set(undefinedRefs)].sort(), []);
+});

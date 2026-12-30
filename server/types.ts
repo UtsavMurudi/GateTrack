@@ -493,6 +493,7 @@ export interface SyncAuditEntry {
   id: string;
   at: string;
   source: 'gategrind' | 'ticktick';
+  ingress?: 'direct-pull' | 'manual-apply' | 'preview-auto-apply';
   apiMode?: boolean;
   autoApplied?: boolean;
   added: number;

@@ -6,6 +6,7 @@ import type {
   GateGrindSyncPayload,
   ListPassRule,
   SyncApplyRequest,
+  SyncAuditEntry,
 } from '../types.js';
 import {
   createBackup,
@@ -112,11 +113,19 @@ function buildCsv(db: AppDatabase, scope: string, today: string): { filename: st
   return { filename: `gcc-curriculum-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
 }
 
-function applyWithBackup(payload: GateGrindSyncPayload, overwritePyqSolved: boolean) {
+function applyWithBackup(
+  payload: GateGrindSyncPayload,
+  overwritePyqSolved: boolean,
+  ingress: NonNullable<SyncAuditEntry['ingress']>,
+) {
   const backup = createBackup('pre-gg-sync', false);
   const applied = mutateDatabase((mutDb) => {
     const today = getTodayLocal(mutDb.settings.timezoneOffset);
-    const result = applyGateGrindSync(mutDb, payload, today, { overwritePyqSolved });
+    const result = applyGateGrindSync(mutDb, payload, today, {
+      overwritePyqSolved,
+      ingress,
+      autoApplied: ingress === 'direct-pull',
+    });
     if (mutDb.syncAuditLog && mutDb.syncAuditLog[0]) {
       mutDb.syncAuditLog[0].snapshotBackupFilename = backup.filename;
     }
@@ -182,15 +191,6 @@ syncRouter.post('/preview/gategrind', (req, res) => {
   }
   const db = getDatabase();
   const preview = previewGateGrindSync(db, validated.payload, { overwritePyqSolved });
-  if (validated.apiMode && db.settings.autoApplyGateGrindApi === true) {
-    if (isGateGrindSyncNoOp(db, validated.payload)) {
-      res.json({ ...preview, autoApplied: true, unchanged: true });
-      return;
-    }
-    applyWithBackup(validated.payload, false);
-    res.json({ ...preview, autoApplied: true });
-    return;
-  }
   storePendingPreview('gategrind', validated.payload, preview);
   res.json(preview);
 });
@@ -215,7 +215,7 @@ syncRouter.post('/apply/gategrind', (req, res) => {
   }
   payload = validated.payload;
 
-  const result = applyWithBackup(payload, Boolean(body.overwritePyqSolved));
+  const result = applyWithBackup(payload, Boolean(body.overwritePyqSolved), 'manual-apply');
 
   if (body?.previewId) deletePendingPreview(body.previewId);
   res.json(result);
@@ -288,7 +288,7 @@ syncRouter.post('/gategrind/pull', async (req, res) => {
       });
       return;
     }
-    const applied = applyWithBackup(payload, false);
+    const applied = applyWithBackup(payload, false, 'direct-pull');
     res.json({
       synced: true,
       autoApplied: true,

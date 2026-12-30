@@ -96,7 +96,7 @@ function makeApiPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-test('autoApplyGateGrindApi defaults to false, persists, and controls API-v1 auto-apply', async () => {
+test('preview/gategrind stays preview-only even if autoApplyGateGrindApi is true, and manual apply records ingress', async () => {
   const ctx = await startTempServer();
   try {
     // 1. Default off: setting is false and API-v1 preview stays queued
@@ -108,39 +108,25 @@ test('autoApplyGateGrindApi defaults to false, persists, and controls API-v1 aut
     };
     assert.equal(initial.settings.autoApplyGateGrindApi, false);
 
-    const queuedRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(makeApiPayload()),
-    });
-    assert.equal(queuedRes.status, 200);
-    const queuedPreview = (await queuedRes.json()) as { autoApplied?: boolean };
-    assert.equal(queuedPreview.autoApplied, undefined);
-
-    const pendingBefore = (await (
-      await fetch(`${ctx.baseUrl}/api/sync/pending-previews`)
-    ).json()) as { previews: unknown[] };
-    assert.equal(pendingBefore.previews.length, 1);
-
-    const bootBefore = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
-      subjects: unknown[];
-    };
-    assert.equal(bootBefore.subjects.length, 0);
-
-    // 2. Enable toggle via PATCH /api/settings
+    // 2. Even if an older db.json still has autoApplyGateGrindApi=true, /preview/gategrind MUST NOT auto-apply
     const patchRes = await fetch(`${ctx.baseUrl}/api/settings`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ autoApplyGateGrindApi: true }),
     });
     assert.equal(patchRes.status, 200);
-    const patched = (await patchRes.json()) as {
-      settings: { autoApplyGateGrindApi?: boolean };
-    };
-    assert.equal(patched.settings.autoApplyGateGrindApi, true);
 
-    // 3. Valid api-v1 payload auto-applies immediately and leaves NO new pending preview
-    const autoRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
+    const previewRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(makeApiPayload()),
+    });
+    assert.equal(previewRes.status, 200);
+    const preview = (await previewRes.json()) as { autoApplied?: boolean; previewId: string };
+    assert.equal(preview.autoApplied, undefined);
+
+    // Cross-origin requests from thegategrind.online are blocked (403)
+    const crossOriginRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -148,21 +134,26 @@ test('autoApplyGateGrindApi defaults to false, persists, and controls API-v1 aut
       },
       body: JSON.stringify(makeApiPayload()),
     });
-    assert.equal(autoRes.status, 200);
-    assert.equal(autoRes.headers.get('access-control-allow-origin'), 'https://thegategrind.online');
-    const autoPreview = (await autoRes.json()) as { autoApplied?: boolean; previewId: string };
-    assert.equal(autoPreview.autoApplied, true);
+    assert.equal(crossOriginRes.status, 403);
 
-    const pendingAfter = (await (
-      await fetch(`${ctx.baseUrl}/api/sync/pending-previews`)
-    ).json()) as { previews: Array<{ previewId: string }> };
-    assert.ok(!pendingAfter.previews.some((p) => p.previewId === autoPreview.previewId));
+    const bootBeforeApply = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
+      subjects: unknown[];
+    };
+    assert.equal(bootBeforeApply.subjects.length, 0);
+
+    // 3. Explicit manual apply persists data including aptitude_daily tests and records ingress=manual-apply
+    const applyRes = await fetch(`${ctx.baseUrl}/api/sync/apply/gategrind`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ previewId: preview.previewId }),
+    });
+    assert.equal(applyRes.status, 200);
 
     const bootAfter = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
       subjects: Array<{ name: string; pyqSolved: number }>;
       gateGrindSnapshot?: {
         aptitude?: { dailyCompleted?: boolean; timedTestsTaken?: number };
-        lists?: Array<{ id: string; name: string; showOnPass?: string }>;
+        tests?: Array<{ kind: string }>;
       };
     };
     assert.equal(bootAfter.subjects.length, 1);
@@ -170,69 +161,27 @@ test('autoApplyGateGrindApi defaults to false, persists, and controls API-v1 aut
     assert.equal(bootAfter.subjects[0].pyqSolved, 12);
     assert.equal(bootAfter.gateGrindSnapshot?.aptitude?.dailyCompleted, true);
     assert.equal(bootAfter.gateGrindSnapshot?.aptitude?.timedTestsTaken, 18);
+    assert.ok(bootAfter.gateGrindSnapshot?.tests?.some((t) => t.kind === 'aptitude_daily'));
 
-    // 4. Pin a list rule and confirm subsequent auto-apply preserves it
-    const pinRes = await fetch(`${ctx.baseUrl}/api/sync/gategrind/lists/list-1`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ showOnPass: '3plus' }),
-    });
-    assert.equal(pinRes.status, 200);
-
-    const resyncRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        makeApiPayload({
-          lists: [
-            {
-              id: 'list-1',
-              name: 'Graphs Tricky',
-              itemCount: 7,
-              url: 'https://thegategrind.online/lists/list-1',
-            },
-          ],
-        }),
-      ),
-    });
-    assert.equal(resyncRes.status, 200);
-    const bootResync = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
-      gateGrindSnapshot?: { lists?: Array<{ id: string; itemCount: number; showOnPass: string }> };
+    const audit = (await (await fetch(`${ctx.baseUrl}/api/sync/audit`)).json()) as {
+      entries: Array<{ ingress?: string; autoApplied?: boolean }>;
     };
-    assert.equal(bootResync.gateGrindSnapshot?.lists?.[0]?.itemCount, 7);
-    assert.equal(bootResync.gateGrindSnapshot?.lists?.[0]?.showOnPass, '3plus');
-
-    // 5. Legacy non-API payload MUST NOT auto-apply even when the setting is on
-    const legacyRes = await fetch(`${ctx.baseUrl}/api/sync/preview/gategrind`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        source: 'thegategrind.online',
-        subjects: [{ name: 'Legacy Subject', pyqSolved: 5, pyqTarget: 50 }],
-      }),
-    });
-    assert.equal(legacyRes.status, 200);
-    const legacyPreview = (await legacyRes.json()) as { autoApplied?: boolean };
-    assert.equal(legacyPreview.autoApplied, undefined);
-
-    const bootLegacy = (await (await fetch(`${ctx.baseUrl}/api/bootstrap`)).json()) as {
-      subjects: Array<{ name: string }>;
-    };
-    assert.ok(!bootLegacy.subjects.some((s) => s.name === 'Legacy Subject'));
+    assert.equal(audit.entries[0]?.ingress, 'manual-apply');
+    assert.equal(audit.entries[0]?.autoApplied, false);
   } finally {
     await ctx.close();
   }
 });
 
-test('direct Gate Grind key routes never echo secrets and CORS permits *.thegategrind.online', async () => {
+test('direct Gate Grind key routes never echo secrets and CORS blocks thegategrind.online origins', async () => {
   const { isAllowedOrigin } = await import('../server/index.js');
   assert.equal(
     isAllowedOrigin('https://thegategrind.online', '/api/sync/preview/gategrind', 'POST'),
-    true,
+    false,
   );
   assert.equal(
     isAllowedOrigin('https://www.thegategrind.online', '/api/sync/preview/gategrind', 'POST'),
-    true,
+    false,
   );
   assert.equal(
     isAllowedOrigin('https://www.thegategrind.online', '/api/settings', 'PATCH'),
@@ -241,6 +190,10 @@ test('direct Gate Grind key routes never echo secrets and CORS permits *.thegate
   assert.equal(
     isAllowedOrigin('https://evil-thegategrind.online', '/api/sync/preview/gategrind', 'POST'),
     false,
+  );
+  assert.equal(
+    isAllowedOrigin('http://127.0.0.1:3001', '/api/sync/preview/gategrind', 'POST'),
+    true,
   );
 
   const ctx = await startTempServer();

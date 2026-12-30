@@ -266,7 +266,7 @@ test('gateGrindApiCore extracts normalized authenticated API progress and never 
   assert.equal(payload.progress.correctAttempts, 2);
 
   assert.equal(payload.aptitude.dailyCompleted, false);
-  assert.equal(payload.aptitude.timedTestsTaken, 2); // DAILY attempt excluded; RANDOM & PRACTICE kept
+  assert.equal(payload.aptitude.timedTestsTaken, 3); // Includes DAILY, RANDOM & PRACTICE attempts
   assert.equal(payload.aptitude.topics.length, 1);
   assert.equal(payload.aptitude.topics[0].title, 'Grammar');
   assert.equal(payload.aptitude.topics[0].accuracyPercent, 80);
@@ -304,7 +304,7 @@ test('gateGrindApiCore extracts normalized authenticated API progress and never 
   assert.equal(checkpoint.subjectName, 'Algorithms');
   assert.equal(checkpoint.maxScore, 24);
 
-  assert.ok(!payload.tests.some((t) => t.kind === 'aptitude_daily'));
+  assert.ok(payload.tests.some((t) => t.kind === 'aptitude_daily'));
 
   // Token is used only in Authorization headers, never in the returned payload.
   assert.ok(capture.authHeaders.length > 0);
@@ -323,7 +323,7 @@ test('gateGrindApiCore extracts normalized authenticated API progress and never 
   }
 });
 
-test('gateGrindApiCore excludes Daily Aptitude tests and question IDs while keeping regular General Aptitude', async () => {
+test('gateGrindApiCore includes Daily Aptitude tests, question IDs, and daily completion alongside regular General Aptitude', async () => {
   const { env, capture } = createMockEnv();
   const baseFetch = env.fetch;
 
@@ -404,16 +404,16 @@ test('gateGrindApiCore excludes Daily Aptitude tests and question IDs while keep
 
   const ga = payload.subjects.find((s) => s.name === 'General Aptitude');
   assert.ok(ga, 'Expected General Aptitude subject to be included');
-  // Question 5994 came from APTITUDE_DAILY and is excluded; 500 & 501 stay counted.
-  assert.equal(ga.pyqSolved, 2);
+  // Question 5994 from APTITUDE_DAILY stays counted alongside 500 & 501.
+  assert.equal(ga.pyqSolved, 3);
   assert.equal(ga.pyqTotal, 100);
-  assert.equal(ga.accuracyPercent, 50);
+  assert.equal(ga.accuracyPercent, 66.7);
   assert.equal(ga.checkpointsTotal, 1);
-  assert.equal(payload.progress.overallPyqSolved, 3);
+  assert.equal(payload.progress.overallPyqSolved, 4);
   assert.equal(payload.progress.overallPyqTotal, 149);
 
   assert.equal(payload.aptitude.dailyCompleted, false);
-  assert.ok(!payload.tests.some((t) => t.attemptId === 'daily-ist-edge' || t.kind === 'aptitude_daily'));
+  assert.ok(payload.tests.some((t) => t.attemptId === 'daily-ist-edge' && t.kind === 'aptitude_daily'));
   const timedApt = payload.tests.find((t) => t.attemptId === 'timed-apt-1');
   assert.ok(timedApt);
   assert.deepEqual(timedApt.questionDetails, [
@@ -483,7 +483,24 @@ test('gateGrindApiCore clamps pyqSolved with warning, ignores non-numeric checkp
   );
 });
 
-test('gateGrindApiCore falls back to nonDailyAptAttempts.length when aptitude total is null, blank, or boolean', async () => {
+test('gateGrindApiCore detects dailyCompleted when /api/aptitude/daily reports today done', async () => {
+  const { env } = createMockEnv();
+  const baseFetch = env.fetch;
+  env.fetch = async (url: string, opts?: { headers?: Record<string, string>; method?: string; body?: string }) => {
+    if (url.endsWith('/api/aptitude/daily')) {
+      return jsonResponse(200, {
+        date: '2026-12-24',
+        today: { done: true, score: 8 },
+        week: [{ date: '2026-12-24', done: true }],
+      });
+    }
+    return baseFetch(url, opts);
+  };
+  const payload = await gateGrindApiCore(env as never);
+  assert.equal(payload.aptitude.dailyCompleted, true);
+});
+
+test('gateGrindApiCore falls back to aptAttemptsList.length when aptitude total is null, blank, or boolean', async () => {
   for (const badTotal of [null, '', false]) {
     const { env } = createMockEnv();
     const baseFetch = env.fetch;
@@ -502,6 +519,6 @@ test('gateGrindApiCore falls back to nonDailyAptAttempts.length when aptitude to
       return baseFetch(url, opts);
     };
     const payload = await gateGrindApiCore(env as never);
-    assert.equal(payload.aptitude.timedTestsTaken, 2, `expected fallback for total=${JSON.stringify(badTotal)}`);
+    assert.equal(payload.aptitude.timedTestsTaken, 3, `expected fallback for total=${JSON.stringify(badTotal)}`);
   }
 });

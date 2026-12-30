@@ -16,6 +16,7 @@ interface SyncAuditEntry {
   id: string;
   at: string;
   source: string;
+  ingress?: string;
   added: number;
   updated: number;
   kept: number;
@@ -230,7 +231,8 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
             {syncAudit.slice(0, 5).map((entry) => (
               <div key={entry.id} className="ui-list-item" style={{ padding: '7px 10px' }}>
                 <div className="font-mono-tech tabular-nums" style={{ fontSize: '11px' }}>
-                  <strong className="text-bright">{entry.source.toUpperCase()}</strong> · {formatLocalDateTime(entry.at)} · +{entry.added} / ~{entry.updated} / ={entry.kept}
+                  <strong className="text-bright">{entry.source.toUpperCase()}</strong>
+                  {entry.ingress ? ` · ${entry.ingress.toUpperCase()}` : ''} · {formatLocalDateTime(entry.at)} · +{entry.added} / ~{entry.updated} / ={entry.kept}
                 </div>
                 {entry.snapshotBackupFilename && (
                   <ActionButton

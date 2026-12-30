@@ -1,10 +1,28 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { ActivityHeatmapDay } from '@shared/types';
 import { formatUtcDateShort } from '@/utils/format';
+import { readStringPref, writeStringPref } from '@/utils/theme';
 import { SurfaceCard, PanelFrame, StatusDot } from '../ui';
 
 export interface ActivityHeatmapCardProps {
   heatmap: ActivityHeatmapDay[];
+}
+
+type HeatmapPaletteId = 'ember' | 'github' | 'cobalt' | 'mint' | 'orchid' | 'mono';
+
+const HEATMAP_PALETTE_KEY = 'gcc-heatmap-palette';
+
+const HEATMAP_PALETTES: ReadonlyArray<{ id: HeatmapPaletteId; label: string; swatch: string }> = [
+  { id: 'ember', label: 'Ember Glow (yellow)', swatch: '#f59e0b' },
+  { id: 'github', label: 'GitHub Green', swatch: '#2ea043' },
+  { id: 'cobalt', label: 'Nordic Cobalt (blue)', swatch: '#3b82f6' },
+  { id: 'mint', label: 'Abyssal Mint (teal)', swatch: '#10b981' },
+  { id: 'orchid', label: 'Sunset Orchid (violet)', swatch: '#d946ef' },
+  { id: 'mono', label: 'Graphite (monochrome)', swatch: '#94a3b8' },
+];
+
+function isHeatmapPaletteId(value: string | null): value is HeatmapPaletteId {
+  return HEATMAP_PALETTES.some((p) => p.id === value);
 }
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -18,12 +36,7 @@ function formatReadableDate(iso: string): string {
   return formatUtcDateShort(iso);
 }
 
-function isPenaltyVisible(cell: ActivityHeatmapDay): boolean {
-  return Boolean(cell.isPenalty && !(cell.isToday && cell.isActive));
-}
-
 function formatDayDetail(cell: ActivityHeatmapDay): string {
-  const showPenalty = isPenaltyVisible(cell);
   const parts: string[] = [];
   if (cell.tier === 'plus5') {
     parts.push(`+${cell.extraUnits ?? 5} over baseline`);
@@ -37,7 +50,7 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
     parts.push('+1 over baseline');
   } else if (cell.tier === 'baseline') {
     parts.push('Baseline met');
-  } else if (cell.tier === 'partial' && !showPenalty) {
+  } else if (cell.tier === 'partial') {
     parts.push('Partial');
   }
   if (cell.lecturesDone > 0) parts.push(`${cell.lecturesDone} lecture${cell.lecturesDone === 1 ? '' : 's'}`);
@@ -47,9 +60,6 @@ function formatDayDetail(cell: ActivityHeatmapDay): string {
   if (cell.blocksDone > 0) parts.push(`${cell.blocksDone} block${cell.blocksDone === 1 ? '' : 's'}`);
   const stopwatchTotal = cell.ticktickMinutes + (cell.stopwatchMinutes ?? 0);
   if (stopwatchTotal > 0) parts.push(`${stopwatchTotal}m stopwatch`);
-  if (showPenalty && (cell.missedBlocks ?? 0) > 0) {
-    parts.push(`MISSED ${cell.missedBlocks} block${cell.missedBlocks === 1 ? '' : 's'}`);
-  }
   return parts.length === 0 ? (cell.isFuture ? 'Upcoming' : 'No study activity') : parts.join(' · ');
 }
 
@@ -68,6 +78,14 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   const todayCell = heatmap.find((d) => d.isToday) ?? heatmap[heatmap.length - 1] ?? null;
   const displayYear = heatmap[0]?.date.slice(0, 4) ?? todayCell?.date.slice(0, 4) ?? '';
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [palette, setPalette] = useState<HeatmapPaletteId>(() => {
+    const stored = readStringPref(HEATMAP_PALETTE_KEY);
+    return isHeatmapPaletteId(stored) ? stored : 'ember';
+  });
+  const handleSelectPalette = (next: HeatmapPaletteId) => {
+    setPalette(next);
+    writeStringPref(HEATMAP_PALETTE_KEY, next);
+  };
   const activeDetail = (selectedDate ? heatmap.find((d) => d.date === selectedDate) : null) ?? todayCell;
   const focusedDate = activeDetail?.date ?? todayCell?.date ?? null;
   const cellRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -176,7 +194,7 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   return (
     <SurfaceCard
       className="col-span-12"
-      code="STUDY HEATMAP · EARNED FOIL"
+      code="STUDY HEATMAP"
       title={`${totalActions} ${totalActions === 1 ? 'study activity' : 'study activities'}${displayYear ? ` in ${displayYear}` : ''}`}
       status={totalActiveDays > 0 ? 'olive' : 'cobalt'}
       titleBadge={
@@ -184,8 +202,28 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
           {totalActiveDays} active {totalActiveDays === 1 ? 'day' : 'days'}
         </span>
       }
+      headerRight={
+        <div className="gh-swatches" role="radiogroup" aria-label="Heatmap color palette">
+          {HEATMAP_PALETTES.map((p) => {
+            const isActive = p.id === palette;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                aria-label={p.label}
+                title={p.label}
+                className={`gh-swatch${isActive ? ' is-active' : ''}`}
+                style={{ '--swatch-color': p.swatch } as React.CSSProperties}
+                onClick={() => handleSelectPalette(p.id)}
+              />
+            );
+          })}
+        </div>
+      }
     >
-      <PanelFrame padding="md" className="flex-col gap-3">
+      <PanelFrame padding="md" className="gh-heatmap-panel flex-col gap-3" data-heatmap-palette={palette}>
         <div className="mobile-swipe-hint">Swipe calendar →</div>
         <div className="gh-heatmap-scroll">
           <div className="gh-heatmap-outer" role="region" aria-label={`${displayYear ? `${displayYear} ` : ''}study heatmap`}>
@@ -237,11 +275,10 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                       const readable = formatReadableDate(cell.date);
                       const detail = formatDayDetail(cell);
                       const aria = `${detail} on ${readable}`;
-                      const showPenalty = isPenaltyVisible(cell);
                       const cls = [
                         'gh-cell',
-                        showPenalty ? 'foil-penalty' : `foil-lvl-${cell.level}`,
-                        cell.isFuture && !cell.isActive && !showPenalty ? 'gh-future' : '',
+                        `foil-lvl-${cell.level}`,
+                        cell.isFuture && !cell.isActive ? 'gh-future' : '',
                         cell.isToday ? 'gh-today' : '',
                         activeDetail?.date === cell.date ? 'gh-selected' : '',
                       ]
@@ -275,10 +312,10 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
 
         <div className="flex-between flex-wrap gap-2" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
           <div className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <StatusDot color={activeDetail && isPenaltyVisible(activeDetail) ? 'red' : activeDetail?.isActive ? 'olive' : 'off'} />
+            <StatusDot color={activeDetail?.isActive ? 'olive' : 'off'} />
             {activeDetail ? (
               <span>
-                <strong className={isPenaltyVisible(activeDetail) ? 'text-red' : 'text-bright'}>
+                <strong className="text-bright">
                   {formatDayDetail(activeDetail)}
                 </strong>{' '}
                 on {formatReadableDate(activeDetail.date)}
@@ -288,10 +325,6 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
             )}
           </div>
           <div className="flex-row gap-3 flex-wrap" style={{ alignItems: 'center' }}>
-            <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Closed or past day with unfinished scheduled blocks">
-              <span className="gh-cell gh-legend foil-penalty" aria-hidden="true" />
-              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>Missed</span>
-            </div>
             <div className="flex-row" style={{ gap: '4px', alignItems: 'center' }} title="Some activity logged, below full daily baseline">
               <span className="gh-cell gh-legend foil-lvl-1" aria-hidden="true" />
               <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>Partial</span>

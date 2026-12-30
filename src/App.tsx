@@ -27,6 +27,7 @@ import {
 } from '@/utils/theme';
 import { useToasts, type NotifyOptions, type ToastAction } from '@/hooks/useToasts';
 import { useUpdateLifecycle } from '@/hooks/useUpdateLifecycle';
+import { useWalkthroughController } from '@/hooks/useWalkthroughController';
 import {
   SurfaceCard,
   PanelFrame,
@@ -34,6 +35,7 @@ import {
   ActionButton,
   ThemeSwitch,
 } from '@/components/ui';
+import { AppMobileBottomNav, AppSidebar, type NavItemConfig } from '@/components/AppSidebar';
 import { IS_DEMO_MODE } from '@/demo/isDemoMode';
 import { TopBarTimerPill } from '@/components/TopBarTimerPill';
 import { DemoBanner } from '@/components/DemoBanner';
@@ -55,20 +57,12 @@ import { WalkthroughSpotlight } from '@/components/WalkthroughSpotlight';
 import { ShortcutsModal } from '@/components/ShortcutsModal';
 import { useGlobalShortcuts } from '@/hooks/useGlobalShortcuts';
 import {
-  readCompletedWalkthroughs,
-  WALKTHROUGHS,
-  writeCompletedWalkthroughs,
-  type WalkthroughItem,
-} from '@/data/walkthroughs';
-import {
   BarChart3,
   BookOpen,
   CalendarDays,
   Keyboard,
   LayoutDashboard,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Repeat,
   Settings as SettingsIcon,
   Target,
@@ -115,7 +109,7 @@ function readInitialTab(): NavKey {
   return 'dashboard';
 }
 
-const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel: string; icon: React.ReactNode }> = [
+const NAV_ITEMS: Array<NavItemConfig<NavKey>> = [
   { key: 'dashboard', label: 'Dashboard', shortLabel: 'Home', channel: 'Dashboard', icon: <LayoutDashboard size={15} aria-hidden="true" /> },
   { key: 'curriculum', label: 'Curriculum & DPPs', shortLabel: 'Syllabus', channel: 'Curriculum & DPPs', icon: <BookOpen size={15} aria-hidden="true" /> },
   { key: 'timetable', label: 'Timetable', shortLabel: 'Plan', channel: 'Timetable', icon: <CalendarDays size={15} aria-hidden="true" /> },
@@ -128,6 +122,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel
 
 const STUDY_NAV_KEYS: NavKey[] = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision'];
 const INSIGHTS_NAV_KEYS: NavKey[] = ['reports'];
+const MOBILE_NAV_KEYS: NavKey[] = ['dashboard', 'timetable', 'revision', 'pyq'];
 
 export const App: React.FC = () => {
   const { mode, setMode } = useTheme();
@@ -169,17 +164,26 @@ export const App: React.FC = () => {
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingAutoShownRef = useRef(false);
-  const [walkthroughHubOpen, setWalkthroughHubOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [activeWalkthrough, setActiveWalkthrough] = useState<WalkthroughItem | null>(null);
-  const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
-  const [tourSequence, setTourSequence] = useState<string[] | null>(null);
-  const [completedWalkthroughs, setCompletedWalkthroughs] = useState<Set<string>>(() =>
-    readCompletedWalkthroughs(),
-  );
-  const [tourExpandGoalSeq, setTourExpandGoalSeq] = useState(0);
 
   const { toasts, notify, dismissToast, pauseToast, resumeToast } = useToasts();
+  const {
+    walkthroughHubOpen,
+    setWalkthroughHubOpen,
+    activeWalkthrough,
+    walkthroughStepIndex,
+    setWalkthroughStepIndex,
+    completedWalkthroughs,
+    tourExpandGoalSeq,
+    sequenceInfo,
+    startFullGuidedTour,
+    handleTourExpandGoal,
+    handleCloseWalkthrough,
+    handleBackToWalkthroughHub,
+    handleStartWalkthrough,
+    handleCompleteWalkthrough,
+    handleResetWalkthroughs,
+  } = useWalkthroughController<NavKey>(setActiveTab, notify);
   const handleShortcutNav = useCallback(
     (tab: string) => {
       if (isNavKey(tab)) setActiveTab(tab);
@@ -433,26 +437,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const buildTourSequence = useCallback((startTab?: string): string[] => {
-    const allIds = WALKTHROUGHS.map((w) => w.id);
-    if (startTab === 'timetable') {
-      const idx = allIds.indexOf('timetable-setup');
-      if (idx > 0) return [...allIds.slice(idx), ...allIds.slice(0, idx)];
-    }
-    return allIds;
-  }, []);
-
-  const startFullGuidedTour = useCallback((startTab?: string) => {
-    const seq = buildTourSequence(startTab);
-    const first = WALKTHROUGHS.find((w) => w.id === seq[0]);
-    if (!first) return;
-    setWalkthroughHubOpen(false);
-    setTourSequence(seq);
-    setActiveWalkthrough(first);
-    setWalkthroughStepIndex(0);
-    setActiveTab(first.tab);
-  }, [buildTourSequence, setActiveTab]);
-
   const handleOnboardingComplete = async (navigateTab?: string, startFullTour = false) => {
     setOnboardingOpen(false);
     await loadBootstrap();
@@ -485,64 +469,6 @@ export const App: React.FC = () => {
       notify(err instanceof Error ? err.message : 'Failed to dismiss checklist.', 'red');
     }
   };
-
-  const handleTourExpandGoal = useCallback(() => {
-    setTourExpandGoalSeq((n) => n + 1);
-  }, []);
-
-  const handleCloseWalkthrough = useCallback(() => {
-    setActiveWalkthrough(null);
-    setTourSequence(null);
-  }, []);
-
-  const handleBackToWalkthroughHub = useCallback(() => {
-    setActiveWalkthrough(null);
-    setTourSequence(null);
-    setWalkthroughHubOpen(true);
-  }, []);
-
-  const handleStartWalkthrough = useCallback((item: WalkthroughItem) => {
-    setWalkthroughHubOpen(false);
-    setTourSequence(null);
-    setActiveWalkthrough(item);
-    setWalkthroughStepIndex(0);
-    setActiveTab(item.tab);
-  }, [setActiveTab]);
-
-  const handleCompleteWalkthrough = useCallback((walkthroughId: string) => {
-    setCompletedWalkthroughs((prev) => {
-      const next = new Set(prev);
-      next.add(walkthroughId);
-      writeCompletedWalkthroughs(next);
-      return next;
-    });
-
-    if (tourSequence) {
-      const idx = tourSequence.indexOf(walkthroughId);
-      const nextId = idx >= 0 && idx < tourSequence.length - 1 ? tourSequence[idx + 1] : null;
-      const nextTour = nextId ? WALKTHROUGHS.find((w) => w.id === nextId) : null;
-      if (nextTour) {
-        setActiveWalkthrough(nextTour);
-        setWalkthroughStepIndex(0);
-        setActiveTab(nextTour.tab);
-        return;
-      }
-      setActiveWalkthrough(null);
-      setTourSequence(null);
-      notify(`All ${tourSequence.length} feature walkthroughs completed! Replay anytime from Guide.`, 'olive');
-      return;
-    }
-
-    setActiveWalkthrough(null);
-    notify('Walkthrough completed! Open Guide anytime to replay or explore more.', 'olive');
-  }, [notify, tourSequence, setActiveTab]);
-
-  const handleResetWalkthroughs = useCallback(() => {
-    const empty = new Set<string>();
-    setCompletedWalkthroughs(empty);
-    writeCompletedWalkthroughs(empty);
-    notify('Walkthrough progress reset.', 'cobalt');
-  }, [notify]);
 
   const fetchPendingPreviews = useCallback(async () => {
     if (document.visibilityState === 'hidden') return;
@@ -615,8 +541,6 @@ export const App: React.FC = () => {
   }, [setActiveTab]);
 
   const activeNav = NAV_ITEMS.find((n) => n.key === activeTab) ?? NAV_ITEMS[0];
-  const connTone = connection === 'online' ? 'olive' : connection === 'offline' ? 'amber' : 'cobalt';
-  const connLabel = connection === 'online' ? 'Online' : connection === 'offline' ? 'Offline' : 'Link…';
 
   const daysLeft = data?.countdown.daysRemaining ?? 409;
   const examDateText = data ? formatDateShort(data.countdown.examDate) : 'Feb 5, 2028';
@@ -632,228 +556,30 @@ export const App: React.FC = () => {
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
-      {/* Mobile rail backdrop */}
-      <div
-        className={`side-rail-backdrop ${railOpen ? 'open' : ''}`}
-        role="button"
-        tabIndex={railOpen ? 0 : -1}
-        aria-label="Close navigation menu"
-        onClick={() => setRailOpen(false)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setRailOpen(false);
-          }
+      <AppSidebar
+        navItems={NAV_ITEMS}
+        studyNavKeys={STUDY_NAV_KEYS}
+        insightsNavKeys={INSIGHTS_NAV_KEYS}
+        activeTab={activeTab}
+        railOpen={railOpen}
+        railCollapsed={railCollapsed}
+        daysLeft={daysLeft}
+        examDateText={examDateText}
+        phaseText={phaseText}
+        overallPct={data?.mastery.overallPct ?? 0}
+        calibrationSegments={calibrationSegments}
+        connection={connection}
+        isDemo={Boolean(data?.meta.isDemo)}
+        onSelectTab={setActiveTab}
+        onSetRailOpen={setRailOpen}
+        onToggleRailCollapsed={() => {
+          setRailCollapsed((prev) => {
+            const next = !prev;
+            writeSidebarCollapsed(next);
+            return next;
+          });
         }}
       />
-
-      {/* LEFT SIDEBAR RAIL */}
-      <aside
-        className={`side-rail ${railOpen ? 'open' : ''} ${railCollapsed ? 'collapsed' : ''}`}
-        aria-label="Primary Navigation"
-      >
-        <div className="side-rail-top">
-          {/* Brand Header + Live Countdown */}
-          <div className="rail-brand-row">
-            {!railCollapsed && (
-              <span
-                className="rail-brand-title"
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                GATE Command
-              </span>
-            )}
-            <ActionButton
-              size="sm"
-              variant="ghost"
-              aria-label={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              onClick={() => {
-                setRailCollapsed((prev) => {
-                  const next = !prev;
-                  writeSidebarCollapsed(next);
-                  return next;
-                });
-              }}
-            >
-              {railCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-            </ActionButton>
-          </div>
-
-          {!railCollapsed && (
-            <div data-tour="rail-countdown">
-            <PanelFrame padding="sm" className="flex-between">
-              <div>
-                <span
-                  className="countdown-pill"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    padding: '4px 12px',
-                    fontSize: '16px',
-                    fontWeight: 700,
-                    lineHeight: 1.1,
-                  }}
-                >
-                  {daysLeft}
-                </span>
-                <div
-                  className="text-dim"
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    letterSpacing: '0.08em',
-                    marginTop: '6px',
-                  }}
-                >
-                  DAYS LEFT
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div className="tabular-nums text-body" style={{ fontSize: '11.5px', fontWeight: 600 }}>
-                  {examDateText}
-                </div>
-                <div className="text-olive" style={{ fontSize: '10px', fontWeight: 500, marginTop: '3px' }}>
-                  {phaseText}
-                </div>
-              </div>
-            </PanelFrame>
-            </div>
-          )}
-
-          {/* Navigation: grouped into Study (5), Insights (1), and footer Settings */}
-          <div className="flex-col gap-3" data-tour="rail-nav">
-            <div>
-              {!railCollapsed && <div className="section-label rail-nav-label">Study</div>}
-              <nav className="rail-nav" aria-label="Study views">
-                {STUDY_NAV_KEYS.map((navKey) => {
-                  const item = NAV_ITEMS.find((n) => n.key === navKey)!;
-                  const isActive = item.key === activeTab;
-                  return (
-                    <ActionButton
-                      key={item.key}
-                      data-nav-key={item.key}
-                      nav
-                      active={isActive}
-                      status={isActive ? 'cobalt' : undefined}
-                      title={item.label}
-                      aria-label={item.label}
-                      onClick={() => {
-                        setActiveTab(item.key);
-                        setRailOpen(false);
-                      }}
-                      style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
-                    >
-                      <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
-                        {item.icon}
-                        {!railCollapsed && <span>{item.label}</span>}
-                      </span>
-                    </ActionButton>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div>
-              {!railCollapsed && <div className="section-label rail-nav-label">Insights</div>}
-              <nav className="rail-nav" aria-label="Insights views">
-                {INSIGHTS_NAV_KEYS.map((navKey) => {
-                  const item = NAV_ITEMS.find((n) => n.key === navKey)!;
-                  const isActive = activeTab === 'reports' || activeTab === 'ticktick';
-                  return (
-                    <ActionButton
-                      key={item.key}
-                      data-nav-key={item.key}
-                      nav
-                      active={isActive}
-                      status={isActive ? 'cobalt' : undefined}
-                      title="Reports & Effort (Stopwatch + TickTick)"
-                      aria-label={item.label}
-                      onClick={() => {
-                        setActiveTab(item.key);
-                        setRailOpen(false);
-                      }}
-                      style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
-                    >
-                      <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
-                        {item.icon}
-                        {!railCollapsed && <span>{item.label}</span>}
-                      </span>
-                    </ActionButton>
-                  );
-                })}
-              </nav>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer Settings + Lower Progress Summary */}
-        <div className="flex-col gap-3">
-          <nav className="rail-nav" aria-label="Workspace settings">
-            {(() => {
-              const item = NAV_ITEMS.find((n) => n.key === 'settings')!;
-              const isActive = activeTab === 'settings';
-              return (
-                <ActionButton
-                  key={item.key}
-                  data-nav-key={item.key}
-                  nav
-                  active={isActive}
-                  status={isActive ? 'cobalt' : undefined}
-                  title={item.label}
-                  aria-label={item.label}
-                  onClick={() => {
-                    setActiveTab(item.key);
-                    setRailOpen(false);
-                  }}
-                  style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
-                >
-                  <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
-                    {item.icon}
-                    {!railCollapsed && <span>{item.label}</span>}
-                  </span>
-                </ActionButton>
-              );
-            })()}
-          </nav>
-
-        {!railCollapsed && (
-          <div className="rail-meta">
-            <div className="flex-between section-label" style={{ fontSize: '11px' }}>
-              <span>Overall</span>
-              <span>{`${Math.round(data?.mastery.overallPct ?? 0)}%`}</span>
-            </div>
-            <div className="ui-seg-bar" aria-hidden="true">
-              {Array.from({ length: 5 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className={`ui-seg ${idx < calibrationSegments ? 'ui-seg-on' : ''}`}
-                />
-              ))}
-            </div>
-            <div className="text-dim" style={{ fontSize: '11px' }}>
-              Whole-block adaptive scheduler
-            </div>
-            <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '4px' }}>
-              <span className="badge badge-neutral">
-                <StatusDot color={connTone} pulse={connection === 'offline'} />
-                {connLabel}
-              </span>
-              {data?.meta.isDemo && (
-                <span className="badge badge-amber">
-                  <StatusDot color="amber" />
-                  Demo Workspace
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-        </div>
-      </aside>
 
       {/* MAIN INSTRUMENT BAY */}
       <main id="main-content" tabIndex={-1} className="workspace-main">
@@ -1151,18 +877,7 @@ export const App: React.FC = () => {
       <WalkthroughSpotlight
         walkthrough={activeWalkthrough}
         stepIndex={walkthroughStepIndex}
-        sequenceInfo={(() => {
-          if (!tourSequence || !activeWalkthrough) return undefined;
-          const idx = tourSequence.indexOf(activeWalkthrough.id);
-          if (idx < 0) return undefined;
-          const nextId = idx < tourSequence.length - 1 ? tourSequence[idx + 1] : null;
-          const nextItem = nextId ? WALKTHROUGHS.find((w) => w.id === nextId) : null;
-          return {
-            current: idx + 1,
-            total: tourSequence.length,
-            nextTitle: nextItem?.title,
-          };
-        })()}
+        sequenceInfo={sequenceInfo}
         onStepChange={setWalkthroughStepIndex}
         onNavigateTab={setActiveTab}
         onExpandGoalPlanner={handleTourExpandGoal}
@@ -1173,33 +888,14 @@ export const App: React.FC = () => {
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
-      {/* STICKY MOBILE BOTTOM NAV (<= 640px) */}
-      <nav className="mobile-bottom-nav" aria-label="Quick navigation">
-        {(['dashboard', 'timetable', 'revision', 'pyq'] as NavKey[]).map((key) => {
-          const item = NAV_ITEMS.find((n) => n.key === key)!;
-          return (
-            <button
-              key={key}
-              type="button"
-              className={`mobile-bottom-btn ${activeTab === key ? 'active' : ''}`}
-              aria-current={activeTab === key ? 'page' : undefined}
-              onClick={() => setActiveTab(key)}
-            >
-              {item.icon}
-              <span>{item.shortLabel}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className={`mobile-bottom-btn ${railOpen ? 'active' : ''}`}
-          aria-expanded={railOpen}
-          onClick={() => setRailOpen((v) => !v)}
-        >
-          <Menu size={15} aria-hidden="true" />
-          <span>More</span>
-        </button>
-      </nav>
+      <AppMobileBottomNav
+        navItems={NAV_ITEMS}
+        mobileNavKeys={MOBILE_NAV_KEYS}
+        activeTab={activeTab}
+        railOpen={railOpen}
+        onSelectTab={setActiveTab}
+        onToggleRailOpen={() => setRailOpen((v) => !v)}
+      />
 
       <ToastStack
         toasts={toasts}

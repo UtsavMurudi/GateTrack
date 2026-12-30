@@ -142,17 +142,36 @@ try {
             -PassThru
 
         $childPid = $proc.Id
+        # Pin the process handle so Windows PowerShell 5.1 preserves ExitCode after WaitForExit().
+        $null = $proc.Handle
         Write-LauncherLog "Launched server PID=$childPid ($NodeArgs)."
         $proc.WaitForExit()
         $exitCode = $proc.ExitCode
-        if ($exitCode -eq 0) {
+        if ($null -ne $exitCode -and $exitCode -eq 0) {
             Write-LauncherLog "Server PID=$childPid exited cleanly (code 0)."
             exit 0
         }
 
+        # Do not race with an active self-update worker (checked only on child exit so
+        # rollback relaunches via launch-hidden.vbs can still start before lock cleanup).
+        $updateLockPath = Join-Path $DataDir 'update.lock'
+        if (Test-Path -LiteralPath $updateLockPath) {
+            try {
+                $lockAge = (Get-Date) - (Get-Item -LiteralPath $updateLockPath -ErrorAction Stop).LastWriteTime
+                if ($lockAge.TotalMinutes -lt 10) {
+                    Write-LauncherLog "Server PID=$childPid exited while self-update is active (update.lock present); stopping supervisor."
+                    exit 0
+                }
+            } catch {
+                # Ignore stat errors on transient lock files
+            }
+        }
+
+        $exitCodeLabel = if ($null -ne $exitCode) { "$exitCode" } else { 'unknown' }
+
         # If another instance already bound port 3001 while we started, step aside cleanly.
         if (Test-GccHealthy) {
-            Write-LauncherLog "Server PID=$childPid exited (code $exitCode), but http://127.0.0.1:3001 is already healthy."
+            Write-LauncherLog "Server PID=$childPid exited (code $exitCodeLabel), but http://127.0.0.1:3001 is already healthy."
             exit 0
         }
 
@@ -168,7 +187,7 @@ try {
             $lastLine = Get-Content -LiteralPath $ServerErrLog -Tail 1 -ErrorAction SilentlyContinue
             if ($lastLine) { $errTail = " | stderr: $lastLine" }
         }
-        Write-LauncherLog "Server PID=$childPid exited unexpectedly with code $exitCode ($($crashTimes.Count)/5 crashes in 60s)$errTail"
+        Write-LauncherLog "Server PID=$childPid exited unexpectedly with code $exitCodeLabel ($($crashTimes.Count)/5 crashes in 60s)$errTail"
         if ($crashTimes.Count -ge 5) {
             Write-LauncherLog 'Crash limit reached (5 in 60s); stopping supervisor. Check server.err.log.'
             exit 1

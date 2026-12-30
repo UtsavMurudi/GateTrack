@@ -87,3 +87,20 @@ test('verify-ui.mjs NAV_KEYS stays in sync with src/App.tsx NAV_KEYS', () => {
   const verifierSource = fs.readFileSync(path.join(ROOT, 'scripts/verify-ui.mjs'), 'utf8');
   assert.deepEqual(extractKeys(verifierSource), extractKeys(appSource));
 });
+
+test('package.json and package-lock.json versions stay in sync', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+    version?: string;
+  };
+  const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')) as {
+    version?: string;
+    packages?: Record<string, { version?: string }>;
+  };
+  assert.ok(pkg.version && pkg.version.trim(), 'package.json must define a version');
+  assert.equal(lock.version, pkg.version, 'package-lock.json root version must match package.json');
+  assert.equal(
+    lock.packages?.['']?.version,
+    pkg.version,
+    'package-lock.json packages[""].version must match package.json',
+  );
+});

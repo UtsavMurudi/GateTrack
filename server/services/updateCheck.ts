@@ -64,6 +64,7 @@ export interface CheckForUpdatesOptions {
   fetchImpl?: typeof fetch;
   now?: () => number;
   disableNetwork?: boolean;
+  isTagInHead?: (repoRoot: string, tagName: string) => boolean;
 }
 
 let cachedEntry: CacheEntry | null = null;
@@ -147,6 +148,23 @@ export function parseSemver(raw: string): ParsedSemver | null {
     patch: Number(match[3]),
     prerelease: match[4] ?? null,
   };
+}
+
+export function isGitTagContainedInHead(repoRoot: string, tagName: string): boolean {
+  const cleanTag = tagName.trim();
+  if (!cleanTag || !/^[vV]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(cleanTag)) {
+    return false;
+  }
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', `${cleanTag}^{commit}`, 'HEAD'], {
+      cwd: repoRoot,
+      stdio: 'ignore',
+      timeout: 3000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isNewerVersion(latest: string, current: string): boolean {
@@ -287,6 +305,7 @@ export async function checkForUpdates(
   const isDefaultCall =
     !options.fetchImpl &&
     !options.now &&
+    !options.isTagInHead &&
     options.currentVersion === undefined &&
     options.installMode === undefined &&
     options.repoRoot === undefined;
@@ -378,9 +397,14 @@ export async function checkForUpdates(
 
       const rawTag = typeof payload.tag_name === 'string' ? payload.tag_name : '';
       const latestVersion = parseSemver(rawTag) ? normalizeVersionTag(rawTag) : null;
-      const updateAvailable = latestVersion
+      const semverNewer = latestVersion
         ? isNewerVersion(latestVersion, currentVersion)
         : false;
+      const tagContainedInHead =
+        installMode === 'git' && semverNewer
+          ? (options.isTagInHead ?? isGitTagContainedInHead)(repoRoot, rawTag)
+          : false;
+      const updateAvailable = semverNewer && !tagContainedInHead;
       const { assetName, assetUrl, assetDigest } = extractPortableAsset(payload.assets);
       const capability = computeAutoUpdateCapability(installMode, assetUrl, repoRoot);
 

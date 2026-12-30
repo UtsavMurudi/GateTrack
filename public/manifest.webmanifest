@@ -1,18 +1,63 @@
 {
+  "id": "/",
   "name": "GateTrack — GATE Command Center",
   "short_name": "GateTrack",
-  "description": "Free, open-source GATE study planner with adaptive timetable, FSRS-6 spaced repetition, Study Clock, PYQ tracker, and GATE Wrapped.",
+  "description": "Free, open-source GATE study planner with adaptive timetable, FSRS-6 spaced repetition, Study Clock, PYQ tracker, GATE Wrapped, and pre-loaded CS/IT syllabus. Zero login or cloud account.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#090909",
   "theme_color": "#21569f",
+  "lang": "en",
+  "categories": ["education", "productivity", "utilities"],
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/og-demo.png",
+      "sizes": "1200x630",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "GateTrack dashboard with Full-Day Timeline, KPI rings, and Study Heatmap"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "GATE CS/IT Syllabus",
+      "url": "/gate-cs-syllabus/"
+    },
+    {
+      "name": "GATE Countdown",
+      "url": "/gate-countdown/"
+    },
+    {
+      "name": "FSRS-6 Calculator",
+      "url": "/fsrs-calculator/"
     }
   ]
 }

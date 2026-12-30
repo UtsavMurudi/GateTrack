@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GATE Exam Countdown &amp; Study Hours Calculator | GateTrack</title>
+    <meta name="description" content="Free live GATE exam countdown timer and daily study hours calculator. Enter your target exam date and remaining hours to see the exact daily pace needed — zero login." />
+    <link rel="canonical" href="https://gatetrack.pages.dev/gate-countdown/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GateTrack" />
+    <meta property="og:url" content="https://gatetrack.pages.dev/gate-countdown/" />
+    <meta property="og:title" content="GATE Exam Countdown &amp; Daily Hours Calculator | GateTrack" />
+    <meta property="og:description" content="Live GATE countdown with customizable exam date and realistic daily study hour pacing." />
+    <meta property="og:image" content="https://gatetrack.pages.dev/og-demo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://gatetrack.pages.dev/og-demo.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="stylesheet" href="/tools.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="topbar">
+        <a class="brand" href="/">
+          <img src="/icon.svg" width="26" height="26" alt="GateTrack logo" />
+          <span>GateTrack</span>
+        </a>
+        <nav class="nav" aria-label="GATE prep tools">
+          <a href="/">Web App</a>
+          <a href="/gate-cs-syllabus/">Syllabus</a>
+          <a href="/gate-countdown/" aria-current="page">Countdown</a>
+          <a href="/fsrs-calculator/">FSRS Calc</a>
+          <a href="/gate-cs-weightage/">Study Hours</a>
+        </nav>
+      </header>
+
+      <section class="hero">
+        <p class="kicker">Free GATE Countdown Tool · Evergreen</p>
+        <h1>GATE Exam Countdown &amp; Study Pace Planner</h1>
+        <p class="lead">Pick your target exam date and remaining study hours to instantly calculate weeks left and the daily hours required to finish on time (with a built-in revision buffer).</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/">Turn This Into an Adaptive Timetable →</a>
+          <a class="btn" href="/gate-cs-weightage/">See CS/IT Lecture Hours</a>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="Countdown metrics">
+        <div class="stat"><div class="stat-num" id="days-left">—</div><div class="stat-lbl">Days Left</div></div>
+        <div class="stat"><div class="stat-num" id="weeks-left">—</div><div class="stat-lbl">Weeks Left</div></div>
+        <div class="stat"><div class="stat-num" id="hrs-per-day">—</div><div class="stat-lbl">Hours / Day</div></div>
+        <div class="stat"><div class="stat-num" id="hrs-per-week">—</div><div class="stat-lbl">Hours / Week</div></div>
+      </section>
+
+      <section class="card">
+        <h2>Customize Your Target</h2>
+        <div class="field-grid">
+          <label class="field">
+            Target Exam Date
+            <input type="date" id="exam-date" />
+          </label>
+          <label class="field">
+            Remaining Study Hours (lectures + PYQs)
+            <input type="number" id="remaining-hours" min="10" max="5000" step="10" value="830" />
+          </label>
+          <label class="field">
+            Final Revision Buffer (days)
+            <input type="number" id="buffer-days" min="0" max="120" step="1" value="30" />
+          </label>
+        </div>
+        <p class="meta" id="summary-line">Adjust any value above — saved privately in your browser.</p>
+      </section>
+
+      <footer class="footer">
+        <span>GateTrack — GATE Command Center · Free, open-source, zero login</span>
+        <span>
+          <a href="https://github.com/UtsavMurudi/GateTrack">GitHub (MIT)</a> ·
+          <a href="https://github.com/UtsavMurudi/GateTrack/discussions">Discussions</a> ·
+          <a href="/">Launch App</a>
+        </span>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        var KEY = 'gt-countdown-prefs:v1';
+        function nextFebFirstSaturday() {
+          var now = new Date();
+          for (var yr = now.getFullYear(); yr <= now.getFullYear() + 2; yr++) {
+            var d = new Date(yr, 1, 1);
+            var offset = (6 - d.getDay() + 7) % 7;
+            d.setDate(1 + offset);
+            if (d.getTime() > now.getTime() + 86400000) {
+              return yr + '-02-' + String(d.getDate()).padStart(2, '0');
+            }
+          }
+          return (now.getFullYear() + 1) + '-02-01';
+        }
+        var saved = {};
+        try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+        var dateEl = document.getElementById('exam-date');
+        var hrsEl = document.getElementById('remaining-hours');
+        var bufEl = document.getElementById('buffer-days');
+        dateEl.value = saved.date || nextFebFirstSaturday();
+        hrsEl.value = saved.hours || 830;
+        bufEl.value = saved.buffer !== undefined ? saved.buffer : 30;
+
+        function update() {
+          var target = dateEl.value;
+          var parts = target.split('-').map(Number);
+          if (parts.length !== 3) return;
+          var today = new Date();
+          today.setHours(0, 0, 0, 0);
+          var end = new Date(parts[0], parts[1] - 1, parts[2]);
+          var days = Math.max(0, Math.round((end.getTime() - today.getTime()) / 86400000));
+          var hrs = Math.max(0, Number(hrsEl.value) || 0);
+          var buf = Math.max(0, Number(bufEl.value) || 0);
+          var studyDays = Math.max(1, days - buf);
+          var perDay = days > 0 ? (hrs / studyDays) : 0;
+          document.getElementById('days-left').textContent = String(days);
+          document.getElementById('weeks-left').textContent = (days / 7).toFixed(1);
+          document.getElementById('hrs-per-day').textContent = perDay.toFixed(1) + 'h';
+          document.getElementById('hrs-per-week').textContent = (perDay * 7).toFixed(0) + 'h';
+          document.getElementById('summary-line').textContent =
+            days > 0
+              ? 'With a ' + buf + '-day revision buffer, you have ' + studyDays + ' syllabus days to cover ' + hrs + ' hours.'
+              : 'Target date reached — pick a new date above to plan your next milestone.';
+          try {
+            localStorage.setItem(KEY, JSON.stringify({ date: target, hours: hrs, buffer: buf }));
+          } catch (e) {}
+        }
+        [dateEl, hrsEl, bufEl].forEach(function (el) { el.addEventListener('input', update); });
+        update();
+      })();
+    </script>
+  </body>
+</html>

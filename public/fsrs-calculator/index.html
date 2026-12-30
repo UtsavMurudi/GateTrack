@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FSRS-6 Forgetting Curve &amp; Next-Interval Calculator | GateTrack</title>
+    <meta name="description" content="Free interactive FSRS-6 spaced repetition calculator. Adjust desired retention (85%–94%) and memory stability to preview recall decay and exact next revision intervals." />
+    <link rel="canonical" href="https://gatetrack.pages.dev/fsrs-calculator/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GateTrack" />
+    <meta property="og:url" content="https://gatetrack.pages.dev/fsrs-calculator/" />
+    <meta property="og:title" content="FSRS-6 Forgetting Curve &amp; Interval Calculator | GateTrack" />
+    <meta property="og:description" content="See exactly how desired retention (85%–94%) changes your FSRS-6 review intervals and memory decay milestones." />
+    <meta property="og:image" content="https://gatetrack.pages.dev/og-demo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://gatetrack.pages.dev/og-demo.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="stylesheet" href="/tools.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="topbar">
+        <a class="brand" href="/">
+          <img src="/icon.svg" width="26" height="26" alt="GateTrack logo" />
+          <span>GateTrack</span>
+        </a>
+        <nav class="nav" aria-label="GATE prep tools">
+          <a href="/">Web App</a>
+          <a href="/gate-cs-syllabus/">Syllabus</a>
+          <a href="/gate-countdown/">Countdown</a>
+          <a href="/fsrs-calculator/" aria-current="page">FSRS Calc</a>
+          <a href="/gate-cs-weightage/">Study Hours</a>
+        </nav>
+      </header>
+
+      <section class="hero">
+        <p class="kicker">Free Spaced Repetition Tool · FSRS-6 Formula</p>
+        <h1>FSRS-6 Retention &amp; Interval Calculator</h1>
+        <p class="lead">GateTrack uses the FSRS power-law forgetting curve to schedule chapter revisions. Slide your target retention and current memory stability to see when recall crosses 90%, 80%, 70%, and 50%.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/#revision">Open Revision Queue in GateTrack →</a>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="Calculated intervals">
+        <div class="stat"><div class="stat-num" id="next-int">—</div><div class="stat-lbl">Target Interval</div></div>
+        <div class="stat"><div class="stat-num" id="d-80">—</div><div class="stat-lbl">Hits 80% Recall</div></div>
+        <div class="stat"><div class="stat-num" id="d-70">—</div><div class="stat-lbl">Hits 70% Recall</div></div>
+        <div class="stat"><div class="stat-num" id="d-50">—</div><div class="stat-lbl">Half-Forgotten (50%)</div></div>
+      </section>
+
+      <section class="card">
+        <h2>Parameters</h2>
+        <div class="field-grid">
+          <label class="field">
+            Desired Retention: <strong style="color:var(--text);" id="ret-val">90%</strong>
+            <input type="range" id="ret" min="85" max="94" step="1" value="90" />
+          </label>
+          <label class="field">
+            Memory Stability (days): <strong style="color:var(--text);" id="stab-val">14d</strong>
+            <input type="range" id="stab" min="1" max="180" step="1" value="14" />
+          </label>
+          <label class="field">
+            Days Since Last Review: <strong style="color:var(--text);" id="days-val">7d</strong>
+            <input type="range" id="days" min="0" max="180" step="1" value="7" />
+          </label>
+        </div>
+        <p class="meta" id="recall-now">Estimated recall today: —</p>
+        <svg id="curve" viewBox="0 0 640 200" width="100%" style="background:#0d1117;border:1px solid var(--line-soft);border-radius:10px;" role="img" aria-label="FSRS forgetting curve"></svg>
+      </section>
+
+      <footer class="footer">
+        <span>GateTrack — GATE Command Center · Free, open-source, zero login</span>
+        <span>
+          <a href="https://github.com/UtsavMurudi/GateTrack">GitHub (MIT)</a> ·
+          <a href="https://github.com/UtsavMurudi/GateTrack/discussions">Discussions</a> ·
+          <a href="/">Launch App</a>
+        </span>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        // Matches FSRS power-law forgetting curve: R(t, S) = (1 + (19/81) * t / S)^(-0.5)
+        var FACTOR = 19 / 81;
+        var DECAY = -0.5;
+        function retrievability(t, s) {
+          if (t <= 0) return 1;
+          return Math.pow(1 + (FACTOR * t) / Math.max(0.1, s), DECAY);
+        }
+        function daysFor(targetR, s) {
+          return (s / FACTOR) * (Math.pow(targetR, 1 / DECAY) - 1);
+        }
+        var retEl = document.getElementById('ret');
+        var stabEl = document.getElementById('stab');
+        var daysEl = document.getElementById('days');
+        var svg = document.getElementById('curve');
+
+        function render() {
+          var r = Number(retEl.value) / 100;
+          var s = Number(stabEl.value);
+          var tNow = Number(daysEl.value);
+          document.getElementById('ret-val').textContent = Math.round(r * 100) + '%';
+          document.getElementById('stab-val').textContent = s + 'd';
+          document.getElementById('days-val').textContent = tNow + 'd';
+          var nextD = Math.max(1, Math.round(daysFor(r, s)));
+          document.getElementById('next-int').textContent = nextD + 'd';
+          document.getElementById('d-80').textContent = Math.round(daysFor(0.8, s)) + 'd';
+          document.getElementById('d-70').textContent = Math.round(daysFor(0.7, s)) + 'd';
+          document.getElementById('d-50').textContent = Math.round(daysFor(0.5, s)) + 'd';
+          var rNow = Math.round(retrievability(tNow, s) * 100);
+          document.getElementById('recall-now').textContent =
+            'Estimated recall at day ' + tNow + ': ' + rNow + '% · Recommended next review: day ' + nextD + ' (at ' + Math.round(r * 100) + '% retention).';
+
+          var maxX = Math.max(30, Math.ceil(Math.max(daysFor(0.5, s), tNow + 5)));
+          var padL = 42, padR = 16, padT = 16, padB = 26;
+          var W = 640 - padL - padR, H = 200 - padT - padB;
+          var pts = [];
+          for (var i = 0; i <= 60; i++) {
+            var day = (maxX * i) / 60;
+            var x = padL + (day / maxX) * W;
+            var y = padT + (1 - retrievability(day, s)) * H;
+            pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+          }
+          var gy = padT + (1 - r) * H;
+          var nx = padL + Math.min(1, tNow / maxX) * W;
+          var ny = padT + (1 - retrievability(tNow, s)) * H;
+          svg.innerHTML =
+            '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + W) + '" y2="' + gy.toFixed(1) + '" stroke="#ffe066" stroke-dasharray="5,5" opacity="0.7" />' +
+            '<text x="' + (padL + 6) + '" y="' + (gy - 5).toFixed(1) + '" fill="#ffe066" font-size="11" font-family="monospace">Goal ' + Math.round(r * 100) + '%</text>' +
+            '<polyline fill="none" stroke="#60a5fa" stroke-width="2.5" points="' + pts.join(' ') + '" />' +
+            '<circle cx="' + nx.toFixed(1) + '" cy="' + ny.toFixed(1) + '" r="5" fill="#34d399" />' +
+            '<text x="' + padL + '" y="192" fill="#9eb0c2" font-size="10" font-family="monospace">0d</text>' +
+            '<text x="' + (padL + W - 28) + '" y="192" fill="#9eb0c2" font-size="10" font-family="monospace">' + maxX + 'd</text>' +
+            '<text x="8" y="' + (padT + 8) + '" fill="#9eb0c2" font-size="10" font-family="monospace">100%</text>' +
+            '<text x="14" y="' + (padT + H) + '" fill="#9eb0c2" font-size="10" font-family="monospace">0%</text>';
+        }
+        [retEl, stabEl, daysEl].forEach(function (el) { el.addEventListener('input', render); });
+        render();
+      })();
+    </script>
+  </body>
+</html>

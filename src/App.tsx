@@ -118,10 +118,13 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; channel
   { key: 'timetable', label: 'Timetable', shortLabel: 'Plan', channel: 'Timetable', icon: <CalendarDays size={15} aria-hidden="true" /> },
   { key: 'pyq', label: 'PYQ Grind', shortLabel: 'PYQ', channel: 'PYQ Grind', icon: <Target size={15} aria-hidden="true" /> },
   { key: 'revision', label: 'Revision Queue', shortLabel: 'Revise', channel: 'Revision Queue', icon: <Repeat size={15} aria-hidden="true" /> },
-  { key: 'reports', label: 'Study Reports', shortLabel: 'Reports', channel: 'Study Reports', icon: <BarChart3 size={15} aria-hidden="true" /> },
-  { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
+  { key: 'reports', label: 'Reports & Effort', shortLabel: 'Reports', channel: 'Reports · Stopwatch', icon: <BarChart3 size={15} aria-hidden="true" /> },
+  { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'Reports · TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
+
+const STUDY_NAV_KEYS: NavKey[] = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision'];
+const INSIGHTS_NAV_KEYS: NavKey[] = ['reports'];
 
 export const App: React.FC = () => {
   const { mode, setMode } = useTheme();
@@ -699,39 +702,102 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Navigation */}
-          <div>
-            {!railCollapsed && <div className="section-label rail-nav-label">Study</div>}
-            <nav className="rail-nav" data-tour="rail-nav">
-              {NAV_ITEMS.map((item) => {
-                const isActive = item.key === activeTab;
-                return (
-                  <ActionButton
-                    key={item.key}
-                    data-nav-key={item.key}
-                    nav
-                    active={isActive}
-                    status={isActive ? 'cobalt' : undefined}
-                    title={item.label}
-                    aria-label={item.label}
-                    onClick={() => {
-                      setActiveTab(item.key);
-                      setRailOpen(false);
-                    }}
-                    style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
-                  >
-                    <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
-                      {item.icon}
-                      {!railCollapsed && <span>{item.label}</span>}
-                    </span>
-                  </ActionButton>
-                );
-              })}
-            </nav>
+          {/* Navigation: grouped into Study (5), Insights (1), and footer Settings */}
+          <div className="flex-col gap-3" data-tour="rail-nav">
+            <div>
+              {!railCollapsed && <div className="section-label rail-nav-label">Study</div>}
+              <nav className="rail-nav" aria-label="Study views">
+                {STUDY_NAV_KEYS.map((navKey) => {
+                  const item = NAV_ITEMS.find((n) => n.key === navKey)!;
+                  const isActive = item.key === activeTab;
+                  return (
+                    <ActionButton
+                      key={item.key}
+                      data-nav-key={item.key}
+                      nav
+                      active={isActive}
+                      status={isActive ? 'cobalt' : undefined}
+                      title={item.label}
+                      aria-label={item.label}
+                      onClick={() => {
+                        setActiveTab(item.key);
+                        setRailOpen(false);
+                      }}
+                      style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
+                    >
+                      <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
+                        {item.icon}
+                        {!railCollapsed && <span>{item.label}</span>}
+                      </span>
+                    </ActionButton>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div>
+              {!railCollapsed && <div className="section-label rail-nav-label">Insights</div>}
+              <nav className="rail-nav" aria-label="Insights views">
+                {INSIGHTS_NAV_KEYS.map((navKey) => {
+                  const item = NAV_ITEMS.find((n) => n.key === navKey)!;
+                  const isActive = activeTab === 'reports' || activeTab === 'ticktick';
+                  return (
+                    <ActionButton
+                      key={item.key}
+                      data-nav-key={item.key}
+                      nav
+                      active={isActive}
+                      status={isActive ? 'cobalt' : undefined}
+                      title="Reports & Effort (Stopwatch + TickTick)"
+                      aria-label={item.label}
+                      onClick={() => {
+                        setActiveTab(item.key);
+                        setRailOpen(false);
+                      }}
+                      style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
+                    >
+                      <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
+                        {item.icon}
+                        {!railCollapsed && <span>{item.label}</span>}
+                      </span>
+                    </ActionButton>
+                  );
+                })}
+              </nav>
+            </div>
           </div>
         </div>
 
-        {/* Lower Progress Summary */}
+        {/* Footer Settings + Lower Progress Summary */}
+        <div className="flex-col gap-3">
+          <nav className="rail-nav" aria-label="Workspace settings">
+            {(() => {
+              const item = NAV_ITEMS.find((n) => n.key === 'settings')!;
+              const isActive = activeTab === 'settings';
+              return (
+                <ActionButton
+                  key={item.key}
+                  data-nav-key={item.key}
+                  nav
+                  active={isActive}
+                  status={isActive ? 'cobalt' : undefined}
+                  title={item.label}
+                  aria-label={item.label}
+                  onClick={() => {
+                    setActiveTab(item.key);
+                    setRailOpen(false);
+                  }}
+                  style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
+                >
+                  <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
+                    {item.icon}
+                    {!railCollapsed && <span>{item.label}</span>}
+                  </span>
+                </ActionButton>
+              );
+            })()}
+          </nav>
+
         {!railCollapsed && (
           <div className="rail-meta">
             <div className="flex-between section-label" style={{ fontSize: '10px' }}>
@@ -763,6 +829,7 @@ export const App: React.FC = () => {
             </div>
           </div>
         )}
+        </div>
       </aside>
 
       {/* MAIN INSTRUMENT BAY */}
@@ -913,6 +980,36 @@ export const App: React.FC = () => {
                 onRefresh={loadBootstrap}
                 onNotify={notify}
               />
+            )}
+
+            {(activeTab === 'reports' || activeTab === 'ticktick') && (
+              <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+                <div className="seg" role="tablist" aria-label="Reports data source">
+                  <button
+                    type="button"
+                    role="tab"
+                    className="seg-btn"
+                    aria-selected={activeTab === 'reports'}
+                    onClick={() => setActiveTab('reports')}
+                  >
+                    Built-in Stopwatch
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className="seg-btn"
+                    aria-selected={activeTab === 'ticktick'}
+                    onClick={() => setActiveTab('ticktick')}
+                  >
+                    TickTick Effort
+                  </button>
+                </div>
+                <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                  {activeTab === 'reports'
+                    ? 'Source: Built-in GateTrack stopwatch sessions only'
+                    : 'Source: Synced TickTick Stopwatch (type=1) sessions'}
+                </span>
+              </div>
             )}
 
             {activeTab === 'ticktick' && (

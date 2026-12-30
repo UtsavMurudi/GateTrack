@@ -3,7 +3,7 @@
  * are mirrored in localStorage by src/utils/api.ts.
  */
 // Bump CACHE_NAME whenever shell/static caching behavior changes so activate prunes old caches.
-const CACHE_NAME = 'gcc-static-v3';
+const CACHE_NAME = 'gcc-static-v4';
 const SHELL_URLS = ['/', '/index.html'];
 
 function isCacheable200Basic(response) {
@@ -47,15 +47,16 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navigation & shell URLs: always network-first, falling back to cached index.html offline.
+  // Navigation & shell URLs: always network-first; keep /index.html cache strictly for app shell URLs.
   if (request.mode === 'navigate' || SHELL_URLS.includes(url.pathname)) {
+    const cacheKey = SHELL_URLS.includes(url.pathname) ? '/index.html' : request;
     let cacheWrite = Promise.resolve();
     const responsePromise = fetch(request).then((response) => {
       if (isCacheable200Basic(response)) {
         const copy = response.clone();
         cacheWrite = caches
           .open(CACHE_NAME)
-          .then((cache) => cache.put('/index.html', copy))
+          .then((cache) => cache.put(cacheKey, copy))
           .catch(() => undefined);
       }
       return response;
@@ -63,8 +64,8 @@ self.addEventListener('fetch', (event) => {
     event.waitUntil(responsePromise.then(() => cacheWrite).catch(() => undefined));
     event.respondWith(
       responsePromise.catch(async () => {
-        const cached = await caches.match('/index.html');
-        return cached || caches.match('/') || Response.error();
+        const cached = await caches.match(cacheKey);
+        return cached || caches.match('/index.html') || caches.match('/') || Response.error();
       })
     );
     return;

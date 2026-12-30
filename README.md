@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/UtsavMurudi/GateTrack)](https://github.com/UtsavMurudi/GateTrack/releases)
 
-A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Study Reports** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, earned-foil activity heatmap, PYQ Grind sync, `fsync` GFS backups, and TickTick Stopwatch-only effort telemetry.
+A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first GateGrind workbench UI (with light & auto modes), adaptive timetable with EWMA pacing, planned tests & optional one-way TickTick task sync, **Reports & Effort** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch, and TickTick Effort tab), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, yearly **Study Heatmap** with 6 flat hue-shifted palettes, PYQ Grind & Daily Aptitude sync, `fsync` GFS backups, and keyboard shortcuts.
 
 > **[Try the Live Interactive Demo → `gatetrack.pages.dev`](https://gatetrack.pages.dev/)** (runs 100% in your browser with full-year fake data — no install or account required).  
 > In local installs, all study progress, backups, and tokens live **exclusively on your computer** (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
@@ -19,8 +19,8 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
 ## Table of Contents
 
 - [Features](#features)
-  - [Dashboard, Full-Day Timeline & Activity Heatmap](#dashboard-full-day-timeline--activity-heatmap)
-  - [Study Reports & Stopwatch Telemetry](#study-reports--stopwatch-telemetry)
+  - [Dashboard, Full-Day Timeline & Study Heatmap](#dashboard-full-day-timeline--study-heatmap)
+  - [Reports & Effort Telemetry](#reports--effort-telemetry)
   - [Highlights Suite](#highlights-suite)
   - [Adaptive Timetable & Goal Planner](#adaptive-timetable--goal-planner)
   - [Curriculum & DPPs Manager](#curriculum--dpps-manager)
@@ -40,15 +40,15 @@ A **local-first GATE preparation hub** built with React 19, Express, and TypeScr
 
 ## Features
 
-### Dashboard, Full-Day Timeline & Activity Heatmap
+### Dashboard, Full-Day Timeline & Study Heatmap
 
-Compact single-row hero banner paired with a shared 12:00 AM–12:00 AM **Full-Day Timeline**, an icon-only top-bar theme dropdown, standardized KPI rings, a full-year GitHub-style contribution graph with earned-foil overachievement tiers (`Base`, `+1` to `+5+`), missed-block penalty tiles, built-in stopwatch minutes in tooltips & **Done Today**, plus **Done Today & Next Wins**.
+Compact single-row hero banner paired with a shared 12:00 AM–12:00 AM **Full-Day Timeline**, grouped sidebar navigation (**Study** & **Insights**), an icon-only top-bar theme dropdown, standardized KPI rings, a yearly **Study Heatmap** (resets Jan 1) with 6 selectable flat hue-shifted palettes (**Ember Glow**, **GitHub Green**, **Nordic Cobalt**, **Abyssal Mint**, **Sunset Orchid**, **Graphite**), built-in stopwatch minutes in tooltips & **Done Today**, plus **Done Today & Next Wins**.
 
-![Activity Heatmap & Done Today](docs/screenshots/dashboard-heatmap.png)
+![Study Heatmap & Done Today](docs/screenshots/dashboard-heatmap.png)
 
-### Study Reports & Stopwatch Telemetry
+### Reports & Effort Telemetry
 
-Last.fm-style analytics view (`#reports`) featuring 5 **Quick Facts** tiles (including selected day vs same weekday last week), Weekly/Monthly grouped period comparison bar charts, a 24-hour polar **Study Clock** with chronotype classification, a **Playback · 52-Week Hourly Ridgeline** plot, and built-in GateTrack stopwatch session logging with offline `localStorage` queueing.
+Last.fm-style analytics view (`#reports`) combining **Built-in Stopwatch** and **TickTick Effort** tabs, 5 chamfered **Quick Facts** tiles (including selected day vs same weekday last week), Weekly/Monthly grouped period comparison bar charts, a 24-hour polar **Study Clock** with chronotype classification, a **Playback · 52-Week Hourly Ridgeline** plot, and built-in GateTrack stopwatch session logging with offline `localStorage` queueing.
 
 | Quick Facts & Weekly Study Time | 24-Hour Polar Study Clock |
 | :---: | :---: |
@@ -65,9 +65,9 @@ Last.fm-style analytics view (`#reports`) featuring 5 **Quick Facts** tiles (inc
 | :---: | :---: |
 | ![GATE Wrapped](docs/screenshots/gate-wrapped.png) | ![Stats Poster](docs/screenshots/stats-poster.png) |
 
-- **On This Day & Recall Roulette:** 30/90/180/365-day prep echoes paired with current progress and a weighted 60s recall prompt.
+- **On This Day (Prep Echoes):** 30/90/180/365-day prep echoes paired with current progress.
 
-![On This Day & 60s Recall Roulette](docs/screenshots/on-this-day.png)
+![On This Day (Prep Echoes)](docs/screenshots/on-this-day.png)
 
 ### Adaptive Timetable & Goal Planner
 
@@ -77,7 +77,7 @@ Interleaves multiple active subjects while preserving intra-subject order and ga
 
 ### Curriculum & DPPs Manager
 
-Full CRUD for subjects, chapters, virtualized lecture lists (with planned vs. actual duration sync from the Timetable stopwatch), DPPs, planned tests (with default durations 180m/90m/60m), target hours, and Batch/Khazana source labels.
+Full CRUD for subjects, chapters, virtualized lecture lists (with planned vs. actual duration sync from the Timetable stopwatch), DPPs, planned tests (with default durations 180m/90m/60m), target hours, and Batch/Khazana source labels — with chapter batch tags driven from `programLabel` and a **Batch tags** visibility toggle.
 
 ![Curriculum & DPPs](docs/screenshots/curriculum.png)
 
@@ -89,14 +89,15 @@ Adaptive DSR scheduler with configurable desired retention (`85%–94%`, default
 
 ### PYQ Grind Tracker
 
-Quick `+1` / `+5` / `+10` logging, per-subject mastery rings and accuracy tracking, saved lists with pass-rule mapping (`All`, `2+`, `3+`), aptitude readiness, test attempts, and GATE Grind sync (direct API key, paste/CSV import, JSON import, or **Run Sample Sync** inside the demo).
+Quick `+1` / `+5` / `+10` logging, per-subject mastery rings and accuracy tracking, saved lists with pass-rule mapping (`All`, `2+`, `3+`), aptitude & **Daily Aptitude** readiness, test attempts, and GATE Grind sync (direct API key, paste/CSV import, JSON import, or **Run Sample Sync** inside the demo) with sync provenance logging.
 
 ![PYQ Grind Tracker](docs/screenshots/pyq.png)
 
 ### Onboarding, Effort Telemetry & Local Durability
 
 - **First-Time Onboarding & Guided Walkthroughs:** Setup wizard with selective syllabus template seeding, smart setup checklist, and sequential interactive tours across all primary views.
-- **TickTick Effort Telemetry & Alias Triage:** Stopwatch-only (`type=1`) session syncing with automatic subject mapping, editable alias rules, and unassigned effort totals.
+- **TickTick Effort Telemetry & One-Way Task Sync:** Stopwatch-only (`type=1`) session syncing inside **Reports & Effort** with automatic subject mapping, editable alias rules, unassigned effort totals, and optional one-way **Timetable block → TickTick task sync**.
+- **Keyboard Shortcuts & Mobile Polish:** `j`/`k` navigation, keyboard-accessible `InfoTip`/menus, batch actions, and zero horizontal overflow across all 8 views down to `390px`.
 - **Local Durability, Diagnostics & Sync Safety:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, diagnostics panel (including collapsible log tails and running build version, stamped git SHA, and build time), GateGrind sync canary with drift warnings, and sync audit history.
 - **Sanitized Subject Catalog Included:** Ships with a clean 11-subject GATE CS/IT syllabus template (`server/fixtures/subjectsTemplate.json` — 82 chapters, 464 lectures, durations, 90 DPPs, 63 planned tests) containing **zero personal progress, completion flags, notes, or logs**.
 

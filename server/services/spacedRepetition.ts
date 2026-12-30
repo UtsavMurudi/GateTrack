@@ -9,6 +9,7 @@ import type {
   Subject,
 } from '../types.js';
 import { blockMatchesRevisionRow, normalizeText } from './subjectMatch.js';
+import { csvCell, sanitizeSpreadsheetCell } from './csv.js';
 export { blockMatchesRevisionRow };
 import {
   DEFAULT_DESIRED_RETENTION,
@@ -489,4 +490,46 @@ export function buildInterleavedDrill(
     if (rem > 0) rem -= 1;
   }
   return picked;
+}
+
+export function buildRevisionCsv(
+  revisions: RevisionRow[],
+  today: string,
+  desiredRetention = DEFAULT_DESIRED_RETENTION,
+  isTsv = false,
+): string {
+  const sep = isTsv ? '\t' : ',';
+  const rows = sortRevisionsByUrgency(revisions, today, desiredRetention);
+  const header = [
+    'Subject',
+    'Chapter',
+    'Days Since Revision',
+    'Stage',
+    'Interval (Days)',
+    'Confidence',
+    'Next Due Date',
+    'Due Now',
+    'Action Method',
+  ];
+  const lines = [
+    header.map((h) => (isTsv ? h : csvCell(h))).join(sep),
+    ...rows.map((r) =>
+      [
+        r.subjectName,
+        r.chapterTitle,
+        r.daysSinceRevision,
+        `S${r.stageIndex + 1}`,
+        r.intervalDays,
+        r.confidence,
+        r.nextDueDate,
+        r.isDue ? 'YES' : 'NO',
+        r.actionMethod,
+      ]
+        .map((val) =>
+          isTsv ? sanitizeSpreadsheetCell(val).replace(/[\t\r\n]+/g, ' ') : csvCell(val),
+        )
+        .join(sep),
+    ),
+  ];
+  return lines.join('\n');
 }

@@ -81,6 +81,7 @@ export interface TodayPlanCardProps {
   ) => Promise<boolean>;
   onToggleLock: (date: string, block: ScheduledBlock) => Promise<void>;
   onDeferBlock: (date: string, block: ScheduledBlock) => void;
+  onDeferBlocks?: (date: string, blocks: ScheduledBlock[]) => Promise<void>;
   onRemoveBlock: (date: string, block: ScheduledBlock) => void;
 }
 
@@ -100,10 +101,12 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   onUpdateBlockConfidence,
   onToggleLock,
   onDeferBlock,
+  onDeferBlocks,
   onRemoveBlock,
 }) => {
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(() => new Set());
+  const [batchDeferBusy, setBatchDeferBusy] = useState(false);
   const activeFocusBlock =
     todayPlan?.blocks.find((b) => b.status !== 'completed') ?? null;
   const remainingBlocks = todayPlan
@@ -119,18 +122,28 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
       return next;
     });
   };
-  const handleBatchDefer = () => {
-    if (!todayPlan || todayPlan.closed) return;
+  const handleBatchDefer = async () => {
+    if (!todayPlan || todayPlan.closed || batchDeferBusy) return;
     const toDefer = remainingBlocks.filter(
       (b) =>
         selectedBlockIds.has(b.id) &&
         b.status !== 'completed' &&
         (b.type === 'lecture' || b.type === 'dpp' || b.type === 'revision' || b.type === 'test'),
     );
-    for (const block of toDefer) {
-      onDeferBlock(todayPlan.date, block);
+    if (toDefer.length === 0) return;
+    setBatchDeferBusy(true);
+    try {
+      if (onDeferBlocks) {
+        await onDeferBlocks(todayPlan.date, toDefer);
+      } else {
+        for (const block of toDefer) {
+          onDeferBlock(todayPlan.date, block);
+        }
+      }
+      setSelectedBlockIds(new Set());
+    } finally {
+      setBatchDeferBusy(false);
     }
-    setSelectedBlockIds(new Set());
   };
   const todayCompletedMinutes = todayPlan
     ? todayPlan.blocks
@@ -449,8 +462,8 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                 {selectedBlockIds.size} selected
               </span>
               <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', minWidth: 0 }}>
-                <ActionButton size="sm" variant="primary" onClick={handleBatchDefer}>
-                  Defer → Tomorrow
+                <ActionButton size="sm" variant="primary" disabled={batchDeferBusy} onClick={() => void handleBatchDefer()}>
+                  {batchDeferBusy ? 'Deferring…' : 'Defer → Tomorrow'}
                 </ActionButton>
                 <ActionButton size="sm" variant="ghost" onClick={() => setSelectedBlockIds(new Set())}>
                   Clear

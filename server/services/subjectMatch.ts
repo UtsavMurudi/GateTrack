@@ -103,3 +103,55 @@ export function resolveSubjectFromTagsOrTitle(
   }
   return resolveSubject(title, subjects);
 }
+
+/**
+ * Selects template subjects not yet present by id or subject code (case-insensitive).
+ */
+export function selectNewTemplateSubjects(
+  existing: Subject[],
+  template: Subject[],
+  onlyIds?: string[],
+): { toAdd: Subject[]; skippedSubjects: number } {
+  const allowSet =
+    Array.isArray(onlyIds) && onlyIds.length > 0 ? new Set(onlyIds) : null;
+  const existingIds = new Set(existing.map((s) => s.id));
+  const existingCodes = new Set(existing.map((s) => (s.code ?? '').toUpperCase()));
+  const toAdd: Subject[] = [];
+  let skippedSubjects = 0;
+
+  for (const subj of template) {
+    if (allowSet && !allowSet.has(subj.id)) continue;
+    const code = (subj.code ?? '').toUpperCase();
+    if (existingIds.has(subj.id) || existingCodes.has(code)) {
+      skippedSubjects += 1;
+      continue;
+    }
+    existingIds.add(subj.id);
+    existingCodes.add(code);
+    toAdd.push(subj);
+  }
+
+  return { toAdd, skippedSubjects };
+}
+
+export function mergeSubjectTemplate(
+  existing: Subject[],
+  template: Subject[],
+  onlyIds?: string[],
+): {
+  addedSubjects: number;
+  skippedSubjects: number;
+  addedIds: string[];
+} {
+  const { toAdd, skippedSubjects } = selectNewTemplateSubjects(existing, template, onlyIds);
+  const addedIds: string[] = [];
+
+  for (const subj of toAdd) {
+    const clone = structuredClone(subj);
+    clone.order = existing.length + 1;
+    existing.push(clone);
+    addedIds.push(clone.id);
+  }
+
+  return { addedSubjects: addedIds.length, skippedSubjects, addedIds };
+}

@@ -7,6 +7,7 @@ import {
   applyFsrsRevisionReview,
   blockMatchesRevisionRow,
   buildInterleavedDrill,
+  buildRevisionCsv,
   createRevisionRow,
   enrichRevisionRow,
   intervalForStage,
@@ -14,7 +15,6 @@ import {
 } from '../services/spacedRepetition.js';
 import { clampDesiredRetention } from '../services/fsrs.js';
 import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '../services/scheduler.js';
-import { csvCell, sanitizeSpreadsheetCell } from '../services/csv.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 
@@ -404,45 +404,13 @@ revisionRouter.get('/export-csv', (req, res) => {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
   const isTsv = req.query.format === 'tsv';
-  const sep = isTsv ? '\t' : ',';
   const ext = isTsv ? 'tsv' : 'csv';
-  const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
-
-  const header = [
-    'Subject',
-    'Chapter',
-    'Days Since Revision',
-    'Stage',
-    'Interval (Days)',
-    'Confidence',
-    'Next Due Date',
-    'Due Now',
-    'Action Method',
-  ];
-
-  const lines = [
-    header.map((h) => (isTsv ? h : csvCell(h))).join(sep),
-    ...rows.map((r) =>
-      [
-        r.subjectName,
-        r.chapterTitle,
-        r.daysSinceRevision,
-        `S${r.stageIndex + 1}`,
-        r.intervalDays,
-        r.confidence,
-        r.nextDueDate,
-        r.isDue ? 'YES' : 'NO',
-        r.actionMethod,
-      ]
-        .map((val) => (isTsv ? sanitizeSpreadsheetCell(val).replace(/[\t\r\n]+/g, ' ') : csvCell(val)))
-        .join(sep),
-    ),
-  ];
+  const content = buildRevisionCsv(db.revisions, today, db.settings.srDesiredRetention, isTsv);
 
   res.setHeader(
     'Content-Type',
     isTsv ? 'text/tab-separated-values; charset=utf-8' : 'text/csv; charset=utf-8',
   );
   res.setHeader('Content-Disposition', `attachment; filename="gate-revision-${today}.${ext}"`);
-  res.send(lines.join('\n'));
+  res.send(content);
 });

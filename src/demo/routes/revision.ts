@@ -5,54 +5,17 @@ import {
   applyFsrsRevisionReview,
   blockMatchesRevisionRow,
   buildInterleavedDrill,
+  buildRevisionCsv,
   createRevisionRow,
   enrichRevisionRow,
   intervalForStage,
   sortRevisionsByUrgency,
 } from '@shared/services/spacedRepetition';
 import { clampDesiredRetention } from '@shared/services/fsrs';
-import { csvCell, sanitizeSpreadsheetCell } from '@shared/services/csv';
 import { addDays } from '@shared/services/dateUtils';
 import { randomUUID } from '../cryptoShim';
 import { getDemoDatabase, getDemoTodayLocal, mutateDemoDatabase } from '../demoStore';
 import { DemoHttpError, type DemoRouteContext, matchPath, NOT_HANDLED } from './shared';
-
-function buildRevisionCsv(isTsv = false): string {
-  const db = getDemoDatabase();
-  const today = getDemoTodayLocal(db.settings.timezoneOffset);
-  const sep = isTsv ? '\t' : ',';
-  const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
-  const header = [
-    'Subject',
-    'Chapter',
-    'Days Since Revision',
-    'Stage',
-    'Interval (Days)',
-    'Confidence',
-    'Next Due Date',
-    'Due Now',
-    'Action Method',
-  ];
-  const lines = [
-    header.map((h) => (isTsv ? h : csvCell(h))).join(sep),
-    ...rows.map((r) =>
-      [
-        r.subjectName,
-        r.chapterTitle,
-        r.daysSinceRevision,
-        `S${r.stageIndex + 1}`,
-        r.intervalDays,
-        r.confidence,
-        r.nextDueDate,
-        r.isDue ? 'YES' : 'NO',
-        r.actionMethod,
-      ]
-        .map((val) => (isTsv ? sanitizeSpreadsheetCell(val).replace(/[\t\r\n]+/g, ' ') : csvCell(val)))
-        .join(sep),
-    ),
-  ];
-  return lines.join('\n');
-}
 
 export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteContext): unknown {
   if (method === 'GET' && pathname === '/revision') {
@@ -69,7 +32,9 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
     return { today, totalQuestions: items.reduce((a, x) => a + x.questionQuota, 0), items };
   }
   if (method === 'GET' && pathname === '/revision/export-csv') {
-    return buildRevisionCsv(query.get('format') === 'tsv');
+    const db = getDemoDatabase();
+    const today = getDemoTodayLocal(db.settings.timezoneOffset);
+    return buildRevisionCsv(db.revisions, today, db.settings.srDesiredRetention, query.get('format') === 'tsv');
   }
   if (method === 'POST' && pathname === '/revision') {
     return mutateDemoDatabase((db) => {
@@ -278,15 +243,9 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
         row.lastRevisedDate = b.lastRevisedDate;
         recalcDue = true;
       }
-      if (typeof b.stageIndex === 'number') {
-        row.stageIndex = Math.max(0, Math.min(7, Math.round(b.stageIndex)));
-        row.intervalDays = intervalForStage(row.stageIndex);
-        recalcDue = true;
-      }
       if (recalcDue) {
         row.nextDueDate = addDays(row.lastRevisedDate, Math.max(1, row.intervalDays || intervalForStage(row.stageIndex)));
       }
-      if (Array.isArray(b.history)) row.history = b.history as typeof row.history;
       return {
         row: enrichRevisionRow(row, today, db.settings.srDesiredRetention),
         rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention),

@@ -186,24 +186,33 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
                 </button>
               );
             })}
-            <button
-              type="button"
-              data-kbd-grade="high"
-              className="btn-pop tabular-nums"
-              disabled={isBusy}
-              onClick={() => onReview(nextDueRow, 'high')}
-              title={gradeTooltip(nextDueRow, highOpt)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              {pendingReview?.id === nextDueRow.id &&
-              pendingReview.confidence === 'high' ? (
-                'Saving…'
-              ) : (
-                highPreviewDays !== undefined
-                  ? `Mark High (Good) · ${highPreviewDays}d`
-                  : 'Mark High (Good)'
-              )}
-            </button>
+            {(() => {
+              const isHighSelected = nextDueRow.confidence === 'high';
+              const isHighPending =
+                pendingReview?.id === nextDueRow.id &&
+                pendingReview.confidence === 'high';
+              return (
+                <button
+                  type="button"
+                  data-kbd-grade="high"
+                  className={`btn-pop tabular-nums${isHighSelected ? ' is-selected' : ''}`}
+                  aria-pressed={isHighSelected}
+                  disabled={isBusy}
+                  onClick={() => onReview(nextDueRow, 'high')}
+                  title={gradeTooltip(nextDueRow, highOpt)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  {isHighSelected && !isHighPending && <Check size={10} />}
+                  {isHighPending ? (
+                    'Saving…'
+                  ) : (
+                    highPreviewDays !== undefined
+                      ? `Mark High (Good) · ${highPreviewDays}d`
+                      : 'Mark High (Good)'
+                  )}
+                </button>
+              );
+            })()}
           </div>
         </div>
       </div>

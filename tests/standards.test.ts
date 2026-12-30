@@ -104,3 +104,40 @@ test('package.json and package-lock.json versions stay in sync', () => {
     'package-lock.json packages[""].version must match package.json',
   );
 });
+
+test('revision UI contracts and installer SHA-256 verification stay intact', () => {
+  const revView = fs.readFileSync(path.join(ROOT, 'src/components/RevisionView.tsx'), 'utf8');
+  const revDetails = fs.readFileSync(
+    path.join(ROOT, 'src/components/revision/RevisionRowDetails.tsx'),
+    'utf8',
+  );
+  const activeCard = fs.readFileSync(
+    path.join(ROOT, 'src/components/revision/ActiveRevisionCard.tsx'),
+    'utf8',
+  );
+  const installer = fs.readFileSync(path.join(ROOT, 'scripts/install.ps1'), 'utf8');
+
+  // Batch grade must send `date`, matching POST /revision/:id/review.
+  const batchBlock = /const handleBatchGrade[\s\S]*?catch \(err\)/.exec(revView)?.[0] ?? '';
+  assert.ok(batchBlock.includes('date: effectiveToday'), 'handleBatchGrade must send date: effectiveToday');
+  assert.ok(!batchBlock.includes('reviewDate:'), 'handleBatchGrade must not send unused reviewDate key');
+
+  // Expanded details colSpan must match the <thead> <th> count.
+  const thead = /<thead>([\s\S]*?)<\/thead>/.exec(revView)?.[1] ?? '';
+  const thCount = (thead.match(/<th\b/g) ?? []).length;
+  const colSpanMatch = /colSpan=\{(\d+)\}/.exec(revDetails);
+  assert.ok(colSpanMatch, 'RevisionRowDetails must declare numeric colSpan');
+  assert.equal(Number(colSpanMatch[1]), thCount, 'RevisionRowDetails colSpan must match RevisionView columns');
+
+  // ActiveRevisionCard High button must also reflect saved high confidence.
+  assert.ok(
+    activeCard.includes("const isHighSelected = nextDueRow.confidence === 'high';"),
+    'ActiveRevisionCard must highlight previous high confidence',
+  );
+
+  // Portable installer must verify SHA-256 before Expand-Archive.
+  const hashIdx = installer.indexOf('Get-FileHash');
+  const expandIdx = installer.indexOf('Expand-Archive');
+  assert.ok(hashIdx > -1 && expandIdx > hashIdx, 'install.ps1 must verify SHA-256 before Expand-Archive');
+  assert.ok(installer.includes('sha256:'), 'install.ps1 must enforce sha256:<hex> digest format');
+});

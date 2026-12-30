@@ -76,7 +76,7 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
   if (method === 'POST' && pathname === '/timetable/recalculate') {
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const futurePlans = recalculateFutureOnly(db, today, 14);
+      const futurePlans = recalculateFutureOnly(db, today, 13);
       const todayPlan = db.timetable[today];
       return { today, frozenToday: todayPlan?.frozen ?? false, currentPaceFactor: db.meta.currentPaceFactor, todayPlan, futurePlans };
     });
@@ -90,7 +90,10 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
 
   let params = matchPath('/timetable/days/:date/reopen', pathname);
   if (params && method === 'POST') {
-    return mutateDemoDatabase((db) => reopenDay(db, params!.date));
+    return mutateDemoDatabase((db) => {
+      const today = getDemoTodayLocal(db.settings.timezoneOffset);
+      return reopenDay(db, params!.date, 14, today);
+    });
   }
 
   params = matchPath('/timetable/days/:date/blocks', pathname);
@@ -98,6 +101,7 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const res = addManualBlockToDate(db, params!.date, b as unknown as Parameters<typeof addManualBlockToDate>[2]);
+      recalculateFutureOnly(db, today, 13);
       return {
         ...res,
         today,

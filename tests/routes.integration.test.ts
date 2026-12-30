@@ -60,6 +60,18 @@ describe('HTTP routes & store security/integrity integration', () => {
   });
 
   it('scopes CORS and Private Network Access headers strictly by origin, route, and method', async () => {
+    const localPreflight = await req('/api/sync/preview/gategrind', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://127.0.0.1:3001',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Private-Network': 'true',
+      },
+    });
+    assert.equal(localPreflight.status, 204);
+    assert.equal(localPreflight.headers.get('access-control-allow-private-network'), 'true');
+
+    // Legacy GATE Grind cross-origin sync ingress MUST be blocked (403)
     const ggPreflight = await req('/api/sync/preview/gategrind', {
       method: 'OPTIONS',
       headers: {
@@ -68,8 +80,7 @@ describe('HTTP routes & store security/integrity integration', () => {
         'Access-Control-Request-Private-Network': 'true',
       },
     });
-    assert.equal(ggPreflight.status, 204);
-    assert.equal(ggPreflight.headers.get('access-control-allow-private-network'), 'true');
+    assert.equal(ggPreflight.status, 403);
 
     // GATE Grind origin MUST be blocked on sensitive endpoints
     for (const blockedPath of [
@@ -259,7 +270,7 @@ describe('HTTP routes & store security/integrity integration', () => {
 
     const preview = await req('/api/sync/preview/gategrind', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://thegategrind.online' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     assert.equal(preview.status, 200);
@@ -893,13 +904,13 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(storedLec.completed, false);
     assert.equal(storedLec.actualMinutes, undefined);
 
-    // Auto-apply GATE Grind API sync creates a rollback backup and records its filename
+    // preview/gategrind stays preview-only even if autoApplyGateGrindApi is true; explicit apply creates rollback backup
     await req('/api/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ autoApplyGateGrindApi: true }),
     });
-    const previewAuto = await req('/api/sync/preview/gategrind', {
+    const previewOnly = await req('/api/sync/preview/gategrind', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -913,12 +924,20 @@ describe('HTTP routes & store security/integrity integration', () => {
         tests: [],
       }),
     });
-    assert.equal(previewAuto.status, 200);
-    assert.equal((previewAuto.json() as { autoApplied?: boolean }).autoApplied, true);
+    assert.equal(previewOnly.status, 200);
+    assert.equal((previewOnly.json() as { autoApplied?: boolean }).autoApplied, undefined);
+    const previewId = (previewOnly.json() as { previewId: string }).previewId;
+    const applyRes = await req('/api/sync/apply/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ previewId }),
+    });
+    assert.equal(applyRes.status, 200);
     const audit = (await req('/api/sync/audit')).json() as {
-      entries: Array<{ snapshotBackupFilename?: string }>;
+      entries: Array<{ snapshotBackupFilename?: string; ingress?: string }>;
     };
-    assert.ok(audit.entries[0]?.snapshotBackupFilename, 'Expected auto-apply audit entry to include rollback backup');
+    assert.ok(audit.entries[0]?.snapshotBackupFilename, 'Expected sync apply audit entry to include rollback backup');
+    assert.equal(audit.entries[0]?.ingress, 'manual-apply');
 
     // Restoring a backup without a timetable persists the initialized today plan to disk
     const restoreRes = await req('/api/sync/restore', {
@@ -1052,7 +1071,7 @@ describe('HTTP routes & store security/integrity integration', () => {
   });
 
   it('round-2 audit fixes: no-op auto-apply skip, partial backup validation, pyq date, dpp delete, revision restore, analysis routes', async () => {
-      // No-op auto-apply GATE Grind sync does not churn backups or audit entries
+      // preview/gategrind never auto-applies or churns backups/audit entries even if autoApplyGateGrindApi=true
       await req('/api/settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -1068,22 +1087,23 @@ describe('HTTP routes & store security/integrity integration', () => {
         lists: [],
         tests: [],
       };
-      const firstApply = await req('/api/sync/preview/gategrind', {
+      const firstPreview = await req('/api/sync/preview/gategrind', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ggBody),
       });
-      assert.equal(firstApply.status, 200);
+      assert.equal(firstPreview.status, 200);
+      assert.equal((firstPreview.json() as { autoApplied?: boolean }).autoApplied, undefined);
       const backupsBefore = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
       const auditBefore = ((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length;
 
-      const secondApply = await req('/api/sync/preview/gategrind', {
+      const secondPreview = await req('/api/sync/preview/gategrind', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...ggBody, capturedAt: '2026-12-26T00:00:00.000Z' }),
       });
-      assert.equal(secondApply.status, 200);
-      assert.equal((secondApply.json() as { unchanged?: boolean }).unchanged, true);
+      assert.equal(secondPreview.status, 200);
+      assert.equal((secondPreview.json() as { autoApplied?: boolean }).autoApplied, undefined);
       assert.equal(((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length, backupsBefore);
       assert.equal(((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length, auditBefore);
 

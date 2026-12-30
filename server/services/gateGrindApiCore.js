@@ -106,6 +106,7 @@ export async function gateGrindApiCore(env) {
     api('/users/me/activity'),
     api('/subjects'),
     api('/aptitude/attempts'),
+    optional(api('/aptitude/daily'), null),
     api('/lists'),
     api('/checkpoints/me'),
     optional(api('/exams'), []),
@@ -115,9 +116,10 @@ export async function gateGrindApiCore(env) {
   const activity = coreResults[2];
   const allSubjectsRaw = coreResults[3];
   const aptAttempts = coreResults[4];
-  const listsRaw = coreResults[5];
-  const checkpointsRaw = coreResults[6];
-  const examsRaw = coreResults[7];
+  const dailyRaw = coreResults[5];
+  const listsRaw = coreResults[6];
+  const checkpointsRaw = coreResults[7];
+  const examsRaw = coreResults[8];
 
   // Page through all question attempts (server paginates Spring-style responses).
   const attemptRows = [];
@@ -342,57 +344,13 @@ export async function gateGrindApiCore(env) {
     throw new Error('GATE Grind returned no syllabus subjects for your target papers.');
   }
 
-  // Collect question IDs that appeared inside APTITUDE_DAILY tests so Daily Aptitude
-  // quiz attempts are excluded from AE/General Aptitude PYQ counts while regular Aptitude
-  // syllabus topics stay synced.
-  const dailyAptitudeQuestionIds = new Set();
-  testRows.forEach(function (row) {
-    if (!row || String(row.kind || '').toUpperCase() !== 'APTITUDE_DAILY') return;
-    let statsObj = null;
-    if (row.statistics && typeof row.statistics === 'object' && !Array.isArray(row.statistics)) {
-      statsObj = row.statistics;
-    } else if (typeof row.statistics === 'string' && row.statistics.trim()) {
-      try {
-        const parsedStats = JSON.parse(row.statistics);
-        if (parsedStats && typeof parsedStats === 'object' && !Array.isArray(parsedStats)) {
-          statsObj = parsedStats;
-        }
-      } catch (_) {
-        statsObj = null;
-      }
-    }
-    const rawQs = arr(
-      row.questions ||
-        row.questionDetails ||
-        row.question_results ||
-        row.attempts ||
-        (statsObj && statsObj.questions),
-    );
-    rawQs.forEach(function (q) {
-      if (!q || typeof q !== 'object') return;
-      const rawId =
-        q.questionId !== undefined && q.questionId !== null
-          ? q.questionId
-          : q.question_id !== undefined && q.question_id !== null
-            ? q.question_id
-            : q.id !== undefined && q.id !== null
-              ? q.id
-              : q.ref;
-      if (rawId !== undefined && rawId !== null && String(rawId).trim()) {
-        dailyAptitudeQuestionIds.add(String(rawId).trim());
-      }
-    });
-  });
-
-  // Latest attempt per question -> unique practised questions and latest correctness.
+  // Latest attempt per question -> unique practised questions and latest correctness
+  // (includes Daily Aptitude attempts to match thegategrind.online totals).
   const latestByQuestion = new Map();
   attemptRows.forEach(function (attempt) {
     if (!attempt || attempt.questionId === undefined || attempt.questionId === null) return;
-    const rawMeta = String(attempt.kind || attempt.mode || attempt.source || '');
-    if (/daily/i.test(rawMeta)) return;
     const qid = String(attempt.questionId).trim();
     if (!qid) return;
-    if (dailyAptitudeQuestionIds.has(qid)) return;
     const timestamp = Date.parse(String(attempt.attemptedAt || '')) || 0;
     const prev = latestByQuestion.get(qid);
     if (!prev || timestamp >= prev.timestamp) {
@@ -464,12 +422,8 @@ export async function gateGrindApiCore(env) {
     return item;
   });
 
-  // Aptitude topic breakdown (Daily Aptitude attempts excluded; regular topics kept).
+  // Aptitude topic breakdown (dailyCompleted is computed after testRows is fetched).
   const aptAttemptsList = arr(aptAttempts && aptAttempts.attempts);
-  const nonDailyAptAttempts = aptAttemptsList.filter(function (attempt) {
-    return !(attempt && /daily/i.test(String(attempt.kind || '')));
-  });
-  const dailyAptAttemptCount = aptAttemptsList.length - nonDailyAptAttempts.length;
   const aptTopics = arr(aptAttempts && aptAttempts.topics).map(function (topic) {
     const answered = Number(topic && topic.answered) || 0;
     const correct = Number(topic && topic.correct) || 0;
@@ -485,9 +439,7 @@ export async function gateGrindApiCore(env) {
   });
 
   const aptitudeTotal = toFiniteNumberOrUndefined(aptAttempts && aptAttempts.total);
-  const timedTestsTaken = aptitudeTotal !== undefined
-    ? Math.max(0, aptitudeTotal - dailyAptAttemptCount)
-    : nonDailyAptAttempts.length;
+  const timedTestsTaken = aptitudeTotal !== undefined ? aptitudeTotal : aptAttemptsList.length;
 
   // Saved lists.
   const lists = arr(listsRaw)
@@ -572,7 +524,6 @@ export async function gateGrindApiCore(env) {
   testRows.forEach(function (row) {
     if (!row || !row.kind) return;
     const rawKind = String(row.kind);
-    if (rawKind.toUpperCase() === 'APTITUDE_DAILY') return;
     const kind = kindMap[rawKind] || 'subject_test';
     const testId = row.test_id !== undefined && row.test_id !== null ? String(row.test_id) : '';
     const createdDateHint = row.created_at ? String(row.created_at).slice(0, 10) : undefined;
@@ -733,8 +684,63 @@ export async function gateGrindApiCore(env) {
 
   mockFallbackTests.forEach(addTest);
 
-  // Daily Aptitude is intentionally excluded from sync totals, tests, and daily counters.
-  const dailyCompleted = false;
+  // Detect today's Daily Aptitude completion even if /api/aptitude/daily fails or omits fields.
+  const nowDate = new Date();
+  const localToday =
+    nowDate.getFullYear() +
+    '-' +
+    String(nowDate.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(nowDate.getDate()).padStart(2, '0');
+  const todayDate =
+    dailyRaw && dailyRaw.date ? String(dailyRaw.date).slice(0, 10) : localToday;
+  function matchesDate(rawValue, targetYmd) {
+    if (!rawValue || !targetYmd) return false;
+    const str = String(rawValue).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str === targetYmd;
+    const ms = Date.parse(str);
+    if (!Number.isFinite(ms)) return false;
+    const dt = new Date(ms);
+    const localYmd =
+      dt.getFullYear() +
+      '-' +
+      String(dt.getMonth() + 1).padStart(2, '0') +
+      '-' +
+      String(dt.getDate()).padStart(2, '0');
+    return localYmd === targetYmd || str.slice(0, 10) === targetYmd;
+  }
+  const todayObj = dailyRaw && dailyRaw.today;
+  const dailyCompleted = Boolean(
+    (todayObj &&
+      typeof todayObj === 'object' &&
+      (todayObj.done === true ||
+        todayObj.completed === true ||
+        todayObj.attempted === true ||
+        typeof todayObj.score === 'number' ||
+        todayObj.id !== undefined ||
+        todayObj.attemptId !== undefined)) ||
+      arr(dailyRaw && dailyRaw.week).some(function (day) {
+        return (
+          day &&
+          (day.done === true || day.completed === true) &&
+          matchesDate(day.date, todayDate)
+        );
+      }) ||
+      aptAttemptsList.some(function (attempt) {
+        if (!attempt || !/daily/i.test(String(attempt.kind || ''))) return false;
+        return matchesDate(
+          attempt.date || attempt.attemptedAt || attempt.createdAt || attempt.created_at,
+          todayDate,
+        );
+      }) ||
+      testRows.some(function (row) {
+        if (!row || String(row.kind || '').toUpperCase() !== 'APTITUDE_DAILY') return false;
+        return (
+          matchesDate(row.test_id, todayDate) ||
+          matchesDate(row.created_at || row.createdAt || row.date, todayDate)
+        );
+      }),
+  );
 
   const accuracyValue = toFiniteNumberOrUndefined(stats && stats.accuracyPercent);
   const totalAttemptsValue = toFiniteNumberOrUndefined(stats && stats.totalAttempts);
@@ -781,6 +787,7 @@ export async function gateGrindApiCore(env) {
       '/api/syllabus',
       '/api/checkpoints/me',
       '/api/aptitude/attempts',
+      '/api/aptitude/daily',
       '/api/lists',
       '/api/users/me/statistics/tests',
       '/api/mocks',

@@ -11,6 +11,7 @@ import type {
   Subject,
   SyncApplyRequest,
   SyncApplyResult,
+  SyncAuditEntry,
   SyncDiffItem,
   SyncPreviewResult,
 } from '../types.js';
@@ -34,7 +35,7 @@ function clampAccuracyPct(value: number | undefined): number | undefined {
 
 function filterApplicableTests(tests: GateGrindTestAttempt[] | undefined): GateGrindTestAttempt[] {
   if (!Array.isArray(tests)) return [];
-  return tests.filter((t) => Boolean(t.title && t.title.trim()) && t.kind !== 'aptitude_daily');
+  return tests.filter((t) => Boolean(t.title && t.title.trim()));
 }
 
 function slugifyListId(name: string): string {
@@ -508,7 +509,10 @@ export function applyGateGrindSync(
   db: AppDatabase,
   payload: GateGrindSyncPayload,
   today: string,
-  opts?: Pick<SyncApplyRequest, 'overwritePyqSolved'>,
+  opts?: Pick<SyncApplyRequest, 'overwritePyqSolved'> & {
+    ingress?: SyncAuditEntry['ingress'];
+    autoApplied?: boolean;
+  },
 ): SyncApplyResult {
   const counts = { added: 0, updated: 0, kept: 0 };
   const nowIso = new Date().toISOString();
@@ -772,7 +776,9 @@ export function applyGateGrindSync(
     id: `aud-${randomUUID().slice(0, 8)}`,
     at: nowIso,
     source: 'gategrind',
+    ...(opts?.ingress ? { ingress: opts.ingress } : {}),
     apiMode,
+    ...(opts?.autoApplied !== undefined ? { autoApplied: opts.autoApplied } : {}),
     added: counts.added,
     updated: counts.updated,
     kept: counts.kept,

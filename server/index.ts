@@ -88,38 +88,13 @@ const LOCAL_APP_ORIGINS = new Set([
   `http://127.0.0.1:${PORT}`,
 ]);
 
-function isGateGrindOrigin(origin: string): boolean {
-  try {
-    const parsed = new URL(origin);
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    return host === 'thegategrind.online' || host === 'www.thegategrind.online';
-  } catch {
-    return false;
-  }
-}
-
-function normalizePath(rawPath: string): string {
-  const clean = rawPath.split('?')[0];
-  return clean.length > 1 && clean.endsWith('/') ? clean.slice(0, -1) : clean;
-}
-
 export function isAllowedOrigin(
   origin: string | undefined,
-  reqPath = '/',
-  method = 'GET',
+  _reqPath = '/',
+  _method = 'GET',
 ): boolean {
   if (!origin) return true; // non-browser / same-origin curl / server-side requests
   if (LOCAL_APP_ORIGINS.has(origin)) return true;
-
-  const pathKey = normalizePath(reqPath);
-  const effectiveMethod = method.toUpperCase();
-
-  // Only permit signed-in GATE Grind tabs (root or subdomain) to POST normalized previews.
-  if (isGateGrindOrigin(origin)) {
-    return pathKey === '/api/sync/preview/gategrind' && effectiveMethod === 'POST';
-  }
-
   return false;
 }
 

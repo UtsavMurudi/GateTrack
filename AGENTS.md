@@ -12,6 +12,7 @@
 - **Review rules:** Read `CODING_STANDARDS.md` during review.
 - **Release notes & screenshots:** When curating a new GitHub Release, capture Demo Workspace screenshots (isolated via `GCC_DATA_DIR`, never personal `server/data/db.json`) for new or updated visual features, upload them as release assets (`gh release upload <tag> <files> --clobber`), and embed them in the release notes wherever available.
 - **Portable release SHA-256 integrity:** `scripts/apply-update.mjs` fails closed unless the portable zip asset carries a valid `sha256:<64-hex>` digest. Every release must publish the companion `.sha256` file and pass the post-publish digest check in `.github/workflows/release.yml` (never weaken `verifyFileSha256` to accept missing digests).
+- **Signed release tags:** Cut new release tags as signed annotated tags (`git tag -s vX.Y.Z -m "..."`, or `git tag -a` with `tag.gpgsign=true`) so GitHub shows the `Verified` badge on the release.
 - **PowerShell 5.1 shell:** Use `;` instead of `&&`/`||`, use `git ls-files` to list source files without hitting runtime backups, and pipe `Get-ChildItem -Recurse -File` into `Select-String` instead of `"src\**\*"`.
 
 ## Git workflow

@@ -130,6 +130,7 @@ export const App: React.FC = () => {
   const [railOpen, setRailOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => readSidebarCollapsed());
   const [focusRequestBlockId, setFocusRequestBlockId] = useState<string | null>(null);
+  const [openWrappedSignal, setOpenWrappedSignal] = useState(0);
 
   const setActiveTab = useCallback((next: NavKey) => {
     setActiveTabState(next);
@@ -558,6 +559,25 @@ export const App: React.FC = () => {
     [pendingPreviews, notify, fetchPendingPreviews],
   );
 
+  const handleShareApp = useCallback(async () => {
+    const url = 'https://gatetrack.pages.dev/';
+    const text = 'GateTrack — free, no-login GATE study planner (adaptive timetable, FSRS-6 revision, Study Clock & GATE Wrapped).';
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'GateTrack', text, url });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      notify('Copied gatetrack.pages.dev — share it with a study buddy.', 'olive');
+    } catch {
+      notify('Share link: https://gatetrack.pages.dev/', 'cobalt');
+    }
+  }, [notify]);
+
   const openGateGrindSync = useCallback(() => {
     setActiveTab('settings');
     notify('Configure your GATE Grind access key (pyq_...) under Direct Sync.', 'cobalt');
@@ -621,6 +641,7 @@ export const App: React.FC = () => {
             return next;
           });
         }}
+        onShareApp={() => void handleShareApp()}
       />
 
       {/* MAIN INSTRUMENT BAY */}
@@ -722,6 +743,10 @@ export const App: React.FC = () => {
                 onSeedTemplate={handleSeedTemplate}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
                 onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
+                onOpenWrapped={() => {
+                  setOpenWrappedSignal((n) => n + 1);
+                  setActiveTab('reports');
+                }}
                 onDismissChecklist={handleDismissChecklist}
                 busyAction={busyAction}
               />
@@ -842,6 +867,7 @@ export const App: React.FC = () => {
               <ReportsView
                 today={data.today}
                 timezoneOffset={data.settings.timezoneOffset}
+                openWrappedSignal={openWrappedSignal}
                 onNotify={notify}
               />
             )}

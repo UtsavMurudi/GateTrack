@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ConnectionStatus } from '@/utils/api';
 import { ActionButton, PanelFrame, StatusDot } from '@/components/ui';
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen, Share2 } from 'lucide-react';
 
 export interface NavItemConfig<K extends string = string> {
   key: K;
@@ -28,6 +28,7 @@ export interface AppSidebarProps<K extends string> {
   onSelectTab: (tab: K) => void;
   onSetRailOpen: (open: boolean) => void;
   onToggleRailCollapsed: () => void;
+  onShareApp?: () => void;
 }
 
 export function AppSidebar<K extends string>({
@@ -47,6 +48,7 @@ export function AppSidebar<K extends string>({
   onSelectTab,
   onSetRailOpen,
   onToggleRailCollapsed,
+  onShareApp,
 }: AppSidebarProps<K>) {
   const connTone = connection === 'online' ? 'olive' : connection === 'offline' ? 'amber' : 'cobalt';
   const connLabel = connection === 'online' ? 'Online' : connection === 'offline' ? 'Offline' : 'Link…';
@@ -243,7 +245,7 @@ export function AppSidebar<K extends string>({
               <div className="text-dim" style={{ fontSize: '11px' }}>
                 Whole-block adaptive scheduler
               </div>
-              <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '4px' }}>
+              <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '4px', alignItems: 'center' }}>
                 <span className="badge badge-neutral">
                   <StatusDot color={connTone} pulse={connection === 'offline'} />
                   {connLabel}
@@ -253,6 +255,19 @@ export function AppSidebar<K extends string>({
                     <StatusDot color="amber" />
                     Demo Workspace
                   </span>
+                )}
+                {onShareApp && (
+                  <button
+                    type="button"
+                    className="badge badge-neutral"
+                    onClick={onShareApp}
+                    aria-label="Share GateTrack link"
+                    title="Share gatetrack.pages.dev"
+                    style={{ cursor: 'pointer', gap: '4px' }}
+                  >
+                    <Share2 size={11} aria-hidden="true" />
+                    Share
+                  </button>
                 )}
               </div>
             </div>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { GateGrindDirectStatus } from '@shared/types';
-import { api } from '@/utils/api';
+import { ApiError, api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { formatGateGrindSyncMessage, pullGateGrind } from '@/utils/gategrind';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
@@ -113,6 +113,9 @@ export const GateGrindSyncCard: React.FC<GateGrindSyncCardProps> = ({
       await Promise.all([onRefresh(), onDataChanged(), loadSyncState()]);
       onNotify(formatGateGrindSyncMessage(res.counts, res.warnings), 'olive');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 408) {
+        await Promise.all([onRefresh(), onDataChanged(), loadSyncState()]);
+      }
       onNotify(err instanceof Error ? err.message : 'GATE Grind sync failed.', 'red');
     } finally {
       setBusy(null);

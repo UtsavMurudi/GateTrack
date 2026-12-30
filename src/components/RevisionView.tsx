@@ -113,29 +113,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       return next;
     });
   };
-
-  const handleBatchGrade = async (level: ConfidenceLevel) => {
-    const ids = Array.from(selectedIds).filter((id) => rows.some((r) => r.id === id));
-    if (ids.length === 0 || batchBusy) return;
-    setBatchBusy(true);
-    let graded = 0;
-    try {
-      for (const id of ids) {
-        await api.post(`/revision/${id}/review`, {
-          confidence: level,
-          date: effectiveToday,
-        });
-        graded += 1;
-      }
-      setSelectedIds(new Set());
-      await onRefresh();
-      onNotify(`Batch-graded ${graded} chapter${graded === 1 ? '' : 's'} as ${confidenceLabel(level)}.`, 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Batch review failed.', 'red');
-    } finally {
-      setBatchBusy(false);
-    }
-  };
   const [interleaved, setInterleaved] = useState<Array<{ subjectCode: string; chapterTitle: string; questionQuota: number; reason: string }> | null>(null);
 
   const loadInterleaved = async () => {
@@ -347,6 +324,58 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   const tableRows = hideActiveFromTable
     ? filteredRows.filter((r) => r.id !== nextDueRow!.id)
     : filteredRows;
+  const visibleSelectedIds = useMemo(
+    () => tableRows.filter((r) => selectedIds.has(r.id)).map((r) => r.id),
+    [tableRows, selectedIds],
+  );
+
+  const handleBatchGrade = async (level: ConfidenceLevel) => {
+    const ids = visibleSelectedIds.filter((id) => !inFlightRowsRef.current.has(id));
+    if (ids.length === 0 || batchBusy) return;
+    setBatchBusy(true);
+    for (const id of ids) inFlightRowsRef.current.add(id);
+    setBusyRowIds(new Set(inFlightRowsRef.current));
+    const succeeded: string[] = [];
+    try {
+      for (const id of ids) {
+        await api.post(`/revision/${id}/review`, {
+          confidence: level,
+          date: effectiveToday,
+        });
+        succeeded.push(id);
+      }
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of succeeded) next.delete(id);
+        return next;
+      });
+      await onRefresh();
+      onNotify(
+        `Batch-graded ${succeeded.length} chapter${succeeded.length === 1 ? '' : 's'} as ${confidenceLabel(level)}.`,
+        'olive',
+      );
+    } catch (err) {
+      if (succeeded.length > 0) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of succeeded) next.delete(id);
+          return next;
+        });
+        await onRefresh();
+      }
+      const msg = err instanceof Error ? err.message : 'Batch review failed.';
+      onNotify(
+        succeeded.length > 0
+          ? `Graded ${succeeded.length} of ${ids.length} chapter(s) before error: ${msg}`
+          : msg,
+        'red',
+      );
+    } finally {
+      for (const id of ids) inFlightRowsRef.current.delete(id);
+      setBusyRowIds(new Set(inFlightRowsRef.current));
+      setBatchBusy(false);
+    }
+  };
   const showAddForm = addFormOpen || rows.length === 0;
   const nextUpcomingRow =
     !nextDueRow && rows.length > 0
@@ -428,6 +457,12 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
     if (!startRowBusy(row.id)) return;
     try {
       await api.delete(`/revision/${row.id}`);
+      setSelectedIds((prev) => {
+        if (!prev.has(row.id)) return prev;
+        const next = new Set(prev);
+        next.delete(row.id);
+        return next;
+      });
       await onRefresh();
       onNotify(`Removed "${row.chapterTitle}" from queue.`, 'amber', {
         durationMs: 6000,
@@ -783,7 +818,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   UP NEXT ({tableRows.length} OTHER{tableRows.length === 1 ? '' : 'S'} · ACTIVE CHAPTER ABOVE)
                 </div>
               )}
-              {selectedIds.size > 0 && (
+              {visibleSelectedIds.length > 0 && (
                 <div
                   className="flex-between flex-wrap gap-2"
                   role="region"
@@ -797,7 +832,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                   }}
                 >
                   <span className="font-mono-tech tabular-nums" style={{ fontSize: '12px', fontWeight: 700 }}>
-                    {selectedIds.size} selected
+                    {visibleSelectedIds.length} selected
                   </span>
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                     {CONF_OPTIONS.map((opt) => (
@@ -1087,12 +1122,12 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       </div>
 
       {/* Sticky mobile thumb-zone quick-grade bar (<= 640px) */}
-      {(selectedIds.size > 0 || nextDueRow) && (
+      {(visibleSelectedIds.length > 0 || nextDueRow) && (
         <div className="mobile-thumb-bar" role="region" aria-label="Quick revision actions">
-          {selectedIds.size > 0 ? (
+          {visibleSelectedIds.length > 0 ? (
             <>
               <span className="font-mono-tech tabular-nums" style={{ fontSize: '11px', fontWeight: 700 }}>
-                {selectedIds.size} sel
+                {visibleSelectedIds.length} sel
               </span>
               <div className="flex-row gap-1">
                 {CONF_OPTIONS.map((opt) => (

@@ -307,6 +307,7 @@
 }
 .modal-backdrop.is-closing {
   animation: modal-backdrop-in 140ms ease-in reverse forwards;
+  pointer-events: none;
 }
 .modal-dialog {
   width: 100%;

@@ -296,7 +296,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
             onChange={(e) => onNewDppSyllabusChange(e.target.value)}
           />
         </div>
-        <ActionButton type="submit" size="sm" variant="primary" disabled={!newDppTitle.trim() || Boolean(busyKeys?.has('dpp-add'))}>
+        <ActionButton type="submit" size="sm" variant="primary" disabled={!newDppTitle.trim() || Boolean(busyKeys?.has(`dpp-add:${subject.id}`))}>
           <Plus size={13} />
           Add DPP
         </ActionButton>

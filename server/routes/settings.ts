@@ -166,7 +166,10 @@ settingsRouter.patch('/', (req, res) => {
         horizonDays: 7 as const,
         includeSkipped: false,
       };
-      const ts = body.ticktickTaskSync;
+      const ts = body.ticktickTaskSync as Omit<typeof prev, 'projectId' | 'projectName'> & {
+        projectId?: string | null;
+        projectName?: string | null;
+      };
       const next = {
         ...prev,
         ...(typeof ts.enabled === 'boolean' ? { enabled: ts.enabled } : {}),

@@ -168,7 +168,15 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
               onChange={(e) => void handleRestoreFile(e)}
             />
             <div style={{ marginLeft: 'auto' }} className="flex-row gap-2 flex-wrap">
-              <ActionButton size="sm" variant="primary" onClick={() => void onLoadDemo()}>
+              <ActionButton
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  void onLoadDemo().finally(() => {
+                    void onDataChanged();
+                  });
+                }}
+              >
                 <Sparkles size={12} />
                 Load Demo Workspace
               </ActionButton>
@@ -393,6 +401,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
         onConfirm={async () => {
           setWipeConfirmOpen(false);
           await onWipeDemo();
+          await onDataChanged();
         }}
       />
     </>

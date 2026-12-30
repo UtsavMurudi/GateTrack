@@ -176,7 +176,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       return;
     }
     const exists = sortedSubjects.some((s) => s.id === selectedId);
-    if (!selectedId || !exists || (!userPickedSubjectRef.current && selectedId !== sortedSubjects[0].id)) {
+    if (!selectedId || !exists) {
       setSelectedId(sortedSubjects[0].id);
     }
   }, [sortedSubjects, selectedId]);
@@ -224,23 +224,30 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     setHourDrafts(next);
   }, [selectedId, planSectionsKey]);
 
+  const activeSubjectIdRef = React.useRef(selectedId);
+  activeSubjectIdRef.current = selectedId;
+
   const handleSaveSource = async (kindOverride?: SourceKind) => {
     if (!activeSubject) return;
+    const originSubjectId = activeSubject.id;
+    const originSubjectName = activeSubject.name;
     const nextKind = kindOverride ?? sourceDraft.kind;
     setBusy(true);
     try {
-      await api.patch(`/curriculum/subjects/${activeSubject.id}/source`, {
+      await api.patch(`/curriculum/subjects/${originSubjectId}/source`, {
         kind: nextKind,
         facultyName: sourceDraft.facultyName.trim(),
         programLabel: sourceDraft.programLabel.trim(),
         sourceUrl: sourceDraft.sourceUrl.trim(),
       });
-      setSourceDraft((prev) => ({ ...prev, kind: nextKind }));
+      if (activeSubjectIdRef.current === originSubjectId) {
+        setSourceDraft((prev) => ({ ...prev, kind: nextKind }));
+      }
       await onRefresh();
       onNotify(
         nextKind === 'khazana'
-          ? `Source set to Khazana for ${activeSubject.name}. Content is preserved.`
-          : `Source set to Current Batch for ${activeSubject.name}.`,
+          ? `Source set to Khazana for ${originSubjectName}. Content is preserved.`
+          : `Source set to Current Batch for ${originSubjectName}.`,
         nextKind === 'khazana' ? 'amber' : 'olive'
       );
     } catch (err) {
@@ -354,10 +361,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       onNotify('Estimated minutes must be at least 10.', 'red');
       return;
     }
+    const originSubjectId = activeSubject.id;
     const key = `dpp:${dpp.id}`;
     if (!startBusyKey(key)) return;
     try {
-      await api.patch(`/curriculum/subjects/${activeSubject.id}/dpps/${dpp.id}`, {
+      await api.patch(`/curriculum/subjects/${originSubjectId}/dpps/${dpp.id}`, {
         title: dppEditDraft.title.trim(),
         chapterTag: dppEditDraft.chapterTag.trim(),
         plannedDate: dppEditDraft.plannedDate,
@@ -369,7 +377,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             : Math.max(0, Math.round(Number(dppEditDraft.questionCount))),
         notes: dppEditDraft.notes,
       });
-      setEditingDppId(null);
+      if (activeSubjectIdRef.current === originSubjectId) {
+        setEditingDppId((prev) => (prev === dpp.id ? null : prev));
+      }
       await onRefresh();
       onNotify(`Updated DPP "${dppEditDraft.title.trim()}".`, 'olive');
     } catch (err) {
@@ -382,18 +392,21 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const handleAddPlannedTest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSubject || !newTestTitle.trim() || !newTestDate) return;
-    const key = 'test-add';
+    const originSubjectId = activeSubject.id;
+    const key = `test-add:${originSubjectId}`;
     if (!startBusyKey(key)) return;
     try {
-      await api.post(`/curriculum/subjects/${activeSubject.id}/planned-tests`, {
+      await api.post(`/curriculum/subjects/${originSubjectId}/planned-tests`, {
         title: newTestTitle.trim(),
         kind: newTestKind,
         plannedDate: newTestDate,
         syllabus: newTestSyllabus.trim(),
       });
-      setNewTestTitle('');
-      setNewTestDate('');
-      setNewTestSyllabus('');
+      if (activeSubjectIdRef.current === originSubjectId) {
+        setNewTestTitle('');
+        setNewTestDate('');
+        setNewTestSyllabus('');
+      }
       await onRefresh();
       onNotify('Planned test added.', 'olive');
     } catch (err) {
@@ -432,16 +445,19 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
 
   const handleSavePlannedTestEdit = async (test: PlannedTest) => {
     if (!activeSubject || !testEditDraft.title.trim() || !testEditDraft.plannedDate) return;
+    const originSubjectId = activeSubject.id;
     const key = `test:${test.id}`;
     if (!startBusyKey(key)) return;
     try {
-      await api.patch(`/curriculum/subjects/${activeSubject.id}/planned-tests/${test.id}`, {
+      await api.patch(`/curriculum/subjects/${originSubjectId}/planned-tests/${test.id}`, {
         title: testEditDraft.title.trim(),
         kind: testEditDraft.kind,
         plannedDate: testEditDraft.plannedDate,
         syllabus: testEditDraft.syllabus.trim(),
       });
-      setEditingTestId(null);
+      if (activeSubjectIdRef.current === originSubjectId) {
+        setEditingTestId((prev) => (prev === test.id ? null : prev));
+      }
       await onRefresh();
       onNotify('Planned test updated.', 'olive');
     } catch (err) {
@@ -599,10 +615,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const handleAddDpp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSubject || !newDppTitle.trim()) return;
-    const key = 'dpp-add';
+    const originSubjectId = activeSubject.id;
+    const key = `dpp-add:${originSubjectId}`;
     if (!startBusyKey(key)) return;
     try {
-      await api.post(`/curriculum/subjects/${activeSubject.id}/dpps`, {
+      await api.post(`/curriculum/subjects/${originSubjectId}/dpps`, {
         title: newDppTitle.trim(),
         chapterTag: newDppTag.trim() || undefined,
         estimatedMinutes: Math.max(10, Number(newDppMin) || 40),
@@ -610,10 +627,12 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         plannedDate: newDppDate || undefined,
         syllabus: newDppSyllabus.trim() || undefined,
       });
-      setNewDppTitle('');
-      setNewDppTag('');
-      setNewDppDate('');
-      setNewDppSyllabus('');
+      if (activeSubjectIdRef.current === originSubjectId) {
+        setNewDppTitle('');
+        setNewDppTag('');
+        setNewDppDate('');
+        setNewDppSyllabus('');
+      }
       await onRefresh();
       onNotify('Subject DPP added.', 'olive');
     } catch (err) {
@@ -991,6 +1010,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
 
             {/* Chapters & Lectures */}
             <ChaptersPanel
+              key={activeSubject.id}
               subject={activeSubject}
               pendingOnly={pendingOnly}
               onRefresh={onRefresh}

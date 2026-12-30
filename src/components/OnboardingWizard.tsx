@@ -88,6 +88,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [busy, setBusy] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [startGuidedTour, setStartGuidedTour] = useState(true);
+  const templateAutoSelectedRef = useRef(false);
 
   // Reset draft state only when the dialog transitions from closed -> open
   useEffect(() => {
@@ -113,6 +114,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         setTtSaved(data.setupChecklist.hasTickTickToken);
         setGgKeyDraft('');
         setTtTokenDraft('');
+        templateAutoSelectedRef.current = false;
       }
       if (!dialog.open) {
         dialog.showModal();
@@ -198,6 +200,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setStartPath(next);
     setInlineError(null);
     if (next === 'template') {
+      templateAutoSelectedRef.current = true;
       const starter = templateSubjects
         .filter((s) => STARTER_CODES.includes(s.code.toUpperCase()))
         .map((s) => s.id);
@@ -213,11 +216,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   // Ensure template starter selection populates once template metadata loads
   useEffect(() => {
-    if (open && startPath === 'template' && templateSubjects.length > 0 && selectedSubjectIds.length === 0) {
+    if (
+      open &&
+      startPath === 'template' &&
+      templateSubjects.length > 0 &&
+      selectedSubjectIds.length === 0 &&
+      !templateAutoSelectedRef.current
+    ) {
       const starter = templateSubjects
         .filter((s) => STARTER_CODES.includes(s.code.toUpperCase()))
         .map((s) => s.id);
-      if (starter.length > 0) setSelectedSubjectIds(starter);
+      if (starter.length > 0) {
+        templateAutoSelectedRef.current = true;
+        setSelectedSubjectIds(starter);
+      }
     }
   }, [open, startPath, templateSubjects, selectedSubjectIds.length]);
 

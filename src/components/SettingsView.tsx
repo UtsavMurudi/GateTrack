@@ -222,7 +222,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="metal-card flex-between flex-wrap gap-4" data-tour="set-snapshot-card" style={{ padding: '20px' }}>
         <div className="flex-col gap-2" style={{ minWidth: '220px' }}>
           <span className="font-mono-tech" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.85 }}>
-            System Snapshot · Backup · Theme
+            System Snapshot · Backups · Guides
           </span>
           <div className="flex-row gap-4 flex-wrap font-mono-tech tabular-nums" style={{ fontSize: '12px' }}>
             <span>Exam: <strong>{examDate}</strong></span>
@@ -269,71 +269,75 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
         </div>
-        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-          {updateStatus?.updateAvailable && updateStatus.autoUpdateSupported && (
-            <ActionButton
-              size="sm"
-              variant="primary"
-              disabled={Boolean(updatingTarget)}
-              onClick={() => void onApplyUpdate()}
-            >
-              <Download size={12} aria-hidden="true" />
-              <span>{updatingTarget ? 'Updating…' : `Update to v${updateStatus.latestVersion}`}</span>
-            </ActionButton>
-          )}
-          {updateStatus?.updateAvailable && (
-            <a
+        <div className="flex-col gap-2" style={{ alignItems: 'flex-end' }}>
+          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+            {updateStatus?.updateAvailable && updateStatus.autoUpdateSupported && (
+              <ActionButton
+                size="sm"
+                variant="primary"
+                disabled={Boolean(updatingTarget)}
+                onClick={() => void onApplyUpdate()}
+              >
+                <Download size={12} aria-hidden="true" />
+                <span>{updatingTarget ? 'Updating…' : `Update to v${updateStatus.latestVersion}`}</span>
+              </ActionButton>
+            )}
+            {updateStatus?.updateAvailable && (
+              <a
+                className="btn-rect hit-expand"
+                href={updateStatus.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <span>Release Notes</span>
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            )}
+            <button
+              type="button"
               className="btn-rect hit-expand"
-              href={updateStatus.releaseUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              onClick={() => void handleBackup()}
+              disabled={busy === 'backup'}
             >
-              <span>Release Notes</span>
-              <ExternalLink size={11} aria-hidden="true" />
-            </a>
-          )}
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            disabled={checkingUpdates || Boolean(updatingTarget)}
-            onClick={() => void onCheckForUpdates()}
-          >
-            <RefreshCw size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            {checkingUpdates ? 'Checking…' : 'Check for Updates'}
-          </button>
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            onClick={onOpenOnboarding}
-          >
-            <Play size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Setup Wizard
-          </button>
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            onClick={onOpenWalkthroughs}
-          >
-            Walkthroughs
-          </button>
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            onClick={() => void handleBackup()}
-            disabled={busy === 'backup'}
-          >
-            <Database size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Backup Now
-          </button>
-          <button
-            type="button"
-            className="btn-rect hit-expand"
-            onClick={() => void handleDownloadJson()}
-          >
-            <Download size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Export JSON
-          </button>
+              <Database size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+              Backup Now
+            </button>
+            <button
+              type="button"
+              className="btn-rect hit-expand"
+              onClick={() => void handleDownloadJson()}
+            >
+              <Download size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+              Export JSON
+            </button>
+          </div>
+          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn-rect hit-expand"
+              disabled={checkingUpdates || Boolean(updatingTarget)}
+              onClick={() => void onCheckForUpdates()}
+            >
+              <RefreshCw size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+              {checkingUpdates ? 'Checking…' : 'Check for Updates'}
+            </button>
+            <button
+              type="button"
+              className="btn-rect hit-expand"
+              onClick={onOpenOnboarding}
+            >
+              <Play size={11} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
+              Setup Wizard
+            </button>
+            <button
+              type="button"
+              className="btn-rect hit-expand"
+              onClick={onOpenWalkthroughs}
+            >
+              Walkthroughs
+            </button>
+          </div>
         </div>
       </section>
 
@@ -536,8 +540,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Save to .env
                 </ActionButton>
               </form>
-              <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
-                Stored exclusively in {ticktickStatus.envPath}. Never echoed back to the browser.
+              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                {meta.isDemo
+                  ? 'Demo mode stores this mock value in browser localStorage only.'
+                  : `Stored exclusively in ${ticktickStatus.envPath}. Never echoed back to the browser.`}
               </span>
               <TickTickTaskSyncPanel
                 settings={settings}

@@ -693,13 +693,14 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       </div>
 
       {!tipDismissed && (
-        <div className="feedback-callout flex-between flex-wrap gap-2" style={{ padding: '10px 14px' }}>
-          <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit' }}>
+        <div className="feedback-callout flex-between gap-3" style={{ padding: '10px 14px', alignItems: 'center' }}>
+          <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit', flex: '1 1 260px', minWidth: 0 }}>
             TIP: Checking off the final lecture of a chapter automatically enrolls it in your Revision Queue. Toggle <strong>Show progress</strong> off for a calmer topic tree.
           </span>
           <button
             type="button"
             className="tip-dismiss hit-expand"
+            style={{ flexShrink: 0 }}
             onClick={dismissTip}
           >
             Got it

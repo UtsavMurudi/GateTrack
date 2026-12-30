@@ -264,7 +264,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
               <span className="text-dim" style={{ fontSize: '11px' }}>
-                {Math.round(settings.masteryWeights.lectures)}/{Math.round(settings.masteryWeights.dpps)}/{Math.round(settings.masteryWeights.pyqs)}% L·D·P
+                {Math.round(settings.masteryWeights.lectures)}/{Math.round(settings.masteryWeights.dpps)}/{Math.round(settings.masteryWeights.pyqs)}% Lec·DPP·PYQ
               </span>
               <span className="tabular-nums text-body" style={{ fontSize: '11px', fontWeight: 600 }}>
                 {mastery.dppsDone}/{mastery.dppsTotal} DPPs

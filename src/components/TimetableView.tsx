@@ -387,6 +387,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         style={{
           padding: '12px 16px',
           display: 'flex',
+          flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: '12px',

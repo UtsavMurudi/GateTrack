@@ -74,7 +74,7 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
             <button
               key={subj.id}
               type="button"
-              className={`action-btn action-btn-default action-btn-nav ${active ? 'active' : ''}`}
+              className={`action-btn action-btn-default action-btn-nav subject-rail-item ${active ? 'active' : ''}`}
               onClick={() => onSelectSubject(subj.id)}
             >
               <div

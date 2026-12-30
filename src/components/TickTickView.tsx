@@ -292,7 +292,7 @@ export const TickTickView: React.FC<TickTickViewProps> = ({
           }
         >
           <div className="flex-col gap-3">
-            {focus?.warning && (
+            {focus?.warning && !/demo mode/i.test(focus.warning) && (
               <div className="feedback-callout flex-row gap-2" style={{ padding: '12px 14px', alignItems: 'center' }}>
                 <StatusDot color="amber" />
                 <span className="font-mono-tech" style={{ fontSize: '12px', color: 'inherit' }}>

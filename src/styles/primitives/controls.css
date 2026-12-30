@@ -143,6 +143,13 @@
   font-weight: 700;
   box-shadow: var(--shadow-nav-active, 3px 3px 0 #60a5fa);
 }
+.subject-rail-item.active {
+  border-radius: 12px;
+  background: var(--control-selected);
+  border-color: var(--control-selected-line);
+  color: var(--text-primary);
+  box-shadow: none;
+}
 .action-btn-nav.active:hover:not(:disabled) {
   background: var(--text-primary);
   border-color: var(--text-primary);

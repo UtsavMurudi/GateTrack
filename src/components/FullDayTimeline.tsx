@@ -322,7 +322,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
             <div className="rpt-legend">
               <span className="rpt-legend-item">
                 <span className="rpt-swatch" style={{ background: 'var(--rpt-sw)' }} />
-                GateTrack
+                Stopwatch
               </span>
               <span className="rpt-legend-item">
                 <span

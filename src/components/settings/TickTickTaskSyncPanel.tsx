@@ -167,24 +167,34 @@ export const TickTickTaskSyncPanel: React.FC<TickTickTaskSyncPanelProps> = ({
       </div>
 
       <div className="flex-row gap-4 flex-wrap" style={{ fontSize: '12px' }}>
-        <label className="flex-row gap-1" style={{ cursor: ticktickStatus.configured ? 'pointer' : 'not-allowed', alignItems: 'center', opacity: ticktickStatus.configured ? 1 : 0.6 }}>
-          <input
-            type="checkbox"
-            checked={Boolean(taskSync.enabled)}
+        <div className="flex-row gap-2" style={{ alignItems: 'center', opacity: ticktickStatus.configured ? 1 : 0.6 }}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(taskSync.enabled)}
+            aria-label="Push timetable blocks as tasks"
+            className={`pill-switch ${taskSync.enabled ? 'is-on' : ''}`}
             disabled={!ticktickStatus.configured || busy !== null}
-            onChange={(e) => void patchTaskSync({ enabled: e.target.checked })}
-          />
+            onClick={() => void patchTaskSync({ enabled: !taskSync.enabled })}
+          >
+            <span className="pill-switch-thumb" />
+          </button>
           <span>Push timetable blocks as tasks</span>
-        </label>
-        <label className="flex-row gap-1" style={{ cursor: taskSync.enabled ? 'pointer' : 'not-allowed', alignItems: 'center', opacity: taskSync.enabled ? 1 : 0.6 }}>
-          <input
-            type="checkbox"
-            checked={taskSync.autoSync !== false}
+        </div>
+        <div className="flex-row gap-2" style={{ alignItems: 'center', opacity: taskSync.enabled ? 1 : 0.6 }}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={taskSync.autoSync !== false}
+            aria-label="Auto-sync on changes"
+            className={`pill-switch ${taskSync.autoSync !== false ? 'is-on' : ''}`}
             disabled={!ticktickStatus.configured || !taskSync.enabled || busy !== null}
-            onChange={(e) => void patchTaskSync({ autoSync: e.target.checked })}
-          />
+            onClick={() => void patchTaskSync({ autoSync: !(taskSync.autoSync !== false) })}
+          >
+            <span className="pill-switch-thumb" />
+          </button>
           <span>Auto-sync on changes</span>
-        </label>
+        </div>
       </div>
 
       <div className="grid-2" style={{ gap: '8px' }}>

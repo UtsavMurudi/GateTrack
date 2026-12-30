@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { ActivityHeatmapDay } from '@shared/types';
 import { formatUtcDateShort } from '@/utils/format';
 import { SurfaceCard, PanelFrame, StatusDot } from '../ui';
@@ -66,6 +66,8 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
   const todayCell = heatmap[heatmap.length - 1] ?? null;
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const activeDetail = (selectedDate ? heatmap.find((d) => d.date === selectedDate) : null) ?? todayCell;
+  const focusedDate = activeDetail?.date ?? todayCell?.date ?? null;
+  const cellRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const totalActiveDays = heatmap.filter((d) => d.isActive).length;
   const totalActions = useMemo(() => totalUnitCount(heatmap), [heatmap]);
 
@@ -113,6 +115,56 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
     return map;
   }, [monthLabels]);
 
+  const cellPositions = useMemo(() => {
+    const map = new Map<string, { col: number; row: number }>();
+    weeks.forEach((week, colIdx) => {
+      week.forEach((cell, rowIdx) => {
+        if (cell) map.set(cell.date, { col: colIdx, row: rowIdx });
+      });
+    });
+    return map;
+  }, [weeks]);
+
+  const focusCellAt = (col: number, row: number) => {
+    const clampedCol = Math.max(0, Math.min(weeks.length - 1, col));
+    const clampedRow = Math.max(0, Math.min(6, row));
+    const target = weeks[clampedCol]?.[clampedRow];
+    if (!target) return;
+    setSelectedDate(target.date);
+    cellRefs.current.get(target.date)?.focus();
+  };
+
+  const handleCellKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, date: string) => {
+    const pos = cellPositions.get(date);
+    if (!pos) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      focusCellAt(pos.col + 1, pos.row);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      focusCellAt(pos.col - 1, pos.row);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      focusCellAt(pos.col, pos.row + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusCellAt(pos.col, pos.row - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      if (heatmap[0]) {
+        setSelectedDate(heatmap[0].date);
+        cellRefs.current.get(heatmap[0].date)?.focus();
+      }
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      const last = heatmap[heatmap.length - 1];
+      if (last) {
+        setSelectedDate(last.date);
+        cellRefs.current.get(last.date)?.focus();
+      }
+    }
+  };
+
   return (
     <SurfaceCard
       className="col-span-12"
@@ -157,12 +209,12 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
 
               <div
                 className="gh-grid"
-                role="grid"
-                aria-label="Study activity calendar grid"
+                role="group"
+                aria-label="Study activity calendar (use arrow keys to navigate days)"
                 style={{ gridTemplateColumns: `repeat(${Math.max(1, weeks.length)}, minmax(12px, 1fr))` }}
               >
                 {weeks.map((week, wIdx) => (
-                  <div key={wIdx} className="gh-col" role="row">
+                  <div key={wIdx} className="gh-col">
                     {week.map((cell, rIdx) => {
                       if (!cell) {
                         return (
@@ -187,11 +239,16 @@ export const ActivityHeatmapCard: React.FC<ActivityHeatmapCardProps> = ({ heatma
                       return (
                         <button
                           key={cell.date}
+                          ref={(el) => {
+                            if (el) cellRefs.current.set(cell.date, el);
+                            else cellRefs.current.delete(cell.date);
+                          }}
                           type="button"
-                          role="gridcell"
+                          tabIndex={focusedDate === cell.date ? 0 : -1}
                           aria-label={aria}
                           title={aria}
                           className={cls}
+                          onKeyDown={(e) => handleCellKeyDown(e, cell.date)}
                           onMouseEnter={() => setSelectedDate(cell.date)}
                           onFocus={() => setSelectedDate(cell.date)}
                           onClick={() => setSelectedDate(cell.date)}

@@ -54,7 +54,7 @@ export interface TimetableViewProps {
     confidence: ConfidenceLevel,
   ) => Promise<boolean>;
   onToggleLock: (date: string, block: ScheduledBlock) => Promise<void>;
-  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onOpenCloseDay: () => void;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;

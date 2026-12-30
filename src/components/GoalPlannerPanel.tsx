@@ -38,7 +38,7 @@ export interface GoalPlannerPanelProps {
   goalSummary?: GoalSummary;
   busy: boolean;
   onPatchGoal: (patch: GoalPatchPayload) => Promise<void>;
-  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onRebuildToday: () => Promise<void>;
 }
 
@@ -433,9 +433,11 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
             step={0.5}
             value={weekdayHours}
             onChange={(val) => setDraftWeekdayMin(Math.round(val * 60))}
-            onCommit={(val) =>
-              void onUpdateSettings({ weekdayCapacityMinutes: Math.round(val * 60) })
-            }
+            onCommit={(val) => {
+              void onUpdateSettings({ weekdayCapacityMinutes: Math.round(val * 60) }).then((ok) => {
+                if (ok === false) setDraftWeekdayMin(settings.weekdayCapacityMinutes);
+              });
+            }}
             label="Weekday Capacity"
             valueDisplay={`${weekdayHours.toFixed(1)}h`}
             footerLeft="Whole blocks only · Never split"
@@ -448,9 +450,11 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
             step={0.5}
             value={weekendHours}
             onChange={(val) => setDraftWeekendMin(Math.round(val * 60))}
-            onCommit={(val) =>
-              void onUpdateSettings({ weekendCapacityMinutes: Math.round(val * 60) })
-            }
+            onCommit={(val) => {
+              void onUpdateSettings({ weekendCapacityMinutes: Math.round(val * 60) }).then((ok) => {
+                if (ok === false) setDraftWeekendMin(settings.weekendCapacityMinutes);
+              });
+            }}
             label="Weekend Capacity"
             valueDisplay={`${weekendHours.toFixed(1)}h`}
             footerLeft="Smooth rollover"

@@ -602,7 +602,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       >
         <div data-tour="rev-add-form" className="flex-col gap-2">
           <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
-            <div className="seg" role="tablist" aria-label="Filter revision queue">
+            <div className="flex-row gap-2 flex-wrap" role="group" aria-label="Filter revision queue" style={{ alignItems: 'center' }}>
               {([
                 ['all', `All (${rows.length})`],
                 ['due', `Due (${dueCount})`],
@@ -611,9 +611,8 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                 <button
                   key={key}
                   type="button"
-                  role="tab"
-                  className="seg-btn"
-                  aria-selected={filterMode === key}
+                  className="declutter-chip"
+                  aria-pressed={filterMode === key}
                   onClick={() => setFilterMode(key)}
                 >
                   {label}

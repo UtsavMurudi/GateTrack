@@ -38,7 +38,7 @@ export interface DashboardViewProps {
     actualMinutes?: number,
     confidence?: ConfidenceLevel,
   ) => Promise<boolean>;
-  onCapacityChange: (minutes: number) => Promise<void>;
+  onCapacityChange: (minutes: number) => Promise<boolean | void>;
   onOpenCloseDay: () => void;
   onOpenSyncModal: () => void;
   onLoadDemo: () => Promise<void>;
@@ -542,7 +542,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             step={0.5}
             value={capacityHours}
             onChange={(val) => setDraftCapacityMin(Math.round(val * 60))}
-            onCommit={(val) => void onCapacityChange(Math.round(val * 60))}
+            onCommit={(val) => {
+              void onCapacityChange(Math.round(val * 60)).then((ok) => {
+                if (ok === false) setDraftCapacityMin(settings.weekdayCapacityMinutes);
+              });
+            }}
             label={`Daily Capacity · ${capacityHours.toFixed(1)} hrs`}
             valueDisplay={`Pace: ${meta.currentPaceFactor.toFixed(2)}×`}
             footerLeft="Whole blocks only · Never split"

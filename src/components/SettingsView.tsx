@@ -389,7 +389,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 step={0.5}
                 value={+(draftWeekdayCapMin / 60).toFixed(1)}
                 onChange={(v) => setDraftWeekdayCapMin(Math.round(v * 60))}
-                onCommit={(v) => void onUpdateSettings({ weekdayCapacityMinutes: Math.round(v * 60) })}
+                onCommit={(v) => {
+                  void onUpdateSettings({ weekdayCapacityMinutes: Math.round(v * 60) }).then((ok) => {
+                    if (ok === false) setDraftWeekdayCapMin(settings.weekdayCapacityMinutes);
+                  });
+                }}
                 label="Weekday Capacity"
                 valueDisplay={`${(draftWeekdayCapMin / 60).toFixed(1)}h`}
                 accentColor="cobalt"
@@ -400,7 +404,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 step={0.5}
                 value={+(draftWeekendCapMin / 60).toFixed(1)}
                 onChange={(v) => setDraftWeekendCapMin(Math.round(v * 60))}
-                onCommit={(v) => void onUpdateSettings({ weekendCapacityMinutes: Math.round(v * 60) })}
+                onCommit={(v) => {
+                  void onUpdateSettings({ weekendCapacityMinutes: Math.round(v * 60) }).then((ok) => {
+                    if (ok === false) setDraftWeekendCapMin(settings.weekendCapacityMinutes);
+                  });
+                }}
                 label="Weekend Capacity"
                 valueDisplay={`${(draftWeekendCapMin / 60).toFixed(1)}h`}
                 accentColor="amber"
@@ -417,6 +425,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 void onUpdateSettings({
                   dailyEffortTargetMinutes: minutes,
                   weeklyEffortTargetMinutes: minutes * 7,
+                }).then((ok) => {
+                  if (ok === false) setDraftDailyEffortMin(settings.dailyEffortTargetMinutes);
                 });
               }}
               label="Daily Effort Quota (Effort Telemetry)"
@@ -431,7 +441,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               step={0.01}
               value={draftDesiredRetention}
               onChange={(v) => setDraftDesiredRetention(+v.toFixed(2))}
-              onCommit={(v) => void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) })}
+              onCommit={(v) => {
+                void onUpdateSettings({ srDesiredRetention: +v.toFixed(2) }).then((ok) => {
+                  if (ok === false) setDraftDesiredRetention(settings.srDesiredRetention ?? 0.9);
+                });
+              }}
               label="FSRS-6 Desired Retention"
               labelEnd={
                 <InfoTip
@@ -471,11 +485,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 step={5}
                 value={masteryWeights.lectures}
                 onChange={(v) => setDraftWeights((prev) => ({ ...prev, lectures: v }))}
-                onCommit={(v) =>
+                onCommit={(v) => {
                   void onUpdateSettings({
                     masteryWeights: { ...draftWeights, lectures: v },
-                  })
-                }
+                  }).then((ok) => {
+                    if (ok === false) setDraftWeights(settings.masteryWeights);
+                  });
+                }}
                 label="Lectures Weight"
                 valueDisplay={`${masteryWeights.lectures}%`}
                 accentColor="cobalt"
@@ -486,11 +502,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 step={5}
                 value={masteryWeights.dpps}
                 onChange={(v) => setDraftWeights((prev) => ({ ...prev, dpps: v }))}
-                onCommit={(v) =>
+                onCommit={(v) => {
                   void onUpdateSettings({
                     masteryWeights: { ...draftWeights, dpps: v },
-                  })
-                }
+                  }).then((ok) => {
+                    if (ok === false) setDraftWeights(settings.masteryWeights);
+                  });
+                }}
                 label="Subject DPPs Weight"
                 valueDisplay={`${masteryWeights.dpps}%`}
                 accentColor="amber"
@@ -501,11 +519,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 step={5}
                 value={masteryWeights.pyqs}
                 onChange={(v) => setDraftWeights((prev) => ({ ...prev, pyqs: v }))}
-                onCommit={(v) =>
+                onCommit={(v) => {
                   void onUpdateSettings({
                     masteryWeights: { ...draftWeights, pyqs: v },
-                  })
-                }
+                  }).then((ok) => {
+                    if (ok === false) setDraftWeights(settings.masteryWeights);
+                  });
+                }}
                 label="PYQs Weight"
                 valueDisplay={`${masteryWeights.pyqs}%`}
                 accentColor="olive"

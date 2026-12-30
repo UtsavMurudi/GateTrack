@@ -39,9 +39,22 @@ export function handleHighlightsAndTickTickRoute({ method, pathname, query, b }:
       cachedSessionCount: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
       unassignedCount: db.ticktickCache.sessions.filter((s) => s.type === 1 && !s.subjectId).length,
       timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
+      taskSyncEnabled: false,
+      taskSyncAuto: true,
+      taskSyncHorizonDays: 7,
+      taskSyncIncludeSkipped: false,
+      linkedTaskCount: 0,
     };
   }
   if (method === 'POST' && pathname === '/ticktick/token') {
+    throw new DemoHttpError(DEMO_NOTICE_LOCAL_ONLY, 400);
+  }
+  if (
+    (method === 'GET' || method === 'POST') &&
+    (pathname === '/ticktick/projects' ||
+      pathname === '/ticktick/sync-tasks' ||
+      pathname === '/ticktick/sync-tasks/clear')
+  ) {
     throw new DemoHttpError(DEMO_NOTICE_LOCAL_ONLY, 400);
   }
   if (method === 'GET' && pathname === '/ticktick/focus') {

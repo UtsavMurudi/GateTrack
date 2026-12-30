@@ -7,6 +7,7 @@ import {
 } from '../../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../../services/validation.js';
 import { TEST_KINDS, id } from './shared.js';
+import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
 
 export const curriculumPlannedTestsRouter = Router();
 
@@ -125,6 +126,7 @@ curriculumPlannedTestsRouter.patch('/subjects/:subjectId/planned-tests/:testId',
     res.status(404).json({ error: 'Planned test not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_test');
   res.json({ test: updated });
 });
 
@@ -142,5 +144,6 @@ curriculumPlannedTestsRouter.delete('/subjects/:subjectId/planned-tests/:testId'
     res.status(404).json({ error: 'Planned test not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_test_delete');
   res.json({ deleted: true });
 });

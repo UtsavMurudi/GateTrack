@@ -870,6 +870,7 @@ export const App: React.FC = () => {
                 meta={data.meta}
                 settings={data.settings}
                 goalSummary={data.goalSummary}
+                ticktickStatus={data.ticktickStatus}
                 onToggleBlock={handleToggleBlock}
                 onUpdateBlockConfidence={handleUpdateBlockConfidence}
                 onToggleLock={handleToggleLock}
@@ -919,6 +920,7 @@ export const App: React.FC = () => {
                 today={data.today}
                 subjects={data.subjects}
                 settings={data.settings}
+                ticktickStatus={data.ticktickStatus}
                 onUpdateSettings={async (patch) => {
                   await handleUpdateSettings(patch);
                 }}

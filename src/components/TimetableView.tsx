@@ -8,6 +8,8 @@ import type {
   GoalSummary,
   ScheduledBlock,
   Subject,
+  TickTickStatus,
+  TickTickTaskSyncResult,
 } from '@shared/types';
 import { api } from '@/utils/api';
 import {
@@ -39,6 +41,7 @@ export interface TimetableViewProps {
   meta: AppMeta;
   settings: AppSettings;
   goalSummary?: GoalSummary;
+  ticktickStatus?: TickTickStatus;
   onToggleBlock: (
     date: string,
     block: ScheduledBlock,
@@ -69,6 +72,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   meta,
   settings,
   goalSummary,
+  ticktickStatus,
   onToggleBlock,
   onUpdateBlockConfidence,
   onToggleLock,
@@ -81,6 +85,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   tourExpandGoalSeq = 0,
 }) => {
   const [recalcBusy, setRecalcBusy] = useState(false);
+  const [ticktickPushBusy, setTicktickPushBusy] = useState(false);
   const [goalBusy, setGoalBusy] = useState(false);
   const goalPatchInFlightRef = useRef(false);
   const [reopenBusy, setReopenBusy] = useState(false);
@@ -143,6 +148,30 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       onNotify(err instanceof Error ? err.message : 'Failed to recalculate future days.', 'red');
     } finally {
       setRecalcBusy(false);
+    }
+  };
+
+  const handlePushTickTick = async () => {
+    setTicktickPushBusy(true);
+    try {
+      const res = await api.post<{ result: TickTickTaskSyncResult }>('/ticktick/sync-tasks');
+      await onRefresh();
+      const r = res.result;
+      if (r.skipped) {
+        onNotify(r.reason ?? 'TickTick task sync skipped.', 'amber');
+        return;
+      }
+      const summary = `+${r.created} created · ${r.updated} updated · ${r.completed} done · ${r.deleted} removed`;
+      onNotify(
+        r.failed > 0 || r.errors.length > 0
+          ? `TickTick sync partial (${summary})`
+          : `Pushed to TickTick (${summary}).`,
+        r.failed > 0 || r.errors.length > 0 ? 'amber' : 'olive',
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to push blocks to TickTick.', 'red');
+    } finally {
+      setTicktickPushBusy(false);
     }
   };
 
@@ -307,6 +336,18 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
               text={`EWMA (Exponentially Weighted Moving Average) blends today's actual÷planned ratio (weight α=${settings.paceEwmaAlpha.toFixed(2)}) with your prior pace factor, clamped to 0.40×–2.50×, to size future days realistically.`}
             />
           </span>
+          {ticktickStatus?.configured && ticktickStatus?.taskSyncEnabled && (
+            <button
+              type="button"
+              className="btn-rect"
+              disabled={ticktickPushBusy}
+              onClick={() => void handlePushTickTick()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: ticktickPushBusy ? 'wait' : 'pointer' }}
+            >
+              <RefreshCw size={12} />
+              {ticktickPushBusy ? 'Pushing...' : 'Push to TickTick'}
+            </button>
+          )}
           <button
             type="button"
             className="btn-rect"

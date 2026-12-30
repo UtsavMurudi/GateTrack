@@ -9,6 +9,7 @@ import {
   syncBlocksForEntity,
 } from '../../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../../services/validation.js';
+import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
 import { id } from './shared.js';
 
 export const curriculumChaptersLecturesRouter = Router();
@@ -232,6 +233,7 @@ curriculumChaptersLecturesRouter.patch('/subjects/:subjectId/chapters/:chapterId
     res.status(404).json({ error: 'Lecture not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_lecture');
   res.json(result);
 });
 
@@ -252,5 +254,6 @@ curriculumChaptersLecturesRouter.delete('/subjects/:subjectId/chapters/:chapterI
     res.status(404).json({ error: 'Lecture not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_lecture_delete');
   res.json({ deleted: true });
 });

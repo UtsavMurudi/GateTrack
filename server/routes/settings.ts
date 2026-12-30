@@ -12,6 +12,7 @@ import {
 import { normalizeWeights } from '../services/mastery.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
 import { normalizeOffset } from '../services/ticktick.js';
+import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 import {
   checkForUpdates,
   dismissUpdateJobStatus,
@@ -92,6 +93,28 @@ settingsRouter.patch('/', (req, res) => {
     return;
   }
 
+  if (body.ticktickTaskSync !== undefined) {
+    if (
+      !body.ticktickTaskSync ||
+      typeof body.ticktickTaskSync !== 'object' ||
+      Array.isArray(body.ticktickTaskSync)
+    ) {
+      res.status(400).json({ error: 'ticktickTaskSync must be an object.' });
+      return;
+    }
+    const ts = body.ticktickTaskSync;
+    if (
+      ts.horizonDays !== undefined &&
+      ts.horizonDays !== 1 &&
+      ts.horizonDays !== 7 &&
+      ts.horizonDays !== 14
+    ) {
+      res.status(400).json({ error: 'ticktickTaskSync.horizonDays must be 1, 7, or 14.' });
+      return;
+    }
+  }
+
+  let shouldSyncTickTickTasks = false;
   const updated = mutateDatabase((db) => {
     let shouldRecalcFuture = false;
 
@@ -121,15 +144,54 @@ settingsRouter.patch('/', (req, res) => {
     if (typeof body.autoApplyGateGrindApi === 'boolean') {
       db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
     }
+    if (body.ticktickTaskSync) {
+      const prev = db.settings.ticktickTaskSync ?? {
+        enabled: false,
+        autoSync: true,
+        horizonDays: 7 as const,
+        includeSkipped: false,
+      };
+      const ts = body.ticktickTaskSync;
+      const next = {
+        ...prev,
+        ...(typeof ts.enabled === 'boolean' ? { enabled: ts.enabled } : {}),
+        ...(typeof ts.autoSync === 'boolean' ? { autoSync: ts.autoSync } : {}),
+        ...(ts.horizonDays === 1 || ts.horizonDays === 7 || ts.horizonDays === 14
+          ? { horizonDays: ts.horizonDays }
+          : {}),
+        ...(typeof ts.includeSkipped === 'boolean'
+          ? { includeSkipped: ts.includeSkipped }
+          : {}),
+        ...(ts.projectId !== undefined
+          ? { projectId: typeof ts.projectId === 'string' && ts.projectId.trim() ? ts.projectId.trim() : undefined }
+          : {}),
+        ...(ts.projectName !== undefined
+          ? { projectName: typeof ts.projectName === 'string' && ts.projectName.trim() ? ts.projectName.trim() : undefined }
+          : {}),
+      };
+      const changedSyncTrigger =
+        next.enabled !== prev.enabled ||
+        next.horizonDays !== prev.horizonDays ||
+        next.projectId !== prev.projectId ||
+        next.includeSkipped !== prev.includeSkipped;
+      db.settings.ticktickTaskSync = next;
+      if (next.enabled && changedSyncTrigger) {
+        shouldSyncTickTickTasks = true;
+      }
+    }
 
     if (shouldRecalcFuture) {
       const today = getTodayLocal(db.settings.timezoneOffset);
       recalculateFutureOnly(db, today, 13);
+      shouldSyncTickTickTasks = true;
     }
 
     return db.settings;
   });
 
+  if (shouldSyncTickTickTasks) {
+    scheduleTickTickTaskSync('settings');
+  }
   res.json({ settings: updated });
 });
 

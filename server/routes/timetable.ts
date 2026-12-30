@@ -20,6 +20,7 @@ import {
 } from '../services/scheduler.js';
 import { isValidIsoDate, parseFiniteInt } from '../services/validation.js';
 import { addDays } from '../services/spacedRepetition.js';
+import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 
 const GOAL_MODES: TimetableGoalMode[] = ['hours_per_day', 'active_in_days', 'syllabus_in_days'];
 
@@ -29,7 +30,10 @@ timetableRouter.get('/', (_req, res) => {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
   const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(db, today, 14);
-  if (changed) saveDatabase(db);
+  if (changed) {
+    saveDatabase(db);
+    scheduleTickTickTaskSync('rollover');
+  }
   const countdown = computeCountdown(db, today);
   const goalSummary = computeGoalSummary(db, today);
   res.json({
@@ -121,6 +125,7 @@ timetableRouter.patch('/goal', (req, res) => {
     return { today, settings: db.settings, todayPlan, futurePlans, goalSummary, countdown };
   });
 
+  scheduleTickTickTaskSync('goal');
   res.json(payload);
 });
 
@@ -132,6 +137,7 @@ timetableRouter.post('/rebuild-today', (_req, res) => {
     const countdown = computeCountdown(db, today);
     return { today, todayPlan, futurePlans, goalSummary, countdown };
   });
+  scheduleTickTickTaskSync('rebuild_today');
   res.json(payload);
 });
 
@@ -173,6 +179,7 @@ timetableRouter.post('/days/:date/blocks', (req, res) => {
       recalculateFutureOnly(db, today, 13);
       return added;
     });
+    scheduleTickTickTaskSync('add_block');
     res.status(201).json(result);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to add block.' });
@@ -191,6 +198,7 @@ timetableRouter.delete('/days/:date/blocks/:blockId', (req, res) => {
       recalculateFutureOnly(db, today, 13);
       return updated;
     });
+    scheduleTickTickTaskSync('remove_block');
     res.json({ deleted: true, plan });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to remove block.' });
@@ -214,6 +222,7 @@ timetableRouter.post('/days/:date/blocks/:blockId/defer', (req, res) => {
       recalculateFutureOnly(db, today, 13);
       return deferred;
     });
+    scheduleTickTickTaskSync('defer_block');
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to defer block.' });
@@ -233,6 +242,7 @@ timetableRouter.post('/recalculate', (_req, res) => {
       futurePlans,
     };
   });
+  scheduleTickTickTaskSync('recalculate');
   res.json(payload);
 });
 
@@ -321,6 +331,9 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
     res.status(404).json({ error: 'Scheduled block not found.' });
     return;
   }
+  if (status !== undefined || actualMinutes !== undefined) {
+    scheduleTickTickTaskSync('block_patch');
+  }
   res.json(result);
 });
 
@@ -385,6 +398,7 @@ timetableRouter.post('/close-day', (req, res) => {
       14,
     );
   });
+  scheduleTickTickTaskSync('close_day');
   res.json(result);
 });
 
@@ -398,6 +412,7 @@ timetableRouter.post('/days/:date/reopen', (req, res) => {
       const today = getTodayLocal(db.settings.timezoneOffset);
       return reopenDay(db, req.params.date, 14, today);
     });
+    scheduleTickTickTaskSync('reopen_day');
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reopen day.' });

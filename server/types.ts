@@ -258,10 +258,58 @@ export interface TickTickSession {
   cachedAt: string;
 }
 
+export interface TickTickTaskSyncSettings {
+  enabled: boolean;
+  autoSync: boolean;
+  projectId?: string;
+  projectName?: string;
+  horizonDays: 1 | 7 | 14;
+  includeSkipped: boolean;
+}
+
+export interface TickTickTaskLink {
+  identityKey: string;
+  taskId: string;
+  projectId: string;
+  date: string; // YYYY-MM-DD last pushed
+  status: BlockStatus;
+  fingerprint: string;
+  lastPushedAt: string; // ISO timestamp
+  lastBlockId?: string;
+}
+
+export interface TickTickTaskSyncResult {
+  ok: boolean;
+  skipped?: boolean;
+  reason?: string;
+  created: number;
+  updated: number;
+  completed: number;
+  reopened: number;
+  deleted: number;
+  unchanged: number;
+  failed: number;
+  errors: string[];
+  syncedAt: string;
+  horizonDays: number;
+  projectId?: string;
+  projectName?: string;
+}
+
+export interface TickTickProject {
+  id: string;
+  name: string;
+  color?: string;
+  kind?: string;
+  closed?: boolean;
+}
+
 export interface TickTickCache {
   sessions: TickTickSession[];
   taskTitles: Record<string, string>;
   lastSyncedAt?: string;
+  taskLinks?: Record<string, TickTickTaskLink>;
+  lastTaskSyncAt?: string;
 }
 
 export interface MasteryWeights {
@@ -338,6 +386,7 @@ export interface AppSettings {
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
   srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-6
+  ticktickTaskSync?: TickTickTaskSyncSettings;
 }
 
 export interface PaceHistoryEntry {
@@ -831,6 +880,15 @@ export interface TickTickStatus {
   cachedSessionCount: number;
   unassignedCount: number;
   timezoneOffset: string;
+  taskSyncEnabled?: boolean;
+  taskSyncAuto?: boolean;
+  taskSyncProjectId?: string;
+  taskSyncProjectName?: string;
+  taskSyncHorizonDays?: 1 | 7 | 14;
+  taskSyncIncludeSkipped?: boolean;
+  linkedTaskCount?: number;
+  lastTaskSyncAt?: string;
+  lastTaskSyncError?: string;
 }
 
 export interface GateGrindDirectStatus {

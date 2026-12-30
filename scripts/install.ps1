@@ -69,6 +69,17 @@
         Write-Host '  [..] Downloading release archive...' -ForegroundColor Gray
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath -Headers $headers -UseBasicParsing
 
+        # Verify SHA-256 digest before extracting (fails closed if missing or mismatched)
+        $expectedDigest = if ($asset.digest) { ([string]$asset.digest).Trim().ToLowerInvariant() } else { '' }
+        if ($expectedDigest -notmatch '^sha256:[0-9a-f]{64}$') {
+            throw "Release asset $($asset.name) is missing a valid sha256 digest (got '$expectedDigest'). Refusing to install unverified archive."
+        }
+        $actualDigest = "sha256:$((Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant())"
+        if ($actualDigest -ne $expectedDigest) {
+            throw "Downloaded archive failed SHA-256 verification (expected $expectedDigest, got $actualDigest)."
+        }
+        Write-Host '  [ok] Verified SHA-256 checksum' -ForegroundColor Green
+
         Write-Host '  [..] Extracting files...' -ForegroundColor Gray
         Expand-Archive -Path $zipPath -DestinationPath $stageDir -Force
 

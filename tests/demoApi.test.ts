@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { addDays } from '../server/services/dateUtils.js';
 import type {
   AppBootstrapResponse,
   EnrichedRevisionRow,
@@ -388,5 +389,67 @@ describe('demoApi (in-browser static demo adapter)', () => {
       () => handleDemoRequest('POST', '/ticktick/assign', { sessionId: 'x', date: 'bad-date' }),
       /YYYY-MM-DD/i,
     );
+  });
+
+  it('matches server timetable horizon, reopen freeze, manual pin dedupe, and seed-subjects code dedupe', async () => {
+    await handleDemoRequest('POST', '/sync/demo/load');
+    const boot = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+
+    // Recalculate returns 13 future days (14 total including today).
+    const recalc = await handleDemoRequest<{ futurePlans: Array<{ date: string }> }>(
+      'POST',
+      '/timetable/recalculate',
+    );
+    assert.equal(recalc.futurePlans.length, 13);
+
+    // Pinning tomorrow's lecture onto today removes the duplicate from tomorrow.
+    const tomorrow = boot.futurePlans[0];
+    const tomorrowLec = tomorrow.blocks.find((blk) => blk.type === 'lecture' && blk.lectureId && blk.chapterId);
+    if (tomorrowLec) {
+      await handleDemoRequest('POST', `/timetable/days/${boot.today}/blocks`, {
+        type: 'lecture',
+        subjectId: tomorrowLec.subjectId,
+        chapterId: tomorrowLec.chapterId,
+        lectureId: tomorrowLec.lectureId,
+      });
+      const afterPin = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+      const nextTomorrow = afterPin.futurePlans.find((p) => p.date === tomorrow.date)!;
+      assert.ok(
+        !nextTomorrow.blocks.some((blk) => blk.lectureId === tomorrowLec.lectureId && blk.status === 'pending'),
+        'Pinning tomorrow lecture onto today must drop pending duplicate on tomorrow',
+      );
+    }
+
+    // Reopening a past closed day preserves Frozen Today's block list.
+    const pastBoot = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+    const pastDay = addDays(pastBoot.today, -1);
+    const closedPast = await handleDemoRequest<{ closedDate: string }>('POST', '/timetable/close-day', {
+      date: pastDay,
+    });
+    assert.equal(closedPast.closedDate, pastDay);
+    const todayBeforeReopen = pastBoot.todayPlan!.blocks.map((blk) => blk.id);
+    await handleDemoRequest('POST', `/timetable/days/${pastDay}/reopen`);
+    const afterReopen = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
+    assert.deepEqual(
+      afterReopen.todayPlan!.blocks.map((blk) => blk.id),
+      todayBeforeReopen,
+    );
+
+    // Demo seed-subjects skips template subjects whose code already exists with a different id.
+    await handleDemoRequest('POST', '/sync/demo/wipe');
+    await handleDemoRequest('POST', '/curriculum/subjects', { name: 'Operating Systems Custom', code: 'OS' });
+    const tpl = await handleDemoRequest<{ subjects: Array<{ id: string; code: string }> }>(
+      'GET',
+      '/sync/subjects-template',
+    );
+    const osTpl = tpl.subjects.find((s) => s.code.toUpperCase() === 'OS')!;
+    assert.ok(osTpl, 'Template must contain an OS subject');
+    const seeded = await handleDemoRequest<{ addedSubjects: number; skippedSubjects: number }>(
+      'POST',
+      '/sync/seed-subjects',
+      { subjectIds: [osTpl.id] },
+    );
+    assert.equal(seeded.addedSubjects, 0);
+    assert.equal(seeded.skippedSubjects, 1);
   });
 });

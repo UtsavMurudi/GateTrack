@@ -392,7 +392,7 @@ timetableRouter.post('/close-day', (req, res) => {
         date: body.date,
         totalActualMinutes: sanitizedTotal,
         blockOverrides: sanitizedOverrides,
-        note: body.note,
+        note: typeof body.note === 'string' ? body.note : undefined,
       },
       today,
       14,

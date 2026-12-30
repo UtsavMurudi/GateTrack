@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Subject, SubjectTemplateSummary } from '../types.js';
+import { mergeSubjectTemplate, selectNewTemplateSubjects } from './subjectMatch.js';
+export { mergeSubjectTemplate, selectNewTemplateSubjects };
 
 export interface SubjectsTemplateFile {
   schemaVersion: number;
@@ -45,56 +47,5 @@ export function countNewTemplateSubjects(
   template: Subject[],
   onlyIds?: string[],
 ): number {
-  const allowSet =
-    Array.isArray(onlyIds) && onlyIds.length > 0 ? new Set(onlyIds) : null;
-  const existingIds = new Set(existing.map((s) => s.id));
-  const existingCodes = new Set(existing.map((s) => (s.code ?? '').toUpperCase()));
-  let count = 0;
-
-  for (const subj of template) {
-    if (allowSet && !allowSet.has(subj.id)) continue;
-    const code = (subj.code ?? '').toUpperCase();
-    if (existingIds.has(subj.id) || existingCodes.has(code)) continue;
-    existingIds.add(subj.id);
-    existingCodes.add(code);
-    count += 1;
-  }
-
-  return count;
-}
-
-export function mergeSubjectTemplate(
-  existing: Subject[],
-  template: Subject[],
-  onlyIds?: string[],
-): {
-  addedSubjects: number;
-  skippedSubjects: number;
-  addedIds: string[];
-} {
-  const allowSet =
-    Array.isArray(onlyIds) && onlyIds.length > 0 ? new Set(onlyIds) : null;
-  const existingIds = new Set(existing.map((s) => s.id));
-  const existingCodes = new Set(existing.map((s) => (s.code ?? '').toUpperCase()));
-  let addedSubjects = 0;
-  let skippedSubjects = 0;
-  const addedIds: string[] = [];
-
-  for (const subj of template) {
-    if (allowSet && !allowSet.has(subj.id)) continue;
-    const code = (subj.code ?? '').toUpperCase();
-    if (existingIds.has(subj.id) || existingCodes.has(code)) {
-      skippedSubjects += 1;
-      continue;
-    }
-    const clone = structuredClone(subj);
-    clone.order = existing.length + 1;
-    existing.push(clone);
-    existingIds.add(clone.id);
-    existingCodes.add(code);
-    addedIds.push(clone.id);
-    addedSubjects += 1;
-  }
-
-  return { addedSubjects, skippedSubjects, addedIds };
+  return selectNewTemplateSubjects(existing, template, onlyIds).toAdd.length;
 }

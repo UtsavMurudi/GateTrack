@@ -155,6 +155,51 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     } else {
       throw new Error('Invalid backup schema: missing "subjects" array.');
     }
+    if (safeRaw.revisions !== undefined) {
+      if (!Array.isArray(safeRaw.revisions)) {
+        throw new Error('Invalid backup schema: "revisions" must be an array.');
+      }
+      for (let i = 0; i < safeRaw.revisions.length; i += 1) {
+        const rev = safeRaw.revisions[i] as unknown as Record<string, unknown> | null;
+        if (
+          !rev ||
+          typeof rev !== 'object' ||
+          Array.isArray(rev) ||
+          typeof rev.id !== 'string' ||
+          !rev.id.trim() ||
+          typeof rev.chapterTitle !== 'string' ||
+          !rev.chapterTitle.trim() ||
+          !isValidIsoDate(rev.lastRevisedDate)
+        ) {
+          throw new Error(
+            `Invalid backup schema: revisions[${i}] must have string id, chapterTitle, and valid YYYY-MM-DD lastRevisedDate.`,
+          );
+        }
+      }
+    }
+    if (safeRaw.studySessions !== undefined) {
+      if (!Array.isArray(safeRaw.studySessions)) {
+        throw new Error('Invalid backup schema: "studySessions" must be an array.');
+      }
+      for (let i = 0; i < safeRaw.studySessions.length; i += 1) {
+        const sess = safeRaw.studySessions[i] as unknown as Record<string, unknown> | null;
+        if (
+          !sess ||
+          typeof sess !== 'object' ||
+          Array.isArray(sess) ||
+          typeof sess.id !== 'string' ||
+          !sess.id.trim() ||
+          typeof sess.startTime !== 'string' ||
+          typeof sess.endTime !== 'string' ||
+          !Number.isFinite(Date.parse(sess.startTime)) ||
+          !Number.isFinite(Date.parse(sess.endTime))
+        ) {
+          throw new Error(
+            `Invalid backup schema: studySessions[${i}] must have string id and valid startTime/endTime timestamps.`,
+          );
+        }
+      }
+    }
   }
   const rawSettings =
     safeRaw.settings && typeof safeRaw.settings === 'object' && !Array.isArray(safeRaw.settings)
@@ -538,9 +583,9 @@ export function saveDatabase(db: AppDatabase): void {
 }
 
 export function mutateDatabase<T>(fn: (db: AppDatabase) => T): T {
-  const db = getDatabase();
-  const result = fn(db);
-  saveDatabase(db);
+  const draft = structuredClone(getDatabase());
+  const result = fn(draft);
+  saveDatabase(draft);
   return result;
 }
 

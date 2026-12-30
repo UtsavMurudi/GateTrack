@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -213,6 +214,32 @@ test('acquireExclusiveLockFile reclaims stale lock cleanly without leaving tombs
     assert.equal(acquireExclusiveLockFile(lockPath, 'reclaimed', 1000), true);
     assert.equal(fs.readFileSync(lockPath, 'utf8'), 'reclaimed');
     assert.deepEqual(fs.readdirSync(tmpDir), ['update.lock']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('mutateDatabase leaves cachedDb untouched on throw and restoreBackup rejects bad revisions/studySessions', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-store-atomic-'));
+  try {
+    const script = [
+      "import assert from 'node:assert/strict';",
+      "import { getDatabase, mutateDatabase, restoreBackup } from './server/store.js';",
+      'const initial = getDatabase();',
+      'assert.equal(initial.subjects.length, 0);',
+      'assert.throws(() => mutateDatabase((db) => {',
+      "  db.subjects.push({ id: 'ghost', code: 'GH', name: 'Ghost', order: 1, chapters: [], dpps: [], pyqTarget: 0, pyqSolved: 0, pyqLogs: [] });",
+      "  throw new Error('boom');",
+      '}), /boom/);',
+      'assert.equal(getDatabase().subjects.length, 0);',
+      'assert.throws(() => restoreBackup({ data: { subjects: [], revisions: [{}] } }), /revisions\\[0\\]/);',
+      "assert.throws(() => restoreBackup({ data: { subjects: [], studySessions: [{ id: 's1', startTime: 'bad', endTime: 'bad' }] } }), /studySessions\\[0\\]/);",
+    ].join('\n');
+    execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
+      cwd: process.cwd(),
+      env: { ...process.env, GCC_DATA_DIR: tmpDir },
+      stdio: 'pipe',
+    });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

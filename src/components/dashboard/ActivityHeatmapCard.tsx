@@ -52,10 +52,7 @@ function totalUnitCount(heatmap: ActivityHeatmapDay[]): number {
   return heatmap.reduce(
     (sum, d) =>
       sum +
-      d.lecturesDone +
-      d.dppsDone +
-      d.revisionsDone +
-      d.blocksDone +
+      Math.max(d.blocksDone, d.lecturesDone + d.dppsDone + d.revisionsDone) +
       (d.pyqsSolved > 0 ? 1 : 0) +
       (d.ticktickMinutes + (d.stopwatchMinutes ?? 0) >= 15 ? 1 : 0),
     0,

@@ -123,7 +123,7 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
       for (const id of ids) {
         await api.post(`/revision/${id}/review`, {
           confidence: level,
-          reviewDate: effectiveToday,
+          date: effectiveToday,
         });
         graded += 1;
       }

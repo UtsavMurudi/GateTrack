@@ -104,7 +104,7 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
 
   return (
     <tr className={isLastLogged ? 'rev-row-saved' : undefined}>
-      <td colSpan={7} style={{ paddingTop: '6px', paddingBottom: '12px' }}>
+      <td colSpan={8} style={{ paddingTop: '6px', paddingBottom: '12px' }}>
         <div
           className="font-mono-tech text-muted flex-col gap-3"
           style={{

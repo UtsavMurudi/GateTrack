@@ -271,18 +271,27 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     }
   };
 
-  const handleDeferBlock = async (fromDate: string, block: ScheduledBlock) => {
+  const handleDeferBlocks = async (fromDate: string, blocks: ScheduledBlock[]) => {
     const nextDay = futurePlans.find((d) => d.date > fromDate);
     if (!nextDay) {
       onNotify('No future day available to defer into.', 'amber');
       return;
     }
+    let deferred = 0;
     try {
-      await api.post(`/timetable/days/${fromDate}/blocks/${block.id}/defer`, {
-        toDate: nextDay.date,
-      });
+      for (const block of blocks) {
+        await api.post(`/timetable/days/${fromDate}/blocks/${block.id}/defer`, {
+          toDate: nextDay.date,
+        });
+        deferred += 1;
+      }
       await onRefresh();
-      onNotify(`Deferred "${block.title}" → ${nextDay.date}.`, 'olive');
+      onNotify(
+        deferred === 1
+          ? `Deferred "${blocks[0].title}" → ${nextDay.date}.`
+          : `Deferred ${deferred} blocks → ${nextDay.date}.`,
+        'olive',
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to defer block.', 'red');
       await onRefresh();
@@ -466,7 +475,8 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         onToggleBlock={onToggleBlock}
         onUpdateBlockConfidence={onUpdateBlockConfidence}
         onToggleLock={onToggleLock}
-        onDeferBlock={(d, block) => void handleDeferBlock(d, block)}
+        onDeferBlock={(d, block) => void handleDeferBlocks(d, [block])}
+        onDeferBlocks={handleDeferBlocks}
         onRemoveBlock={(d, block) => void handleRemoveBlock(d, block)}
       />
 

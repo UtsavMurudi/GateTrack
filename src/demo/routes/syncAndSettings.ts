@@ -12,6 +12,7 @@ import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/servic
 import { applyGateGrindSync, previewGateGrindSync } from '@shared/services/syncDiff';
 import { parsePastedText } from '@shared/services/textParser';
 import { csvCell, sanitizeSpreadsheetCell } from '@shared/services/csv';
+import { mergeSubjectTemplate } from '@shared/services/subjectMatch';
 import { normalizeOffset } from '@shared/services/dateUtils';
 import {
   getDemoDatabase,
@@ -244,25 +245,15 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
       const onlyIds = Array.isArray(b.subjectIds)
         ? b.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : undefined;
-      const allow = onlyIds && onlyIds.length > 0 ? new Set(onlyIds) : null;
-      const existing = new Set(db.subjects.map((s) => s.id));
-      let addedSubjects = 0;
-      let skippedSubjects = 0;
-      for (const s of getDemoTemplateSubjects()) {
-        if (allow && !allow.has(s.id)) continue;
-        if (existing.has(s.id)) {
-          skippedSubjects += 1;
-          continue;
-        }
-        s.order = db.subjects.length + 1;
-        db.subjects.push(s);
-        existing.add(s.id);
-        addedSubjects += 1;
-      }
+      const merged = mergeSubjectTemplate(db.subjects, getDemoTemplateSubjects(), onlyIds);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       ensureTimetableInitialized(db, today, 14);
       recalculateFutureOnly(db, today, 13);
-      return { addedSubjects, skippedSubjects, totalSubjects: db.subjects.length };
+      return {
+        addedSubjects: merged.addedSubjects,
+        skippedSubjects: merged.skippedSubjects,
+        totalSubjects: db.subjects.length,
+      };
     });
   }
   if (method === 'GET' && pathname === '/sync/gategrind/status') {

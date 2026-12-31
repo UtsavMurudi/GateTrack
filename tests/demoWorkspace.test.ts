@@ -55,7 +55,13 @@ describe('buildDemoWorkspace (rich full-year showcase)', () => {
     const today = getTodayLocal('+0530');
     assert.ok((db.studySessions?.length ?? 0) > 500);
     const clock = buildStudyClockResponse(db, today, 'all');
-    assert.ok(clock.ridgelineActiveWeeks >= 48);
+    const expectedWeeksElapsed = Math.min(
+      52,
+      Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000 / 7) + 1,
+    );
+    assert.equal(clock.ridgelineWeeks.length, 52);
+    assert.equal(clock.ridgelineWeeks[0].weekStart, `${today.slice(0, 4)}-01-01`);
+    assert.ok(clock.ridgelineActiveWeeks >= Math.max(1, expectedWeeksElapsed - 4));
     assert.ok(clock.clockTotalMinutes > 0);
     assert.ok(clock.chronotype);
 

@@ -165,6 +165,48 @@ test('isLikelyGateOverflowPdf skips syllabi, annotated notes, quizzes, and PW ha
   assert.equal(isLikelyGateOverflowPdf('PW resources/DBMS/SQL - Complete Summary & GATE PYQs.pdf'), false);
 });
 
+test('parsePdfDocumentPages keeps questions on mixed question+answer-table pages and crops above answers', () => {
+  const warnings: PyqIndexWarning[] = [];
+  const answerAnnots = Array.from({ length: 10 }, (_, i) => ({
+    subtype: 'Link',
+    url: `https://gateoverflow.in/${5000 + i}#${9000 + i}`,
+    rect: [110 + (i % 4) * 100, 300 - Math.floor(i / 4) * 20, 125 + (i % 4) * 100, 312 - Math.floor(i / 4) * 20],
+  }));
+  const answerItems = Array.from({ length: 10 }, (_, i) => ({
+    str: i === 0 ? 'A' : 'B',
+    transform: [1, 0, 0, 1, 112 + (i % 4) * 100, 302 - Math.floor(i / 4) * 20],
+  }));
+  const questions = parsePdfDocumentPages({
+    pdfId: 'mixed',
+    origin: 'local',
+    outline: [{ title: '1 Operating System (10)' }],
+    pages: [
+      {
+        page: 1,
+        width: 595,
+        height: 842,
+        items: [
+          { str: '1.1.1', transform: [1, 0, 0, 1, 50, 720] },
+          { str: 'Paging: GATE CSE 2024 | Question: 1', transform: [1, 0, 0, 1, 80, 720] },
+          { str: '1.1.1', transform: [1, 0, 0, 1, 50, 302] }, // answer row label on same Y as answerAnnots
+          ...answerItems,
+        ],
+        annots: [
+          { subtype: 'Link', url: 'https://gateoverflow.in/5000/gate-cse-2024-q1', rect: [80, 718, 280, 728] },
+          ...answerAnnots,
+        ],
+      },
+    ],
+    warnings,
+  });
+
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].id, 'go:5000');
+  assert.equal(questions[0].answerKey, 'A');
+  // Crop must end ABOVE the answer table (y=312+18=330 -> normalized ~0.608)
+  assert.ok(questions[0].segments[0].yEnd < 0.65);
+});
+
 test('normalizeTagFromUrl decodes double-encoded tags and deduplicates casing', () => {
   assert.equal(normalizeTagFromUrl('https://gateoverflow.in/tag/set-theory%26algebra'), 'set-theory&algebra');
   assert.equal(normalizeTagFromUrl('https://gateoverflow.in/tag/Counting'), 'counting');

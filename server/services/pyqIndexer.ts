@@ -642,19 +642,30 @@ export function parsePdfDocumentPages(opts: {
     headerText: string;
   }
 
+  // Track per-page answer-key table top Y (PDF coords, 0=bottom) so mixed question+answer pages
+  // keep their questions AND crop cleanly above the answer-key table (anti-spoiler!).
+  const pageAnswerTopPdfY = new Map<number, number>();
   const markers: HeaderMarker[] = [];
   for (const pg of pages) {
-    // Skip pure answer-key tables (many `#<aid>` annotations)
-    const hashCount = pg.annots.filter(
-      (a) => a.subtype === 'Link' && a.url && /gateoverflow\.in\/\d+#\d+/i.test(a.url),
-    ).length;
-    if (hashCount >= 10) continue;
+    const hashAnnots = pg.annots.filter(
+      (a) => a.subtype === 'Link' && a.url && a.rect && /gateoverflow\.in\/\d+#\d+/i.test(a.url),
+    );
+    const isAnswerTablePage = hashAnnots.length >= 6;
+    const hashRowYs = isAnswerTablePage ? hashAnnots.map((a) => (a.rect![1] + a.rect![3]) / 2) : [];
+    const maxHashY = hashRowYs.length > 0 ? Math.max(...hashRowYs) : -Infinity;
+    if (isAnswerTablePage && Number.isFinite(maxHashY)) {
+      pageAnswerTopPdfY.set(pg.page, maxHashY + 18);
+    }
 
     // Group items near the same baseline for header extraction
     const labelItems = pg.items.filter((it) => {
       const s = (it.str || '').trim();
       const x = it.transform[4];
-      return /^\d+\.\d+\.\d+$/.test(s) && x >= 25 && x <= 110;
+      const y = it.transform[5];
+      if (!/^\d+\.\d+\.\d+$/.test(s) || x < 25 || x > 110) return false;
+      // Ignore label items sitting on an answer-key table row (same baseline as `#<aid>` links)
+      if (hashRowYs.some((hy) => Math.abs(y - hy) <= 6)) return false;
+      return true;
     });
 
     for (const lbl of labelItems) {
@@ -668,8 +679,9 @@ export function parsePdfDocumentPages(opts: {
         .trim();
 
       if (!lineText) continue;
-      // Ignore table-of-contents lines or bare options
+      // Ignore table-of-contents lines, bare options, or short answer-key rows without ':'
       if (/^[A-D]\.\s/.test(lineText) || lineText.length < 4) continue;
+      if (isAnswerTablePage && !lineText.includes(':')) continue;
       const secNum = Number((lbl.str || '').trim().split('.')[0]);
       if (!Number.isFinite(secNum)) continue;
 
@@ -698,8 +710,10 @@ export function parsePdfDocumentPages(opts: {
     // Build crop segments from `cur` to `next` (or end of `cur.page`)
     const rawSegments: PyqCropSegment[] = [];
     const curNormStart = Math.max(0, 1 - cur.yTopPdf / Math.max(1, cur.pageHeight));
+    const curAnsTop = pageAnswerTopPdfY.get(cur.page);
+    const maxBottomPdfY = curAnsTop !== undefined && curAnsTop < cur.yTopPdf ? curAnsTop : 36;
     if (!next || next.page === cur.page) {
-      const endPdfY = next ? next.yTopPdf - 2 : 36;
+      const endPdfY = next ? Math.max(next.yTopPdf - 2, maxBottomPdfY) : maxBottomPdfY;
       const curNormEnd = Math.min(0.98, 1 - endPdfY / Math.max(1, cur.pageHeight));
       rawSegments.push({
         pdfId,
@@ -710,11 +724,12 @@ export function parsePdfDocumentPages(opts: {
         pageHeight: cur.pageHeight,
       });
     } else {
+      const curNormEnd = Math.min(0.96, 1 - maxBottomPdfY / Math.max(1, cur.pageHeight));
       rawSegments.push({
         pdfId,
         page: cur.page,
         yStart: curNormStart,
-        yEnd: 0.96,
+        yEnd: Math.max(curNormStart, curNormEnd),
         pageWidth: cur.pageWidth,
         pageHeight: cur.pageHeight,
       });

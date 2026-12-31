@@ -3,20 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FSRS-6 Forgetting Curve &amp; Next-Interval Calculator | GateTrack</title>
-    <meta name="description" content="Free interactive FSRS-6 spaced repetition calculator. Adjust desired retention (85%–94%) and memory stability to preview recall decay and exact next revision intervals." />
+    <title>FSRS-6 Retention &amp; Interval Calculator | GateTrack</title>
+    <meta name="description" content="Free FSRS-6 spaced repetition calculator. Adjust desired retention (85%–94%) and stability to preview recall decay and next revision intervals." />
     <link rel="canonical" href="https://gatetrack.pages.dev/fsrs-calculator/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#090909" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="GateTrack" />
     <meta property="og:url" content="https://gatetrack.pages.dev/fsrs-calculator/" />
-    <meta property="og:title" content="FSRS-6 Forgetting Curve &amp; Interval Calculator | GateTrack" />
-    <meta property="og:description" content="See exactly how desired retention (85%–94%) changes your FSRS-6 review intervals and memory decay milestones." />
+    <meta property="og:title" content="FSRS-6 Retention &amp; Interval Calculator | GateTrack" />
+    <meta property="og:description" content="See how desired retention (85%–94%) changes your FSRS-6 review intervals and memory decay milestones." />
     <meta property="og:image" content="https://gatetrack.pages.dev/og-demo.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://gatetrack.pages.dev/og-demo.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="stylesheet" href="/tools.css" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"FSRS-6 Retention & Interval Calculator","url":"https://gatetrack.pages.dev/fsrs-calculator/","applicationCategory":"EducationalApplication","operatingSystem":"Web","isPartOf":{"@type":"WebSite","name":"GateTrack","url":"https://gatetrack.pages.dev/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"GateTrack","item":"https://gatetrack.pages.dev/"},{"@type":"ListItem","position":2,"name":"FSRS-6 Calculator","item":"https://gatetrack.pages.dev/fsrs-calculator/"}]}]}</script>
   </head>
   <body>
     <main class="wrap">
@@ -30,14 +35,14 @@
           <a href="/gate-cs-syllabus/">Syllabus</a>
           <a href="/gate-countdown/">Countdown</a>
           <a href="/fsrs-calculator/" aria-current="page">FSRS Calc</a>
-          <a href="/gate-cs-weightage/">Study Hours</a>
+          <a href="/gate-cs-weightage/">Weightage</a>
         </nav>
       </header>
 
       <section class="hero">
         <p class="kicker">Free Spaced Repetition Tool · FSRS-6 Formula</p>
         <h1>FSRS-6 Retention &amp; Interval Calculator</h1>
-        <p class="lead">GateTrack uses the FSRS power-law forgetting curve to schedule chapter revisions. Slide your target retention and current memory stability to see when recall crosses 90%, 80%, 70%, and 50%.</p>
+        <p class="lead">FSRS (Free Spaced Repetition Scheduler) models memory decay with a power-law curve instead of fixed multipliers. Slide your target retention and current stability to see exactly when recall crosses 90%, 80%, 70%, and 50%.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="/#revision">Open Revision Queue in GateTrack →</a>
         </div>
@@ -68,6 +73,24 @@
         </div>
         <p class="meta" id="recall-now">Estimated recall today: —</p>
         <svg id="curve" viewBox="0 0 640 200" width="100%" style="background:#0d1117;border:1px solid var(--line-soft);border-radius:10px;" role="img" aria-label="FSRS forgetting curve"></svg>
+      </section>
+
+      <section class="card faq-section">
+        <h2>Frequently Asked Questions</h2>
+        <div class="faq-list">
+          <details open>
+            <summary>What is desired retention in FSRS-6?</summary>
+            <p>Desired retention is the recall probability you want when a topic comes up for review again. Pushing from 90% to 94% sharply increases daily review load; 88%–90% is usually the sweet spot for long-term exam preparation like GATE.</p>
+          </details>
+          <details>
+            <summary>What does memory stability mean?</summary>
+            <p>Stability (S) is the number of days it takes for recall probability to drop from 100% to 90% under the FSRS power-law forgetting curve: R(t, S) = (1 + (19/81) · t / S)<sup>−0.5</sup>.</p>
+          </details>
+          <details>
+            <summary>How is FSRS different from SM-2?</summary>
+            <p>Classic SM-2 scales intervals with a rigid ease factor that often causes "ease hell" after lapses. FSRS tracks Difficulty, Stability, and Retrievability separately, producing fewer wasted reviews for the same target recall.</p>
+          </details>
+        </div>
       </section>
 
       <footer class="footer">

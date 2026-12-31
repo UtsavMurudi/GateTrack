@@ -18,13 +18,9 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml(html) {
           if (!isDemo) return html;
           return html
-            .replace(
-              '<title>GateTrack — GATE Command Center | Free Study Planner &amp; PYQ Tracker</title>',
-              '<title>GateTrack — GATE Command Center (Web App &amp; Demo)</title>',
-            )
             .replaceAll(
-              'content="Free, open-source GATE study planner with adaptive timetable, FSRS-6 spaced repetition, Study Clock, 52-week ridgeline, GATE Wrapped, PYQ tracker, and a pre-loaded CS/IT syllabus. No login or cloud account."',
-              'content="Try GateTrack free in your browser — explore the lived-in GATE demo or start your own private study workspace with adaptive timetable, FSRS-6 revision, Study Reports, and GATE Wrapped. Zero login required."',
+              'content="Free, open-source GATE study planner with adaptive timetable, FSRS-6 revision, Study Clock, PYQ tracker, and CS/IT syllabus. Zero login or cloud."',
+              'content="Try GateTrack free in your browser: adaptive GATE timetable, FSRS-6 revision, Study Reports, PYQ tracker, and CS/IT syllabus. No login or install."',
             );
         },
       },

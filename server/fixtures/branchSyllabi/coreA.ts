@@ -253,7 +253,7 @@ export const EC_SYLLABUS: BranchSyllabusTemplate = {
   name: 'Electronics & Communication Engineering',
   shortName: 'EC',
   description: 'Official GATE EC syllabus across 8 technical sections plus General Aptitude.',
-  hasOfficialGoPdfs: false,
+  hasOfficialGoPdfs: true,
   subjects: [
     GENERAL_APTITUDE_SUBJECT,
     {
@@ -355,7 +355,7 @@ export const EE_SYLLABUS: BranchSyllabusTemplate = {
   name: 'Electrical Engineering',
   shortName: 'EE',
   description: 'Official GATE EE syllabus across 10 core subjects plus General Aptitude.',
-  hasOfficialGoPdfs: false,
+  hasOfficialGoPdfs: true,
   subjects: [
     GENERAL_APTITUDE_SUBJECT,
     {

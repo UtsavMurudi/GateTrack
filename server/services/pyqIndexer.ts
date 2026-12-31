@@ -1,0 +1,909 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type {
+  GateBranchCode,
+  PyqCropSegment,
+  PyqIndex,
+  PyqIndexTopic,
+  PyqIndexWarning,
+  PyqPaperSummary,
+  PyqPdfSource,
+  PyqQuestion,
+  PyqQuestionLink,
+  PyqQuestionType,
+} from '../types.js';
+import { DATA_DIR } from '../store.js';
+import { classifyGaTopic } from '../fixtures/branchSyllabi/ga.js';
+import { writeFileDurable } from './fsUtils.js';
+import { normalizeText } from './subjectMatch.js';
+import { getPyqPdfsDir, resolveLocalResourcesDir } from './pyqFetcher.js';
+
+export const PYQ_INDEX_SCHEMA_VERSION = 1;
+const MIN_CROP_PX = 40;
+const MAX_CROP_PAGES = 2.5;
+
+function getActiveDataDir(): string {
+  return process.env.GCC_DATA_DIR ? path.resolve(process.env.GCC_DATA_DIR) : DATA_DIR;
+}
+
+export function getPyqIndexPath(): string {
+  return path.join(getActiveDataDir(), 'pyq-index.json');
+}
+
+interface CachedIndex {
+  mtimeMs: number;
+  indexPath: string;
+  index: PyqIndex;
+}
+
+let cachedIndex: CachedIndex | null = null;
+
+export function invalidatePyqIndexCache(): void {
+  cachedIndex = null;
+}
+
+/**
+ * Lazy-loads `pyq-index.json` on first call and caches in memory with `mtime` invalidation.
+ */
+export function loadPyqIndex(): PyqIndex | null {
+  const indexPath = getPyqIndexPath();
+  if (!fs.existsSync(indexPath)) {
+    cachedIndex = null;
+    return null;
+  }
+  try {
+    const stat = fs.statSync(indexPath);
+    if (
+      cachedIndex &&
+      cachedIndex.indexPath === indexPath &&
+      cachedIndex.mtimeMs === stat.mtimeMs
+    ) {
+      return cachedIndex.index;
+    }
+    const raw = JSON.parse(fs.readFileSync(indexPath, 'utf-8')) as PyqIndex;
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.questions)) {
+      return null;
+    }
+    cachedIndex = { mtimeMs: stat.mtimeMs, indexPath, index: raw };
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function savePyqIndex(index: PyqIndex): void {
+  fs.mkdirSync(getActiveDataDir(), { recursive: true });
+  const indexPath = getPyqIndexPath();
+  writeFileDurable(indexPath, JSON.stringify(index));
+  try {
+    const stat = fs.statSync(indexPath);
+    cachedIndex = { mtimeMs: stat.mtimeMs, indexPath, index };
+  } catch {
+    cachedIndex = null;
+  }
+}
+
+export function makeTopicSlug(subjectHint: string, topicHint: string): string {
+  const raw = normalizeText(`${subjectHint} ${topicHint}`).replace(/\s+/g, '-');
+  return raw.slice(0, 80) || 'unassigned-general';
+}
+
+export function sanitizeHttpUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function parseAnswerKeyAndType(rawAnswer: string): {
+  answerKey?: string;
+  hasKey: boolean;
+  questionType: PyqQuestionType;
+} {
+  const cleaned = rawAnswer.trim().replace(/\s+/g, ' ');
+  if (!cleaned || /^n\/?a$/i.test(cleaned) || /^mta$/i.test(cleaned) || cleaned === '-' || cleaned === '—') {
+    return { hasKey: false, questionType: 'UNKNOWN' };
+  }
+  const upper = cleaned.toUpperCase();
+  if (/^[A-D]$/.test(upper)) {
+    return { answerKey: upper, hasKey: true, questionType: 'MCQ' };
+  }
+  if (/^[A-D](\s*[;,/]\s*[A-D])+$/.test(upper)) {
+    const normalized = [...new Set(upper.split(/[;,/\s]+/).filter((x) => /^[A-D]$/.test(x)))]
+      .sort()
+      .join(';');
+    return { answerKey: normalized, hasKey: true, questionType: 'MSQ' };
+  }
+  if (/^-?\d+(\.\d+)?(\s*(?::|to|-|–)\s*-?\d+(\.\d+)?)?$/i.test(cleaned)) {
+    return { answerKey: cleaned, hasKey: true, questionType: 'NAT' };
+  }
+  return { answerKey: cleaned, hasKey: true, questionType: 'UNKNOWN' };
+}
+
+export function parseExamHeaderMeta(header: string): {
+  exam: string;
+  examYear?: number;
+  examSet?: string;
+  questionNumber?: number;
+  topicPrefix?: string;
+  marks: 1 | 2;
+} {
+  let topicPrefix: string | undefined;
+  let rest = header.trim();
+  const colonIdx = rest.indexOf(':');
+  if (colonIdx > 0 && colonIdx < 60 && !/^GATE/i.test(rest.slice(0, colonIdx))) {
+    topicPrefix = rest.slice(0, colonIdx).trim();
+    rest = rest.slice(colonIdx + 1).trim();
+  }
+
+  const examMatch = rest.match(
+    /(GATE\s+(?:CSE|CS|IT|DA|ECE|EC|EE|ME|CE|IN|CH|BT|XL|XE|GA)|ISRO\s+CSE|TIFR\s+CSE|UGCNET|NIELIT)/i,
+  );
+  const yearMatch = rest.match(/\b(19\d{2}|20\d{2})\b/);
+  const setMatch = rest.match(/\b(?:Set|Paper)\s*[-:]?\s*(\d+)\b/i);
+  const qNumMatch = rest.match(/Question\s*[:#]?\s*(\d+)/i);
+  const isGa = /\bGA\b|General\s+Aptitude/i.test(rest);
+  const marks: 1 | 2 = /\b2\s*Marks?\b/i.test(rest) ? 2 : 1;
+
+  let exam = examMatch ? examMatch[1].replace(/\s+/g, ' ').toUpperCase() : isGa ? 'GATE GA' : 'GATE';
+  if (exam === 'GATE CS') exam = 'GATE CSE';
+
+  return {
+    exam,
+    examYear: yearMatch ? Number(yearMatch[1]) : undefined,
+    examSet: setMatch ? `Set ${setMatch[1]}` : undefined,
+    questionNumber: qNumMatch ? Number(qNumMatch[1]) : undefined,
+    topicPrefix,
+    marks,
+  };
+}
+
+export interface DiscoveredPdfCandidate {
+  id: string;
+  fullPath: string;
+  relativePath: string;
+  filename: string;
+  origin: 'fetched' | 'local';
+  sizeBytes: number;
+  mtimeMs: number;
+  role: PyqPdfSource['role'];
+  branchTags: GateBranchCode[];
+  releaseTag?: string;
+}
+
+function makePdfId(origin: 'fetched' | 'local', relativePath: string): string {
+  const hash = crypto
+    .createHash('sha1')
+    .update(`${origin}:${relativePath.toLowerCase().replace(/\\/g, '/')}`)
+    .digest('hex')
+    .slice(0, 12);
+  return `${origin}-${hash}`;
+}
+
+function inferRoleFromFilename(filename: string): PyqPdfSource['role'] {
+  const lower = filename.toLowerCase();
+  if (/solution|solved/.test(lower)) return 'solutions';
+  if (/aptitude|\bga\b/.test(lower) && !/discrete|algorithm|coa|os|dbms/.test(lower)) return 'ga';
+  if (/volume\s*[123]|filter1_volume/.test(lower)) return 'questions';
+  return 'combined';
+}
+
+function inferBranchesFromFilename(filename: string): GateBranchCode[] {
+  const lower = filename.toLowerCase();
+  const tags: GateBranchCode[] = [];
+  if (/cse|\bcs\b|discrete|algorithm|compiler|toc|coa|dbms|operating|digital logic|computer networks/.test(lower)) {
+    tags.push('CSE');
+  }
+  if (/gateda|\bda\.pdf|data\s*science/.test(lower)) tags.push('DA');
+  if (/gateece|\bece\.pdf/.test(lower)) tags.push('EC');
+  if (/gateee|\bee\.pdf/.test(lower)) tags.push('EE');
+  if (/gateme|\bme\.pdf/.test(lower)) tags.push('ME');
+  if (/gatece|\bce\.pdf/.test(lower)) tags.push('CE');
+  if (/gatein|\bin\.pdf/.test(lower)) tags.push('IN');
+  if (/gatech|\bch\.pdf/.test(lower)) tags.push('CH');
+  return [...new Set(tags)];
+}
+
+function walkLocalPdfs(rootDir: string, currentDir: string, out: string[], depth = 0): void {
+  if (depth > 4) return;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(currentDir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of entries) {
+    const full = path.join(currentDir, ent.name);
+    if (ent.isDirectory()) {
+      walkLocalPdfs(rootDir, full, out, depth + 1);
+    } else if (ent.isFile() && ent.name.toLowerCase().endsWith('.pdf')) {
+      // Skip syllabus PDFs — only index PYQ / question bank PDFs
+      const rel = path.relative(rootDir, full).replace(/\\/g, '/');
+      if (/syllabus/i.test(rel)) continue;
+      if (/volume\s*[123]|gate\s*overflow|aptitude\s*question\s*bank|pyq/i.test(rel)) {
+        out.push(full);
+      }
+    }
+  }
+}
+
+export function discoverPdfCandidates(): DiscoveredPdfCandidate[] {
+  const candidates: DiscoveredPdfCandidate[] = [];
+
+  // 1. Primary source: fetched PDFs in DATA_DIR/pdfs/
+  const pdfsDir = getPyqPdfsDir();
+  if (fs.existsSync(pdfsDir)) {
+    for (const file of fs.readdirSync(pdfsDir).sort()) {
+      if (file.startsWith('.tmp-') || !file.toLowerCase().endsWith('.pdf')) continue;
+      const fullPath = path.join(pdfsDir, file);
+      try {
+        const st = fs.statSync(fullPath);
+        if (!st.isFile()) continue;
+        const releaseTag = file.includes('__') ? file.split('__')[0] : undefined;
+        candidates.push({
+          id: makePdfId('fetched', file),
+          fullPath,
+          relativePath: file,
+          filename: file,
+          origin: 'fetched',
+          sizeBytes: st.size,
+          mtimeMs: st.mtimeMs,
+          role: inferRoleFromFilename(file),
+          branchTags: inferBranchesFromFilename(file),
+          releaseTag,
+        });
+      } catch {
+        // skip unreadable file
+      }
+    }
+  }
+
+  // 2. Fallback read-only source: GATE_RESOURCES_DIR
+  const local = resolveLocalResourcesDir();
+  if (local.exists && local.dirPath) {
+    const foundPaths: string[] = [];
+    walkLocalPdfs(local.dirPath, local.dirPath, foundPaths);
+    for (const fullPath of foundPaths.sort()) {
+      const rel = path.relative(local.dirPath, fullPath).replace(/\\/g, '/');
+      // Respect GATE_RESOURCES_INCLUDE when configured
+      if (local.includePatterns.length > 0) {
+        const matched = local.includePatterns.some((pat) => {
+          const normPat = pat.replace(/\\/g, '/').toLowerCase();
+          return rel.toLowerCase().startsWith(normPat) || rel.toLowerCase().includes(normPat);
+        });
+        if (!matched) continue;
+      }
+      try {
+        const st = fs.statSync(fullPath);
+        if (!st.isFile()) continue;
+        candidates.push({
+          id: makePdfId('local', rel),
+          fullPath,
+          relativePath: rel,
+          filename: path.basename(fullPath),
+          origin: 'local',
+          sizeBytes: st.size,
+          mtimeMs: st.mtimeMs,
+          role: inferRoleFromFilename(path.basename(fullPath)),
+          branchTags: inferBranchesFromFilename(rel),
+        });
+      } catch {
+        // skip unreadable file
+      }
+    }
+  }
+
+  return candidates;
+}
+
+/**
+ * Safely resolves an indexed `pdfId` to its absolute path on disk (strictly allowlisted).
+ * Never accepts arbitrary paths from query/route parameters.
+ */
+export function resolveIndexedPdfPath(pdfId: string): { path: string; source: PyqPdfSource } | null {
+  const index = loadPyqIndex();
+  if (!index) return null;
+  const source = index.pdfs.find((p) => p.id === pdfId);
+  if (!source) return null;
+
+  if (source.origin === 'fetched') {
+    const baseDir = path.resolve(getPyqPdfsDir());
+    const target = path.resolve(baseDir, path.basename(source.relativePath));
+    if (!target.startsWith(baseDir + path.sep) || !fs.existsSync(target)) return null;
+    return { path: target, source };
+  }
+
+  const local = resolveLocalResourcesDir();
+  if (!local.exists || !local.dirPath) return null;
+  const baseDir = path.resolve(local.dirPath);
+  const target = path.resolve(baseDir, source.relativePath);
+  if (!target.startsWith(baseDir + path.sep) || !fs.existsSync(target)) return null;
+  return { path: target, source };
+}
+
+interface PdfTextItemLike {
+  str: string;
+  transform: number[];
+  width?: number;
+  height?: number;
+}
+
+interface PdfAnnotLike {
+  subtype?: string;
+  url?: string;
+  rect?: number[];
+}
+
+export interface OutlineNode {
+  title: string;
+  items?: OutlineNode[];
+}
+
+interface AnswerEntry {
+  qid: string;
+  answerKey?: string;
+  hasKey: boolean;
+  questionType: PyqQuestionType;
+  answerUrl: string;
+}
+
+function cleanOutlineSubjectTopic(rawTitle: string): { subjectHint: string; topicHint: string } {
+  const stripped = rawTitle
+    .replace(/^\d+(?:\.\d+)*\s+/, '')
+    .replace(/\(\d+\)\s*$/, '')
+    .trim();
+  const colonIdx = stripped.indexOf(':');
+  if (colonIdx > 0) {
+    return {
+      subjectHint: stripped.slice(0, colonIdx).trim(),
+      topicHint: stripped.slice(colonIdx + 1).trim(),
+    };
+  }
+  return { subjectHint: stripped, topicHint: 'General' };
+}
+
+function extractQuestionIdFromUrl(url: string): string | null {
+  const m = url.match(/gateoverflow\.in\/(\d+)(?:[/?#]|$)/i);
+  return m ? m[1] : null;
+}
+
+/**
+ * Pure answer-key extractor for a page containing `gateoverflow.in/<qid>#<aid>` annotations.
+ * Matches each annotation rect to overlapping text tokens (`D`, `A;C`, `50 : 50`, `N/A`).
+ */
+export function extractAnswersFromPageData(
+  items: PdfTextItemLike[],
+  annots: PdfAnnotLike[],
+): AnswerEntry[] {
+  const out: AnswerEntry[] = [];
+  for (const annot of annots) {
+    if (annot.subtype !== 'Link' || !annot.url || !annot.rect) continue;
+    if (!/gateoverflow\.in\/\d+#\d+/i.test(annot.url)) continue;
+    const safeUrl = sanitizeHttpUrl(annot.url);
+    if (!safeUrl) continue;
+    const qid = extractQuestionIdFromUrl(safeUrl);
+    if (!qid) continue;
+    const [x1, y1, x2, y2] = annot.rect;
+    const hits = items
+      .filter((it) => {
+        if (!it.str || !it.str.trim()) return false;
+        const ix = it.transform[4];
+        const iy = it.transform[5];
+        return ix >= x1 - 4 && ix <= x2 + 4 && iy >= y1 - 4 && iy <= y2 + 4;
+      })
+      .map((it) => it.str.trim())
+      .join(' ')
+      .trim();
+    const parsed = parseAnswerKeyAndType(hits);
+    out.push({
+      qid,
+      answerKey: parsed.answerKey,
+      hasKey: parsed.hasKey,
+      questionType: parsed.questionType,
+      answerUrl: safeUrl,
+    });
+  }
+  return out;
+}
+
+function clampSegmentAndCheckWarning(
+  segments: PyqCropSegment[],
+): { segments: PyqCropSegment[]; warning: boolean } {
+  let warning = false;
+  let totalPagesSpan = 0;
+  const fixed: PyqCropSegment[] = [];
+
+  for (const seg of segments) {
+    const h = Math.max(0, seg.pageHeight || 842);
+    let yStart = Math.max(0, Math.min(0.98, seg.yStart));
+    let yEnd = Math.max(0, Math.min(1, seg.yEnd));
+    const pixelHeight = (yEnd - yStart) * h;
+    if (pixelHeight < MIN_CROP_PX) {
+      warning = true;
+      yEnd = Math.min(1, yStart + Math.max(MIN_CROP_PX, 120) / h);
+    }
+    totalPagesSpan += yEnd - yStart;
+    fixed.push({ ...seg, yStart, yEnd });
+  }
+
+  if (totalPagesSpan > MAX_CROP_PAGES) {
+    warning = true;
+    const capped: PyqCropSegment[] = [];
+    let rem = MAX_CROP_PAGES;
+    for (const seg of fixed) {
+      if (rem <= 0) break;
+      const span = seg.yEnd - seg.yStart;
+      if (span <= rem) {
+        capped.push(seg);
+        rem -= span;
+      } else {
+        capped.push({ ...seg, yEnd: seg.yStart + rem });
+        rem = 0;
+      }
+    }
+    return { segments: capped, warning };
+  }
+
+  return { segments: fixed, warning };
+}
+
+/**
+ * Pure outline-driven PDF parser operating over pre-extracted page items/annotations.
+ * Tested directly in `tests/pyqIndexer.test.ts` with synthetic multi-branch PDFs.
+ */
+export function parsePdfDocumentPages(opts: {
+  pdfId: string;
+  origin: 'fetched' | 'local';
+  outline: OutlineNode[] | null;
+  pages: Array<{
+    page: number; // 1-indexed
+    width: number;
+    height: number;
+    items: PdfTextItemLike[];
+    annots: PdfAnnotLike[];
+  }>;
+  warnings: PyqIndexWarning[];
+}): PyqQuestion[] {
+  const { pdfId, origin, outline, pages, warnings } = opts;
+
+  // Build section index map from top-level outline (e.g., "1 Discrete Mathematics: Combinatory (51)")
+  const sectionMap = new Map<number, { subjectHint: string; topicHint: string }>();
+  let autoSec = 1;
+  for (const node of outline ?? []) {
+    const title = (node.title || '').trim();
+    if (!title || /^(table of contents|contributors|contents|preface|index)$/i.test(title)) {
+      continue;
+    }
+    const numMatch = title.match(/^(\d+)\s+/);
+    const secNum = numMatch ? Number(numMatch[1]) : autoSec;
+    sectionMap.set(secNum, cleanOutlineSubjectTopic(title));
+    autoSec = secNum + 1;
+  }
+
+  // Pass 1: answer-key lookup by canonical GateOverflow qid
+  const answerByQid = new Map<string, AnswerEntry>();
+  for (const pg of pages) {
+    const entries = extractAnswersFromPageData(pg.items, pg.annots);
+    for (const entry of entries) {
+      if (!answerByQid.has(entry.qid)) {
+        answerByQid.set(entry.qid, entry);
+      }
+    }
+  }
+
+  // Pass 2: locate numbered question headers (`1.1.2` + `GATE CSE 2000 | Question: 5`)
+  interface HeaderMarker {
+    page: number;
+    pageWidth: number;
+    pageHeight: number;
+    yTopPdf: number; // PDF coordinate (0=bottom)
+    label: string;
+    sectionNum: number;
+    headerText: string;
+  }
+
+  const markers: HeaderMarker[] = [];
+  for (const pg of pages) {
+    // Skip pure answer-key tables (many `#<aid>` annotations)
+    const hashCount = pg.annots.filter(
+      (a) => a.subtype === 'Link' && a.url && /gateoverflow\.in\/\d+#\d+/i.test(a.url),
+    ).length;
+    if (hashCount >= 10) continue;
+
+    // Group items near the same baseline for header extraction
+    const labelItems = pg.items.filter((it) => {
+      const s = (it.str || '').trim();
+      const x = it.transform[4];
+      return /^\d+\.\d+\.\d+$/.test(s) && x >= 25 && x <= 110;
+    });
+
+    for (const lbl of labelItems) {
+      const ly = lbl.transform[5];
+      const lineText = pg.items
+        .filter((it) => Math.abs(it.transform[5] - ly) <= 4 && it.transform[4] > lbl.transform[4])
+        .sort((a, b) => a.transform[4] - b.transform[4])
+        .map((it) => it.str)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!lineText) continue;
+      // Ignore table-of-contents lines or bare options
+      if (/^[A-D]\.\s/.test(lineText) || lineText.length < 4) continue;
+      const secNum = Number((lbl.str || '').trim().split('.')[0]);
+      if (!Number.isFinite(secNum)) continue;
+
+      markers.push({
+        page: pg.page,
+        pageWidth: pg.width,
+        pageHeight: pg.height,
+        yTopPdf: ly + 14,
+        label: (lbl.str || '').trim(),
+        sectionNum: secNum,
+        headerText: lineText,
+      });
+    }
+  }
+
+  // Sort markers in reading order: page asc, yTopPdf desc
+  markers.sort((a, b) => a.page - b.page || b.yTopPdf - a.yTopPdf);
+
+  const pageByNum = new Map(pages.map((p) => [p.page, p]));
+  const questions: PyqQuestion[] = [];
+
+  for (let i = 0; i < markers.length; i += 1) {
+    const cur = markers[i];
+    const next = markers[i + 1];
+
+    // Build crop segments from `cur` to `next` (or end of `cur.page`)
+    const rawSegments: PyqCropSegment[] = [];
+    const curNormStart = Math.max(0, 1 - cur.yTopPdf / Math.max(1, cur.pageHeight));
+    if (!next || next.page === cur.page) {
+      const endPdfY = next ? next.yTopPdf - 2 : 36;
+      const curNormEnd = Math.min(0.98, 1 - endPdfY / Math.max(1, cur.pageHeight));
+      rawSegments.push({
+        pdfId,
+        page: cur.page,
+        yStart: curNormStart,
+        yEnd: Math.max(curNormStart, curNormEnd),
+        pageWidth: cur.pageWidth,
+        pageHeight: cur.pageHeight,
+      });
+    } else {
+      rawSegments.push({
+        pdfId,
+        page: cur.page,
+        yStart: curNormStart,
+        yEnd: 0.96,
+        pageWidth: cur.pageWidth,
+        pageHeight: cur.pageHeight,
+      });
+      const maxSpanPage = Math.min(next.page, cur.page + 2);
+      for (let p = cur.page + 1; p < maxSpanPage; p += 1) {
+        const pg = pageByNum.get(p);
+        if (!pg) continue;
+        rawSegments.push({
+          pdfId,
+          page: p,
+          yStart: 0.04,
+          yEnd: 0.96,
+          pageWidth: pg.width,
+          pageHeight: pg.height,
+        });
+      }
+      if (next.page <= cur.page + 2) {
+        const nextNormEnd = Math.min(0.96, 1 - (next.yTopPdf - 2) / Math.max(1, next.pageHeight));
+        if (nextNormEnd > 0.06) {
+          rawSegments.push({
+            pdfId,
+            page: next.page,
+            yStart: 0.04,
+            yEnd: nextNormEnd,
+            pageWidth: next.pageWidth,
+            pageHeight: next.pageHeight,
+          });
+        }
+      }
+    }
+
+    const { segments, warning: cropWarn } = clampSegmentAndCheckWarning(rawSegments);
+
+    // Collect links strictly inside this question's crop segments
+    const links: PyqQuestionLink[] = [];
+    const seenUrls = new Set<string>();
+    let qid: string | undefined;
+
+    for (const seg of segments) {
+      const pg = pageByNum.get(seg.page);
+      if (!pg) continue;
+      for (const a of pg.annots) {
+        if (a.subtype !== 'Link' || !a.url || !a.rect) continue;
+        const safeUrl = sanitizeHttpUrl(a.url);
+        if (!safeUrl || seenUrls.has(safeUrl)) continue;
+        const annotCenterNormY = 1 - ((a.rect[1] + a.rect[3]) / 2) / Math.max(1, pg.height);
+        if (annotCenterNormY < seg.yStart - 0.01 || annotCenterNormY > seg.yEnd + 0.01) continue;
+        if (/gateoverflow\.in\/tag\//i.test(safeUrl)) continue;
+
+        seenUrls.add(safeUrl);
+        if (!qid) {
+          const foundQid = extractQuestionIdFromUrl(safeUrl);
+          if (foundQid) qid = foundQid;
+        }
+        if (/gateoverflow\.in\/\d+#\d+/i.test(safeUrl)) {
+          links.push({ label: 'Answer', url: safeUrl, kind: 'answer' });
+        } else if (/gateoverflow\.in\/\d+/i.test(safeUrl)) {
+          if (!links.some((l) => l.kind === 'gateoverflow')) {
+            links.push({ label: 'GATE Overflow', url: safeUrl, kind: 'gateoverflow' });
+          }
+        } else {
+          links.push({ label: 'Reference', url: safeUrl, kind: 'external' });
+        }
+      }
+    }
+
+    const ans = qid ? answerByQid.get(qid) : undefined;
+    if (ans?.answerUrl && !links.some((l) => l.kind === 'answer')) {
+      links.push({ label: 'Answer', url: ans.answerUrl, kind: 'answer' });
+    }
+
+    const meta = parseExamHeaderMeta(cur.headerText);
+    const secInfo = sectionMap.get(cur.sectionNum) ?? {
+      subjectHint: meta.topicPrefix || 'General',
+      topicHint: 'General',
+    };
+    let subjectHint = secInfo.subjectHint;
+    let topicHint = meta.topicPrefix || secInfo.topicHint;
+    let gaCategory: PyqQuestion['gaCategory'];
+    let isQuarantinedGa = false;
+
+    if (/aptitude|\bga\b/i.test(subjectHint) || meta.exam === 'GATE GA') {
+      const classified = classifyGaTopic(topicHint, subjectHint);
+      gaCategory = classified.category;
+      isQuarantinedGa = classified.quarantined;
+      if (classified.quarantined) {
+        topicHint = `${topicHint} (Quarantined)`;
+      }
+      subjectHint = 'General Aptitude';
+    }
+
+    // Check question text preview inside first segment
+    const firstSeg = segments[0];
+    const firstPg = pageByNum.get(firstSeg.page);
+    const previewText = firstPg
+      ? firstPg.items
+          .filter((it) => {
+            const ny = 1 - it.transform[5] / Math.max(1, firstPg.height);
+            return ny >= firstSeg.yStart && ny <= firstSeg.yEnd;
+          })
+          .map((it) => it.str)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 220)
+      : cur.headerText;
+
+    const id = qid ? `go:${qid}` : `${pdfId}:p${cur.page}:${cur.label}`;
+    if (cropWarn) {
+      warnings.push({
+        code: 'degenerate_crop',
+        message: `Crop box clamped for ${id} (${cur.label})`,
+        questionId: id,
+        pdfId,
+        page: cur.page,
+      });
+    }
+
+    questions.push({
+      id,
+      ...(qid ? { qid } : {}),
+      sourcePdfId: pdfId,
+      sourcePriority: origin,
+      subjectHint,
+      topicHint,
+      topicSlug: makeTopicSlug(subjectHint, topicHint),
+      exam: meta.exam,
+      examYear: meta.examYear,
+      examSet: meta.examSet,
+      questionNumber: meta.questionNumber,
+      questionType: ans?.questionType ?? 'UNKNOWN',
+      marks: meta.marks,
+      ...(ans?.answerKey ? { answerKey: ans.answerKey } : {}),
+      hasKey: Boolean(ans?.hasKey),
+      ...(isQuarantinedGa ? { isQuarantinedGa: true } : {}),
+      ...(gaCategory ? { gaCategory } : {}),
+      segments,
+      links,
+      previewText,
+      ...(cropWarn ? { croppedHeightWarning: true } : {}),
+    });
+  }
+
+  return questions;
+}
+
+export function buildPapersFromQuestions(questions: PyqQuestion[]): PyqPaperSummary[] {
+  const byKey = new Map<string, PyqQuestion[]>();
+  for (const q of questions) {
+    if (!q.examYear || q.isQuarantinedGa) continue;
+    const examNorm = q.exam.replace(/\s+/g, ' ').trim().toUpperCase();
+    const setNorm = q.examSet ? ` ${q.examSet}` : '';
+    const key = `${examNorm} ${q.examYear}${setNorm}`;
+    const arr = byKey.get(key) ?? [];
+    arr.push(q);
+    byKey.set(key, arr);
+  }
+
+  const papers: PyqPaperSummary[] = [];
+  for (const [title, qs] of byKey.entries()) {
+    if (qs.length < 10) continue; // skip tiny stray fragments
+    const totalMarks = qs.reduce((sum, q) => sum + (q.marks || 1), 0);
+    const keyedCount = qs.filter((q) => q.hasKey).length;
+    const isStandardFull = qs.length >= 60 && qs.length <= 68 && totalMarks >= 90 && totalMarks <= 105;
+    const recommendedMinutes = isStandardFull ? 180 : Math.max(20, Math.round(totalMarks * 1.8));
+    papers.push({
+      id: normalizeText(title).replace(/\s+/g, '-'),
+      title,
+      exam: qs[0].exam,
+      examYear: qs[0].examYear!,
+      ...(qs[0].examSet ? { examSet: qs[0].examSet } : {}),
+      questionIds: qs
+        .sort((a, b) => (a.questionNumber ?? 999) - (b.questionNumber ?? 999))
+        .map((q) => q.id),
+      totalQuestions: qs.length,
+      totalMarks,
+      keyedCount,
+      recommendedMinutes,
+      isPartial: qs.length < 50,
+    });
+  }
+
+  return papers.sort((a, b) => b.examYear - a.examYear || b.totalQuestions - a.totalQuestions || a.title.localeCompare(b.title));
+}
+
+export function buildTopicsFromQuestions(questions: PyqQuestion[]): PyqIndexTopic[] {
+  const map = new Map<string, PyqIndexTopic>();
+  for (const q of questions) {
+    const existing = map.get(q.topicSlug);
+    if (existing) {
+      existing.count += 1;
+      if (q.hasKey) existing.keyedCount += 1;
+    } else {
+      map.set(q.topicSlug, {
+        slug: q.topicSlug,
+        subjectHint: q.subjectHint,
+        topicHint: q.topicHint,
+        count: 1,
+        keyedCount: q.hasKey ? 1 : 0,
+        ...(q.isQuarantinedGa ? { isQuarantinedGa: true } : {}),
+        ...(q.gaCategory ? { gaCategory: q.gaCategory } : {}),
+      });
+    }
+  }
+  return [...map.values()].sort(
+    (a, b) => a.subjectHint.localeCompare(b.subjectHint) || b.count - a.count || a.topicHint.localeCompare(b.topicHint),
+  );
+}
+
+/**
+ * Indexes all discovered PDFs (`server/data/pdfs/` fetched first, then read-only `GATE_RESOURCES_DIR`).
+ * Deduplicates by canonical `go:<qid>` ID so fetched Volumes 1–3 always win crop priority.
+ */
+export async function rebuildPyqIndex(opts?: {
+  branchHint?: GateBranchCode;
+  candidates?: DiscoveredPdfCandidate[];
+  onProgress?: (msg: string) => void;
+}): Promise<PyqIndex> {
+  const candidates = opts?.candidates ?? discoverPdfCandidates();
+  // Sort fetched first, then by filename so priority is strictly deterministic
+  const ordered = [...candidates].sort((a, b) => {
+    if (a.origin !== b.origin) return a.origin === 'fetched' ? -1 : 1;
+    return a.filename.localeCompare(b.filename);
+  });
+
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const warnings: PyqIndexWarning[] = [];
+  const pdfSources: PyqPdfSource[] = [];
+  const questionById = new Map<string, PyqQuestion>();
+
+  for (const cand of ordered) {
+    opts?.onProgress?.(`Indexing ${cand.filename}…`);
+    let doc: Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']> | null = null;
+    try {
+      const buf = fs.readFileSync(cand.fullPath);
+      doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf), verbosity: 0 }).promise;
+      const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null;
+      const pages: Array<{
+        page: number;
+        width: number;
+        height: number;
+        items: PdfTextItemLike[];
+        annots: PdfAnnotLike[];
+      }> = [];
+
+      for (let p = 1; p <= doc.numPages; p += 1) {
+        const page = await doc.getPage(p);
+        const vp = page.getViewport({ scale: 1 });
+        const tc = await page.getTextContent();
+        const annots = await page.getAnnotations();
+        pages.push({
+          page: p,
+          width: vp.width,
+          height: vp.height,
+          items: tc.items as unknown as PdfTextItemLike[],
+          annots: annots as unknown as PdfAnnotLike[],
+        });
+      }
+
+      const parsedQuestions = parsePdfDocumentPages({
+        pdfId: cand.id,
+        origin: cand.origin,
+        outline,
+        pages,
+        warnings,
+      });
+
+      let addedCount = 0;
+      for (const q of parsedQuestions) {
+        if (questionById.has(q.id)) {
+          // Keep higher-priority (fetched) version, or merge missing answer key
+          const existing = questionById.get(q.id)!;
+          if (!existing.hasKey && q.hasKey) {
+            existing.answerKey = q.answerKey;
+            existing.hasKey = true;
+            if (existing.questionType === 'UNKNOWN') existing.questionType = q.questionType;
+          }
+          continue;
+        }
+        questionById.set(q.id, q);
+        addedCount += 1;
+      }
+
+      pdfSources.push({
+        id: cand.id,
+        filename: cand.filename,
+        origin: cand.origin,
+        relativePath: cand.relativePath,
+        sizeBytes: cand.sizeBytes,
+        pageCount: doc.numPages,
+        role: cand.role,
+        branchTags: cand.branchTags,
+        questionCount: addedCount,
+        releaseTag: cand.releaseTag,
+        mtimeMs: cand.mtimeMs,
+      });
+    } catch (err) {
+      warnings.push({
+        code: 'parse_error',
+        message: `Failed to index ${cand.filename}: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        pdfId: cand.id,
+      });
+    } finally {
+      if (doc) {
+        try {
+          await doc.loadingTask.destroy();
+        } catch {
+          // ignore destroy errors
+        }
+      }
+    }
+  }
+
+  const questions = [...questionById.values()];
+  const index: PyqIndex = {
+    schemaVersion: PYQ_INDEX_SCHEMA_VERSION,
+    indexedAt: new Date().toISOString(),
+    ...(opts?.branchHint ? { branchHint: opts.branchHint } : {}),
+    pdfs: pdfSources,
+    questions,
+    papers: buildPapersFromQuestions(questions),
+    topics: buildTopicsFromQuestions(questions),
+    warnings,
+  };
+
+  savePyqIndex(index);
+  return index;
+}

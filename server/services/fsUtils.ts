@@ -10,6 +10,26 @@ function sleepSync(ms: number): void {
 }
 
 /**
+ * Windows-safe atomic rename with brief retry backoff for transient AV/indexer locks.
+ */
+export function renameFileDurable(srcPath: string, destPath: string): void {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      fs.renameSync(srcPath, destPath);
+      return;
+    } catch (err) {
+      const code = err && typeof err === 'object' ? (err as NodeJS.ErrnoException).code : undefined;
+      if (!code || !RETRYABLE_RENAME_CODES.has(code) || attempt === maxAttempts - 1) {
+        throw err;
+      }
+      sleepSync(50 * (attempt + 1));
+    }
+  }
+}
+
+/**
  * Atomic, fsync-flushed write using a sibling temp file + rename so files are
  * never left truncated or half-written on crash.
  */
@@ -34,20 +54,7 @@ export function writeFileDurable(
     }
     fs.closeSync(fd);
     fd = null;
-
-    const maxAttempts = 5;
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      try {
-        fs.renameSync(tmpPath, filePath);
-        return;
-      } catch (err) {
-        const code = err && typeof err === 'object' ? (err as NodeJS.ErrnoException).code : undefined;
-        if (!code || !RETRYABLE_RENAME_CODES.has(code) || attempt === maxAttempts - 1) {
-          throw err;
-        }
-        sleepSync(50 * (attempt + 1));
-      }
-    }
+    renameFileDurable(tmpPath, filePath);
   } catch (err) {
     if (fd !== null) {
       try { fs.closeSync(fd); } catch {}

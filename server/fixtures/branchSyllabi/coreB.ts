@@ -6,7 +6,7 @@ export const ME_SYLLABUS: BranchSyllabusTemplate = {
   name: 'Mechanical Engineering',
   shortName: 'ME',
   description: 'Official GATE ME syllabus covering Math, Applied Mechanics, Thermal, and Manufacturing.',
-  hasOfficialGoPdfs: false,
+  hasOfficialGoPdfs: true,
   subjects: [
     GENERAL_APTITUDE_SUBJECT,
     {
@@ -123,7 +123,7 @@ export const CE_SYLLABUS: BranchSyllabusTemplate = {
   name: 'Civil Engineering',
   shortName: 'CE',
   description: 'Official GATE CE syllabus across Structural, Geotechnical, Water, Environmental, Transportation, and Geomatics.',
-  hasOfficialGoPdfs: false,
+  hasOfficialGoPdfs: true,
   subjects: [
     GENERAL_APTITUDE_SUBJECT,
     {

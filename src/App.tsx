@@ -133,7 +133,7 @@ const NAV_ITEMS: Array<NavItemConfig<NavKey>> = [
 const STUDY_NAV_KEYS: NavKey[] = ['dashboard', 'curriculum', 'timetable', 'pyq', 'reports', 'revision'];
 const MOBILE_NAV_KEYS: NavKey[] = ['dashboard', 'timetable', 'revision', 'pyq'];
 
-const VALID_PYQ_SUBTABS = new Set<PyqSubTab>(['bank', 'tests', 'daily', 'tracker']);
+const VALID_PYQ_SUBTABS = new Set<PyqSubTab>(['bank', 'tests', 'tracker']);
 
 function parsePyqDeepLinkFromHash(): PyqDeepLink {
   try {
@@ -143,7 +143,8 @@ function parsePyqDeepLinkFromHash(): PyqDeepLink {
     const params = new URLSearchParams(qs);
     const subRaw = params.get('subTab');
     const link: PyqDeepLink = {};
-    if (subRaw && VALID_PYQ_SUBTABS.has(subRaw as PyqSubTab)) link.subTab = subRaw as PyqSubTab;
+    if (subRaw === 'daily') link.subTab = 'tests';
+    else if (subRaw && VALID_PYQ_SUBTABS.has(subRaw as PyqSubTab)) link.subTab = subRaw as PyqSubTab;
     const subjectId = params.get('subjectId');
     if (subjectId) link.subjectId = subjectId;
     const chapterId = params.get('chapterId');
@@ -853,7 +854,7 @@ export const App: React.FC = () => {
                   if (block.pyqTestId) {
                     navigateToPyq({ subTab: 'tests', testId: block.pyqTestId });
                   } else {
-                    navigateToPyq({ subTab: 'daily' });
+                    navigateToPyq({ subTab: 'tests' });
                   }
                 }}
                 onUpdateSettings={async (patch) => {

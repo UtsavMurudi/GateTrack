@@ -68,7 +68,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [overrideTypes, setOverrideTypes] = useState<Record<string, PyqQuestionType>>({});
   const [overrideMarks, setOverrideMarks] = useState<Record<string, 1 | 2>>({});
   const [editingKeyIds, setEditingKeyIds] = useState<Set<string>>(() => new Set());
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [mappingOpen, setMappingOpen] = useState(false);
+
+  useEffect(() => {
+    setRevealedIds(new Set());
+  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page]);
 
   useEffect(() => {
     if (initialSubjectId !== undefined) setSubjectId(initialSubjectId);
@@ -135,11 +140,37 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       return;
     }
     try {
-      await api.post(`/pyq/questions/${encodeURIComponent(item.id)}/attempt`, {
+      const res = await api.post<{
+        record: PyqQuestionRecord;
+        answerKey?: string;
+        overridden: boolean;
+      }>(`/pyq/questions/${encodeURIComponent(item.id)}/attempt`, {
         response: resp,
         mode: 'bank',
       });
-      await Promise.all([loadQuestions(), onRefresh()]);
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === item.id
+            ? {
+                ...it,
+                record: res.record,
+                ...(res.answerKey !== undefined ? { answerKey: res.answerKey } : {}),
+                overridden: res.overridden,
+              }
+            : it,
+        ),
+      );
+      setDraftResponses((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      setRevealedIds((prev) => {
+        const next = new Set(prev);
+        next.add(item.id);
+        return next;
+      });
+      void onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed saving attempt.', 'red');
     }
@@ -170,7 +201,9 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         next.delete(item.id);
         return next;
       });
-      await Promise.all([loadQuestions(), onRefresh()]);
+      const updated = await api.get<BankItem>(`/pyq/questions/${encodeURIComponent(item.id)}`);
+      setItems((prev) => prev.map((it) => (it.id === item.id ? updated : it)));
+      void onRefresh();
       onNotify('Saved verified key and regraded history.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed saving key.', 'red');
@@ -399,12 +432,21 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
             const draft = draftResponses[item.id];
             const solved = item.record?.solved;
             const correct = item.record?.latestCorrect;
+            const revealed = revealedIds.has(item.id);
             return (
               <SurfaceCard
                 key={item.id}
                 code={`${item.exam}${item.examYear ? ` ${item.examYear}` : ''}${item.examSet ? ` · ${item.examSet}` : ''}`}
                 title={`${item.subjectHint} · ${item.topicHint}`}
-                status={correct === true ? 'olive' : correct === false ? 'red' : solved ? 'amber' : 'cobalt'}
+                status={
+                  revealed
+                    ? correct === true
+                      ? 'olive'
+                      : correct === false
+                        ? 'red'
+                        : 'amber'
+                    : 'cobalt'
+                }
                 headerRight={
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                     {item.isDescriptive && <span className="badge badge-amber">DESCRIPTIVE</span>}
@@ -492,7 +534,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     <ActionButton size="sm" variant="primary" onClick={() => void checkAnswer(item)}>
                       Check
                     </ActionButton>
-                    {solved && (
+                    {solved && revealed ? (
                       <span
                         className={`badge ${
                           correct === true ? 'badge-olive' : correct === false ? 'badge-red' : 'badge-amber'
@@ -504,9 +546,11 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                             ? `Wrong · Key: ${item.answerKey}`
                             : 'Self-Check saved'}
                       </span>
-                    )}
+                    ) : solved ? (
+                      <span className="badge badge-neutral">Attempted</span>
+                    ) : null}
                   </div>
-                  <QuestionLinksBar links={solved ? item.links : item.links.filter((l) => l.kind !== 'answer')} />
+                  <QuestionLinksBar links={revealed ? item.links : item.links.filter((l) => l.kind !== 'answer')} />
                 </div>
 
                 {item.tags && item.tags.length > 0 && (

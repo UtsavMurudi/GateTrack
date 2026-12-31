@@ -2,34 +2,56 @@ import { useEffect, useRef } from 'react';
 import { formatTimerShort } from '@/utils/format';
 
 /**
+ * Formats the browser tab title for the current page and optional running stopwatch.
+ */
+export function formatDocumentTitle(
+  running: boolean,
+  elapsedSeconds: number,
+  label?: string,
+  pageTitle?: string,
+): string {
+  if (running) {
+    const cleanLabel = label?.trim();
+    const short = cleanLabel ? cleanLabel.slice(0, 24) : 'Focus';
+    return `${formatTimerShort(elapsedSeconds)} · ${short} | GateTrack`;
+  }
+  const cleanPage = pageTitle?.trim();
+  return cleanPage ? `${cleanPage} | GateTrack` : 'GateTrack';
+}
+
+/**
  * Updates document.title with the live elapsed stopwatch readout while running,
- * and restores the original title cleanly when paused, stopped, or unmounted.
+ * and shows the active page title when paused, stopped, or unmounted.
  */
 export function useStopwatchTitle(
   running: boolean,
   elapsedSeconds: number,
   label?: string,
+  pageTitle?: string,
 ): void {
-  const baseTitleRef = useRef<string | null>(null);
+  const fallbackTitleRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (baseTitleRef.current === null) {
-      baseTitleRef.current = document.title;
+    if (fallbackTitleRef.current === null) {
+      fallbackTitleRef.current = document.title;
     }
-    if (running) {
-      const cleanLabel = label?.trim();
-      const short = cleanLabel ? cleanLabel.slice(0, 24) : 'Focus';
-      document.title = `${formatTimerShort(elapsedSeconds)} · ${short} | GateTrack`;
-    } else if (baseTitleRef.current !== null) {
-      document.title = baseTitleRef.current;
+    const cleanPage = pageTitle?.trim();
+    const idleTitle = cleanPage
+      ? formatDocumentTitle(false, elapsedSeconds, label, cleanPage)
+      : fallbackTitleRef.current;
+    if (cleanPage) {
+      fallbackTitleRef.current = idleTitle;
     }
-  }, [running, elapsedSeconds, label]);
+    document.title = running
+      ? formatDocumentTitle(true, elapsedSeconds, label)
+      : idleTitle;
+  }, [running, elapsedSeconds, label, pageTitle]);
 
   useEffect(() => {
     return () => {
-      if (typeof document !== 'undefined' && baseTitleRef.current !== null) {
-        document.title = baseTitleRef.current;
+      if (typeof document !== 'undefined' && fallbackTitleRef.current !== null) {
+        document.title = fallbackTitleRef.current;
       }
     };
   }, []);

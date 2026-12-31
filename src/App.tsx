@@ -668,6 +668,7 @@ export const App: React.FC = () => {
           <div className="top-bar-right">
             <TopBarTimerPill
               data={data}
+              pageTitle={activeNav.label}
               onOpenFocusBlock={(blockId) => {
                 setFocusRequestBlockId(blockId);
                 setActiveTab('timetable');

@@ -1,7 +1,7 @@
 /*
- * GATE Command Center — GateGrind Primitive & Tactile Utility System
+ * GATE Command Center — Workbench Primitive & Tactile Utility System
  * Authoritative spec: DESIGN.md ("The Engineer's Workbench")
- * Consumes semantic variables from themes/gategrind.css (with safe fallbacks).
+ * Consumes semantic variables from themes/workbench.css (with safe fallbacks).
  */
 
 *,

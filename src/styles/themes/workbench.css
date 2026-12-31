@@ -1,5 +1,5 @@
 /*
- * GATE Command Center — GateGrind Theme (DESIGN.md)
+ * GATE Command Center — Workbench Theme (DESIGN.md)
  * Dark-first engineer's workbench: obsidian canvas, cool steel-blue hairlines,
  * JetBrains Mono precision, pill-vs-sharp geometry, and tactile stationery accents.
  *
@@ -44,7 +44,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* GateGrind alias tokens */
+  /* Workbench alias tokens */
   --surface-line: #536477;
   --control-line: #8a9db4;
   --control-fill: #243347;
@@ -177,7 +177,7 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  /* GateGrind alias tokens */
+  /* Workbench alias tokens */
   --surface-line: #aab6c5;
   --control-line: #6e8095;
   --control-fill: #edf3fa;

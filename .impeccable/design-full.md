@@ -1,5 +1,5 @@
 ---
-name: GATE Command Center (GateGrind Theme)
+name: GateTrack — GATE Command Center
 description: Dark-first engineer's workbench for GATE CS/DA preparation — obsidian canvas, cool steel-blue hairlines, JetBrains Mono precision, pill-vs-sharp geometry, and tactile stationery accents.
 colors:
   canvas: "#090909"
@@ -193,12 +193,12 @@ components:
     padding: "10px 12px"
 ---
 
-# Design System: GATE Command Center (GateGrind Theme)
+# Design System: GateTrack — GATE Command Center
 
 ## Overview
 **Creative North Star: "The Engineer's Workbench"**
 
-Modelled on **The GATE Grind**, this dark-first design system fuses the sharp, utilitarian precision of a compiler terminal with the warmth of physical engineering stationery. Monospace typography (`JetBrains Mono`) drives nearly every surface, table, badge, and control, while cool steel-blue hairlines (`#536477` in dark mode, `#aab6c5` in light mode) frame stark obsidian (`#090909`) and crisp paper-white (`#ffffff`) canvases overlaid with a subtle radial-masked `22px` dot-grid.
+This dark-first design system fuses the sharp, utilitarian precision of a compiler terminal with the warmth of physical engineering stationery. Monospace typography (`JetBrains Mono`) drives nearly every surface, table, badge, and control, while cool steel-blue hairlines (`#536477` in dark mode, `#aab6c5` in light mode) frame stark obsidian (`#090909`) and crisp paper-white (`#ffffff`) canvases overlaid with a subtle radial-masked `22px` dot-grid.
 
 Unlike generic SaaS dashboards built on blurred purple gradients or soft gray cards, this system treats **tactile desk textures as first-class components**: triple-tier emerald cutting-mat blueprint grids (`#0f5c48`), corkboard mock-test pinboards with tilted pastel sticky notes in `Caveat`, brushed gunmetal/aluminum snapshot cards, chamfered matte metric tiles, and sharp Pop Yellow CTAs (`#ffe066`). Those expressive materials coexist with stripped-down, zero-distraction study frames (sharp `0px` stem boxes, cool slate-blue option rows, and calm emerald pace pills).
 

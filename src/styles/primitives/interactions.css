@@ -195,7 +195,7 @@
   animation: drawer-slide-out 160ms ease-in forwards;
 }
 
-/* Inline accessible tooltip (GateGrind steel-blue surface) */
+/* Inline accessible tooltip (Workbench steel-blue surface) */
 .info-tip {
   position: relative;
   display: inline-flex;

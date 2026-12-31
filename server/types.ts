@@ -109,7 +109,7 @@ export interface PyqLog {
   count: number;
   correctCount?: number;
   minutesSpent?: number;
-  source: 'manual' | 'gategrind' | 'import' | 'gateoverflow' | 'gateoverflow_daily';
+  source: 'manual' | 'import' | 'gateoverflow' | 'gateoverflow_daily';
   note?: string;
   externalId?: string;
 }
@@ -138,7 +138,7 @@ export interface Subject {
   sourceBinding?: SubjectSourceBinding;
   archivedChapters?: Chapter[];
   lastSyncedAt?: string;
-  source?: 'pw' | 'gategrind' | 'manual' | 'import';
+  source?: 'pw' | 'manual' | 'import';
   /** Sum of planSections targetHours * 60. */
   targetLectureMinutes?: number;
   planSections?: SubjectPlanSection[];
@@ -416,95 +416,8 @@ export interface AppMeta {
   onboardingCompletedAt?: string;
   onboardingVersion?: number;
   lastPwSyncAt?: string;
-  lastGateGrindSyncAt?: string;
   lastTickTickSyncAt?: string;
   lastBackupAt?: string;
-}
-
-export type ListPassRule = 'all' | '2plus' | '3plus';
-
-export interface GateGrindAptitudeTopic {
-  title: string;
-  weightage?: string;
-  completed?: boolean;
-  attempts?: number;
-  accuracyPercent?: number;
-}
-
-export interface GateGrindSavedList {
-  id: string;
-  name: string;
-  itemCount: number;
-  url?: string;
-  updatedAt?: string;
-  subjectId?: string;
-  subjectName?: string;
-  showOnPass: ListPassRule;
-}
-
-export interface GateGrindTestQuestionDetail {
-  questionRef: string;
-  topic?: string;
-  status: 'correct' | 'wrong' | 'unattempted';
-  marks?: number;
-  timeSeconds?: number;
-}
-
-export interface GateGrindTestAttempt {
-  title: string;
-  kind:
-    | 'regular_mock'
-    | 'custom_mock'
-    | 'subject_test'
-    | 'aptitude_daily'
-    | 'aptitude_timed'
-    | 'checkpoint';
-  attemptId?: string;
-  subjectId?: string;
-  subjectName?: string;
-  score?: number;
-  maxScore?: number;
-  accuracyPercent?: number;
-  status?: 'completed' | 'in_progress' | 'locked' | 'not_started';
-  dateHint?: string;
-  questionDetails?: GateGrindTestQuestionDetail[];
-}
-
-export interface GateGrindProgressSnapshot {
-  branch?: string;
-  overallPyqSolved?: number;
-  overallPyqTotal?: number;
-  syllabusDone?: number;
-  syllabusTotal?: number;
-  streakDays?: number;
-  bestStreakDays?: number;
-  accuracyPercent?: number;
-  totalAttempts?: number;
-  correctAttempts?: number;
-  apiVersion?: number;
-  capturedAt: string;
-  routesScanned: string[];
-  aptitude: {
-    dailyCompleted?: boolean;
-    timedTestsTaken?: number;
-    topics: GateGrindAptitudeTopic[];
-  };
-  lists: GateGrindSavedList[];
-  tests: GateGrindTestAttempt[];
-}
-
-export interface SyncAuditEntry {
-  id: string;
-  at: string;
-  source: 'gategrind' | 'ticktick';
-  ingress?: 'direct-pull' | 'manual-apply' | 'preview-auto-apply';
-  apiMode?: boolean;
-  autoApplied?: boolean;
-  added: number;
-  updated: number;
-  kept: number;
-  warnings: string[];
-  snapshotBackupFilename?: string;
 }
 
 export interface AppDatabase {
@@ -514,8 +427,6 @@ export interface AppDatabase {
   revisions: RevisionRow[];
   timetable: Record<string, DayPlan>;
   ticktickCache: TickTickCache;
-  gateGrindSnapshot?: GateGrindProgressSnapshot;
-  syncAuditLog?: SyncAuditEntry[];
   studySessions?: StudySession[];
   pyqAttempts?: Record<string, PyqQuestionRecord>;
   pyqAnswerOverrides?: Record<string, PyqAnswerOverride>;
@@ -1506,7 +1417,6 @@ export interface PyqStatusResponse {
   activeTests: number;
   completedTests: number;
   seriesCount: number;
-  legacyGateGrindDetected: boolean;
   dmSplitNeeded: boolean;
 }
 

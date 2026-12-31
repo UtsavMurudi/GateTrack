@@ -93,11 +93,6 @@ function sendCsv(res: import('express').Response, scope: string): void {
   res.send(file.content);
 }
 
-syncRouter.get('/audit', (_req, res) => {
-  const db = getDatabase();
-  res.json({ entries: db.syncAuditLog ?? [] });
-});
-
 syncRouter.post('/demo/load', (_req, res) => {
   createBackup('pre-demo');
   const db = loadDemoWorkspace();

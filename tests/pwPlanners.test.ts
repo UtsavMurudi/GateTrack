@@ -141,7 +141,6 @@ test('importPwPlanners imports all sections with exact target hours, Batch bindi
   const emDpps = em.dpps.filter((dpp) => dpp.externalId?.includes(':engineering-mathematics:'));
   assert.equal(emDpps.length, 21);
   assert.ok(emDpps.every((dpp) => dpp.plannedDate && dpp.syllabus && dpp.originTag));
-  assert.equal(db.gateGrindSnapshot, undefined);
   assert.equal(em.plannedTests?.length, 9); // 5 EM + 4 folded DM (including same-date Weekly Test 4s)
   assert.equal(
     em.plannedTests!.filter((t) => t.externalId?.includes(':engineering-mathematics:')).length,

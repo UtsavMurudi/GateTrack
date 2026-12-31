@@ -20,9 +20,7 @@ import {
 } from '@shared/services/pyqQuery';
 import { isValidDifficulty, isValidQuestionType } from '@shared/services/pyqShared';
 import {
-  hasLegacyGateGrindPyqData,
   needsDiscreteMathSplit,
-  resetLegacyGateGrindPyqCounts,
   splitDiscreteMathFromEm,
 } from '@shared/services/pyqMigrations';
 import {
@@ -81,7 +79,6 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       activeTests: tests.filter((t) => t.status === 'in_progress').length,
       completedTests: tests.filter((t) => t.status === 'completed').length,
       seriesCount: (db.pyqSeriesCollections ?? []).length,
-      legacyGateGrindDetected: hasLegacyGateGrindPyqData(db),
       dmSplitNeeded: needsDiscreteMathSplit(db),
     };
     return payload;
@@ -404,15 +401,6 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
 
   if (method === 'POST' && pathname === '/pyq/migrate/split-dm') {
     const res = splitDiscreteMathFromEm(db);
-    saveDemoDatabase(db);
-    return res;
-  }
-
-  if (method === 'POST' && pathname === '/pyq/migrate/reset-legacy-pyq') {
-    const stats = computeCurriculumPyqStats(index, db);
-    const targets: Record<string, number> = {};
-    for (const [sid, st] of Object.entries(stats)) targets[sid] = st.total;
-    const res = resetLegacyGateGrindPyqCounts(db, targets);
     saveDemoDatabase(db);
     return res;
   }

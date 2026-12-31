@@ -288,19 +288,6 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     }
   };
 
-  const handleResetLegacy = async () => {
-    setBusy('legacy');
-    try {
-      const res = await api.post<{ totalLogsRemoved: number; targetsSynced: number }>('/pyq/migrate/reset-legacy-pyq', {});
-      await Promise.all([loadStatus(), onRefresh()]);
-      onNotify(`Reset old imported PYQ counts (${res.totalLogsRemoved} logs cleared, ${res.targetsSynced} targets synced, backup created).`, 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Reset failed.', 'red');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const selectedTotalBytes = releases.reduce(
     (sum, r) => sum + r.assets.filter((a) => selectedUrls.has(a.url)).reduce((s, a) => s + a.sizeBytes, 0),
     0,
@@ -669,23 +656,6 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                   align="end"
                   label="About Split DM from EM"
                   text="Separates Discrete Mathematics chapters into their own inactive subject (creates a backup first)."
-                />
-              </span>
-            )}
-            {status?.legacyGateGrindDetected && (
-              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
-                <ActionButton
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy === 'legacy'}
-                  onClick={() => void handleResetLegacy()}
-                >
-                  Reset Old Imported PYQ Counts
-                </ActionButton>
-                <InfoTip
-                  align="end"
-                  label="About Reset Old Imported PYQ Counts"
-                  text="Removes legacy imported PYQ logs and sync targets while keeping manual logs (creates a backup first)."
                 />
               </span>
             )}

@@ -521,10 +521,10 @@ test('ignores non-positive pyqLogs correction entries across OnThisDay, Poster, 
       pyqSolved: 15,
       pyqLogs: [
         // 30 days before 2026-12-26 (inside ±2d window) and in a separate month
-        { id: 'neg-30', subjectId: 'sub-os', date: '2026-11-26', count: -5, source: 'gategrind' },
-        { id: 'zero-30', subjectId: 'sub-os', date: '2026-11-25', count: 0, source: 'gategrind' },
+        { id: 'neg-30', subjectId: 'sub-os', date: '2026-11-26', count: -5, source: 'import' },
+        { id: 'zero-30', subjectId: 'sub-os', date: '2026-11-25', count: 0, source: 'import' },
         // Bridge day between two active days in December
-        { id: 'neg-bridge', subjectId: 'sub-os', date: '2026-12-11', count: -2, source: 'gategrind' },
+        { id: 'neg-bridge', subjectId: 'sub-os', date: '2026-12-11', count: -2, source: 'import' },
       ],
       dpps: [],
       chapters: [],

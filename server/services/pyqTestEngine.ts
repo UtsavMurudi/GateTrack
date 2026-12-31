@@ -895,7 +895,7 @@ export function submitTestSession(
 
 function regradeSessionSummary(
   session: PyqTestSession,
-  index: PyqIndex,
+  qMap: Map<string, PyqQuestion>,
   db: AppDatabase,
   nowIso: string,
   perTestOverride?: { questionId: string; answerKey: string; questionType?: PyqQuestionType; marks?: 1 | 2 },
@@ -907,7 +907,7 @@ function regradeSessionSummary(
   let skippedCount = 0;
   let pendingSelfCheckCount = 0;
   for (const it of session.items) {
-    const q = index.questions.find((x) => x.id === it.questionId);
+    const q = qMap.get(it.questionId);
     const baseEff = q
       ? getEffectiveQuestionKey(q, db)
       : { answerKey: it.answerKeySnapshot, questionType: it.questionType, marks: it.marks };
@@ -963,6 +963,71 @@ function regradeSessionSummary(
   }
 }
 
+function regradeQuestionAttemptsAndTests(
+  db: AppDatabase,
+  index: PyqIndex | null,
+  questionId: string,
+  nowIso: string,
+): { regradedTests: number; regradedAttempts: number } {
+  const qMap = new Map((index?.questions ?? []).map((q) => [q.id, q]));
+  const q = qMap.get(questionId);
+
+  let regradedAttempts = 0;
+  const touchedSubjects = new Set<string>();
+  const rec = db.pyqAttempts?.[questionId];
+  if (rec) {
+    const eff = q
+      ? getEffectiveQuestionKey(q, db)
+      : { answerKey: undefined, hasKey: false, questionType: 'UNKNOWN' as PyqQuestionType, marks: 1 as const, overridden: false };
+    for (const att of rec.attempts) {
+      if (att.skipped) continue;
+      const grade = gradeQuestionResponse(att.response, eff.answerKey, eff.questionType, eff.marks);
+      att.correct = grade.correct;
+      att.selfChecked = grade.selfChecked;
+      regradedAttempts += 1;
+    }
+    if (rec.solved && rec.attempts.length > 0) {
+      const lastNonSkipped = [...rec.attempts].reverse().find((a) => !a.skipped);
+      if (lastNonSkipped) rec.latestCorrect = lastNonSkipped.correct;
+    }
+    if (rec.subjectId) touchedSubjects.add(rec.subjectId);
+  }
+
+  let regradedTests = 0;
+  for (const session of db.pyqTests ?? []) {
+    if (session.status !== 'completed') continue;
+    const hasItem = session.items.some((it) => it.questionId === questionId);
+    if (!hasItem) continue;
+    regradeSessionSummary(session, qMap, db, nowIso);
+    regradedTests += 1;
+  }
+
+  syncSubjectPyqRollups(db, index, touchedSubjects);
+  return { regradedTests, regradedAttempts };
+}
+
+/**
+ * Deletes a permanent verified answer key override and regrades affected attempts,
+ * completed tests, and subject accuracy rollups back to the index's original key.
+ */
+export function deleteAnswerOverrideAndRegrade(
+  db: AppDatabase,
+  index: PyqIndex | null,
+  questionId: string,
+): { deleted: boolean; regradedTests: number; regradedAttempts: number } {
+  if (!db.pyqAnswerOverrides || !(questionId in db.pyqAnswerOverrides)) {
+    return { deleted: false, regradedTests: 0, regradedAttempts: 0 };
+  }
+  delete db.pyqAnswerOverrides[questionId];
+  const { regradedTests, regradedAttempts } = regradeQuestionAttemptsAndTests(
+    db,
+    index,
+    questionId,
+    new Date().toISOString(),
+  );
+  return { deleted: true, regradedTests, regradedAttempts };
+}
+
 /**
  * Saves a verified answer key permanently in `db.pyqAnswerOverrides[questionId]` (when
  * `savePermanent !== false`) and auto-regrades matching completed tests + question attempts.
@@ -985,6 +1050,7 @@ export function saveAnswerOverrideAndRegrade(
   if (!cleaned) throw new Error('Answer key is required.');
   const nowIso = new Date().toISOString();
   const savePermanent = override.savePermanent !== false;
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
 
   if (!savePermanent) {
     let regradedTests = 0;
@@ -992,7 +1058,7 @@ export function saveAnswerOverrideAndRegrade(
       if (session.status !== 'completed') continue;
       if (override.testId && session.id !== override.testId) continue;
       if (!session.items.some((it) => it.questionId === questionId)) continue;
-      regradeSessionSummary(session, index, db, nowIso, {
+      regradeSessionSummary(session, qMap, db, nowIso, {
         questionId,
         answerKey: cleaned,
         questionType: override.questionType,
@@ -1012,37 +1078,12 @@ export function saveAnswerOverrideAndRegrade(
     updatedAt: nowIso,
   };
 
-  let regradedAttempts = 0;
-  const touchedSubjects = new Set<string>();
-  const rec = db.pyqAttempts?.[questionId];
-  if (rec) {
-    const q = index.questions.find((x) => x.id === questionId);
-    const qType = override.questionType ?? q?.questionType ?? 'MCQ';
-    const marks = override.marks ?? q?.marks ?? 1;
-    for (const att of rec.attempts) {
-      if (att.skipped) continue;
-      const grade = gradeQuestionResponse(att.response, cleaned, qType, marks);
-      att.correct = grade.correct;
-      att.selfChecked = false;
-      regradedAttempts += 1;
-    }
-    if (rec.solved && rec.attempts.length > 0) {
-      const lastNonSkipped = [...rec.attempts].reverse().find((a) => !a.skipped);
-      if (lastNonSkipped) rec.latestCorrect = lastNonSkipped.correct;
-    }
-    if (rec.subjectId) touchedSubjects.add(rec.subjectId);
-  }
-
-  let regradedTests = 0;
-  for (const session of db.pyqTests ?? []) {
-    if (session.status !== 'completed') continue;
-    const hasItem = session.items.some((it) => it.questionId === questionId);
-    if (!hasItem) continue;
-    regradeSessionSummary(session, index, db, nowIso);
-    regradedTests += 1;
-  }
-
-  syncSubjectPyqRollups(db, index, touchedSubjects);
+  const { regradedTests, regradedAttempts } = regradeQuestionAttemptsAndTests(
+    db,
+    index,
+    questionId,
+    nowIso,
+  );
   return { regradedTests, regradedAttempts, savedPermanently: true };
 }
 

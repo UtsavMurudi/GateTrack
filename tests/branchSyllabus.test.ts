@@ -114,6 +114,100 @@ test('applyBranchSyllabus merge and replace preserve user progress', () => {
   assert.ok(db.subjects.some((s) => s.id === 'br-da-ml'));
 });
 
+test('applyBranchSyllabus replace cleans up orphaned revisions, timetable blocks, and session refs', () => {
+  const db = createEmptyDatabase();
+  db.subjects = [
+    {
+      id: 'empty-sub',
+      code: 'TMP',
+      name: 'Temp Empty Subject',
+      order: 1,
+      chapters: [],
+      dpps: [],
+      pyqTarget: 0,
+      pyqSolved: 0,
+      pyqLogs: [],
+    },
+  ];
+  db.settings.activeSubjectIds = ['empty-sub'];
+  db.settings.subjectTargetDates = { 'empty-sub': '2027-01-20' };
+  db.revisions.push({
+    id: 'rev-orphan',
+    subjectId: 'empty-sub',
+    subjectName: 'Temp Empty Subject',
+    chapterTitle: 'Old Topic',
+    stageIndex: 0,
+    intervalDays: 3,
+    lastRevisedDate: '2026-12-20',
+    nextDueDate: '2026-12-23',
+    confidence: 'medium',
+    totalRevisions: 0,
+    autoAdded: false,
+    actionMethod: 'Recall',
+    history: [],
+  });
+  db.timetable['2026-12-31'] = {
+    date: '2026-12-31',
+    frozen: true,
+    closed: false,
+    capacityMinutes: 240,
+    plannedMinutes: 60,
+    adjustedMinutes: 60,
+    blocks: [
+      {
+        id: 'blk-tmp-1',
+        type: 'revision',
+        subjectId: 'empty-sub',
+        subjectCode: 'TMP',
+        subjectName: 'Temp Empty Subject',
+        revisionId: 'rev-orphan',
+        title: 'Revise: Old Topic',
+        plannedMinutes: 60,
+        adjustedMinutes: 60,
+        status: 'pending',
+        locked: false,
+        order: 1,
+      },
+    ],
+  };
+  db.ticktickCache.sessions.push({
+    id: 'tt-1',
+    type: 1,
+    title: 'TMP study',
+    tags: [],
+    startTime: '2026-12-30T10:00:00Z',
+    endTime: '2026-12-30T10:30:00Z',
+    durationMinutes: 30,
+    date: '2026-12-30',
+    subjectId: 'empty-sub',
+    manualAssignment: true,
+    cachedAt: '2026-12-30T10:30:00Z',
+  });
+  db.studySessions = [
+    {
+      id: 'sw-1',
+      source: 'stopwatch',
+      subjectId: 'empty-sub',
+      subjectCode: 'TMP',
+      kind: 'revision',
+      title: 'TMP session',
+      startTime: '2026-12-30T10:00:00Z',
+      endTime: '2026-12-30T10:30:00Z',
+      durationMinutes: 30,
+      date: '2026-12-30',
+    },
+  ];
+
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'replace' });
+  assert.equal(db.revisions.length, 0);
+  assert.equal(db.timetable['2026-12-31'].blocks.length, 0);
+  assert.equal(db.ticktickCache.sessions[0].subjectId, undefined);
+  assert.equal(db.studySessions[0].subjectId, undefined);
+  assert.equal(db.studySessions[0].subjectCode, undefined);
+  assert.deepEqual(db.settings.activeSubjectIds, []);
+  assert.equal('empty-sub' in (db.settings.subjectTargetDates ?? {}), false);
+});
+
 test('classifyGaTopic reclassifies valid GA topics and quarantines out-of-syllabus tags', () => {
   assert.equal(classifyGaTopic('Digital Image Processing', 'GA').quarantined, true);
   assert.equal(classifyGaTopic('Number Representation', 'GA').quarantined, true);

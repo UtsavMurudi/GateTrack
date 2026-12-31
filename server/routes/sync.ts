@@ -20,74 +20,14 @@ import {
 } from '../services/subjectSeed.js';
 import { ensureTimetableInitialized, recalculateFutureOnly } from '../services/scheduler.js';
 import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
-import { sortRevisionsByUrgency } from '../services/spacedRepetition.js';
-import { csvCell } from '../services/csv.js';
+import { buildExportCsv } from '../services/spacedRepetition.js';
 
 export const syncRouter = Router();
-
-function buildCsv(db: AppDatabase, scope: string, today: string): { filename: string; content: string; contentType: string } {
-  if (scope === 'revisions') {
-    const rows = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
-    const lines = [
-      ['Subject', 'Chapter', 'Days Since', 'Stage', 'Interval (d)', 'Confidence', 'Next Due', 'Action Method'].map(csvCell).join(','),
-      ...rows.map((r) =>
-        [
-          r.subjectName,
-          r.chapterTitle,
-          r.daysSinceRevision,
-          `S${r.stageIndex + 1}`,
-          r.intervalDays,
-          r.confidence,
-          r.nextDueDate,
-          r.actionMethod,
-        ]
-          .map(csvCell)
-          .join(','),
-      ),
-    ];
-    return { filename: `gcc-revisions-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
-  }
-
-  if (scope === 'pyqs') {
-    const lines = [
-      ['Subject Code', 'Subject', 'PYQ Solved', 'PYQ Target', 'Mocks Completed', 'Mocks Total'].map(csvCell).join(','),
-      ...db.subjects.map((s) =>
-        [s.code, s.name, s.pyqSolved, s.pyqTarget, s.mockStats?.completed ?? 0, s.mockStats?.total ?? 0]
-          .map(csvCell)
-          .join(','),
-      ),
-    ];
-    return { filename: `gcc-pyqs-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
-  }
-
-  const lines = [
-    ['Subject Code', 'Subject', 'Chapter', 'Item Type', 'Title', 'Planned Min', 'Actual Min', 'Completed', 'Notes'].map(csvCell).join(','),
-  ];
-  for (const s of db.subjects) {
-    for (const ch of s.chapters) {
-      for (const l of ch.lectures) {
-        lines.push(
-          [s.code, s.name, ch.title, 'lecture', l.title, l.durationMinutes, l.actualMinutes ?? '', l.completed ? 'yes' : 'no', l.notes ?? '']
-            .map(csvCell)
-            .join(','),
-        );
-      }
-    }
-    for (const d of s.dpps) {
-      lines.push(
-        [s.code, s.name, d.chapterTag ?? '', 'dpp', d.title, d.estimatedMinutes, d.actualMinutes ?? '', d.completed ? 'yes' : 'no', d.notes ?? '']
-          .map(csvCell)
-          .join(','),
-      );
-    }
-  }
-  return { filename: `gcc-curriculum-${today}.csv`, content: lines.join('\n'), contentType: 'text/csv; charset=utf-8' };
-}
 
 function sendCsv(res: import('express').Response, scope: string): void {
   const db = getDatabase();
   const today = getTodayLocal(db.settings.timezoneOffset);
-  const file = buildCsv(db, scope, today);
+  const file = buildExportCsv(db, scope, today);
   res.setHeader('Content-Type', file.contentType);
   res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
   res.send(file.content);

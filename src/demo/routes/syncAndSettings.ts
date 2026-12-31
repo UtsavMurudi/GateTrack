@@ -1,12 +1,17 @@
 import type { AppSettings } from '@shared/types';
-import { computeOverallMastery, normalizeWeights } from '@shared/services/mastery';
+import { normalizeWeights } from '@shared/services/mastery';
 import { ensureTimetableInitialized, recalculateFutureOnly } from '@shared/services/scheduler';
-import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
-import { csvCell, sanitizeSpreadsheetCell } from '@shared/services/csv';
+import {
+  SETTINGS_INT_BOUNDS,
+  isValidIsoDate,
+  parseFiniteFloat,
+  parseFiniteInt,
+} from '@shared/services/validation';
+import { buildExportCsv } from '@shared/services/spacedRepetition';
 import { mergeSubjectTemplate } from '@shared/services/subjectMatch';
 import { isValidBranchCode } from '@shared/services/branchSyllabus';
 import { clampDailyChallengeMinutes, createDefaultPyqSettingsValue } from '@shared/services/pyqShared';
-import { normalizeOffset } from '@shared/services/dateUtils';
+import { isValidTimezoneOffset, normalizeOffset } from '@shared/services/dateUtils';
 import {
   getDemoDatabase,
   getDemoTemplateSubjects,
@@ -31,40 +36,7 @@ function summarizeTemplates() {
   }));
 }
 
-function buildSubjectsCsv(): string {
-  const db = getDemoDatabase();
-  const subjects = [...db.subjects].sort((a, b) => a.order - b.order);
-  const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
-  const lines = [
-    ['Code', 'Subject', 'Lectures Done', 'Lectures Total', 'DPPs Done', 'DPPs Total', 'PYQ Solved', 'PYQ Target', 'Mastery %']
-      .map((c) => csvCell(c))
-      .join(','),
-  ];
-  for (const s of subjects) {
-    const m = mastery.subjects.find((x) => x.subjectId === s.id);
-    const lecTotal = s.chapters.reduce((a, c) => a + c.lectures.length, 0);
-    const lecDone = s.chapters.reduce((a, c) => a + c.lectures.filter((l) => l.completed).length, 0);
-    const dppDone = s.dpps.filter((d) => d.completed).length;
-    lines.push(
-      [
-        s.code,
-        sanitizeSpreadsheetCell(s.name),
-        lecDone,
-        lecTotal,
-        dppDone,
-        s.dpps.length,
-        s.pyqSolved,
-        s.pyqTarget,
-        m?.masteryPct ?? 0,
-      ]
-        .map((c) => csvCell(c))
-        .join(','),
-    );
-  }
-  return lines.join('\n');
-}
-
-export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteContext): unknown {
+export function handleSyncAndSettingsRoute({ method, pathname, query, b }: DemoRouteContext): unknown {
   // --- Settings & Local-only Updater/Diagnostics ---
   if (method === 'GET' && pathname === '/settings') {
     const db = getDemoDatabase();
@@ -73,16 +45,7 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
   if (method === 'PATCH' && pathname === '/settings') {
     const body = b as Partial<AppSettings>;
     const numericPatch: Partial<AppSettings> = {};
-    const intFields: Array<[keyof AppSettings, number, number]> = [
-      ['weekdayCapacityMinutes', 60, 720],
-      ['weekendCapacityMinutes', 60, 840],
-      ['dppDefaultMinutes', 15, 180],
-      ['pyqBlockMinutes', 20, 180],
-      ['revisionBlockMinutes', 15, 120],
-      ['dailyEffortTargetMinutes', 30, 720],
-      ['weeklyEffortTargetMinutes', 60, 5040],
-    ];
-    for (const [key, min, max] of intFields) {
+    for (const [key, min, max] of SETTINGS_INT_BOUNDS) {
       if (body[key] !== undefined) {
         const parsed = parseFiniteInt(body[key], min, max, false);
         if (parsed === null) {
@@ -120,6 +83,12 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
     }
     if (body.examDate !== undefined && !isValidIsoDate(body.examDate)) {
       throw new DemoHttpError('examDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    if (body.timezoneOffset !== undefined && !isValidTimezoneOffset(body.timezoneOffset)) {
+      throw new DemoHttpError(
+        'timezoneOffset must be a valid UTC offset between -12:00 and +14:00.',
+        400,
+      );
     }
 
     return mutateDemoDatabase((db) => {
@@ -183,12 +152,28 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
     });
   }
   if (method === 'PATCH' && pathname === '/settings/onboarding') {
+    if (b.setupDismissed !== undefined && typeof b.setupDismissed !== 'boolean') {
+      throw new DemoHttpError('setupDismissed must be a boolean.', 400);
+    }
+    if (b.completed !== undefined && typeof b.completed !== 'boolean') {
+      throw new DemoHttpError('completed must be a boolean.', 400);
+    }
+    if (b.reset !== undefined && typeof b.reset !== 'boolean') {
+      throw new DemoHttpError('reset must be a boolean.', 400);
+    }
     return mutateDemoDatabase((db) => {
-      if (typeof b.setupDismissed === 'boolean') db.meta.setupDismissed = b.setupDismissed;
-      if (b.completed) {
+      if (b.reset === true) {
+        db.meta.setupDismissed = false;
+        db.meta.onboardingCompletedAt = undefined;
+        return { settings: db.settings, meta: db.meta };
+      }
+      if (b.completed === true) {
         db.meta.setupDismissed = true;
         db.meta.onboardingCompletedAt = new Date().toISOString();
+        db.meta.onboardingVersion = 1;
+        return { settings: db.settings, meta: db.meta };
       }
+      if (typeof b.setupDismissed === 'boolean') db.meta.setupDismissed = b.setupDismissed;
       return { settings: db.settings, meta: db.meta };
     });
   }
@@ -304,7 +289,12 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
     return JSON.stringify(getDemoDatabase(), null, 2);
   }
   if ((method === 'GET' || method === 'POST') && pathname === '/sync/export-csv') {
-    return buildSubjectsCsv();
+    const db = getDemoDatabase();
+    const today = getDemoTodayLocal(db.settings.timezoneOffset);
+    const scope = String(
+      (method === 'POST' ? b.scope : query.get('scope')) || 'all',
+    );
+    return buildExportCsv(db, scope, today).content;
   }
 
   return NOT_HANDLED;

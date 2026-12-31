@@ -150,18 +150,34 @@ test('/api/pyq routes enforce path-traversal guard, create backups, and serve PD
       const clearedSettings = (await clearSecondaryRes.json()).settings;
       assert.equal(clearedSettings.secondaryBranch, undefined);
 
-      // Answer overrides GET + DELETE endpoints
+      // Answer overrides GET + DELETE endpoints (regrades completed test back to original key)
+      const saveResp = await fetch(`${base}/api/pyq/questions/go%3A42/attempt`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ response: 'B', timeSeconds: 30 }),
+      });
+      assert.equal(saveResp.status, 200);
+      assert.equal((await saveResp.json()).grade.correct, false); // original key is 'A'
+
       const putOv = await fetch(`${base}/api/pyq/questions/go%3A42/answer-override`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ answerKey: 'B', questionType: 'MCQ', marks: 2 }),
       });
       assert.equal(putOv.status, 200);
+      const qWithOv = await (await fetch(`${base}/api/pyq/questions/go%3A42`)).json();
+      assert.equal(qWithOv.record.latestCorrect, true);
+
       const ovList = await (await fetch(`${base}/api/pyq/answer-overrides`)).json();
       assert.equal(ovList.overrides.length, 1);
       assert.equal(ovList.overrides[0].questionId, 'go:42');
       const delOv = await fetch(`${base}/api/pyq/answer-overrides/go%3A42`, { method: 'DELETE' });
       assert.equal(delOv.status, 200);
+      const delOvJson = await delOv.json();
+      assert.ok(delOvJson.regradedAttempts >= 1);
+      assert.ok(delOvJson.regradedTests >= 1);
+      const qAfterDel = await (await fetch(`${base}/api/pyq/questions/go%3A42`)).json();
+      assert.equal(qAfterDel.record.latestCorrect, false); // reverted back to original key 'A'
       const ovListAfter = await (await fetch(`${base}/api/pyq/answer-overrides`)).json();
       assert.equal(ovListAfter.overrides.length, 0);
 

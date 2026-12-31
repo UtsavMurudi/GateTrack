@@ -143,6 +143,46 @@ export function pruneBlocksFromUnclosedPlans(
   }
 }
 
+/**
+ * Removes dangling references to deleted subject IDs across revisions,
+ * TickTick/stopwatch sessions, active subject settings, and unclosed plans.
+ */
+export function cleanupRemovedSubjectRefs(
+  db: AppDatabase,
+  removedSubjectIds: Iterable<string>,
+): void {
+  const removed = new Set(removedSubjectIds);
+  if (removed.size === 0) return;
+
+  db.revisions = db.revisions.filter((r) => !removed.has(r.subjectId));
+  for (const sess of db.ticktickCache.sessions) {
+    if (sess.subjectId && removed.has(sess.subjectId)) {
+      sess.subjectId = undefined;
+      sess.manualAssignment = false;
+      sess.autoMatchedBy = undefined;
+    }
+  }
+  for (const sess of db.studySessions ?? []) {
+    if (sess.subjectId && removed.has(sess.subjectId)) {
+      sess.subjectId = undefined;
+      sess.subjectCode = undefined;
+    }
+  }
+  if (Array.isArray(db.settings.activeSubjectIds)) {
+    db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter(
+      (id) => !removed.has(id),
+    );
+  }
+  if (db.settings.subjectTargetDates) {
+    for (const id of removed) {
+      if (id in db.settings.subjectTargetDates) {
+        delete db.settings.subjectTargetDates[id];
+      }
+    }
+  }
+  pruneBlocksFromUnclosedPlans(db, (b) => removed.has(b.subjectId));
+}
+
 export interface ManualBlockInput {
   type: Extract<BlockType, 'lecture' | 'dpp' | 'revision' | 'test'>;
   subjectId: string;
@@ -366,6 +406,8 @@ export function deferBlockToDate(
     dppId: sourceBlock.dppId,
     revisionId: sourceBlock.revisionId,
     testId: sourceBlock.testId,
+    pyqTestId: sourceBlock.pyqTestId,
+    pyqDailyDate: sourceBlock.pyqDailyDate,
   });
   const updatedFromPlan = removeBlockFromDate(db, fromDate, blockId);
   return { fromPlan: updatedFromPlan, toPlan: added.plan, block: added.block };

@@ -1,7 +1,20 @@
 import type { DppItem, LedAccent, SourceKind, SourceSwitchMode, SubjectPlanSection } from '@shared/types';
-import { ensureTimetableInitialized, pruneBlocksFromUnclosedPlans, recalculateFutureOnly, syncBlocksForEntity } from '@shared/services/scheduler';
+import {
+  cleanupRemovedSubjectRefs,
+  ensureTimetableInitialized,
+  pruneBlocksFromUnclosedPlans,
+  recalculateFutureOnly,
+  syncBlocksForEntity,
+} from '@shared/services/scheduler';
 import { getSubjectTargetMinutes, rebalanceSubjectDurations } from '@shared/services/plannerImport';
-import { cleanTrimmedString, isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '@shared/services/validation';
+import { sanitizeHttpUrl } from '@shared/services/pyqShared';
+import {
+  cleanTrimmedString,
+  dedupeValidChapterIds,
+  isValidIsoDate,
+  parseFiniteFloat,
+  parseFiniteInt,
+} from '@shared/services/validation';
 import { maybeAutoAddChapterToRevision } from '@shared/services/spacedRepetition';
 import { deriveSubjectCode } from '@shared/services/subjectMatch';
 import { randomUUID } from '../cryptoShim';
@@ -15,19 +28,6 @@ import {
 } from './shared';
 
 const ACCENTS: LedAccent[] = ['amber', 'olive', 'cobalt', 'red'];
-
-function dedupeValidChapterIds(raw: unknown, validIds: Set<string>): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const cid of raw) {
-    if (typeof cid === 'string' && validIds.has(cid) && !seen.has(cid)) {
-      seen.add(cid);
-      result.push(cid);
-    }
-  }
-  return result;
-}
 
 export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext): unknown {
   if (method === 'GET' && pathname === '/curriculum') {
@@ -82,21 +82,7 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     const removedId = params.subjectId;
     return mutateDemoDatabase((db) => {
       db.subjects = db.subjects.filter((s) => s.id !== removedId);
-      db.revisions = db.revisions.filter((r) => r.subjectId !== removedId);
-      for (const sess of db.ticktickCache.sessions) {
-        if (sess.subjectId === removedId) {
-          sess.subjectId = undefined;
-          sess.manualAssignment = false;
-          sess.autoMatchedBy = undefined;
-        }
-      }
-      if (Array.isArray(db.settings.activeSubjectIds)) {
-        db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter((x) => x !== removedId);
-      }
-      if (db.settings.subjectTargetDates && removedId in db.settings.subjectTargetDates) {
-        delete db.settings.subjectTargetDates[removedId];
-      }
-      pruneBlocksFromUnclosedPlans(db, (blk) => blk.subjectId === removedId);
+      cleanupRemovedSubjectRefs(db, [removedId]);
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, ...buildCurriculumSummary() };
     });
@@ -118,15 +104,11 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     if (b.sourceUrl !== undefined) {
       const cleaned = cleanTrimmedString(b.sourceUrl);
       if (cleaned) {
-        try {
-          const parsed = new URL(cleaned);
-          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-            throw new DemoHttpError('sourceUrl must be a valid http:// or https:// URL.', 400);
-          }
-          validatedSourceUrl = parsed.toString();
-        } catch {
+        const safe = sanitizeHttpUrl(cleaned);
+        if (!safe) {
           throw new DemoHttpError('sourceUrl must be a valid http:// or https:// URL.', 400);
         }
+        validatedSourceUrl = safe;
       }
     }
     return mutateDemoDatabase((db) => {
@@ -426,6 +408,14 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     if (parsedQ === null || parsedMin === null) {
       throw new DemoHttpError('DPP numeric fields must be valid finite numbers.', 400);
     }
+    if (
+      b.plannedDate !== undefined &&
+      b.plannedDate !== null &&
+      b.plannedDate !== '' &&
+      !isValidIsoDate(b.plannedDate)
+    ) {
+      throw new DemoHttpError('plannedDate must be a valid YYYY-MM-DD date.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
@@ -440,7 +430,7 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
         completed: false,
         notes: typeof b.notes === 'string' ? b.notes : undefined,
         source: 'manual' as const,
-        plannedDate: isValidIsoDate(b.plannedDate) ? b.plannedDate : undefined,
+        plannedDate: b.plannedDate ? (b.plannedDate as string) : undefined,
         syllabus: cleanTrimmedString(b.syllabus),
       };
       subj.dpps.push(dpp);
@@ -657,6 +647,7 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
       subj.plannedTests = (subj.plannedTests ?? []).filter((t) => t.id !== testId);
       pruneBlocksFromUnclosedPlans(db, (blk) => blk.testId === testId);
+      recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
     });
   }

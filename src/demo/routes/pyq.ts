@@ -29,6 +29,7 @@ import {
   createRegularMockTest,
   createRetakeWrongTest,
   createSeriesCollection,
+  deleteAnswerOverrideAndRegrade,
   hydrateTestSession,
   recordSingleQuestionAttempt,
   regenerateSeriesCollection,
@@ -41,6 +42,7 @@ import {
   getOrGenerateDailyChallenge,
   startDailyChallengeTest,
 } from '@shared/services/pyqDailyChallenge';
+import { recalculateFutureOnly } from '@shared/services/scheduler';
 import { getDemoDatabase, getDemoTodayLocal, saveDemoDatabase } from '../demoStore';
 import { getDemoPyqIndex } from '../samplePyqBank';
 import {
@@ -98,6 +100,9 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
     const secondary = isValidBranchCode(b.secondaryBranch) ? (b.secondaryBranch as GateBranchCode) : undefined;
     const mode = b.mode === 'replace' ? 'replace' : 'merge';
     const result = applyBranchSyllabus(db, { primaryBranch: primary, secondaryBranch: secondary, mode });
+    if (result.replacedSubjects > 0) {
+      recalculateFutureOnly(db, today, 13);
+    }
     saveDemoDatabase(db);
     return result;
   }
@@ -226,12 +231,12 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
 
   const delOvMatch = method === 'DELETE' ? matchPath('/pyq/answer-overrides/:id', pathname) : null;
   if (delOvMatch) {
-    if (!db.pyqAnswerOverrides || !(delOvMatch.id in db.pyqAnswerOverrides)) {
+    const result = deleteAnswerOverrideAndRegrade(db, index, delOvMatch.id);
+    if (!result.deleted) {
       throw new DemoHttpError('Verified key override not found.', 404);
     }
-    delete db.pyqAnswerOverrides[delOvMatch.id];
     saveDemoDatabase(db);
-    return { ok: true, questionId: delOvMatch.id };
+    return { ok: true, questionId: delOvMatch.id, regradedTests: result.regradedTests, regradedAttempts: result.regradedAttempts };
   }
 
   const qOvMatch = method === 'PUT' ? matchPath('/pyq/questions/:id/answer-override', pathname) : null;

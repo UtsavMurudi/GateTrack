@@ -7,6 +7,7 @@ import type {
   Subject,
 } from '../types.js';
 import { BRANCH_ORDER, BRANCH_SYLLABI, getBranchSyllabus } from '../fixtures/branchSyllabi/index.js';
+import { cleanupRemovedSubjectRefs } from './schedulerBlocks.js';
 import { normalizeText } from './subjectMatch.js';
 
 export function isValidBranchCode(value: unknown): value is GateBranchCode {
@@ -128,21 +129,12 @@ export function applyBranchSyllabus(
 
   if (mode === 'replace') {
     const preserved = db.subjects.filter(subjectHasUserProgress);
-    replacedSubjects = db.subjects.length - preserved.length;
+    const preservedIds = new Set(preserved.map((s) => s.id));
+    const removedIds = db.subjects.filter((s) => !preservedIds.has(s.id)).map((s) => s.id);
+    replacedSubjects = removedIds.length;
     preservedSubjects = preserved.length;
     db.subjects = preserved.map((s, idx) => ({ ...s, order: idx + 1 }));
-    // Drop dangling activeSubjectIds/targetDates for removed subjects
-    const validIds = new Set(db.subjects.map((s) => s.id));
-    if (db.settings.activeSubjectIds) {
-      db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter((id) => validIds.has(id));
-    }
-    if (db.settings.subjectTargetDates) {
-      const nextDates: Record<string, string> = {};
-      for (const [id, dt] of Object.entries(db.settings.subjectTargetDates)) {
-        if (validIds.has(id)) nextDates[id] = dt;
-      }
-      db.settings.subjectTargetDates = nextDates;
-    }
+    cleanupRemovedSubjectRefs(db, removedIds);
   } else {
     preservedSubjects = db.subjects.length;
   }

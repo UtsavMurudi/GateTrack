@@ -6,6 +6,7 @@ import type {
   PyqQuestionType,
   PyqTestSession,
 } from '../types.js';
+import { getBranchTopicSynonyms } from './branchSyllabus.js';
 import {
   getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
@@ -113,9 +114,13 @@ export function queryPyqQuestions(
 
   const bookmarkSet = new Set(db.pyqBookmarks ?? []);
   const attempts = db.pyqAttempts ?? {};
+  const synonyms = getBranchTopicSynonyms(
+    db.settings.examBranch ?? 'CSE',
+    db.settings.secondaryBranch,
+  );
 
   const filtered = index.questions.filter((q) => {
-    const target = resolveQuestionTarget(q, db);
+    const target = resolveQuestionTarget(q, db, synonyms);
     if ((q.isQuarantinedGa || target.quarantined) && !includeQuarantined) return false;
     if (q.isDescriptive && !params.includeDescriptive) return false;
     if (params.subjectId && target.subjectId !== params.subjectId) return false;
@@ -152,7 +157,7 @@ export function queryPyqQuestions(
   const items = filtered.slice(start, start + pageSize).map((q) => {
     const eff = getEffectiveQuestionKey(q, db);
     const diff = getEffectiveQuestionDifficulty(q, db);
-    const target = resolveQuestionTarget(q, db);
+    const target = resolveQuestionTarget(q, db, synonyms);
     return {
       ...q,
       answerKey: eff.answerKey,
@@ -205,6 +210,10 @@ export function listAnswerOverrides(index: PyqIndex | null, db: AppDatabase) {
 export function listEnrichedTopics(index: PyqIndex | null, db: AppDatabase) {
   if (!index) return [];
   const mappings = db.pyqTopicMappings ?? {};
+  const synonyms = getBranchTopicSynonyms(
+    db.settings.examBranch ?? 'CSE',
+    db.settings.secondaryBranch,
+  );
   // Sample one question per topic slug to resolve the auto-mapped fallback subject/chapter
   const sampleBySlug = new Map<string, PyqQuestion>();
   for (const q of index.questions) {
@@ -212,7 +221,7 @@ export function listEnrichedTopics(index: PyqIndex | null, db: AppDatabase) {
   }
   return index.topics.map((t) => {
     const sample = sampleBySlug.get(t.slug);
-    const resolved = sample ? resolveQuestionTarget(sample, db) : undefined;
+    const resolved = sample ? resolveQuestionTarget(sample, db, synonyms) : undefined;
     return {
       ...t,
       mapping: mappings[t.slug] ?? null,

@@ -18,7 +18,7 @@ import type {
 import { classifyGaTopic } from '../fixtures/branchSyllabi/ga.js';
 import { writeFileDurable } from './fsUtils.js';
 import { getActiveDataDir } from './pyqPaths.js';
-import { detectBranchesFromText, sanitizeHttpUrl } from './pyqShared.js';
+import { detectBranchesFromText, getReleaseFamilyKey, sanitizeHttpUrl } from './pyqShared.js';
 import { normalizeText } from './subjectMatch.js';
 import { getPyqPdfsDir, resolveLocalResourcesDir } from './pyqFetcher.js';
 
@@ -974,13 +974,13 @@ export function buildTopicsFromQuestions(questions: PyqQuestion[]): PyqIndexTopi
 export function buildCandidatesWithStaged(
   staged: Array<{ releaseTag: string; filename: string; tmpPath: string; sizeBytes: number }>,
 ): DiscoveredPdfCandidate[] {
-  const newFamilies = new Set(staged.map((s) => s.releaseTag.toLowerCase().replace(/-\d{4}$/, '')));
+  const newFamilies = new Set(staged.map((s) => getReleaseFamilyKey(s.releaseTag)));
   const newNames = new Set(staged.map((s) => s.filename));
   const existing = discoverPdfCandidates().filter((cand) => {
     if (cand.origin !== 'fetched') return true;
     if (newNames.has(cand.filename)) return false;
     const tagPart = cand.releaseTag ?? (cand.filename.includes('__') ? cand.filename.split('__')[0] : '');
-    const family = tagPart.toLowerCase().replace(/-\d{4}$/, '');
+    const family = tagPart ? getReleaseFamilyKey(tagPart) : '';
     return !(family && newFamilies.has(family));
   });
   for (const s of staged) {

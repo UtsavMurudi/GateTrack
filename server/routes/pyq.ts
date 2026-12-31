@@ -51,6 +51,7 @@ import {
   createRegularMockTest,
   createRetakeWrongTest,
   createSeriesCollection,
+  deleteAnswerOverrideAndRegrade,
   hydrateTestSession,
   recordSingleQuestionAttempt,
   regenerateSeriesCollection,
@@ -63,8 +64,11 @@ import {
   getOrGenerateDailyChallenge,
   startDailyChallengeTest,
 } from '../services/pyqDailyChallenge.js';
+import { recalculateFutureOnly } from '../services/scheduler.js';
 
 export const pyqRouter = Router();
+
+let pyqJobInFlight = false;
 
 pyqRouter.get('/status', (_req, res) => {
   const db = getDatabase();
@@ -112,13 +116,17 @@ pyqRouter.post('/apply-branch', (req, res) => {
   const applyMode: 'merge' | 'replace' = mode === 'replace' ? 'replace' : 'merge';
 
   const backup = createBackup('pre-branch', false);
-  const result = mutateDatabase((db) =>
-    applyBranchSyllabus(db, {
+  const result = mutateDatabase((db) => {
+    const applied = applyBranchSyllabus(db, {
       primaryBranch,
       secondaryBranch: sec,
       mode: applyMode,
-    }),
-  );
+    });
+    if (applied.replacedSubjects > 0) {
+      recalculateFutureOnly(db, getTodayLocal(db.settings.timezoneOffset), 13);
+    }
+    return applied;
+  });
   res.json({ ...result, backupFilename: backup.filename });
 });
 
@@ -146,6 +154,11 @@ pyqRouter.post('/fetch', async (req, res) => {
     res.status(400).json({ error: 'Provide a non-empty assets array to fetch.' });
     return;
   }
+  if (pyqJobInFlight) {
+    res.status(409).json({ error: 'A PDF fetch or re-index job is already running.' });
+    return;
+  }
+  pyqJobInFlight = true;
   let staged: Awaited<ReturnType<typeof stageGoPdfDownloads>> = [];
   try {
     staged = await stageGoPdfDownloads(assets);
@@ -179,6 +192,8 @@ pyqRouter.post('/fetch', async (req, res) => {
       discardStagedPdfDownloads(staged, msg);
     }
     res.status(400).json({ error: msg });
+  } finally {
+    pyqJobInFlight = false;
   }
 });
 
@@ -225,6 +240,11 @@ pyqRouter.get('/pdfs/:pdfId', (req, res) => {
 });
 
 pyqRouter.post('/index', async (_req, res) => {
+  if (pyqJobInFlight) {
+    res.status(409).json({ error: 'A PDF fetch or re-index job is already running.' });
+    return;
+  }
+  pyqJobInFlight = true;
   try {
     const db = getDatabase();
     setPyqFetchProgressStatus({ state: 'indexing', message: 'Scanning PDFs…' });
@@ -246,6 +266,8 @@ pyqRouter.post('/index', async (_req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'PDF indexing failed.' });
+  } finally {
+    pyqJobInFlight = false;
   }
 });
 
@@ -364,16 +386,13 @@ pyqRouter.get('/answer-overrides', (_req, res) => {
 
 pyqRouter.delete('/answer-overrides/:id', (req, res) => {
   const id = req.params.id;
-  const deleted = mutateDatabase((db) => {
-    if (!db.pyqAnswerOverrides || !(id in db.pyqAnswerOverrides)) return false;
-    delete db.pyqAnswerOverrides[id];
-    return true;
-  });
-  if (!deleted) {
+  const index = loadPyqIndex();
+  const result = mutateDatabase((db) => deleteAnswerOverrideAndRegrade(db, index, id));
+  if (!result.deleted) {
     res.status(404).json({ error: 'Verified key override not found.' });
     return;
   }
-  res.json({ ok: true, questionId: id });
+  res.json({ ok: true, questionId: id, regradedTests: result.regradedTests, regradedAttempts: result.regradedAttempts });
 });
 
 pyqRouter.put('/questions/:id/answer-override', (req, res) => {

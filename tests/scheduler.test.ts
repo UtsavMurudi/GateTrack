@@ -9,6 +9,7 @@ import {
   computeBlockEffectiveAdjustedMinutes,
   computeEwma,
   computeGoalSummary,
+  deferBlockToDate,
   ensureTimetableInitialized,
   mirrorBlockToEntity,
   rebuildTodayPlan,
@@ -1358,5 +1359,41 @@ test('C2-BUG-8: addManualBlockToDate generates unique IDs across rapid add/remov
   assert.notEqual(second.block.id, third.block.id);
   const ids = db.timetable['2026-12-30'].blocks.map((b) => b.id);
   assert.equal(ids.length, new Set(ids).size);
+});
+
+test('deferBlockToDate preserves pyqDailyDate and pyqTestId blocks', () => {
+  const db = createEmptyDatabase('+0530');
+  db.subjects = [makeSubject('s1', 'OS', 'Operating Systems', 1, [60])];
+  db.pyqTests = [
+    {
+      id: 'pyqt-1',
+      title: 'GATE 2024 Mock',
+      mode: 'regular_mock',
+      status: 'in_progress',
+      durationMinutes: 180,
+      elapsedSeconds: 0,
+      totalMarks: 100,
+      startedAt: '2026-12-30T00:00:00Z',
+      updatedAt: '2026-12-30T00:00:00Z',
+      items: [],
+    },
+  ];
+  const daily = addManualBlockToDate(db, '2026-12-30', {
+    type: 'test',
+    subjectId: 's1',
+    pyqDailyDate: '2026-12-30',
+  });
+  const deferredDaily = deferBlockToDate(db, '2026-12-30', daily.block.id, '2026-12-31');
+  assert.equal(deferredDaily.block.pyqDailyDate, '2026-12-30');
+  assert.equal(deferredDaily.fromPlan.blocks.some((b) => b.pyqDailyDate === '2026-12-30'), false);
+
+  const mock = addManualBlockToDate(db, '2026-12-30', {
+    type: 'test',
+    subjectId: 's1',
+    pyqTestId: 'pyqt-1',
+  });
+  const deferredMock = deferBlockToDate(db, '2026-12-30', mock.block.id, '2026-12-31');
+  assert.equal(deferredMock.block.pyqTestId, 'pyqt-1');
+  assert.equal(deferredMock.fromPlan.blocks.some((b) => b.pyqTestId === 'pyqt-1'), false);
 });
 

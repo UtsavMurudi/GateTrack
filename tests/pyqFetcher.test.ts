@@ -385,3 +385,70 @@ test('stageGoPdfDownloads verifies %PDF- magic bytes and SHA-256, swaps atomical
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('commitStagedPdfDownloads prunes superseded gate-YYYY-common editions and failed stream removes active tmp file', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-pyq-common-'));
+  const prevDir = process.env.GCC_DATA_DIR;
+  process.env.GCC_DATA_DIR = tmpDir;
+  try {
+    const pdfsDir = getPyqPdfsDir();
+    fs.mkdirSync(pdfsDir, { recursive: true });
+    fs.writeFileSync(path.join(pdfsDir, 'gate-2026-common__em.pdf'), '%PDF-1.4 old');
+
+    const validPdfBytes = Buffer.from('%PDF-1.4\ncommon\n%%EOF\n');
+    const validSha = crypto.createHash('sha256').update(validPdfBytes).digest('hex');
+
+    // Simulate stream failure mid-download -> active .tmp-* file must be deleted
+    await assert.rejects(
+      () =>
+        stageGoPdfDownloads(
+          [
+            {
+              releaseTag: 'gate-2027-common',
+              name: 'em.pdf',
+              url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gate-2027-common/em.pdf',
+              sizeBytes: 1024,
+            },
+          ],
+          {
+            fetchImpl: (async () =>
+              new Response(
+                new ReadableStream({
+                  start(controller) {
+                    controller.enqueue(new Uint8Array(Buffer.from('%PDF-1.4')));
+                    controller.error(new Error('network dropped'));
+                  },
+                }),
+                { status: 200 },
+              )) as unknown as typeof fetch,
+          },
+        ),
+      /network dropped/i,
+    );
+    const leftoverTmps = fs.readdirSync(pdfsDir).filter((f) => f.startsWith('.tmp-'));
+    assert.deepEqual(leftoverTmps, []);
+
+    // Upgrading gate-2027-common removes gate-2026-common__em.pdf
+    const staged = await stageGoPdfDownloads(
+      [
+        {
+          releaseTag: 'gate-2027-common',
+          name: 'em.pdf',
+          url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gate-2027-common/em.pdf',
+          sizeBytes: validPdfBytes.byteLength,
+          digest: `sha256:${validSha}`,
+        },
+      ],
+      {
+        fetchImpl: (async () => new Response(validPdfBytes, { status: 200 })) as unknown as typeof fetch,
+      },
+    );
+    const removed = commitStagedPdfDownloads(staged);
+    assert.deepEqual(removed, ['gate-2026-common__em.pdf']);
+    assert.equal(fs.existsSync(path.join(pdfsDir, 'gate-2027-common__em.pdf')), true);
+  } finally {
+    if (prevDir === undefined) delete process.env.GCC_DATA_DIR;
+    else process.env.GCC_DATA_DIR = prevDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

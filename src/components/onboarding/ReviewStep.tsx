@@ -17,7 +17,6 @@ export interface ReviewStepProps {
   weekdayMin: number;
   weekendMin: number;
   goalModeLabel: string;
-  ggSaved: boolean;
   ttSaved: boolean;
   timezoneOffset: string;
   themeMode: ThemeMode;
@@ -37,7 +36,6 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({
   weekdayMin,
   weekendMin,
   goalModeLabel,
-  ggSaved,
   ttSaved,
   timezoneOffset,
   themeMode,
@@ -91,10 +89,6 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({
     </div>
 
     <div className="flex-row gap-2 flex-wrap">
-      <span className={`badge ${ggSaved ? 'badge-olive' : 'badge-neutral'}`}>
-        <StatusDot color={ggSaved ? 'olive' : 'off'} />
-        GATE Grind: {ggSaved ? 'Connected' : 'Configure later'}
-      </span>
       <span className={`badge ${ttSaved ? 'badge-olive' : 'badge-neutral'}`}>
         <StatusDot color={ttSaved ? 'olive' : 'off'} />
         TickTick: {ttSaved ? 'Connected' : 'Configure later'}

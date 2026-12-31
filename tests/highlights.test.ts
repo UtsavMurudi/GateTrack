@@ -183,15 +183,6 @@ function createRichDb(): AppDatabase {
       date: '2026-12-15',
     },
   ];
-  db.gateGrindSnapshot = {
-    capturedAt: '2026-12-20T10:00:00.000Z',
-    routesScanned: ['/tests'],
-    aptitude: { topics: [] },
-    lists: [],
-    tests: [
-      { title: 'OS Subject Mock 1', kind: 'subject_test', score: 74, maxScore: 100, status: 'completed', dateHint: '2026-12-18' },
-    ],
-  };
   return db;
 }
 
@@ -229,13 +220,13 @@ test('buildStatsPoster aggregates totals, weekday distribution, and 4 favorites 
   assert.equal(poster.totals.minutes, 165);
   assert.equal(poster.totals.hours, 2.8);
   assert.equal(poster.totals.pyqs, 40);
-  assert.equal(poster.totals.mocksCompleted, 1);
+  assert.equal(poster.totals.mocksCompleted, 0);
   assert.equal(poster.byWeekday.length, 7);
   const weekdayMinSum = poster.byWeekday.reduce((acc, w) => acc + w.minutes, 0);
   assert.equal(weekdayMinSum, 165);
   assert.equal(poster.favorites.length, 4);
   assert.equal(poster.favorites[0].slot, 'Top Subject');
-  assert.equal(poster.favorites[2].title, 'OS Subject Mock 1');
+  assert.equal(poster.favorites[2].title, 'No mock yet');
 });
 
 test('buildStatsPoster all-time fallback sums every completed lecture when no stopwatch sessions exist', () => {
@@ -393,21 +384,15 @@ test('buildStatsPoster scope=all includes undated pyqLogs consistently with lect
   assert.equal(poster.totals.pyqs, 15);
 });
 
-test('buildStatsPoster excludes checkpoints and aptitude drills from mocks and scopes by date', () => {
+test('buildStatsPoster leaves Best Mock empty when no completed mocks are present', () => {
   const db = createRichDb();
-  db.gateGrindSnapshot!.tests.push(
-    { title: 'CP1', kind: 'checkpoint', score: 20, maxScore: 20, status: 'completed', dateHint: '2026-12-19' },
-    { title: 'Apt Timed', kind: 'aptitude_timed', score: 15, maxScore: 15, status: 'completed', dateHint: '2026-12-20' },
-    { title: 'Old Full Mock', kind: 'regular_mock', score: 82, maxScore: 100, status: 'completed', dateHint: '2026-10-05' },
-  );
-
   const monthPoster = buildStatsPoster(db, '2026-12-26', 'month');
-  assert.equal(monthPoster.totals.mocksCompleted, 1);
-  assert.equal(monthPoster.favorites[2].title, 'OS Subject Mock 1');
+  assert.equal(monthPoster.totals.mocksCompleted, 0);
+  assert.equal(monthPoster.favorites[2].title, 'No mock yet');
 
   const yearPoster = buildStatsPoster(db, '2026-12-26', 'year');
-  assert.equal(yearPoster.totals.mocksCompleted, 2);
-  assert.equal(yearPoster.favorites[2].title, 'Old Full Mock');
+  assert.equal(yearPoster.totals.mocksCompleted, 0);
+  assert.equal(yearPoster.favorites[2].title, 'No mock yet');
 });
 
 test('buildStatsPoster does not mix lecture fallback hours with stopwatch totals and includes undated revisions in scope=all', () => {

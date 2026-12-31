@@ -62,7 +62,7 @@ export const PlannedTestsPanel: React.FC<PlannedTestsPanelProps> = ({
     <PanelFrame padding="sm" className="flex-col gap-2">
       {(subject.plannedTests ?? []).length === 0 ? (
         <span className="font-mono-tech text-muted" style={{ fontSize: '12px', padding: '6px' }}>
-          No planner tests yet. Weekly and full-syllabus tests from the planner appear here, kept separate from GATE Grind test snapshots.
+          No planner tests yet. Weekly and full-syllabus tests from the planner appear here.
         </span>
       ) : (
         [...(subject.plannedTests ?? [])]

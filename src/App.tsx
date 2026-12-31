@@ -3,11 +3,9 @@ import type {
   AppBootstrapResponse,
   AppSettings,
   ConfidenceLevel,
-  PendingPreviewSummary,
   PyqDeepLink,
   PyqSubTab,
   ScheduledBlock,
-  SyncPreviewResult,
 } from '@shared/types';
 import { formatDateShort } from '@/utils/format';
 import { api, type ConnectionStatus } from '@/utils/api';
@@ -51,7 +49,6 @@ import { RevisionView } from '@/components/RevisionView';
 import { TickTickView } from '@/components/TickTickView';
 import { ReportsView } from '@/components/ReportsView';
 import { SettingsView } from '@/components/SettingsView';
-import { SyncDiffModal } from '@/components/SyncDiffModal';
 import { CloseDayModal } from '@/components/CloseDayModal';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { WalkthroughHubModal } from '@/components/WalkthroughHubModal';
@@ -229,10 +226,6 @@ export const App: React.FC = () => {
   const [connection, setConnection] = useState<ConnectionStatus>('connecting');
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  const [syncModalOpen, setSyncModalOpen] = useState(false);
-  const [syncModalTab, setSyncModalTab] = useState<'preview' | 'paste' | 'json'>('paste');
-  const [syncPreview, setSyncPreview] = useState<SyncPreviewResult | null>(null);
-  const [pendingPreviews, setPendingPreviews] = useState<PendingPreviewSummary[]>([]);
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingAutoShownRef = useRef(false);
@@ -283,7 +276,6 @@ export const App: React.FC = () => {
     handleDismissUpdateError,
     dismissUpdateBanner,
   } = useUpdateLifecycle(notify);
-  const lastGateGrindSyncRef = useRef<string | null>(null);
 
   const loadBootstrap = useCallback(async () => {
     try {
@@ -291,7 +283,6 @@ export const App: React.FC = () => {
         snapshotKey: 'bootstrap',
         useSnapshotOnOffline: true,
       });
-      lastGateGrindSyncRef.current = res.meta.lastGateGrindSyncAt ?? '';
       setData(res);
     } catch (err) {
       notify(
@@ -584,52 +575,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const fetchPendingPreviews = useCallback(async () => {
-    if (document.visibilityState === 'hidden') return;
-    try {
-      const res = await api.get<{
-        previews: PendingPreviewSummary[];
-        lastGateGrindSyncAt?: string;
-      }>('/sync/pending-previews');
-      setPendingPreviews(res.previews ?? []);
-      if (
-        res.lastGateGrindSyncAt &&
-        lastGateGrindSyncRef.current !== null &&
-        res.lastGateGrindSyncAt !== lastGateGrindSyncRef.current
-      ) {
-        lastGateGrindSyncRef.current = res.lastGateGrindSyncAt;
-        void loadBootstrap();
-      }
-    } catch {
-      // Non-blocking poll when offline
-    }
-  }, [loadBootstrap]);
-
-  useEffect(() => {
-    void fetchPendingPreviews();
-  }, [fetchPendingPreviews]);
-
-  const openPendingPreview = useCallback(
-    async (previewId?: string) => {
-      const targetId = previewId ?? pendingPreviews[0]?.previewId;
-      if (!targetId) {
-        setSyncModalTab('paste');
-        setSyncModalOpen(true);
-        return;
-      }
-      try {
-        const full = await api.get<SyncPreviewResult>(`/sync/pending-previews/${targetId}`);
-        setSyncPreview(full);
-        setSyncModalTab('preview');
-        setSyncModalOpen(true);
-      } catch (err) {
-        notify(err instanceof Error ? err.message : 'Preview expired.', 'amber');
-        void fetchPendingPreviews();
-      }
-    },
-    [pendingPreviews, notify, fetchPendingPreviews],
-  );
-
   const handleShareApp = useCallback(async () => {
     const url = 'https://gatetrack.pages.dev/';
     const text = 'GateTrack — free, no-login GATE study planner (adaptive timetable, FSRS-6 revision, Study Clock & GATE Wrapped).';
@@ -648,20 +593,6 @@ export const App: React.FC = () => {
       notify('Share link: https://gatetrack.pages.dev/', 'cobalt');
     }
   }, [notify]);
-
-  const openGateGrindSync = useCallback(() => {
-    setActiveTab('settings');
-    notify('Configure your GATE Grind access key (pyq_...) under Direct Sync.', 'cobalt');
-  }, [notify]);
-
-  const openSyncModal = (tab: 'preview' | 'paste' | 'json' = 'paste') => {
-    if (tab === 'preview' && pendingPreviews.length > 0 && !syncPreview) {
-      void openPendingPreview(pendingPreviews[0].previewId);
-      return;
-    }
-    setSyncModalTab(tab);
-    setSyncModalOpen(true);
-  };
 
   const handleViewClosedLog = useCallback(() => {
     setActiveTab('timetable');
@@ -808,7 +739,6 @@ export const App: React.FC = () => {
                   );
                 }}
                 onOpenCloseDay={() => setCloseDayOpen(true)}
-                onOpenSyncModal={() => openSyncModal('paste')}
                 onLoadDemo={handleLoadDemo}
                 onSeedTemplate={handleSeedTemplate}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
@@ -827,7 +757,6 @@ export const App: React.FC = () => {
                 subjects={data.subjects}
                 mastery={data.mastery}
                 activeSubjectIds={data.settings.activeSubjectIds ?? []}
-                gateGrindSnapshot={data.gateGrindSnapshot}
                 onPracticeChapter={(subjectId, chapterId) => {
                   navigateToPyq({ subTab: 'bank', subjectId, chapterId });
                 }}
@@ -874,18 +803,11 @@ export const App: React.FC = () => {
                 subjects={data.subjects}
                 mastery={data.mastery}
                 settings={data.settings}
-                gateGrindSnapshot={data.gateGrindSnapshot}
                 deepLink={pyqDeepLink}
                 onDeepLinkChange={navigateToPyq}
                 onUpdateSettings={handleUpdateSettings}
                 onRefresh={loadBootstrap}
-                onOpenSyncModal={openSyncModal}
-                onOpenSyncPreview={(preview) => {
-                  setSyncPreview(preview);
-                  setSyncModalTab('preview');
-                  setSyncModalOpen(true);
-                }}
-                onOpenAutoSync={openGateGrindSync}
+                onOpenSettings={() => setActiveTab('settings')}
                 onNotify={notify}
               />
             )}
@@ -896,7 +818,6 @@ export const App: React.FC = () => {
                 subjects={data.subjects}
                 today={data.today}
                 desiredRetention={data.settings.srDesiredRetention}
-                gateGrindSnapshot={data.gateGrindSnapshot}
                 onRefresh={loadBootstrap}
                 onNotify={notify}
               />
@@ -982,21 +903,6 @@ export const App: React.FC = () => {
       </main>
 
       {/* GLOBAL MODALS */}
-      <SyncDiffModal
-        open={syncModalOpen}
-        onClose={() => {
-          setSyncModalOpen(false);
-          setSyncPreview(null);
-        }}
-        initialPreview={syncPreview}
-        initialTab={syncModalTab}
-        onApplied={() => {
-          void loadBootstrap();
-          void fetchPendingPreviews();
-        }}
-        onNotify={notify}
-      />
-
       <CloseDayModal
         open={closeDayOpen}
         onClose={() => setCloseDayOpen(false)}

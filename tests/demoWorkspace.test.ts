@@ -42,14 +42,12 @@ describe('buildDemoWorkspace (rich full-year showcase)', () => {
     assert.ok(db.subjects.some((s) => s.pyqSolved > 0));
     assert.ok(db.subjects.some((s) => (s.plannedTests ?? []).some((t) => t.completed)));
 
-    // FSRS revisions, closed days, TickTick cache, and GATE Grind snapshot populated.
+    // FSRS revisions, closed days, and TickTick cache populated.
     assert.ok(db.revisions.length >= 8);
     assert.ok(db.revisions.some((r) => r.lastStepBack));
     assert.ok(db.revisions.some((r) => r.history.length >= 2));
     assert.ok(db.ticktickCache.sessions.some((s) => !s.subjectId));
-    assert.ok(db.gateGrindSnapshot);
-    assert.ok((db.gateGrindSnapshot?.lists.length ?? 0) >= 3);
-    assert.ok((db.gateGrindSnapshot?.tests.length ?? 0) >= 4);
+    assert.equal(db.gateGrindSnapshot, undefined);
 
     // Full-year Study Clock, 52-week ridgeline, Heatmap, and On This Day echoes.
     const today = getTodayLocal('+0530');
@@ -78,6 +76,6 @@ describe('buildDemoWorkspace (rich full-year showcase)', () => {
     assert.equal(db.meta.isDemo, true);
     assert.equal(db.subjects.length, 3);
     assert.ok((db.studySessions?.length ?? 0) > 200);
-    assert.ok(db.gateGrindSnapshot);
+    assert.equal(db.gateGrindSnapshot, undefined);
   });
 });

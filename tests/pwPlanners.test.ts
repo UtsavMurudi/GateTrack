@@ -9,7 +9,6 @@ import {
   rebalanceSubjectDurations,
   type PlannerFixture,
 } from '../server/services/plannerImport.js';
-import { applyGateGrindSync } from '../server/services/syncDiff.js';
 import type { Chapter, Lecture, Subject } from '../server/types.js';
 
 const fixturePath = path.join(process.cwd(), 'server', 'fixtures', 'pwPlanners2026.json');
@@ -242,7 +241,7 @@ test('rebalance updates incomplete lectures evenly, keeps completed fixed, and m
   assert.equal(completed.durationOverride, undefined);
 });
 
-test('planner re-import preserves manual lecture duration overrides, and GATE Grind sync cannot erase planned tests', () => {
+test('planner re-import preserves manual lecture duration overrides and planned tests', () => {
   const db = createEmptyDatabase('+0530');
   importPwPlanners(db, fixture);
   const em = db.subjects.find((subject) => subject.id === 'gg-cs-em')!;
@@ -255,33 +254,8 @@ test('planner re-import preserves manual lecture duration overrides, and GATE Gr
   importPwPlanners(db, fixture);
   assert.equal(lecture.durationMinutes, 45);
   assert.equal(lecture.actualMinutes, undefined);
-
-  applyGateGrindSync(
-    db,
-    {
-      source: 'gategrind',
-      branch: 'CS-IT',
-      routesScanned: ['/tests'],
-      subjects: [{ name: 'Engineering Mathematics', pyqSolved: 99, pyqTotal: 321 }],
-      tests: [
-        {
-          title: 'GATE Grind Full Mock 1',
-          kind: 'regular_mock',
-          score: 44,
-          maxScore: 100,
-          status: 'completed',
-        },
-      ],
-      lists: [],
-    },
-    '2026-12-24',
-  );
-
   assert.equal(em.plannedTests!.length, plannedTestCount);
   assert.equal(JSON.stringify(em.plannedTests), plannedTestsBefore);
-  assert.equal(db.gateGrindSnapshot?.tests.length, 1);
-  assert.equal(db.gateGrindSnapshot?.tests[0].title, 'GATE Grind Full Mock 1');
-  assert.equal(em.pyqSolved, 99);
 });
 
 test('rebalanceSubjectDurations deduplicates duplicate chapterIds in a plan section', () => {

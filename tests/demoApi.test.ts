@@ -4,13 +4,11 @@ import { addDays } from '../server/services/dateUtils.js';
 import type {
   AppBootstrapResponse,
   EnrichedRevisionRow,
-  SyncApplyResult,
-  SyncPreviewResult,
 } from '../server/types.js';
 import { handleDemoRequest } from '../src/demo/demoApi.js';
 
 describe('demoApi (in-browser static demo adapter)', () => {
-  it('bootstraps demo workspace, supports CRUD + Sample Sync + reset', async () => {
+  it('bootstraps demo workspace, supports CRUD + exports + reset', async () => {
     // Reset to clean deterministic demo workspace first.
     const loaded = await handleDemoRequest<{ loaded: boolean; isDemo: boolean; subjectCount: number }>(
       'POST',
@@ -25,7 +23,6 @@ describe('demoApi (in-browser static demo adapter)', () => {
     assert.equal(boot.subjects.length, 12);
     assert.ok(boot.revisions.length >= 8);
     assert.ok(boot.todayPlan && boot.todayPlan.blocks.length >= 1);
-    assert.ok(boot.gateGrindSnapshot);
 
     // Toggle an incomplete lecture to completed.
     const targetSubj = boot.subjects.find((s) =>
@@ -49,15 +46,6 @@ describe('demoApi (in-browser static demo adapter)', () => {
     );
     assert.equal(reviewed.row.totalRevisions, dueRow.totalRevisions + 1);
 
-    // Sample Sync preview & apply flows through real syncDiff engine.
-    const preview = await handleDemoRequest<SyncPreviewResult>('POST', '/sync/preview/gategrind', {});
-    assert.equal(preview.kind, 'gategrind');
-    assert.ok(preview.counts.added + preview.counts.updated > 0);
-    const applied = await handleDemoRequest<SyncApplyResult>('POST', '/sync/apply/gategrind', {
-      previewId: preview.previewId,
-    });
-    assert.equal(applied.applied, true);
-
     // Exports return non-empty CSV/JSON strings.
     const jsonExport = await handleDemoRequest<string>('GET', '/sync/export-json');
     assert.ok(jsonExport.includes('"isDemo": true'));
@@ -67,16 +55,6 @@ describe('demoApi (in-browser static demo adapter)', () => {
     assert.ok(revTsv.startsWith('Subject\tChapter\tDays Since Revision\tStage'));
     const subjCsv = await handleDemoRequest<string>('GET', '/sync/export-csv');
     assert.ok(subjCsv.startsWith('Code,Subject,Lectures Done'));
-
-    // Settings canary response matches GateGrindSyncCard contract.
-    const canary = await handleDemoRequest<{
-      healthy: boolean;
-      checks: Array<{ name: string; ok: boolean; detail: string }>;
-      driftWarnings: string[];
-    }>('GET', '/sync/gategrind/canary');
-    assert.equal(canary.healthy, true);
-    assert.ok(Array.isArray(canary.checks) && canary.checks.length >= 4);
-    assert.deepEqual(canary.driftWarnings, []);
 
     // Local-only updater endpoint reports no update cleanly; token endpoint shows friendly notice.
     const updateCheck = await handleDemoRequest<{ updateAvailable: boolean }>(
@@ -120,18 +98,7 @@ describe('demoApi (in-browser static demo adapter)', () => {
     assert.equal(deferred.toPlan.date, targetDay);
     assert.ok(deferred.toPlan.blocks.some((blk) => blk.title === deferBlock.title));
 
-    // 3. List mapping updates subjectId.
-    const list = boot.gateGrindSnapshot!.lists[0];
-    const targetSubj = boot.subjects[0];
-    const mapped = await handleDemoRequest<{ list: { subjectId?: string; subjectName?: string } }>(
-      'PATCH',
-      `/sync/gategrind/lists/${encodeURIComponent(list.id)}`,
-      { subjectId: targetSubj.id },
-    );
-    assert.equal(mapped.list.subjectId, targetSubj.id);
-    assert.equal(mapped.list.subjectName, targetSubj.name);
-
-    // 4. Stopwatch rejects <60s, deduplicates retries, and reports exceedsSixHours.
+    // 3. Stopwatch rejects <60s, deduplicates retries, and reports exceedsSixHours.
     await assert.rejects(
       () =>
         handleDemoRequest('POST', '/ticktick/study-sessions', {
@@ -342,38 +309,6 @@ describe('demoApi (in-browser static demo adapter)', () => {
     assert.equal(patchedRev.row.lastRevisedDate, '2026-12-22');
     assert.equal(typeof patchedRev.row.daysSinceRevision, 'number');
 
-    // BUG-14, BUG-15, BUG-16, BUG-19: Sync audit dedupe, preview mode, reset clears previews, key delete returns status.
-    const auditBefore = await handleDemoRequest<{ entries: unknown[] }>('GET', '/sync/audit');
-    const previewRes = await handleDemoRequest<{ synced: boolean; autoApplied: boolean; preview: SyncPreviewResult }>(
-      'POST',
-      '/sync/gategrind/pull',
-      { mode: 'preview' },
-    );
-    assert.equal(previewRes.synced, true);
-    assert.equal(previewRes.autoApplied, false);
-    assert.ok(previewRes.preview.previewId);
-
-    const pullRes = await handleDemoRequest<{ synced: boolean; autoApplied: boolean; preview: SyncPreviewResult }>(
-      'POST',
-      '/sync/gategrind/pull',
-    );
-    assert.equal(pullRes.synced, true);
-    assert.equal(pullRes.autoApplied, true);
-    assert.ok(pullRes.preview);
-    const auditAfter = await handleDemoRequest<{ entries: unknown[] }>('GET', '/sync/audit');
-    assert.equal(auditAfter.entries.length, Math.min(40, auditBefore.entries.length + 1));
-
-    const delKey = await handleDemoRequest<{ ok: boolean; status: { configured: boolean } }>(
-      'DELETE',
-      '/sync/gategrind/key',
-    );
-    assert.equal(delKey.ok, true);
-    assert.equal(delKey.status.configured, false);
-
-    await handleDemoRequest('POST', '/sync/demo/wipe');
-    const pendingAfterWipe = await handleDemoRequest<{ previews: unknown[] }>('GET', '/sync/pending-previews');
-    assert.equal(pendingAfterWipe.previews.length, 0);
-
     // BUG-17: Malformed percent-encoding yields 400 DemoHttpError instead of URIError.
     await assert.rejects(
       () => handleDemoRequest('GET', '/revision/%E0%A4%A'),
@@ -565,26 +500,6 @@ describe('demoApi (in-browser static demo adapter)', () => {
         'Removed pending lecture should be rescheduled into futurePlans after DELETE',
       );
     }
-
-    // BUG-4: sync preview/apply validate user-supplied payloads (while empty {} still runs sample sync).
-    await assert.rejects(
-      () => handleDemoRequest('POST', '/sync/preview/gategrind', { subjects: [null] }),
-      /object|subject|invalid/i,
-    );
-    await assert.rejects(
-      () =>
-        handleDemoRequest('POST', '/sync/preview/gategrind', {
-          subjects: [{ name: 'OS', pyqSolved: 1 }],
-          accessToken: 'secret-token-value',
-        }),
-      /forbidden|credential/i,
-    );
-    await assert.rejects(
-      () => handleDemoRequest('POST', '/sync/apply/gategrind', { payload: { subjects: [null] } }),
-      /object|subject|invalid/i,
-    );
-    const samplePreview = await handleDemoRequest<SyncPreviewResult>('POST', '/sync/preview/gategrind', {});
-    assert.equal(samplePreview.kind, 'gategrind');
 
     // BUG-9: POST /revision validates stageIndex, confidence, and date fields.
     await assert.rejects(

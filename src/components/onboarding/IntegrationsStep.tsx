@@ -13,16 +13,12 @@ export interface IntegrationsStepProps {
   titleId: string;
   candidateSubjects: CandidateSubjectOption[];
   selectedSubjectIds: string[];
-  ggKeyDraft: string;
-  ggSaved: boolean;
   ttTokenDraft: string;
   ttSaved: boolean;
   busy: string | null;
   onApplyStarterTrio: () => void;
   onClearSubjects: () => void;
   onToggleSubjectId: (id: string) => void;
-  onGgKeyDraftChange: (value: string) => void;
-  onSaveGgKey: () => void;
   onTtTokenDraftChange: (value: string) => void;
   onSaveTtToken: () => void;
 }
@@ -31,16 +27,12 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
   titleId,
   candidateSubjects,
   selectedSubjectIds,
-  ggKeyDraft,
-  ggSaved,
   ttTokenDraft,
   ttSaved,
   busy,
   onApplyStarterTrio,
   onClearSubjects,
   onToggleSubjectId,
-  onGgKeyDraftChange,
-  onSaveGgKey,
   onTtTokenDraftChange,
   onSaveTtToken,
 }) => (
@@ -128,45 +120,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
       >
         Official <strong>GATE Overflow PDFs</strong> (CSE, DA, EC, EE, ME, CE, IN, CH + General Aptitude) can be fetched in one click after setup under <strong>Settings → PYQ Library</strong>.
       </div>
-
-      <details className="onboarding-disclosure">
-        <summary>
-          <span className="flex-row gap-2">
-            <KeyRound size={13} aria-hidden="true" />
-            Legacy: GATE Grind Direct Sync
-          </span>
-          <span className="flex-row gap-2">
-            <span className={`badge ${ggSaved ? 'badge-olive' : 'badge-neutral'}`}>
-              {ggSaved ? 'Connected' : 'Optional'}
-            </span>
-            <ChevronDown size={14} aria-hidden="true" />
-          </span>
-        </summary>
-        <div className="onboarding-disclosure-body">
-          <p className="onboarding-path-desc" style={{ margin: 0 }}>
-            Pull solved PYQ counts, accuracy, and mock attempts automatically. Saved exclusively to <code>server/.env</code> — never in <code>db.json</code>.
-          </p>
-          <div className="flex-row gap-2 flex-wrap">
-            <div className="flex-1" style={{ minWidth: '200px' }}>
-              <FieldInput
-                type="password"
-                aria-label="GATE Grind access key"
-                placeholder="Paste GATE Grind key (pyq_...)..."
-                value={ggKeyDraft}
-                onChange={(e) => onGgKeyDraftChange(e.target.value)}
-              />
-            </div>
-            <ActionButton
-              size="sm"
-              variant="primary"
-              disabled={busy !== null || !ggKeyDraft.trim()}
-              onClick={onSaveGgKey}
-            >
-              {busy === 'gg' ? 'Saving...' : 'Save to .env'}
-            </ActionButton>
-          </div>
-        </div>
-      </details>
 
       <details className="onboarding-disclosure">
         <summary>

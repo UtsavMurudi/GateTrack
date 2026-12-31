@@ -1,6 +1,6 @@
 /**
  * Browser-compatible shim for `node:crypto`'s `randomUUID` so pure domain services
- * (`spacedRepetition.ts`, `syncDiff.ts`) can run directly inside the static demo bundle.
+ * (`spacedRepetition.ts`, `pyqTestEngine.ts`) can run directly inside the static demo bundle.
  */
 export function randomUUID(): string {
   if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {

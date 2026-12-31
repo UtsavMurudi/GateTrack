@@ -26,7 +26,6 @@ export function createDefaultSettings(): AppSettings {
     themeMode: 'auto',
     dailyEffortTargetMinutes: 240,
     weeklyEffortTargetMinutes: 1680,
-    autoApplyGateGrindApi: false,
     activeSubjectIds: [],
     subjectTargetDates: {},
     srDesiredRetention: 0.9,

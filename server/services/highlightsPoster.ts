@@ -135,14 +135,13 @@ export function buildStatsPoster(
     }
   }
 
-  const isMockKind = (kind: string) =>
-    kind === 'regular_mock' || kind === 'custom_mock' || kind === 'subject_test';
-  const scopedCompletedMocks = (db.gateGrindSnapshot?.tests ?? []).filter((t) => {
-    if (t.status !== 'completed' || !isMockKind(t.kind)) return false;
-    if (scope === 'all') return true;
-    const d = isoDay(t.dateHint, tzOffset);
-    return within(d);
-  });
+  const scopedCompletedMocks: Array<{
+    title: string;
+    score?: number;
+    maxScore?: number;
+    accuracyPercent?: number;
+    dateHint?: string;
+  }> = [];
   const mocksCompleted = scopedCompletedMocks.length;
 
   const heatmap = buildActivityHeatmap(db, today, 365, tzOffset);

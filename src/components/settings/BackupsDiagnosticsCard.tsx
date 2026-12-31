@@ -297,9 +297,8 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                   </span>
                 </div>
                 <div className="ui-list-item" style={{ padding: '8px 10px' }}>
-                  <span className="text-muted">Last Syncs</span>
+                  <span className="text-muted">Last Sync</span>
                   <span className="text-bright">
-                    GG: {diagnostics.syncFreshness.lastGateGrindSyncAt ? formatLocalDateTime(diagnostics.syncFreshness.lastGateGrindSyncAt) : 'never'} ·{' '}
                     TT: {diagnostics.syncFreshness.lastTickTickSyncAt ? formatLocalDateTime(diagnostics.syncFreshness.lastTickTickSyncAt) : 'never'}
                   </span>
                 </div>

@@ -20,7 +20,6 @@ import {
   ActionButton,
   ConfirmModal,
 } from './ui';
-import { GateGrindSyncCard } from './settings/GateGrindSyncCard';
 import { PyqLibraryCard } from './settings/PyqLibraryCard';
 import { BackupsDiagnosticsCard } from './settings/BackupsDiagnosticsCard';
 import { TickTickTaskSyncPanel } from './settings/TickTickTaskSyncPanel';
@@ -81,7 +80,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     startedAt?: string;
     distServerMtime?: string | null;
   } | null>(null);
-  const [syncRefreshToken, setSyncRefreshToken] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [statusWarning, setStatusWarning] = useState<string | null>(null);
@@ -212,7 +210,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       await api.post('/sync/restore', { filename });
       await Promise.all([onRefresh(), loadBackups()]);
-      setSyncRefreshToken((n) => n + 1);
       onNotify(`Restored snapshot ${filename}.`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to restore snapshot.', 'red');
@@ -608,22 +605,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onInspectQuestion={onInspectQuestion}
         onNotify={onNotify}
       />
-
-      <details className="onboarding-disclosure">
-        <summary className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
-          Legacy: GATE Grind Direct Sync (Deprecated)
-        </summary>
-        <div style={{ marginTop: '10px' }}>
-          <GateGrindSyncCard
-            refreshToken={syncRefreshToken}
-            restoreBusy={restoreBusy}
-            onRefresh={onRefresh}
-            onDataChanged={loadBackups}
-            onRestoreBackup={requestRestoreServerBackup}
-            onNotify={onNotify}
-          />
-        </div>
-      </details>
 
       <BackupsDiagnosticsCard
         meta={meta}

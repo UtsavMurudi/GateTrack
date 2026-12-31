@@ -83,6 +83,7 @@ export interface TodayPlanCardProps {
   onDeferBlock: (date: string, block: ScheduledBlock) => void;
   onDeferBlocks?: (date: string, blocks: ScheduledBlock[]) => Promise<void>;
   onRemoveBlock: (date: string, block: ScheduledBlock) => void;
+  onLaunchPyqBlock?: (block: ScheduledBlock) => void;
 }
 
 export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
@@ -103,6 +104,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   onDeferBlock,
   onDeferBlocks,
   onRemoveBlock,
+  onLaunchPyqBlock,
 }) => {
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(() => new Set());
@@ -332,6 +334,17 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               <span className={blockBadge(activeFocusBlock.type)}>
                 {activeFocusBlock.type.toUpperCase()}
               </span>
+              {(activeFocusBlock.pyqDailyDate || activeFocusBlock.pyqTestId) && onLaunchPyqBlock && (
+                <button
+                  type="button"
+                  className="btn-pop hit-expand"
+                  onClick={() => onLaunchPyqBlock(activeFocusBlock)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px' }}
+                >
+                  <Play size={11} />
+                  Launch
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-rect hit-expand"
@@ -566,6 +579,17 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       </span>
                     )}
                     <span className={blockBadge(block.type)}>{block.type.toUpperCase()}</span>
+                    {(block.pyqDailyDate || block.pyqTestId) && onLaunchPyqBlock && (
+                      <button
+                        type="button"
+                        className="btn-rect hit-expand"
+                        onClick={() => onLaunchPyqBlock(block)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 9px' }}
+                      >
+                        <Play size={10} />
+                        Launch
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn-expand hit-expand"

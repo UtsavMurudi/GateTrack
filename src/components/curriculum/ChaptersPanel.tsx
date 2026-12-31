@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { Chapter, Lecture, Subject } from '@shared/types';
+import type { Chapter, ChapterPyqStat, Lecture, Subject } from '@shared/types';
 import { api } from '@/utils/api';
 import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import { ActionButton, FieldInput, PanelFrame, StatusDot, SurfaceCard } from '../ui';
@@ -24,6 +24,8 @@ interface LectureEditDraft {
 export interface ChaptersPanelProps {
   subject: Subject;
   pendingOnly: boolean;
+  chapterPyqStats?: Record<string, ChapterPyqStat>;
+  onPracticeChapter?: (subjectId: string, chapterId: string) => void;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
   onConfirmDeleteChapter: (ch: Chapter) => void;
@@ -32,6 +34,8 @@ export interface ChaptersPanelProps {
 export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
   subject,
   pendingOnly,
+  chapterPyqStats,
+  onPracticeChapter,
   onRefresh,
   onNotify,
   onConfirmDeleteChapter,
@@ -489,6 +493,28 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                         {ch.autoAddedToRevision && (
                           <span className="badge badge-olive">In SR Queue</span>
                         )}
+                        {(() => {
+                          const stat = chapterPyqStats?.[ch.id];
+                          if (!stat || stat.total === 0) return null;
+                          return (
+                            <>
+                              <span className="badge badge-cobalt tabular-nums">
+                                PYQ: {stat.solved}/{stat.total}
+                                {stat.accuracyPct !== null ? ` · ${stat.accuracyPct}%` : ''}
+                              </span>
+                              {onPracticeChapter && (
+                                <button
+                                  type="button"
+                                  className="declutter-chip"
+                                  style={{ padding: '2px 8px', fontSize: '10px' }}
+                                  onClick={() => onPracticeChapter(subject.id, ch.id)}
+                                >
+                                  Practice PYQs
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                       <ActionButton
                         variant="ghost"

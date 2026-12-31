@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   Chapter,
   DppItem,
@@ -7,6 +7,7 @@ import type {
   PlannedTest,
   SourceKind,
   Subject,
+  SubjectPyqStat,
 } from '@shared/types';
 import { readBoolPref, readStringPref, writeBoolPref, writeStringPref } from '@/utils/theme';
 import { api } from '@/utils/api';
@@ -45,6 +46,7 @@ export interface CurriculumViewProps {
   mastery: OverallMasterySummary;
   activeSubjectIds: string[];
   gateGrindSnapshot?: GateGrindProgressSnapshot;
+  onPracticeChapter?: (subjectId: string, chapterId: string) => void;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
@@ -54,9 +56,26 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   mastery,
   activeSubjectIds,
   gateGrindSnapshot,
+  onPracticeChapter,
   onRefresh,
   onNotify,
 }) => {
+  const [pyqStats, setPyqStats] = useState<Record<string, SubjectPyqStat>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .get<{ stats: Record<string, SubjectPyqStat> }>('/pyq/curriculum-stats')
+      .then((res) => {
+        if (!cancelled) setPyqStats(res.stats ?? {});
+      })
+      .catch(() => {
+        // ignore offline stats fetch errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subjects]);
   const activeOrder = useMemo(
     () => new Map(activeSubjectIds.map((id, idx) => [id, idx])),
     [activeSubjectIds]
@@ -1013,6 +1032,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               key={activeSubject.id}
               subject={activeSubject}
               pendingOnly={pendingOnly}
+              chapterPyqStats={pyqStats[activeSubject.id]?.chapters}
+              onPracticeChapter={onPracticeChapter}
               onRefresh={onRefresh}
               onNotify={onNotify}
               onConfirmDeleteChapter={handleDeleteChapter}

@@ -127,6 +127,12 @@ const MOBILE_NAV_KEYS: NavKey[] = ['dashboard', 'timetable', 'revision', 'pyq'];
 export const App: React.FC = () => {
   const { mode, setMode } = useTheme();
   const [activeTab, setActiveTabState] = useState<NavKey>(() => readInitialTab());
+  const [pyqDeepLink, setPyqDeepLink] = useState<{
+    subTab?: 'bank' | 'tests' | 'daily' | 'tracker';
+    subjectId?: string;
+    chapterId?: string;
+    testId?: string;
+  }>({});
   const [railOpen, setRailOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => readSidebarCollapsed());
   const [focusRequestBlockId, setFocusRequestBlockId] = useState<string | null>(null);
@@ -758,6 +764,10 @@ export const App: React.FC = () => {
                 mastery={data.mastery}
                 activeSubjectIds={data.settings.activeSubjectIds ?? []}
                 gateGrindSnapshot={data.gateGrindSnapshot}
+                onPracticeChapter={(subjectId, chapterId) => {
+                  setPyqDeepLink({ subTab: 'bank', subjectId, chapterId });
+                  setActiveTab('pyq');
+                }}
                 onRefresh={loadBootstrap}
                 onNotify={notify}
               />
@@ -777,6 +787,14 @@ export const App: React.FC = () => {
                 onToggleBlock={handleToggleBlock}
                 onUpdateBlockConfidence={handleUpdateBlockConfidence}
                 onToggleLock={handleToggleLock}
+                onLaunchPyqBlock={(block) => {
+                  if (block.pyqTestId) {
+                    setPyqDeepLink({ subTab: 'tests', testId: block.pyqTestId });
+                  } else {
+                    setPyqDeepLink({ subTab: 'daily' });
+                  }
+                  setActiveTab('pyq');
+                }}
                 onUpdateSettings={async (patch) => {
                   return handleUpdateSettings(patch);
                 }}
@@ -794,6 +812,10 @@ export const App: React.FC = () => {
                 subjects={data.subjects}
                 mastery={data.mastery}
                 gateGrindSnapshot={data.gateGrindSnapshot}
+                initialSubTab={pyqDeepLink.subTab}
+                initialSubjectId={pyqDeepLink.subjectId}
+                initialChapterId={pyqDeepLink.chapterId}
+                initialTestId={pyqDeepLink.testId}
                 onRefresh={loadBootstrap}
                 onOpenSyncModal={openSyncModal}
                 onOpenSyncPreview={(preview) => {

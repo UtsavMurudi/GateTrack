@@ -116,11 +116,24 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
     <div className="flex-col gap-2">
       <div className="field-label">Optional sync integrations</div>
 
+      <div
+        className="font-mono-tech text-dim"
+        style={{
+          padding: '10px 12px',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: '8px',
+          fontSize: '11.5px',
+          lineHeight: 1.5,
+        }}
+      >
+        Official <strong>GATE Overflow PDFs</strong> (CSE, DA, EC, EE, ME, CE, IN, CH + General Aptitude) can be fetched in one click after setup under <strong>Settings → PYQ Library</strong>.
+      </div>
+
       <details className="onboarding-disclosure">
         <summary>
           <span className="flex-row gap-2">
             <KeyRound size={13} aria-hidden="true" />
-            GATE Grind Direct Sync
+            Legacy: GATE Grind Direct Sync
           </span>
           <span className="flex-row gap-2">
             <span className={`badge ${ggSaved ? 'badge-olive' : 'badge-neutral'}`}>

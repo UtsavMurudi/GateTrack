@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   AppBootstrapResponse,
+  GateBranchCode,
   SubjectTemplateSummary,
   TimetableGoalMode,
 } from '@shared/types';
@@ -65,6 +66,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const [step, setStep] = useState(0);
   const [startPath, setStartPath] = useState<StartPath>(hasExisting ? 'keep' : 'template');
+  const [primaryBranch, setPrimaryBranch] = useState<GateBranchCode>(data.settings.examBranch ?? 'CSE');
+  const [secondaryBranch, setSecondaryBranch] = useState<string>(data.settings.secondaryBranch ?? '');
   const [templateSubjects, setTemplateSubjects] = useState<SubjectTemplateSummary[]>([]);
   const [templateLoaded, setTemplateLoaded] = useState(false);
 
@@ -353,6 +356,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         timezoneOffset: timezoneOffset.trim(),
         weekdayCapacityMinutes: weekdayMin,
         weekendCapacityMinutes: weekendMin,
+        examBranch: primaryBranch,
+        ...(secondaryBranch ? { secondaryBranch: secondaryBranch as GateBranchCode } : {}),
         ...(startPath !== 'keep'
           ? {
               dailyEffortTargetMinutes: weekdayMin,
@@ -512,6 +517,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             hasExisting={hasExisting}
             existingSubjectCount={data.subjects.length}
             startPath={startPath}
+            primaryBranch={primaryBranch}
+            secondaryBranch={secondaryBranch}
+            onPrimaryBranchChange={setPrimaryBranch}
+            onSecondaryBranchChange={setSecondaryBranch}
             templateTotals={templateTotals}
             busy={busy}
             fileInputRef={fileInputRef}

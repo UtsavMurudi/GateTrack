@@ -1,0 +1,208 @@
+import React, { useEffect, useState } from 'react';
+import type { PyqIndexTopic, PyqTopicMapping, Subject } from '@shared/types';
+import { api } from '@/utils/api';
+import { ActionButton, PanelFrame } from '../ui';
+import { X } from 'lucide-react';
+
+interface TopicRow extends PyqIndexTopic {
+  mapping: PyqTopicMapping | null;
+}
+
+export interface TopicMappingModalProps {
+  open: boolean;
+  subjects: Subject[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+  onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
+}
+
+export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
+  open,
+  subjects,
+  onClose,
+  onSaved,
+  onNotify,
+}) => {
+  const [topics, setTopics] = useState<TopicRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [savingSlug, setSavingSlug] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    void api
+      .get<{ topics: TopicRow[] }>('/pyq/topics')
+      .then((res) => {
+        const sorted = [...(res.topics ?? [])].sort((a, b) => {
+          const aUn = !a.mapping?.chapterId ? 0 : 1;
+          const bUn = !b.mapping?.chapterId ? 0 : 1;
+          if (aUn !== bUn) return aUn - bUn;
+          return b.count - a.count;
+        });
+        setTopics(sorted);
+      })
+      .catch((err) => onNotify(err instanceof Error ? err.message : 'Failed loading topics.', 'red'))
+      .finally(() => setLoading(false));
+  }, [open, onNotify]);
+
+  if (!open) return null;
+
+  const saveMapping = async (
+    slug: string,
+    patch: { subjectId: string; chapterId?: string; quarantined?: boolean },
+  ) => {
+    setSavingSlug(slug);
+    try {
+      await api.put(`/pyq/topics/${encodeURIComponent(slug)}`, patch);
+      setTopics((prev) =>
+        prev.map((t) =>
+          t.slug === slug
+            ? {
+                ...t,
+                mapping: {
+                  subjectId: patch.subjectId,
+                  chapterId: patch.chapterId,
+                  quarantined: patch.quarantined,
+                  updatedAt: new Date().toISOString(),
+                },
+              }
+            : t,
+        ),
+      );
+      await onSaved();
+      onNotify('Saved topic mapping.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed saving topic mapping.', 'red');
+    } finally {
+      setSavingSlug(null);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="PYQ Topic Mapping"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.72)',
+        zIndex: 1100,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+      }}
+      onClick={onClose}
+    >
+      <div
+        className="flex-col gap-3"
+        style={{
+          background: 'var(--bg-container)',
+          border: '1px solid var(--border-strong)',
+          borderRadius: '14px',
+          padding: '20px',
+          maxWidth: '900px',
+          width: '100%',
+          maxHeight: '88vh',
+          overflow: 'auto',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex-between gap-2">
+          <div>
+            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+              PDF TOPICS → SUBJECT / CHAPTER
+            </span>
+            <h2 className="font-mono-tech" style={{ margin: 0, fontSize: '18px' }}>
+              Topic Mapping ({topics.length})
+            </h2>
+          </div>
+          <ActionButton size="sm" variant="ghost" onClick={onClose} aria-label="Close topic mapping">
+            <X size={14} />
+          </ActionButton>
+        </div>
+
+        {loading ? (
+          <span className="font-mono-tech text-dim" style={{ fontSize: '12px' }}>
+            Loading indexed topics…
+          </span>
+        ) : (
+          <PanelFrame padding="sm">
+            <div className="ui-table-wrap">
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th>PDF Topic</th>
+                    <th>Qs</th>
+                    <th>Subject</th>
+                    <th>Chapter</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topics.map((t) => {
+                    const subjId = t.mapping?.subjectId ?? subjects[0]?.id ?? '';
+                    const subj = subjects.find((s) => s.id === subjId);
+                    return (
+                      <tr key={t.slug}>
+                        <td>
+                          <div className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700 }}>
+                            {t.topicHint}
+                          </div>
+                          <div className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
+                            {t.subjectHint}
+                            {t.isQuarantinedGa && ' · Quarantined GA'}
+                          </div>
+                        </td>
+                        <td className="font-mono-tech tabular-nums">{t.count}</td>
+                        <td>
+                          <select
+                            className="field-select"
+                            value={subjId}
+                            disabled={savingSlug === t.slug}
+                            onChange={(e) =>
+                              void saveMapping(t.slug, {
+                                subjectId: e.target.value,
+                                chapterId: undefined,
+                              })
+                            }
+                          >
+                            {subjects.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.code} · {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            className="field-select"
+                            value={t.mapping?.chapterId ?? ''}
+                            disabled={savingSlug === t.slug || !subj}
+                            onChange={(e) =>
+                              void saveMapping(t.slug, {
+                                subjectId: subjId,
+                                chapterId: e.target.value || undefined,
+                              })
+                            }
+                          >
+                            <option value="">Unassigned / General</option>
+                            {(subj?.chapters ?? []).map((ch) => (
+                              <option key={ch.id} value={ch.id}>
+                                {ch.title}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </PanelFrame>
+        )}
+      </div>
+    </div>
+  );
+};

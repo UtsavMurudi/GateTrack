@@ -1,14 +1,31 @@
 import React from 'react';
+import type { GateBranchCode } from '@shared/types';
 import { ActionButton } from '../ui';
 import { BookOpen, Check, ShieldCheck, Sparkles, Upload } from 'lucide-react';
 
 export type StartPath = 'keep' | 'template' | 'demo' | 'blank';
+
+const BRANCH_OPTIONS: Array<{ code: GateBranchCode; label: string }> = [
+  { code: 'CSE', label: 'CSE — CS & IT' },
+  { code: 'DA', label: 'DA — Data Science & AI' },
+  { code: 'EC', label: 'EC — Electronics & Comm.' },
+  { code: 'EE', label: 'EE — Electrical Engg.' },
+  { code: 'ME', label: 'ME — Mechanical Engg.' },
+  { code: 'CE', label: 'CE — Civil Engg.' },
+  { code: 'IN', label: 'IN — Instrumentation' },
+  { code: 'CH', label: 'CH — Chemical Engg.' },
+  { code: 'OTHER', label: 'Other / Auto-from-PDF' },
+];
 
 export interface StartPathStepProps {
   titleId: string;
   hasExisting: boolean;
   existingSubjectCount: number;
   startPath: StartPath;
+  primaryBranch?: GateBranchCode;
+  secondaryBranch?: string;
+  onPrimaryBranchChange?: (code: GateBranchCode) => void;
+  onSecondaryBranchChange?: (code: string) => void;
   templateTotals: {
     subjects: number;
     chapters: number;
@@ -27,6 +44,10 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
   hasExisting,
   existingSubjectCount,
   startPath,
+  primaryBranch = 'CSE',
+  secondaryBranch = '',
+  onPrimaryBranchChange,
+  onSecondaryBranchChange,
   templateTotals,
   busy,
   fileInputRef,
@@ -144,6 +165,40 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
         </span>
       </button>
     </div>
+
+    {onPrimaryBranchChange && (
+      <div className="grid-2" style={{ gap: '10px', marginBottom: '4px' }}>
+        <label className="flex-col gap-1">
+          <span className="field-label">Primary GATE Branch</span>
+          <select
+            className="field-select"
+            value={primaryBranch}
+            onChange={(e) => onPrimaryBranchChange(e.target.value as GateBranchCode)}
+          >
+            {BRANCH_OPTIONS.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex-col gap-1">
+          <span className="field-label">Secondary Paper (Optional)</span>
+          <select
+            className="field-select"
+            value={secondaryBranch}
+            onChange={(e) => onSecondaryBranchChange?.(e.target.value)}
+          >
+            <option value="">None (single paper)</option>
+            {BRANCH_OPTIONS.filter((b) => b.code !== primaryBranch && b.code !== 'OTHER').map((b) => (
+              <option key={b.code} value={b.code}>
+                + {b.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    )}
 
     {startPath === 'blank' && (
       <div className="flex-row gap-2 flex-wrap" style={{ paddingLeft: '4px' }}>

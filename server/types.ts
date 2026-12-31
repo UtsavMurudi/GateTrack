@@ -142,7 +142,7 @@ export interface Subject {
   /** Sum of planSections targetHours * 60. */
   targetLectureMinutes?: number;
   planSections?: SubjectPlanSection[];
-  /** Planner tests live separately from gateGrindSnapshot.tests so GATE Grind sync cannot erase them. */
+  /** Planner tests are tracked independently of external imports. */
   plannedTests?: PlannedTest[];
 }
 
@@ -384,7 +384,6 @@ export interface AppSettings {
   themeMode: ThemeMode;
   dailyEffortTargetMinutes: number;
   weeklyEffortTargetMinutes: number;
-  autoApplyGateGrindApi?: boolean;
   activeSubjectIds?: string[];
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
@@ -723,132 +722,6 @@ export interface CountdownInfo {
   remainingAdjustedMinutes: number;
 }
 
-// --- Sync Payloads & Diff Preview ---
-
-export interface IncomingGateGrindSubject {
-  name: string;
-  code?: string;
-  pyqSolved?: number;
-  pyqTarget?: number;
-  pyqTotal?: number;
-  accuracyPercent?: number;
-  checkpointsDone?: number;
-  checkpointsTotal?: number;
-  mocksCompleted?: number;
-  mocksTotal?: number;
-  averageScore?: number;
-  note?: string;
-}
-
-export interface GateGrindPayloadTotals {
-  pyqSolved?: number;
-  pyqTotal?: number;
-  overallPercent?: number;
-  mockCount?: number;
-  checkpointCount?: number;
-  listCount?: number;
-  aptitudeTopicCount?: number;
-  testCount?: number;
-  subjectCount?: number;
-}
-
-export interface GateGrindSyncPayload {
-  source?: string;
-  capturedAt?: string;
-  strategy?: string;
-  apiVersion?: number;
-  branches?: string[];
-  branch?: string;
-  routesScanned?: string[];
-  subjects: IncomingGateGrindSubject[];
-  aptitude?: GateGrindProgressSnapshot['aptitude'];
-  lists?: Array<Partial<GateGrindSavedList> & { name: string; itemCount?: number }>;
-  tests?: GateGrindTestAttempt[];
-  progress?: {
-    branch?: string;
-    overallPyqSolved?: number;
-    overallPyqTotal?: number;
-    syllabusDone?: number;
-    syllabusTotal?: number;
-    streakDays?: number;
-    bestStreakDays?: number;
-    accuracyPercent?: number;
-    totalAttempts?: number;
-    correctAttempts?: number;
-  };
-  totals?: GateGrindPayloadTotals;
-  warnings?: string[];
-}
-
-export type SyncDiffStatus = 'added' | 'updated' | 'kept';
-
-export interface SyncDiffItem {
-  id: string;
-  kind: 'subject' | 'chapter' | 'lecture' | 'dpp' | 'pyq' | 'mock' | 'aptitude' | 'list' | 'progress';
-  status: SyncDiffStatus;
-  subjectName: string;
-  resolvedSubjectId?: string;
-  resolvedSubjectName?: string;
-  path: string;
-  summary: string;
-  before?: Record<string, string | number | boolean | undefined>;
-  after?: Record<string, string | number | boolean | undefined>;
-  preservedFields?: string[];
-}
-
-export interface SyncPreviewResult {
-  previewId: string;
-  kind: 'gategrind';
-  createdAt: string;
-  apiMode?: boolean;
-  autoApplied?: boolean;
-  warnings?: string[];
-  counts: {
-    added: number;
-    updated: number;
-    kept: number;
-  };
-  items: SyncDiffItem[];
-}
-
-export interface SyncApplyRequest {
-  previewId?: string;
-  payload?: GateGrindSyncPayload;
-  overwritePyqSolved?: boolean;
-}
-
-export interface PendingPreviewSummary {
-  previewId: string;
-  kind: 'gategrind';
-  createdAt: string;
-  counts: {
-    added: number;
-    updated: number;
-    kept: number;
-  };
-  subjectNames: string[];
-}
-
-export interface SyncApplyResult {
-  applied: boolean;
-  kind: 'gategrind';
-  counts: {
-    added: number;
-    updated: number;
-    kept: number;
-  };
-  autoAddedRevisions: number;
-  subjects: Subject[];
-}
-
-export interface ParsedTextResult {
-  detectedKind: 'gategrind';
-  subjectName?: string;
-  pyqEntries: IncomingGateGrindSubject[];
-  warnings: string[];
-  gateGrindPayload: GateGrindSyncPayload;
-}
-
 // --- Timetable Close Day ---
 
 export interface CloseDayLectureOverride {
@@ -904,12 +777,6 @@ export interface TickTickStatus {
   linkedTaskCount?: number;
   lastTaskSyncAt?: string;
   lastTaskSyncError?: string;
-}
-
-export interface GateGrindDirectStatus {
-  configured: boolean;
-  envPath: string;
-  lastSyncedAt?: string;
 }
 
 export interface TickTickFocusResponse {
@@ -974,7 +841,6 @@ export interface DiagnosticsReport {
     plannedTests: number;
     dayPlans: number;
     ticktickSessions: number;
-    gateGrindTests: number;
   };
   orphans: {
     revisions: number;
@@ -982,7 +848,6 @@ export interface DiagnosticsReport {
     ticktickSessions: number;
   };
   syncFreshness: {
-    lastGateGrindSyncAt?: string;
     lastTickTickSyncAt?: string;
     lastBackupAt?: string;
   };
@@ -1105,7 +970,6 @@ export interface AppBootstrapResponse {
   futurePlans: DayPlan[];
   goalSummary?: GoalSummary;
   ticktickStatus: TickTickStatus;
-  gateGrindSnapshot?: GateGrindProgressSnapshot;
   pyqOverview?: PyqOverview;
   activityHeatmap?: ActivityHeatmapDay[];
   doneListToday?: DoneListItem[];
@@ -1122,7 +986,6 @@ export interface AppBootstrapResponse {
     hasActiveSubjects: boolean;
     hasPyqData: boolean;
     hasTickTickToken: boolean;
-    hasGateGrindKey: boolean;
     hasCompletedBlock: boolean;
     examDateSet: boolean;
     hasRevisions: boolean;

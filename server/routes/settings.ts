@@ -158,9 +158,6 @@ settingsRouter.patch('/', (req, res) => {
     if (body.themeMode && ['auto', 'light', 'dark'].includes(body.themeMode)) {
       db.settings.themeMode = body.themeMode;
     }
-    if (typeof body.autoApplyGateGrindApi === 'boolean') {
-      db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
-    }
     const rawBranchBody = body as Record<string, unknown>;
     if (rawBranchBody.examBranch !== undefined && isValidBranchCode(rawBranchBody.examBranch)) {
       db.settings.examBranch = rawBranchBody.examBranch;

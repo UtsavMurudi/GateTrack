@@ -60,29 +60,15 @@ describe('HTTP routes & store security/integrity integration', () => {
   });
 
   it('scopes CORS and Private Network Access headers strictly by origin, route, and method', async () => {
-    const localPreflight = await req('/api/sync/preview/gategrind', {
-      method: 'OPTIONS',
-      headers: {
-        Origin: 'http://127.0.0.1:3001',
-        'Access-Control-Request-Method': 'POST',
-        'Access-Control-Request-Private-Network': 'true',
-      },
+    // Removed Gate Grind sync endpoints return 404 even for local origins
+    const removedPreview = await req('/api/sync/preview/gategrind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
     });
-    assert.equal(localPreflight.status, 204);
-    assert.equal(localPreflight.headers.get('access-control-allow-private-network'), 'true');
+    assert.equal(removedPreview.status, 404);
 
-    // Legacy GATE Grind cross-origin sync ingress MUST be blocked (403)
-    const ggPreflight = await req('/api/sync/preview/gategrind', {
-      method: 'OPTIONS',
-      headers: {
-        Origin: 'https://thegategrind.online',
-        'Access-Control-Request-Method': 'POST',
-        'Access-Control-Request-Private-Network': 'true',
-      },
-    });
-    assert.equal(ggPreflight.status, 403);
-
-    // GATE Grind origin MUST be blocked on sensitive endpoints
+    // External origins MUST be blocked on sensitive endpoints
     for (const blockedPath of [
       '/api/bootstrap',
       '/api/sync/export-json',
@@ -91,10 +77,10 @@ describe('HTTP routes & store security/integrity integration', () => {
     ]) {
       const blocked = await req(blockedPath, {
         method: blockedPath.includes('/sync/demo') || blockedPath.includes('token') ? 'POST' : 'GET',
-        headers: { Origin: 'https://thegategrind.online', 'Content-Type': 'application/json' },
+        headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
         body: blockedPath.includes('token') ? JSON.stringify({ token: 'evil-token-123' }) : undefined,
       });
-      assert.equal(blocked.status, 403, `Expected 403 for GATE Grind on ${blockedPath}`);
+      assert.equal(blocked.status, 403, `Expected 403 for external origin on ${blockedPath}`);
     }
 
     // Browser extension origins are no longer allowlisted (extension removed)
@@ -244,53 +230,6 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(second.status, 200);
     const stat2 = fs.statSync(dbPath);
     assert.equal(stat2.mtimeMs, stat1.mtimeMs);
-  });
-
-  it('runs preview/apply GATE Grind API sync round-trip and logs downward PYQ corrections', async () => {
-    const list = (await req('/api/curriculum')).json() as { subjects: Array<{ id: string; name: string }> };
-    const osSubj = list.subjects.find((s) => s.name === 'Operating Systems');
-    assert.ok(osSubj);
-
-    await req(`/api/curriculum/subjects/${osSubj.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pyqSolved: 10, pyqTarget: 50 }),
-    });
-
-    const payload = {
-      source: 'thegategrind.online',
-      strategy: 'api-v1',
-      apiVersion: 1,
-      subjects: [{ name: 'Operating Systems', pyqSolved: 5, pyqTotal: 50 }],
-      aptitude: { topics: [], dailyCompleted: false, timedTestsTaken: 0 },
-      lists: [],
-      tests: [],
-      progress: { overallPyqSolved: 5, overallPyqTotal: 50 },
-    };
-
-    const preview = await req('/api/sync/preview/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    assert.equal(preview.status, 200);
-    const previewId = (preview.json() as { previewId: string }).previewId;
-
-    const apply = await req('/api/sync/apply/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ previewId }),
-    });
-    assert.equal(apply.status, 200);
-
-    const after = (await req('/api/curriculum')).json() as {
-      subjects: Array<{ name: string; pyqSolved: number; pyqLogs: Array<{ count: number; note?: string }> }>;
-    };
-    const updatedOs = after.subjects.find((s) => s.name === 'Operating Systems');
-    assert.ok(updatedOs);
-    assert.equal(updatedOs.pyqSolved, 5);
-    assert.equal(updatedOs.pyqLogs.at(-1)?.count, -5);
-    assert.match(updatedOs.pyqLogs.at(-1)?.note ?? '', /Corrected from GATE Grind API snapshot/);
   });
 
   it('preserves corrupt db.json and fails loudly when no valid backup exists', () => {
@@ -904,41 +843,6 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(storedLec.completed, false);
     assert.equal(storedLec.actualMinutes, undefined);
 
-    // preview/gategrind stays preview-only even if autoApplyGateGrindApi is true; explicit apply creates rollback backup
-    await req('/api/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ autoApplyGateGrindApi: true }),
-    });
-    const previewOnly = await req('/api/sync/preview/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        source: 'thegategrind.online',
-        strategy: 'api-v1',
-        apiVersion: 1,
-        subjects: [{ name: 'Ponytail Test', pyqSolved: 5, pyqTotal: 20 }],
-        progress: { overallPyqSolved: 5, overallPyqTotal: 20 },
-        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
-        lists: [],
-        tests: [],
-      }),
-    });
-    assert.equal(previewOnly.status, 200);
-    assert.equal((previewOnly.json() as { autoApplied?: boolean }).autoApplied, undefined);
-    const previewId = (previewOnly.json() as { previewId: string }).previewId;
-    const applyRes = await req('/api/sync/apply/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ previewId }),
-    });
-    assert.equal(applyRes.status, 200);
-    const audit = (await req('/api/sync/audit')).json() as {
-      entries: Array<{ snapshotBackupFilename?: string; ingress?: string }>;
-    };
-    assert.ok(audit.entries[0]?.snapshotBackupFilename, 'Expected sync apply audit entry to include rollback backup');
-    assert.equal(audit.entries[0]?.ingress, 'manual-apply');
-
     // Restoring a backup without a timetable persists the initialized today plan to disk
     const restoreRes = await req('/api/sync/restore', {
       method: 'POST',
@@ -956,14 +860,14 @@ describe('HTTP routes & store security/integrity integration', () => {
     // External origins MUST be blocked on onboarding & seed endpoints
     const blockedSeed = await req('/api/sync/seed-subjects', {
       method: 'POST',
-      headers: { Origin: 'https://thegategrind.online', 'Content-Type': 'application/json' },
+      headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
     assert.equal(blockedSeed.status, 403);
 
     const blockedMeta = await req('/api/settings/onboarding', {
       method: 'PATCH',
-      headers: { Origin: 'https://thegategrind.online', 'Content-Type': 'application/json' },
+      headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
       body: JSON.stringify({ setupDismissed: true }),
     });
     assert.equal(blockedMeta.status, 403);
@@ -1048,13 +952,11 @@ describe('HTTP routes & store security/integrity integration', () => {
       setupChecklist: {
         hasSubjects: boolean;
         hasActiveSubjects: boolean;
-        hasGateGrindKey: boolean;
         hasCompletedBlock: boolean;
       };
     };
     assert.equal(boot.setupChecklist.hasSubjects, true);
     assert.equal(boot.setupChecklist.hasActiveSubjects, false);
-    assert.equal(boot.setupChecklist.hasGateGrindKey, false);
     assert.equal(boot.setupChecklist.hasCompletedBlock, false);
 
     // Reset onboarding for replay
@@ -1071,43 +973,7 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(resetMeta.onboardingCompletedAt, undefined);
   });
 
-  it('round-2 audit fixes: no-op auto-apply skip, partial backup validation, pyq date, dpp delete, revision restore, analysis routes', async () => {
-      // preview/gategrind never auto-applies or churns backups/audit entries even if autoApplyGateGrindApi=true
-      await req('/api/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ autoApplyGateGrindApi: true }),
-      });
-      const ggBody = {
-        source: 'thegategrind.online',
-        strategy: 'api-v1',
-        apiVersion: 1,
-        subjects: [{ name: 'NoOpSubj', pyqSolved: 5, pyqTotal: 20 }],
-        progress: { overallPyqSolved: 5, overallPyqTotal: 20 },
-        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
-        lists: [],
-        tests: [],
-      };
-      const firstPreview = await req('/api/sync/preview/gategrind', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ggBody),
-      });
-      assert.equal(firstPreview.status, 200);
-      assert.equal((firstPreview.json() as { autoApplied?: boolean }).autoApplied, undefined);
-      const backupsBefore = ((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length;
-      const auditBefore = ((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length;
-
-      const secondPreview = await req('/api/sync/preview/gategrind', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...ggBody, capturedAt: '2026-12-26T00:00:00.000Z' }),
-      });
-      assert.equal(secondPreview.status, 200);
-      assert.equal((secondPreview.json() as { autoApplied?: boolean }).autoApplied, undefined);
-      assert.equal(((await req('/api/sync/backups')).json() as { backups: unknown[] }).backups.length, backupsBefore);
-      assert.equal(((await req('/api/sync/audit')).json() as { entries: unknown[] }).entries.length, auditBefore);
-
+  it('round-2 audit fixes: partial backup validation, pyq date, dpp delete, revision restore, analysis routes', async () => {
       // Partial backup missing pyqLogs & with null timetable entry restores safely and boots
       const partialRestore = await req('/api/sync/restore', {
         method: 'POST',
@@ -1202,30 +1068,8 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(subjRes.status, 201);
     const subjId = (subjRes.json() as { subject: { id: string } }).subject.id;
 
-    await req('/api/sync/apply/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        payload: {
-          subjects: [{ name: 'Orphan Check', pyqSolved: 2, pyqTotal: 10 }],
-          lists: [{ id: 'list-orc', name: 'ORC List', itemCount: 2, subjectId: subjId }],
-          tests: [{ attemptId: 'att-orc', title: 'ORC Test', kind: 'subject_test', subjectId: subjId, status: 'completed' }],
-        },
-      }),
-    });
-
     const delRes = await req(`/api/curriculum/subjects/${subjId}`, { method: 'DELETE' });
     assert.equal(delRes.status, 200);
-
-    const bootRes = await req('/api/bootstrap');
-    assert.equal(bootRes.status, 200);
-    const boot = bootRes.json() as {
-      gateGrindSnapshot?: { lists: Array<{ id: string; subjectId?: string }>; tests: Array<{ attemptId?: string; subjectId?: string }> };
-    };
-    const list = boot.gateGrindSnapshot?.lists.find((l) => l.id === 'list-orc');
-    assert.equal(list?.subjectId, undefined);
-    const testItem = boot.gateGrindSnapshot?.tests.find((t) => t.attemptId === 'att-orc');
-    assert.equal(testItem?.subjectId, undefined);
 
     // Clearing DPP questionCount with null removes it cleanly
     const s2 = (await req('/api/curriculum/subjects', {
@@ -1247,7 +1091,7 @@ describe('HTTP routes & store security/integrity integration', () => {
     assert.equal(cleared.dpp.questionCount, undefined);
   });
 
-  it('round-3 audit fixes: rejects bad masteryWeights/examDate/pyq-passes, malformed nested backup/fsrs, and reports averageScore in preview', async () => {
+  it('round-3 audit fixes: rejects bad masteryWeights/examDate/pyq-passes and malformed nested backup/fsrs', async () => {
     const badWeights = await req('/api/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1303,49 +1147,6 @@ describe('HTTP routes & store security/integrity integration', () => {
     };
     const restoredRow = revList.rows.find((r) => r.id === 'rev-bad-fsrs')!;
     assert.ok(Number.isFinite(restoredRow.retrievabilityPct));
-
-    // Preview reports averageScore updates in API mode so it matches isGateGrindSyncNoOp
-    await req('/api/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ autoApplyGateGrindApi: false }),
-    });
-    await req('/api/sync/apply/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        payload: {
-          source: 'thegategrind.online',
-          strategy: 'api-v1',
-          apiVersion: 1,
-          subjects: [{ name: 'Round3 Subj', pyqSolved: 1, pyqTotal: 10, mocksCompleted: 1, mocksTotal: 3, averageScore: 50 }],
-          progress: { overallPyqSolved: 1, overallPyqTotal: 10 },
-          aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
-          lists: [],
-          tests: [],
-        },
-      }),
-    });
-    const avgPreview = await req('/api/sync/preview/gategrind', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        source: 'thegategrind.online',
-        strategy: 'api-v1',
-        apiVersion: 1,
-        subjects: [{ name: 'Round3 Subj', pyqSolved: 1, pyqTotal: 10, mocksCompleted: 1, mocksTotal: 3, averageScore: 72 }],
-        progress: { overallPyqSolved: 1, overallPyqTotal: 10 },
-        aptitude: { dailyCompleted: false, timedTestsTaken: 0, topics: [] },
-        lists: [],
-        tests: [],
-      }),
-    });
-    assert.equal(avgPreview.status, 200);
-    const previewBody = avgPreview.json() as {
-      counts: { updated: number };
-      items: Array<{ kind: string; summary: string }>;
-    };
-    assert.ok(previewBody.items.some((i) => i.kind === 'mock' && /72/.test(i.summary)));
   });
 
   it('timetable test blocks support pinning, goal toggle, two-way completion sync, and delete pruning', async () => {

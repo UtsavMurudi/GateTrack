@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   Chapter,
   DppItem,
-  GateGrindProgressSnapshot,
   OverallMasterySummary,
   PlannedTest,
   SourceKind,
@@ -20,7 +19,6 @@ import {
   ActionButton,
   ProgressRing,
 } from './ui';
-import { listsForSubject } from '@/utils/gategrind';
 import { SubjectRail, formatHoursInput } from './curriculum/SubjectRail';
 import { ChaptersPanel } from './curriculum/ChaptersPanel';
 import { DppsPanel, type DppEditDraft } from './curriculum/DppsPanel';
@@ -29,7 +27,6 @@ import { TargetHoursPanel } from './curriculum/TargetHoursPanel';
 import {
   Check,
   Clock,
-  ExternalLink,
   Save,
   Trash2,
 } from 'lucide-react';
@@ -45,7 +42,6 @@ export interface CurriculumViewProps {
   subjects: Subject[];
   mastery: OverallMasterySummary;
   activeSubjectIds: string[];
-  gateGrindSnapshot?: GateGrindProgressSnapshot;
   onPracticeChapter?: (subjectId: string, chapterId: string) => void;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
@@ -55,7 +51,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   subjects,
   mastery,
   activeSubjectIds,
-  gateGrindSnapshot,
   onPracticeChapter,
   onRefresh,
   onNotify,
@@ -992,36 +987,6 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                       </div>
                     </div>
                   </PanelFrame>
-                );
-              })()}
-              {(() => {
-                const pinnedLists = listsForSubject(activeSubject, gateGrindSnapshot);
-                if (pinnedLists.length === 0) return null;
-                return (
-                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                    <span className="section-label-muted" style={{ fontSize: '10px' }}>
-                      SAVED LISTS:
-                    </span>
-                    {pinnedLists.map((list) =>
-                      list.url ? (
-                        <a
-                          key={list.id}
-                          href={list.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="badge badge-cobalt"
-                          style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        >
-                          {list.name} ({list.itemCount})
-                          <ExternalLink size={10} />
-                        </a>
-                      ) : (
-                        <span key={list.id} className="badge badge-cobalt">
-                          {list.name} ({list.itemCount})
-                        </span>
-                      )
-                    )}
-                  </div>
                 );
               })()}
             </SurfaceCard>

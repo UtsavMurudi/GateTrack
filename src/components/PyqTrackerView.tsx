@@ -1,22 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppSettings,
-  GateGrindProgressSnapshot,
-  GateGrindSavedList,
-  GateGrindTestAttempt,
-  ListPassRule,
   OverallMasterySummary,
   PyqDeepLink,
   PyqStatusResponse,
   PyqSubTab,
   Subject,
   SubjectPyqStat,
-  SyncPreviewResult,
 } from '@shared/types';
 import { readBoolPref, writeBoolPref } from '@/utils/theme';
 import { api } from '@/utils/api';
-import { formatLocalDateTime, normalizeMatchText as normMatch } from '@/utils/format';
-import { listsForSubject } from '@/utils/gategrind';
+import { formatLocalDateTime } from '@/utils/format';
 import {
   SurfaceCard,
   PanelFrame,
@@ -28,37 +22,21 @@ import { QuestionBankPanel } from './pyq/QuestionBankPanel';
 import { TestsHubPanel } from './pyq/TestsHubPanel';
 import { PyqTestPlayer } from './pyq/PyqTestPlayer';
 import { DailyChallengePanel } from './pyq/DailyChallengePanel';
-import { Check, ClipboardCheck, ExternalLink, Library, Plus, RefreshCw, Target } from 'lucide-react';
+import { Check, ClipboardCheck, Library, Plus, RefreshCw, Target } from 'lucide-react';
 
 function formatLocalIndexTime(iso?: string): string {
   return formatLocalDateTime(iso, 'Not indexed yet');
-}
-
-function testsForSubject(
-  subject: Subject,
-  snapshot?: GateGrindProgressSnapshot
-): GateGrindTestAttempt[] {
-  if (!snapshot?.tests?.length) return [];
-  const subjNorm = normMatch(subject.name);
-  return snapshot.tests.filter((test) => {
-    if (test.subjectId && test.subjectId === subject.id) return true;
-    if (subjNorm && test.subjectName && normMatch(test.subjectName) === subjNorm) return true;
-    return false;
-  });
 }
 
 export interface PyqTrackerViewProps {
   subjects: Subject[];
   mastery: OverallMasterySummary;
   settings?: AppSettings;
-  gateGrindSnapshot?: GateGrindProgressSnapshot;
   deepLink?: PyqDeepLink;
   onDeepLinkChange?: (next: PyqDeepLink) => void;
   onUpdateSettings?: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onRefresh: () => Promise<void>;
-  onOpenSyncModal: (initialTab?: 'preview' | 'paste' | 'json') => void;
-  onOpenSyncPreview?: (preview: SyncPreviewResult) => void;
-  onOpenAutoSync?: () => void;
+  onOpenSettings?: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -66,12 +44,11 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   subjects,
   mastery,
   settings,
-  gateGrindSnapshot,
   deepLink,
   onDeepLinkChange,
   onUpdateSettings,
   onRefresh,
-  onOpenSyncModal,
+  onOpenSettings,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<PyqSubTab>(
@@ -106,9 +83,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
   const [solvedDrafts, setSolvedDrafts] = useState<Record<string, string>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
-  const [busyListIds, setBusyListIds] = useState<Set<string>>(() => new Set());
   const inFlightSubjectRef = useRef<Set<string>>(new Set());
-  const inFlightListRef = useRef<Set<string>>(new Set());
 
   const startSubjectBusy = (id: string): boolean => {
     if (inFlightSubjectRef.current.has(id)) return false;
@@ -119,16 +94,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   const endSubjectBusy = (id: string) => {
     inFlightSubjectRef.current.delete(id);
     setBusyIds(new Set(inFlightSubjectRef.current));
-  };
-  const startListBusy = (id: string): boolean => {
-    if (inFlightListRef.current.has(id)) return false;
-    inFlightListRef.current.add(id);
-    setBusyListIds(new Set(inFlightListRef.current));
-    return true;
-  };
-  const endListBusy = (id: string) => {
-    inFlightListRef.current.delete(id);
-    setBusyListIds(new Set(inFlightListRef.current));
   };
   const [curriculumStats, setCurriculumStats] = useState<Record<string, SubjectPyqStat>>({});
   const [pyqStatus, setPyqStatus] = useState<PyqStatusResponse | null>(null);
@@ -285,22 +250,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
       onNotify(err instanceof Error ? err.message : 'Failed to update solved count.', 'red');
     } finally {
       endSubjectBusy(subject.id);
-    }
-  };
-
-  const handleUpdateList = async (
-    list: GateGrindSavedList,
-    patch: { subjectId?: string | null; showOnPass?: ListPassRule }
-  ) => {
-    if (!startListBusy(list.id)) return;
-    try {
-      await api.patch(`/sync/gategrind/lists/${encodeURIComponent(list.id)}`, patch);
-      await onRefresh();
-      onNotify(`Updated "${list.name}" mapping.`, 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update list mapping.', 'red');
-    } finally {
-      endListBusy(list.id);
     }
   };
 
@@ -519,11 +468,13 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             Add a subject or index GATE Overflow PDFs
           </h3>
           <p className="ui-empty-desc" style={{ color: 'inherit', opacity: 0.9 }}>
-            Select your branch and fetch official PDFs in Settings → PYQ Library, or paste PYQ ratios/JSON in Smart Import.
+            Select your branch and fetch official PDFs in Settings → PYQ Library.
           </p>
-          <ActionButton variant="primary" size="sm" onClick={() => onOpenSyncModal('paste')}>
-            Open Smart Import
-          </ActionButton>
+          {onOpenSettings && (
+            <ActionButton variant="primary" size="sm" onClick={onOpenSettings}>
+              Open Settings → PYQ Library
+            </ActionButton>
+          )}
         </div>
       ) : (
         <>
@@ -594,10 +545,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                 const ringColor = subject.accent ?? (pct >= 70 ? 'olive' : pct >= 40 ? 'amber' : 'cobalt');
                 const accuracyPct =
                   idxStat && idxStat.graded > 0 ? idxStat.accuracyPct : subject.pyqAccuracyPct;
-                const matchedLists = listsForSubject(subject, gateGrindSnapshot);
-                const matchedTests = testsForSubject(subject, gateGrindSnapshot);
-                const doneTests = matchedTests.filter((t) => t.status === 'completed').length;
-                const latestTest = matchedTests.find((t) => t.score !== undefined);
                 return (
                   <SurfaceCard
                     key={subject.id}
@@ -751,139 +698,11 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                         {subject.pyqLogs.length} log(s)
                       </span>
                     </div>
-
-                    {(matchedTests.length > 0 || matchedLists.length > 0) && (
-                      <div
-                        className="flex-row gap-2 flex-wrap"
-                        style={{
-                          paddingTop: '8px',
-                          borderTop: '1px solid var(--border-subtle)',
-                          alignItems: 'center',
-                        }}
-                      >
-                        {matchedTests.length > 0 && (
-                          <span className="badge badge-neutral tabular-nums" style={{ fontSize: '11px' }}>
-                            Tests: {doneTests}/{matchedTests.length}
-                            {latestTest?.score !== undefined
-                              ? ` · ${latestTest.score}${latestTest.maxScore ? `/${latestTest.maxScore}` : ''}`
-                              : ''}
-                          </span>
-                        )}
-                        {matchedLists.map((list) =>
-                          list.url ? (
-                            <a
-                              key={list.id}
-                              href={list.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="badge badge-cobalt"
-                              style={{ textDecoration: 'none', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            >
-                              {list.name} ({list.itemCount})
-                              <ExternalLink size={10} />
-                            </a>
-                          ) : (
-                            <span key={list.id} className="badge badge-cobalt" style={{ fontSize: '11px' }}>
-                              {list.name} ({list.itemCount})
-                            </span>
-                          )
-                        )}
-                      </div>
-                    )}
                   </SurfaceCard>
                 );
               })}
             </div>
           </>
-          )}
-
-          {gateGrindSnapshot?.lists && gateGrindSnapshot.lists.length > 0 && (
-            <div data-tour="pyq-lists">
-            <SurfaceCard
-              code="SAVED LISTS // MAPPING"
-              title={`Saved Lists (${gateGrindSnapshot.lists.length})`}
-              status="cobalt"
-            >
-              <PanelFrame padding="sm">
-                <div className="ui-table-wrap">
-                  <table className="ui-table">
-                    <thead>
-                      <tr>
-                        <th>List</th>
-                        <th>Items</th>
-                        <th>Subject</th>
-                        <th>Show on Pass</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {gateGrindSnapshot.lists.map((list) => (
-                        <tr key={list.id}>
-                          <td>
-                            {list.url ? (
-                              <a
-                                href={list.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-bright"
-                                style={{ fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                              >
-                                {list.name}
-                                <ExternalLink size={11} />
-                              </a>
-                            ) : (
-                              <span className="text-bright" style={{ fontWeight: 600 }}>
-                                {list.name}
-                              </span>
-                            )}
-                          </td>
-                          <td className="font-mono-tech text-cobalt tabular-nums" style={{ fontWeight: 700 }}>
-                            {list.itemCount}
-                          </td>
-                          <td style={{ minWidth: '170px' }}>
-                            <select
-                              className="field-select"
-                              aria-label={`Subject for list ${list.name}`}
-                              value={list.subjectId ?? ''}
-                              disabled={busyListIds.has(list.id)}
-                              onChange={(e) =>
-                                void handleUpdateList(list, {
-                                  subjectId: e.target.value || null,
-                                })
-                              }
-                            >
-                              <option value="">Unpinned</option>
-                              {subjects.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.code} · {s.name}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td style={{ minWidth: '136px' }}>
-                            <select
-                              className="field-select"
-                              aria-label={`Show on pass for list ${list.name}`}
-                              value={list.showOnPass}
-                              disabled={busyListIds.has(list.id)}
-                              onChange={(e) =>
-                                void handleUpdateList(list, {
-                                  showOnPass: e.target.value as ListPassRule,
-                                })
-                              }
-                            >
-                              <option value="all">All passes</option>
-                              <option value="2plus">2nd+ pass</option>
-                              <option value="3plus">3rd+ pass</option>
-                            </select>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </PanelFrame>
-            </SurfaceCard>
-            </div>
           )}
         </>
       )}

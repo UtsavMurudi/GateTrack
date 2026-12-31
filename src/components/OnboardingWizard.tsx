@@ -83,8 +83,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     data.settings.activeSubjectIds ?? [],
   );
 
-  const [ggKeyDraft, setGgKeyDraft] = useState('');
-  const [ggSaved, setGgSaved] = useState(data.setupChecklist.hasGateGrindKey);
   const [ttTokenDraft, setTtTokenDraft] = useState('');
   const [ttSaved, setTtSaved] = useState(data.setupChecklist.hasTickTickToken);
 
@@ -113,9 +111,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         setWeekendMin(data.settings.weekendCapacityMinutes);
         setGoalMode(data.settings.timetableGoal?.mode ?? 'hours_per_day');
         setSelectedSubjectIds(data.settings.activeSubjectIds ?? []);
-        setGgSaved(data.setupChecklist.hasGateGrindKey);
         setTtSaved(data.setupChecklist.hasTickTickToken);
-        setGgKeyDraft('');
         setTtTokenDraft('');
         templateAutoSelectedRef.current = false;
       }
@@ -134,7 +130,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     data.settings.weekendCapacityMinutes,
     data.settings.timetableGoal?.mode,
     data.settings.activeSubjectIds,
-    data.setupChecklist.hasGateGrindKey,
     data.setupChecklist.hasTickTickToken,
   ]);
 
@@ -273,26 +268,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     } finally {
       setBusy(null);
       e.target.value = '';
-    }
-  };
-
-  const handleSaveGgKey = async () => {
-    const trimmed = ggKeyDraft.trim();
-    if (trimmed.length < 8) {
-      setInlineError('Paste a valid GATE Grind access key (8+ characters, usually pyq_...).');
-      return;
-    }
-    setBusy('gg');
-    setInlineError(null);
-    try {
-      await api.post('/sync/gategrind/key', { key: trimmed });
-      setGgKeyDraft('');
-      setGgSaved(true);
-      onNotify('GATE Grind key saved to server/.env.', 'olive');
-    } catch (err) {
-      setInlineError(err instanceof Error ? err.message : 'Failed to save GATE Grind key.');
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -559,16 +534,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             titleId={titleId}
             candidateSubjects={candidateSubjects}
             selectedSubjectIds={selectedSubjectIds}
-            ggKeyDraft={ggKeyDraft}
-            ggSaved={ggSaved}
             ttTokenDraft={ttTokenDraft}
             ttSaved={ttSaved}
             busy={busy}
             onApplyStarterTrio={applyStarterTrio}
             onClearSubjects={() => setSelectedSubjectIds([])}
             onToggleSubjectId={toggleSubjectId}
-            onGgKeyDraftChange={setGgKeyDraft}
-            onSaveGgKey={() => void handleSaveGgKey()}
             onTtTokenDraftChange={setTtTokenDraft}
             onSaveTtToken={() => void handleSaveTtToken()}
           />
@@ -587,7 +558,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             weekdayMin={weekdayMin}
             weekendMin={weekendMin}
             goalModeLabel={goalModeLabel}
-            ggSaved={ggSaved}
             ttSaved={ttSaved}
             timezoneOffset={timezoneOffset}
             themeMode={themeMode}

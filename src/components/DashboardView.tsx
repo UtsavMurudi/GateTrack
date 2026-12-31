@@ -42,7 +42,6 @@ export interface DashboardViewProps {
   ) => Promise<boolean>;
   onCapacityChange: (minutes: number) => Promise<boolean | void>;
   onOpenCloseDay: () => void;
-  onOpenSyncModal: () => void;
   onLoadDemo: () => Promise<void>;
   onSeedTemplate: () => Promise<void>;
   onOpenOnboarding: () => void;
@@ -58,7 +57,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToggleBlock,
   onCapacityChange,
   onOpenCloseDay,
-  onOpenSyncModal,
   onLoadDemo,
   onSeedTemplate,
   onOpenOnboarding,
@@ -208,9 +206,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       onClick: () => onNavigate('timetable'),
     },
     {
-      done: setupChecklist.hasPyqData || setupChecklist.hasGateGrindKey,
-      title: 'Link GATE Grind or Log PYQs',
-      desc: 'Connect your pyq_... key for direct sync or quick-log solved questions per subject.',
+      done: setupChecklist.hasPyqData,
+      title: 'Index PDFs or Log PYQs',
+      desc: 'Fetch official GATE Overflow PDFs in Settings → PYQ Library or log solved questions per subject.',
       actionLabel: 'Open PYQ Grind',
       onClick: () => onNavigate('pyq'),
     },
@@ -369,7 +367,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         onSeedTemplate={onSeedTemplate}
         onLoadDemo={onLoadDemo}
         onOpenWalkthroughs={onOpenWalkthroughs}
-        onOpenSyncModal={onOpenSyncModal}
         onDismissChecklist={onDismissChecklist}
       />
 
@@ -446,11 +443,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', marginTop: '6px' }}
             >
               {mastery.pyqSolved}/{mastery.pyqTarget} PYQs · {Math.round(mastery.overallPct)}% mastery
-              {data.gateGrindSnapshot?.aptitude?.topics?.length
-                ? ` · ${data.gateGrindSnapshot.aptitude.topics.length} apt`
-                : data.gateGrindSnapshot?.tests?.length
-                  ? ` · ${data.gateGrindSnapshot.tests.length} tests`
-                  : ''}
             </div>
           </button>
         </div>

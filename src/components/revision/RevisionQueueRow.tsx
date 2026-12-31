@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ConfidenceLevel, EnrichedRevisionRow, GateGrindSavedList } from '@shared/types';
+import type { ConfidenceLevel, EnrichedRevisionRow } from '@shared/types';
 import { confidenceBadgeMeta as confidenceBadge } from '@/utils/format';
 import { ActionButton, StatusDot } from '../ui';
 import { RevisionRowDetails } from './RevisionRowDetails';
@@ -19,7 +19,6 @@ export interface RevisionQueueRowProps {
   effectiveDesiredRetention: number;
   draft: { completedDate: string; lastRevisedDate: string; reviewDate: string };
   historyDrafts: Record<string, { value: string; originalDate: string }>;
-  rowLists: GateGrindSavedList[];
   onToggleSelect: (id: string) => void;
   onToggleExpand: (id: string) => void;
   onOpenDateEditor: (id: string) => void;
@@ -47,7 +46,6 @@ export const RevisionQueueRow: React.FC<RevisionQueueRowProps> = ({
   effectiveDesiredRetention,
   draft,
   historyDrafts,
-  rowLists,
   onToggleSelect,
   onToggleExpand,
   onOpenDateEditor,
@@ -127,11 +125,6 @@ export const RevisionQueueRow: React.FC<RevisionQueueRowProps> = ({
               · Due {row.nextDueDate}
               {row.autoAdded ? ' · AUTO' : ''}
             </span>
-            {rowLists.length > 0 && (
-              <span className="badge badge-cobalt" style={{ fontSize: '9px', padding: '1px 6px' }}>
-                {rowLists.length} list{rowLists.length === 1 ? '' : 's'} ready
-              </span>
-            )}
           </div>
         </td>
         <td
@@ -229,7 +222,6 @@ export const RevisionQueueRow: React.FC<RevisionQueueRowProps> = ({
           effectiveDesiredRetention={effectiveDesiredRetention}
           draft={draft}
           historyDrafts={historyDrafts}
-          rowLists={rowLists}
           busyId={busyId}
           rowBusy={rowBusy}
           onUpdateRowDraft={onUpdateRowDraft}

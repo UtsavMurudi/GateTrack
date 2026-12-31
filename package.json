@@ -19,7 +19,7 @@
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
     "build:demo": "vite build --mode demo",
-    "build:server": "node -e \"require('node:fs').rmSync('dist-server',{recursive:true,force:true})\" && tsc -p tsconfig.server.json && node -e \"const fs=require('node:fs'),cp=require('node:child_process');fs.copyFileSync('server/services/gateGrindApiCore.js','dist-server/services/gateGrindApiCore.js');try{const s=cp.execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();if(s)fs.writeFileSync('dist-server/.build-sha',s)}catch{}\"",
+    "build:server": "node -e \"require('node:fs').rmSync('dist-server',{recursive:true,force:true})\" && tsc -p tsconfig.server.json && node -e \"const fs=require('node:fs'),cp=require('node:child_process');try{const s=cp.execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();if(s)fs.writeFileSync('dist-server/.build-sha',s)}catch{}\"",
     "start": "node dist-server/index.js",
     "import:planners": "tsx scripts/import-pw-planners.ts",
     "seed:subjects": "tsx scripts/seed-subjects.ts",

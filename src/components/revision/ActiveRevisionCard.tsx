@@ -2,7 +2,6 @@ import React from 'react';
 import type {
   ConfidenceLevel,
   EnrichedRevisionRow,
-  GateGrindProgressSnapshot,
 } from '@shared/types';
 import { diffDays } from '@shared/services/dateUtils';
 import { InfoTip, StatusDot } from '../ui';
@@ -11,17 +10,14 @@ import {
   RSD_TOOLTIP_TEXT,
   formatStageBadge,
   gradeTooltip,
-  listsForRevisionRow,
-  passRuleLabel,
   previewDaysFor,
 } from './revisionHelpers';
-import { Check, ExternalLink } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 export interface ActiveRevisionCardProps {
   nextDueRow?: EnrichedRevisionRow | null;
   nextUpcomingRow?: EnrichedRevisionRow | null;
   effectiveToday: string;
-  gateGrindSnapshot?: GateGrindProgressSnapshot;
   busyId: string | null;
   rowBusy?: boolean;
   pendingReview: { id: string; confidence: ConfidenceLevel } | null;
@@ -33,7 +29,6 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
   nextDueRow,
   nextUpcomingRow,
   effectiveToday,
-  gateGrindSnapshot,
   busyId,
   rowBusy,
   pendingReview,
@@ -42,7 +37,6 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
 }) => {
   if (nextDueRow) {
     const isBusy = rowBusy ?? busyId === nextDueRow.id;
-    const promptLists = listsForRevisionRow(nextDueRow, gateGrindSnapshot);
     const highOpt = CONF_OPTIONS[2];
     const highPreviewDays = previewDaysFor(nextDueRow, 'high');
 
@@ -114,42 +108,6 @@ export const ActiveRevisionCard: React.FC<ActiveRevisionCardProps> = ({
             {nextDueRow.notes && (
               <div className="font-mono-tech text-body" style={{ fontSize: '12px', marginTop: '4px' }}>
                 Notes: {nextDueRow.notes}
-              </div>
-            )}
-            {promptLists.length > 0 && (
-              <div className="flex-row gap-2 flex-wrap" style={{ marginTop: '6px', alignItems: 'center' }}>
-                {promptLists.map((list) => {
-                  const label = `${passRuleLabel(list.showOnPass)} · ${list.name} (${list.itemCount})`;
-                  return list.url ? (
-                    <a
-                      key={list.id}
-                      href={list.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="badge badge-cobalt"
-                      style={{
-                        textDecoration: 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        maxWidth: '100%',
-                        whiteSpace: 'normal',
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      {label}
-                      <ExternalLink size={11} />
-                    </a>
-                  ) : (
-                    <span
-                      key={list.id}
-                      className="badge badge-cobalt"
-                      style={{ maxWidth: '100%', whiteSpace: 'normal', lineHeight: 1.35 }}
-                    >
-                      {label}
-                    </span>
-                  );
-                })}
               </div>
             )}
           </div>

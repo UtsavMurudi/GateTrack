@@ -3,10 +3,6 @@ import type {
   BlockType,
   ConfidenceLevel,
   DayPlan,
-  GateGrindAptitudeTopic,
-  GateGrindProgressSnapshot,
-  GateGrindSavedList,
-  GateGrindTestAttempt,
   PyqLog,
   RevisionHistoryEntry,
   RevisionRow,
@@ -89,8 +85,8 @@ function buildFallbackSubjects(today: string, nowIso: string): Subject[] {
       lastSyncedAt: nowIso,
       mockStats: { completed: 2, total: 5, averageScore: 68.5, lastUpdatedAt: nowIso },
       pyqLogs: [
-        { id: 'pyq-os-1', subjectId: 'subj-os', date: addDays(today, -30), count: 24, correctCount: 19, source: 'gategrind', note: 'CPU Scheduling PYQs' },
-        { id: 'pyq-os-2', subjectId: 'subj-os', date: addDays(today, -1), count: 30, correctCount: 23, source: 'gategrind', note: 'Deadlocks & Sync' },
+        { id: 'pyq-os-1', subjectId: 'subj-os', date: addDays(today, -30), count: 24, correctCount: 19, source: 'gateoverflow', note: 'CPU Scheduling PYQs' },
+        { id: 'pyq-os-2', subjectId: 'subj-os', date: addDays(today, -1), count: 30, correctCount: 23, source: 'gateoverflow', note: 'Deadlocks & Sync' },
       ],
       chapters: [
         {
@@ -132,8 +128,8 @@ function buildFallbackSubjects(today: string, nowIso: string): Subject[] {
       lastSyncedAt: nowIso,
       mockStats: { completed: 1, total: 4, averageScore: 62, lastUpdatedAt: nowIso },
       pyqLogs: [
-        { id: 'pyq-dbms-1', subjectId: 'subj-dbms', date: addDays(today, -90), count: 20, correctCount: 15, source: 'gategrind', note: 'ER & Normalization' },
-        { id: 'pyq-dbms-2', subjectId: 'subj-dbms', date: addDays(today, -2), count: 18, correctCount: 14, source: 'gategrind', note: 'Relational Algebra' },
+        { id: 'pyq-dbms-1', subjectId: 'subj-dbms', date: addDays(today, -90), count: 20, correctCount: 15, source: 'gateoverflow', note: 'ER & Normalization' },
+        { id: 'pyq-dbms-2', subjectId: 'subj-dbms', date: addDays(today, -2), count: 18, correctCount: 14, source: 'gateoverflow', note: 'Relational Algebra' },
       ],
       chapters: [
         {
@@ -173,7 +169,7 @@ function buildFallbackSubjects(today: string, nowIso: string): Subject[] {
       lastSyncedAt: nowIso,
       mockStats: { completed: 1, total: 4, averageScore: 59, lastUpdatedAt: nowIso },
       pyqLogs: [
-        { id: 'pyq-algo-1', subjectId: 'subj-algo', date: addDays(today, -3), count: 22, correctCount: 15, source: 'gategrind', note: 'Asymptotics & Recurrences' },
+        { id: 'pyq-algo-1', subjectId: 'subj-algo', date: addDays(today, -3), count: 22, correctCount: 15, source: 'gateoverflow', note: 'Asymptotics & Recurrences' },
       ],
       chapters: [
         {
@@ -292,7 +288,7 @@ function hydrateTemplateSubjects(templateSubjects: Subject[], today: string, now
         count: chunk,
         correctCount: correct,
         minutesSpent: Math.round(chunk * (2.6 + hashUnit(sIdx * 50 + i) * 0.9)),
-        source: 'gategrind',
+        source: 'gateoverflow',
         note: ch ? `${ch.title} PYQs` : `${subj.code} Mixed PYQs`,
       });
     }
@@ -611,150 +607,6 @@ function buildRecentClosedPlans(subjects: Subject[], today: string): Record<stri
   return plans;
 }
 
-function buildGateGrindSnapshot(subjects: Subject[], today: string, nowIso: string): GateGrindProgressSnapshot {
-  const byCode = (code: string) => subjects.find((s) => s.code === code);
-  const totalSolved = subjects.reduce((sum, s) => sum + s.pyqSolved, 0);
-  const totalTarget = subjects.reduce((sum, s) => sum + s.pyqTarget, 0);
-  const syllabusDone = subjects.reduce(
-    (sum, s) => sum + s.chapters.reduce((cSum, ch) => cSum + ch.lectures.filter((l) => l.completed).length, 0),
-    0,
-  );
-  const syllabusTotal = subjects.reduce(
-    (sum, s) => sum + s.chapters.reduce((cSum, ch) => cSum + ch.lectures.length, 0),
-    0,
-  );
-
-  const lists: GateGrindSavedList[] = [
-    {
-      id: 'gg-list-os-sync',
-      name: 'OS Tricky Sync & Paging PYQs',
-      itemCount: 28,
-      updatedAt: addDays(today, -2),
-      subjectId: byCode('OS')?.id,
-      subjectName: byCode('OS')?.name ?? 'Operating System',
-      showOnPass: 'all',
-    },
-    {
-      id: 'gg-list-dbms-norm',
-      name: 'DBMS Normalization Edge Cases',
-      itemCount: 21,
-      updatedAt: addDays(today, -4),
-      subjectId: byCode('DBMS')?.id,
-      subjectName: byCode('DBMS')?.name ?? 'Databases',
-      showOnPass: '2plus',
-    },
-    {
-      id: 'gg-list-algo-dp',
-      name: 'ALGO Recurrences & DP Must-Do',
-      itemCount: 34,
-      updatedAt: addDays(today, -6),
-      subjectId: byCode('ALGO')?.id,
-      subjectName: byCode('ALGO')?.name ?? 'Algorithms',
-      showOnPass: '3plus',
-    },
-    {
-      id: 'gg-list-em-la',
-      name: 'EM Linear Algebra High-Yield',
-      itemCount: 30,
-      updatedAt: addDays(today, -9),
-      subjectId: byCode('EM')?.id,
-      subjectName: byCode('EM')?.name ?? 'Engineering Mathematics',
-      showOnPass: 'all',
-    },
-  ];
-
-  const tests: GateGrindTestAttempt[] = [
-    {
-      title: 'Digital Logic Subject Test',
-      kind: 'subject_test',
-      attemptId: 'gg-att-dl-1',
-      subjectId: byCode('DL')?.id,
-      subjectName: byCode('DL')?.name ?? 'Digital Logic',
-      score: 21.67,
-      maxScore: 25,
-      accuracyPercent: 86.7,
-      status: 'completed',
-      dateHint: addDays(today, -210),
-    },
-    {
-      title: 'Engineering Maths Full Subject Test',
-      kind: 'subject_test',
-      attemptId: 'gg-att-em-1',
-      subjectId: byCode('EM')?.id,
-      subjectName: byCode('EM')?.name ?? 'Engineering Mathematics',
-      score: 19.33,
-      maxScore: 25,
-      accuracyPercent: 77.3,
-      status: 'completed',
-      dateHint: addDays(today, -45),
-    },
-    {
-      title: 'OS Processes & Memory Checkpoint',
-      kind: 'checkpoint',
-      attemptId: 'gg-att-os-1',
-      subjectId: byCode('OS')?.id,
-      subjectName: byCode('OS')?.name ?? 'Operating System',
-      score: 17.67,
-      maxScore: 25,
-      accuracyPercent: 73.6,
-      status: 'completed',
-      dateHint: addDays(today, -5),
-    },
-    {
-      title: 'DBMS SQL & Normalization Test',
-      kind: 'subject_test',
-      attemptId: 'gg-att-dbms-1',
-      subjectId: byCode('DBMS')?.id,
-      subjectName: byCode('DBMS')?.name ?? 'Databases',
-      score: 18.0,
-      maxScore: 25,
-      accuracyPercent: 74.1,
-      status: 'completed',
-      dateHint: addDays(today, -12),
-    },
-    {
-      title: 'GATE CS Demo Mock #01 (Mixed)',
-      kind: 'regular_mock',
-      attemptId: 'gg-att-mock-1',
-      score: 64.33,
-      maxScore: 100,
-      accuracyPercent: 75.8,
-      status: 'completed',
-      dateHint: addDays(today, -7),
-    },
-  ];
-
-  const aptitudeTopics: GateGrindAptitudeTopic[] = [
-    { title: 'Quantitative Aptitude · Ratios & Percentages', weightage: 'High', completed: true, attempts: 24, accuracyPercent: 83.3 },
-    { title: 'Data Interpretation & Charts', weightage: 'Medium', completed: true, attempts: 18, accuracyPercent: 77.8 },
-    { title: 'Analytical & Spatial Aptitude', weightage: 'Medium', completed: false, attempts: 12, accuracyPercent: 66.7 },
-    { title: 'Verbal Ability · Critical Reasoning', weightage: 'High', completed: false, attempts: 15, accuracyPercent: 73.3 },
-  ];
-
-  return {
-    branch: 'CS',
-    overallPyqSolved: totalSolved,
-    overallPyqTotal: totalTarget,
-    syllabusDone,
-    syllabusTotal,
-    streakDays: 14,
-    bestStreakDays: 29,
-    accuracyPercent: 74.6,
-    totalAttempts: Math.round(totalSolved * 1.12),
-    correctAttempts: Math.round(totalSolved * 0.746),
-    apiVersion: 1,
-    capturedAt: nowIso,
-    routesScanned: ['progress', 'lists', 'tests', 'aptitude'],
-    aptitude: {
-      dailyCompleted: true,
-      timedTestsTaken: 4,
-      topics: aptitudeTopics,
-    },
-    lists,
-    tests,
-  };
-}
-
 /**
  * Deterministic, lived-in demo workspace so visitors can explore every GateTrack module immediately,
  * with full-year history for Heatmap, Study Clock, 52-week Ridgeline, Highlights, and PYQ Grind.
@@ -773,7 +625,6 @@ export function buildDemoWorkspace(
   db.meta.setupDismissed = true;
   db.meta.currentPaceFactor = 1.08;
   db.meta.lastPwSyncAt = nowIso;
-  db.meta.lastGateGrindSyncAt = nowIso;
   db.meta.lastTickTickSyncAt = nowIso;
   db.meta.paceHistory = [
     {
@@ -842,7 +693,6 @@ export function buildDemoWorkspace(
   db.revisions = buildRevisionsForDemo(subjects, today);
   db.studySessions = buildYearStudySessions(subjects, today, nowIstMin);
   db.timetable = buildRecentClosedPlans(subjects, today);
-  db.gateGrindSnapshot = buildGateGrindSnapshot(subjects, today, nowIso);
 
   db.ticktickCache = {
     lastSyncedAt: nowIso,

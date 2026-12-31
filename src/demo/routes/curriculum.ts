@@ -90,20 +90,6 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
           sess.autoMatchedBy = undefined;
         }
       }
-      if (db.gateGrindSnapshot) {
-        for (const l of db.gateGrindSnapshot.lists ?? []) {
-          if (l.subjectId === removedId) {
-            l.subjectId = undefined;
-            l.subjectName = undefined;
-          }
-        }
-        for (const t of db.gateGrindSnapshot.tests ?? []) {
-          if (t.subjectId === removedId) {
-            t.subjectId = undefined;
-            t.subjectName = undefined;
-          }
-        }
-      }
       if (Array.isArray(db.settings.activeSubjectIds)) {
         db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter((x) => x !== removedId);
       }

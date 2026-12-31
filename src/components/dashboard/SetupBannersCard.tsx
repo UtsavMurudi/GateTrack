@@ -1,7 +1,7 @@
 import React from 'react';
 import { formatDateShort } from '@/utils/format';
 import { ActionButton, PanelFrame, StatusDot, SurfaceCard } from '../ui';
-import { ArrowRight, BookOpen, Play, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Play, Sparkles, X } from 'lucide-react';
 
 export interface SetupChecklistStepItem {
   title: string;
@@ -24,7 +24,6 @@ export interface SetupBannersCardProps {
   onSeedTemplate: () => Promise<void>;
   onLoadDemo: () => Promise<void>;
   onOpenWalkthroughs: () => void;
-  onOpenSyncModal: () => void;
   onDismissChecklist: () => Promise<void>;
 }
 
@@ -40,7 +39,6 @@ export const SetupBannersCard: React.FC<SetupBannersCardProps> = ({
   onSeedTemplate,
   onLoadDemo,
   onOpenWalkthroughs,
-  onOpenSyncModal,
   onDismissChecklist,
 }) => (
   <>
@@ -80,10 +78,6 @@ export const SetupBannersCard: React.FC<SetupBannersCardProps> = ({
             </ActionButton>
             <ActionButton size="sm" variant="ghost" onClick={onOpenWalkthroughs}>
               Browse Walkthroughs
-            </ActionButton>
-            <ActionButton size="sm" variant="ghost" onClick={onOpenSyncModal}>
-              <Upload size={13} aria-hidden="true" />
-              Paste / JSON
             </ActionButton>
           </div>
         }

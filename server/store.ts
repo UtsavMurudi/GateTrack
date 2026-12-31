@@ -865,7 +865,6 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       plannedTests,
       dayPlans: Object.keys(db.timetable).length,
       ticktickSessions: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
-      gateGrindTests: db.gateGrindSnapshot?.tests?.length ?? 0,
     },
     orphans: {
       revisions: orphanedRevisions,
@@ -873,7 +872,6 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       ticktickSessions: orphanedTickTickSessions,
     },
     syncFreshness: {
-      lastGateGrindSyncAt: db.meta.lastGateGrindSyncAt,
       lastTickTickSyncAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
       lastBackupAt: db.meta.lastBackupAt,
     },

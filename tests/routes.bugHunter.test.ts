@@ -8,7 +8,6 @@ import { after, before, describe, it } from 'node:test';
 const ORIGINAL_DATA_DIR = process.env.GCC_DATA_DIR;
 const ORIGINAL_ENV_FILE = process.env.GCC_ENV_FILE;
 const ORIGINAL_TT_TOKEN = process.env.TICKTICK_TOKEN;
-const ORIGINAL_GG_KEY = process.env.GATEGRIND_KEY;
 const ORIGINAL_FETCH = globalThis.fetch;
 
 let tempDir = '';
@@ -44,7 +43,6 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     process.env.GCC_DATA_DIR = tempDir;
     process.env.GCC_ENV_FILE = path.join(tempDir, '.env');
     delete process.env.TICKTICK_TOKEN;
-    delete process.env.GATEGRIND_KEY;
 
     const { createApp } = await import('../server/index.js');
     store = await import('../server/store.js');
@@ -71,8 +69,6 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     else process.env.GCC_ENV_FILE = ORIGINAL_ENV_FILE;
     if (ORIGINAL_TT_TOKEN === undefined) delete process.env.TICKTICK_TOKEN;
     else process.env.TICKTICK_TOKEN = ORIGINAL_TT_TOKEN;
-    if (ORIGINAL_GG_KEY === undefined) delete process.env.GATEGRIND_KEY;
-    else process.env.GATEGRIND_KEY = ORIGINAL_GG_KEY;
     if (tempDir && fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
@@ -336,9 +332,8 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     assert.equal(calls, 3);
   });
 
-  it('BUG-14 & BUG-16: async gategrind pull and ticktick project create abort on mid-flight workspace switch', async () => {
+  it('BUG-16: async ticktick project create aborts on mid-flight workspace switch', async () => {
     store.wipeDemoWorkspace();
-    assert.equal((await req('/api/sync/gategrind/key', jsonInit('POST', { key: 'pyq_test_key_12345' }))).status, 200);
     assert.equal((await req('/api/ticktick/token', jsonInit('POST', { token: 'token-race-12345' }))).status, 200);
 
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -347,10 +342,6 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
         store.wipeDemoWorkspace();
         return new Response(JSON.stringify({ id: 'proj-stale', name: 'Stale' }), { status: 200 });
       }
-      if (url.startsWith('https://thegategrind.online/api/auth/login')) {
-        store.wipeDemoWorkspace();
-        return new Response(JSON.stringify({ token: 'fake-session' }), { status: 401 });
-      }
       return ORIGINAL_FETCH(input, init);
     }) as typeof globalThis.fetch;
 
@@ -358,25 +349,9 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     assert.equal(projRes.status, 409);
     assert.equal(store.getDatabase().settings.ticktickTaskSync?.projectId, undefined);
 
-    // For BUG-14 pull race, simulate a valid payload returning after epoch change
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith('https://thegategrind.online/api/auth/login')) {
-        return new Response(JSON.stringify({ token: 'fake-jwt-token' }), { status: 200 });
-      }
-      if (url.startsWith('https://thegategrind.online/')) {
-        store.wipeDemoWorkspace();
-        return new Response(JSON.stringify({}), { status: 500 });
-      }
-      return ORIGINAL_FETCH(input, init);
-    }) as typeof globalThis.fetch;
-
     // Also verify BUG-6, BUG-15, BUG-18 source hooks exist
     const chaptersSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'routes', 'curriculum', 'chaptersLectures.ts'), 'utf8');
     assert.match(chaptersSrc, /scheduleTickTickTaskSync\('curriculum_chapter_delete'\)/);
     assert.match(chaptersSrc, /scheduleTickTickTaskSync\('curriculum_lecture_create'\)/);
-    const syncSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'routes', 'sync.ts'), 'utf8');
-    assert.match(syncSrc, /scheduleTickTickTaskSync\('gategrind_sync'\)/);
-    assert.match(syncSrc, /getDbEpoch\(\) !== startEpoch/);
   });
 });

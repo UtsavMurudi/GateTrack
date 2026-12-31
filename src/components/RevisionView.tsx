@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ConfidenceLevel,
   EnrichedRevisionRow,
-  GateGrindProgressSnapshot,
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
@@ -28,7 +27,7 @@ import { ActiveRevisionCard } from './revision/ActiveRevisionCard';
 import { RevisionMobileBar } from './revision/RevisionMobileBar';
 import { RevisionQueueRow } from './revision/RevisionQueueRow';
 import { RevisionToolbar } from './revision/RevisionToolbar';
-import { CONF_OPTIONS, listsForRevisionRow } from './revision/revisionHelpers';
+import { CONF_OPTIONS } from './revision/revisionHelpers';
 import { ChevronDown, Download, X } from 'lucide-react';
 
 export interface RevisionViewProps {
@@ -36,7 +35,6 @@ export interface RevisionViewProps {
   subjects: Subject[];
   today?: string;
   desiredRetention?: number;
-  gateGrindSnapshot?: GateGrindProgressSnapshot;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red', options?: NotifyOptions) => void;
 }
@@ -46,7 +44,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
   subjects,
   today,
   desiredRetention,
-  gateGrindSnapshot,
   onRefresh,
   onNotify,
 }) => {
@@ -593,7 +590,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
         nextDueRow={nextDueRow}
         nextUpcomingRow={nextUpcomingRow}
         effectiveToday={effectiveToday}
-        gateGrindSnapshot={gateGrindSnapshot}
         busyId={busyId}
         rowBusy={nextDueRow ? busyRowIds.has(nextDueRow.id) : false}
         pendingReview={
@@ -809,7 +805,6 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
                       effectiveDesiredRetention={effectiveDesiredRetention}
                       draft={getRowDraft(row)}
                       historyDrafts={historyDrafts}
-                      rowLists={listsForRevisionRow(row, gateGrindSnapshot)}
                       onToggleSelect={toggleSelectRow}
                       onToggleExpand={toggleExpand}
                       onOpenDateEditor={openDateEditor}

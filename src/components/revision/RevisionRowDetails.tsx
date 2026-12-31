@@ -2,7 +2,6 @@ import React from 'react';
 import type {
   ConfidenceLevel,
   EnrichedRevisionRow,
-  GateGrindSavedList,
 } from '@shared/types';
 import { addDays } from '@shared/services/dateUtils';
 import {
@@ -23,9 +22,7 @@ import {
   difficultyLabel,
   formatDecayDays,
   formatRelativeDays,
-  passRuleLabel,
 } from './revisionHelpers';
-import { ExternalLink } from 'lucide-react';
 
 export interface RevisionRowDateDraft {
   completedDate: string;
@@ -40,7 +37,6 @@ export interface RevisionRowDetailsProps {
   effectiveDesiredRetention: number;
   draft: RevisionRowDateDraft;
   historyDrafts: Record<string, { value: string; originalDate: string }>;
-  rowLists: GateGrindSavedList[];
   busyId: string | null;
   rowBusy?: boolean;
   onUpdateRowDraft: (row: EnrichedRevisionRow, patch: Partial<RevisionRowDateDraft>) => void;
@@ -57,7 +53,6 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
   effectiveDesiredRetention,
   draft,
   historyDrafts,
-  rowLists,
   busyId,
   rowBusy,
   onUpdateRowDraft,
@@ -325,34 +320,6 @@ export const RevisionRowDetails: React.FC<RevisionRowDetailsProps> = ({
                   );
                 })}
               </div>
-            </div>
-          )}
-
-          {rowLists.length > 0 && (
-            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
-              <span className="section-label-muted" style={{ fontSize: '9px' }}>
-                SAVED LISTS:
-              </span>
-              {rowLists.map((list) => {
-                const label = `${passRuleLabel(list.showOnPass)} · ${list.name} (${list.itemCount})`;
-                return list.url ? (
-                  <a
-                    key={list.id}
-                    href={list.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="badge badge-cobalt"
-                    style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    {label}
-                    <ExternalLink size={10} />
-                  </a>
-                ) : (
-                  <span key={list.id} className="badge badge-cobalt">
-                    {label}
-                  </span>
-                );
-              })}
             </div>
           )}
         </div>

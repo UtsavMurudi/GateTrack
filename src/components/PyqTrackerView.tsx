@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppSettings,
   OverallMasterySummary,
@@ -9,6 +9,7 @@ import type {
   SubjectPyqStat,
 } from '@shared/types';
 import { readBoolPref, writeBoolPref } from '@/utils/theme';
+import { buildSubjectColorMap } from '@/utils/subjectColors';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import {
@@ -259,6 +260,8 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     const p = target > 0 ? Math.min(100, Math.round((s.pyqSolved / target) * 100)) : 0;
     return p > max ? p : max;
   }, 0);
+
+  const subjectColorMap = useMemo(() => buildSubjectColorMap(subjects), [subjects]);
 
   const visibleSubjects = incompleteOnly
     ? subjects.filter((s) => {
@@ -562,6 +565,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                     : 0;
                 const isTop = pct > 0 && (pct === topSubjectPct || pct >= 70);
                 const ringColor = subject.accent ?? (pct >= 70 ? 'olive' : pct >= 40 ? 'amber' : 'cobalt');
+                const subjectColor = subjectColorMap[subject.id];
                 const accuracyPct =
                   idxStat && idxStat.graded > 0 ? idxStat.accuracyPct : subject.pyqAccuracyPct;
                 return (
@@ -570,6 +574,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                     code={`${subject.code} // PYQ COUNTER`}
                     title={subject.name}
                     status={ringColor}
+                    statusColor={subjectColor}
                     headerRight={
                       <div className="flex-row gap-1 flex-wrap" style={{ justifyContent: 'flex-end' }}>
                         {accuracyPct !== null && accuracyPct !== undefined && (
@@ -611,7 +616,12 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                     }
                   >
                     <PanelFrame padding="md" className="flex-row gap-4" style={{ alignItems: 'center' }}>
-                      <ProgressRing percent={pct} color={ringColor} size={78} />
+                      <ProgressRing
+                        percent={pct}
+                        color={ringColor}
+                        strokeColor={subjectColor}
+                        size={78}
+                      />
                       <div className="flex-col gap-2 flex-1" style={{ minWidth: 0 }}>
                         <div className="flex-between">
                           <span className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>

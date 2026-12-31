@@ -29,7 +29,7 @@ import { QuestionBankPanel } from './pyq/QuestionBankPanel';
 import { TestsHubPanel } from './pyq/TestsHubPanel';
 import { PyqTestPlayer } from './pyq/PyqTestPlayer';
 import { DailyChallengePanel } from './pyq/DailyChallengePanel';
-import { Check, ExternalLink, Plus, RefreshCw, Target, Upload } from 'lucide-react';
+import { Check, ClipboardCheck, ExternalLink, Library, Plus, RefreshCw, Target, Upload } from 'lucide-react';
 
 function formatLocalSyncTime(iso?: string): string {
   return formatLocalDateTime(iso, 'Never');
@@ -297,31 +297,54 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
 
   return (
     <div className="flex-col gap-4">
-      <div className="flex-between flex-wrap gap-2">
+      <div className="flex-col gap-3">
         <div className="flex-col" style={{ gap: '2px' }}>
           <span className="section-label-muted">GATE OVERFLOW // PYQ &amp; MOCK WORKBENCH</span>
           <h1 className="page-title-mono" style={{ margin: 0 }}>
             PYQ Grind
           </h1>
         </div>
-        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-          {(['tests', 'bank', 'daily', 'tracker'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              className="declutter-chip"
-              aria-pressed={subTab === tab}
-              onClick={() => changeSubTab(tab)}
-            >
-              {tab === 'tests'
-                ? 'Tests (3 Modes)'
-                : tab === 'bank'
-                  ? 'Question Bank'
-                  : tab === 'daily'
-                    ? 'Daily 15'
-                    : 'Subject Tracker'}
-            </button>
-          ))}
+        <div className="pyq-mode-switcher" role="tablist" aria-label="PYQ Workbench Modes">
+          {([
+            {
+              key: 'tests',
+              title: 'Tests & Daily 15',
+              sub: 'Daily 15 · Mocks · Custom · Series',
+              Icon: ClipboardCheck,
+            },
+            {
+              key: 'bank',
+              title: 'Question Bank',
+              sub: 'Browse · Filter · Tags · Bookmarks',
+              Icon: Library,
+            },
+            {
+              key: 'tracker',
+              title: 'Subject Tracker',
+              sub: 'Targets · Progress · Legacy Sync',
+              Icon: Target,
+            },
+          ] as const).map(({ key, title, sub, Icon }) => {
+            const active = subTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`pyq-mode-tab${active ? ' is-active' : ''}`}
+                onClick={() => changeSubTab(key)}
+              >
+                <span className="pyq-mode-tab-icon" aria-hidden="true">
+                  <Icon size={17} />
+                </span>
+                <span className="pyq-mode-tab-copy">
+                  <span className="pyq-mode-tab-title">{title}</span>
+                  <span className="pyq-mode-tab-sub">{sub}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -339,13 +362,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             onNotify={onNotify}
           />
         </div>
-      )}
-
-      {subTab === 'daily' && (
-        <DailyChallengePanel
-          onLaunchTest={launchTest}
-          onNotify={onNotify}
-        />
       )}
 
       {subTab === 'bank' && (

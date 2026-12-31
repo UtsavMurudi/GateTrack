@@ -1260,7 +1260,7 @@ export type PyqQuestionType = 'MCQ' | 'MSQ' | 'NAT' | 'UNKNOWN';
 export type PyqDifficulty = 'easy' | 'normal' | 'difficult' | 'untagged';
 export type GaCategory = 'verbal' | 'quantitative' | 'analytical' | 'spatial' | 'quarantined';
 export type PyqTestMode = 'regular_mock' | 'custom_mock' | 'subject_series' | 'daily_15';
-export type PyqSubTab = 'bank' | 'tests' | 'daily' | 'tracker';
+export type PyqSubTab = 'bank' | 'tests' | 'tracker';
 
 export interface PyqDeepLink {
   subTab?: PyqSubTab;

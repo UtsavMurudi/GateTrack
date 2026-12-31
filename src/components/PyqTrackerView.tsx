@@ -105,6 +105,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     onDeepLinkChange?.({ subTab });
   };
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
+  const [solvedDrafts, setSolvedDrafts] = useState<Record<string, string>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [busyListIds, setBusyListIds] = useState<Set<string>>(() => new Set());
   const inFlightSubjectRef = useRef<Set<string>>(new Set());
@@ -258,6 +259,31 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
       onNotify(`Updated ${subject.code} PYQ target to ${nextTarget}.`, 'cobalt');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update target.', 'red');
+    } finally {
+      endSubjectBusy(subject.id);
+    }
+  };
+
+  const handleSaveSolved = async (subject: Subject) => {
+    const raw = solvedDrafts[subject.id];
+    if (raw === undefined || raw.trim() === '') return;
+    const nextSolved = Math.max(0, Math.round(Number(raw)));
+    if (!Number.isFinite(nextSolved)) return;
+    if (!startSubjectBusy(subject.id)) return;
+    try {
+      await api.patch(`/curriculum/subjects/${subject.id}`, {
+        pyqSolved: nextSolved,
+      });
+      await onRefresh();
+      setSolvedDrafts((prev) => {
+        if (!(subject.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[subject.id];
+        return next;
+      });
+      onNotify(`Updated ${subject.code} PYQs solved to ${nextSolved}.`, 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update solved count.', 'red');
     } finally {
       endSubjectBusy(subject.id);
     }
@@ -674,8 +700,40 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                       </div>
                     </PanelFrame>
 
-                    <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                    <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                       <span className="section-label-muted" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+                        SOLVED:
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={5000}
+                        className="field-input tabular-nums"
+                        style={{ width: '84px', padding: '5px 8px' }}
+                        title="Set exact solved PYQ count directly"
+                        value={solvedDrafts[subject.id] ?? String(subject.pyqSolved)}
+                        onChange={(e) =>
+                          setSolvedDrafts((prev) => ({
+                            ...prev,
+                            [subject.id]: e.target.value,
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleSaveSolved(subject);
+                        }}
+                        aria-label={`Solved PYQs for ${subject.name}`}
+                      />
+                      <ActionButton
+                        size="sm"
+                        variant="ghost"
+                        className="hit-expand"
+                        title="Set exact solved PYQ count directly"
+                        disabled={busyIds.has(subject.id)}
+                        onClick={() => void handleSaveSolved(subject)}
+                      >
+                        Set
+                      </ActionButton>
+                      <span className="section-label-muted" style={{ fontSize: '11px', whiteSpace: 'nowrap', marginLeft: '4px' }}>
                         TARGET:
                       </span>
                       <input
@@ -683,7 +741,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                         min={0}
                         max={5000}
                         className="field-input tabular-nums"
-                        style={{ width: '96px', padding: '5px 8px' }}
+                        style={{ width: '84px', padding: '5px 8px' }}
                         value={targetDrafts[subject.id] ?? String(displayTarget)}
                         onChange={(e) =>
                           setTargetDrafts((prev) => ({
@@ -691,6 +749,9 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                             [subject.id]: e.target.value,
                           }))
                         }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleSaveTarget(subject);
+                        }}
                         aria-label={`Target PYQs for ${subject.name}`}
                       />
                       <ActionButton
@@ -700,7 +761,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                         disabled={busyIds.has(subject.id)}
                         onClick={() => void handleSaveTarget(subject)}
                       >
-                        Save Target
+                        Save
                       </ActionButton>
                       <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px', marginLeft: 'auto' }}>
                         {subject.pyqLogs.length} log(s)

@@ -17,6 +17,7 @@ export function strokeForTone(color: Exclude<StatusTone, 'off'>): string {
 export interface ProgressRingProps {
   percent: number; // 0..100
   color?: Exclude<StatusTone, 'off'>;
+  strokeColor?: string;
   label?: string;
   valueText?: string;
   subText?: string;
@@ -28,6 +29,7 @@ export interface ProgressRingProps {
 export const ProgressRing: React.FC<ProgressRingProps> = ({
   percent,
   color = 'cobalt',
+  strokeColor,
   label,
   valueText,
   subText,
@@ -42,7 +44,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   const radius = (resolvedSize - strokeWidth * 2) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clamped / 100);
-  const stroke = strokeForTone(color);
+  const stroke = strokeColor ?? strokeForTone(color);
   const resolvedValue = valueText ?? `${Math.round(clamped)}%`;
   const valueLen = String(resolvedValue).length;
   const valueFontSize = isHero

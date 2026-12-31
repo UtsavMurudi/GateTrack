@@ -146,6 +146,24 @@
   --kind-revision-border: #8a3d66;
   --kind-revision-bar: #f472b6;
 
+  /* Unique per-subject indicator palette (unused by status/kind/chrome tokens; >= 6.5:1 vs #111111) */
+  --subj-color-0: #f48c52;
+  --subj-color-1: #c9b458;
+  --subj-color-2: #94d15a;
+  --subj-color-3: #4dc79e;
+  --subj-color-4: #47c3d1;
+  --subj-color-5: #5aa9e6;
+  --subj-color-6: #7e95f5;
+  --subj-color-7: #a684f7;
+  --subj-color-8: #cf7de8;
+  --subj-color-9: #f274b8;
+  --subj-color-10: #f07189;
+  --subj-color-11: #d98b73;
+  --subj-color-12: #99c9a2;
+  --subj-color-13: #7fb8bf;
+  --subj-color-14: #b89ad9;
+  --subj-color-15: #e0a66c;
+
   --status-off: #536477;
 
   /* Elevation & hard offset shadows */
@@ -278,6 +296,24 @@
   --kind-revision-fg: #be185d;
   --kind-revision-border: #f9a8d4;
   --kind-revision-bar: #f472b6;
+
+  /* Unique per-subject indicator palette (unused by status/kind/chrome tokens; >= 4.9:1 vs #ffffff) */
+  --subj-color-0: #b84c14;
+  --subj-color-1: #7c6918;
+  --subj-color-2: #4b7d1e;
+  --subj-color-3: #19755a;
+  --subj-color-4: #14707d;
+  --subj-color-5: #1f649c;
+  --subj-color-6: #3e52b5;
+  --subj-color-7: #6440ba;
+  --subj-color-8: #8c3ca6;
+  --subj-color-9: #b32f76;
+  --subj-color-10: #b03049;
+  --subj-color-11: #944f38;
+  --subj-color-12: #45704e;
+  --subj-color-13: #356c73;
+  --subj-color-14: #704e96;
+  --subj-color-15: #945d28;
 
   --status-off: #aab6c5;
 

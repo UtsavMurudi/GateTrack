@@ -270,6 +270,16 @@ export function AppSidebar<K extends string>({
                   </button>
                 )}
               </div>
+              <nav
+                aria-label="Free GATE prep tools"
+                className="flex-row gap-2 flex-wrap text-dim"
+                style={{ fontSize: '10.5px', marginTop: '4px' }}
+              >
+                <a href="/gate-cs-syllabus/" className="text-dim" style={{ textDecoration: 'underline' }}>Syllabus</a>
+                <a href="/gate-cs-weightage/" className="text-dim" style={{ textDecoration: 'underline' }}>Weightage</a>
+                <a href="/gate-countdown/" className="text-dim" style={{ textDecoration: 'underline' }}>Countdown</a>
+                <a href="/fsrs-calculator/" className="text-dim" style={{ textDecoration: 'underline' }}>FSRS</a>
+              </nav>
             </div>
           )}
         </div>

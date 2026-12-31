@@ -1,0 +1,19 @@
+# GateTrack — GATE Command Center
+
+> Free, open-source (MIT) GATE exam study planner and PYQ tracker. Runs privately in the browser (localStorage) or locally as a desktop web app with zero login or cloud account.
+
+Note: GateTrack (`gatetrack.pages.dev`, `UtsavMurudi/GateTrack`) is an academic study planner for India's GATE (Graduate Aptitude Test in Engineering) exam. It is unrelated to the railway level-crossing app at `gatetrack.in`.
+
+## Primary App
+- [GateTrack Web App & Interactive Demo](https://gatetrack.pages.dev/): Full-year demo workspace and personal local-first GATE planner with adaptive timetable, FSRS-6 spaced repetition, Study Clock, 52-week ridgeline, GATE Wrapped, PYQ tracker, and JSON export/import.
+
+## Free Evergreen Tools (No Login)
+- [GATE CS/IT Syllabus Checklist](https://gatetrack.pages.dev/gate-cs-syllabus/): Printable interactive checklist covering 10 core subjects, 82 chapters, 464 lectures (~828h), 90 DPPs, and 63 planned tests.
+- [GATE CS/IT Marks Weightage & Study Hours](https://gatetrack.pages.dev/gate-cs-weightage/): Historical 5-year approximate marks ranges (100 total: GA 15, EM+DM 13, Core CS 72) compared against template lecture hours.
+- [GATE Exam Countdown & Study Pace Planner](https://gatetrack.pages.dev/gate-countdown/): Customizable exam date countdown with remaining hours, revision buffer, and required daily study hours.
+- [FSRS-6 Retention & Interval Calculator](https://gatetrack.pages.dev/fsrs-calculator/): Interactive FSRS power-law forgetting curve calculator for desired retention (85%–94%) and memory stability.
+
+## Source & Documentation
+- [GitHub Repository (MIT)](https://github.com/UtsavMurudi/GateTrack)
+- [GitHub Discussions](https://github.com/UtsavMurudi/GateTrack/discussions)
+- [Releases](https://github.com/UtsavMurudi/GateTrack/releases)

@@ -4,19 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>GATE Exam Countdown &amp; Study Hours Calculator | GateTrack</title>
-    <meta name="description" content="Free live GATE exam countdown timer and daily study hours calculator. Enter your target exam date and remaining hours to see the exact daily pace needed — zero login." />
+    <meta name="description" content="Free evergreen GATE exam countdown and daily study hours calculator. Set your target date, hours left, and revision buffer. Saves privately, no login." />
     <link rel="canonical" href="https://gatetrack.pages.dev/gate-countdown/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#090909" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="GateTrack" />
     <meta property="og:url" content="https://gatetrack.pages.dev/gate-countdown/" />
-    <meta property="og:title" content="GATE Exam Countdown &amp; Daily Hours Calculator | GateTrack" />
-    <meta property="og:description" content="Live GATE countdown with customizable exam date and realistic daily study hour pacing." />
+    <meta property="og:title" content="GATE Exam Countdown &amp; Study Hours Calculator | GateTrack" />
+    <meta property="og:description" content="Live GATE countdown with customizable exam date, revision buffer, and realistic daily study hour pacing." />
     <meta property="og:image" content="https://gatetrack.pages.dev/og-demo.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://gatetrack.pages.dev/og-demo.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="stylesheet" href="/tools.css" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"GATE Exam Countdown & Study Hours Calculator","url":"https://gatetrack.pages.dev/gate-countdown/","applicationCategory":"EducationalApplication","operatingSystem":"Web","isPartOf":{"@type":"WebSite","name":"GateTrack","url":"https://gatetrack.pages.dev/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"GateTrack","item":"https://gatetrack.pages.dev/"},{"@type":"ListItem","position":2,"name":"GATE Exam Countdown","item":"https://gatetrack.pages.dev/gate-countdown/"}]}]}</script>
   </head>
   <body>
     <main class="wrap">
@@ -30,7 +35,7 @@
           <a href="/gate-cs-syllabus/">Syllabus</a>
           <a href="/gate-countdown/" aria-current="page">Countdown</a>
           <a href="/fsrs-calculator/">FSRS Calc</a>
-          <a href="/gate-cs-weightage/">Study Hours</a>
+          <a href="/gate-cs-weightage/">Weightage</a>
         </nav>
       </header>
 
@@ -40,7 +45,7 @@
         <p class="lead">Pick your target exam date and remaining study hours to instantly calculate weeks left and the daily hours required to finish on time (with a built-in revision buffer).</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="/">Turn This Into an Adaptive Timetable →</a>
-          <a class="btn" href="/gate-cs-weightage/">See CS/IT Lecture Hours</a>
+          <a class="btn" href="/gate-cs-weightage/">See CS/IT Weightage &amp; Hours</a>
         </div>
       </section>
 
@@ -68,6 +73,24 @@
           </label>
         </div>
         <p class="meta" id="summary-line">Adjust any value above — saved privately in your browser.</p>
+      </section>
+
+      <section class="card faq-section">
+        <h2>Frequently Asked Questions</h2>
+        <div class="faq-list">
+          <details open>
+            <summary>When is the GATE exam usually held?</summary>
+            <p>GATE is typically conducted across the first two weekends of February each year. By default, this countdown targets the next first Saturday of February, and you can override it once your official paper date is announced.</p>
+          </details>
+          <details>
+            <summary>Why is 830 hours the default?</summary>
+            <p>A full GATE CS/IT lecture catalog totals roughly 828 lecture hours across 82 chapters. If you have already finished subjects or prefer revising from PYQs, lower the remaining hours above or check the <a href="/gate-cs-syllabus/">printable CS/IT syllabus checklist</a>.</p>
+          </details>
+          <details>
+            <summary>How big should my final revision buffer be?</summary>
+            <p>A 30-day buffer gives you room for full-length mock tests, error-log review, and high-frequency FSRS-6 revision cycles before exam day. Preview how intervals scale with the <a href="/fsrs-calculator/">FSRS-6 calculator</a>.</p>
+          </details>
+        </div>
       </section>
 
       <footer class="footer">

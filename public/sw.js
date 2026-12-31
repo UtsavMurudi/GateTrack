@@ -3,8 +3,17 @@
  * are mirrored in localStorage by src/utils/api.ts.
  */
 // Bump CACHE_NAME whenever shell/static caching behavior changes so activate prunes old caches.
-const CACHE_NAME = 'gcc-static-v4';
+const CACHE_NAME = 'gcc-static-v5';
 const SHELL_URLS = ['/', '/index.html'];
+const PRECACHE_URLS = [
+  ...SHELL_URLS,
+  '/fonts/fonts.css',
+  '/fonts/caveat-latin.woff2',
+  '/fonts/inter-tight-latin.woff2',
+  '/fonts/jersey-10-latin.woff2',
+  '/fonts/jetbrains-mono-italic-latin.woff2',
+  '/fonts/jetbrains-mono-latin.woff2',
+];
 
 function isCacheable200Basic(response) {
   return Boolean(response && response.status === 200 && response.type === 'basic');
@@ -19,7 +28,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_URLS).catch(() => undefined))
+      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => undefined))
       .then(() => self.skipWaiting())
   );
 });

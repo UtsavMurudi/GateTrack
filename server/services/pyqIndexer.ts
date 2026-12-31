@@ -332,6 +332,19 @@ function inferBranchesFromFilename(filename: string): GateBranchCode[] {
   return [...new Set(tags)];
 }
 
+export function isLikelyGateOverflowPdf(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, '/').toLowerCase();
+  if (/syllabus|annotated\s*notes|weekly\s*quiz|complete\s*summary|standard\s*practice/.test(norm)) {
+    return false;
+  }
+  const base = path.posix.basename(norm);
+  // Skip tiny single-chapter class handouts named "... - PYQs.pdf" / "... PYQs.pdf" inside course folders
+  if (/^pw\s*resources\//i.test(norm) && !/gate\s*overflow|volume\s*[123]/.test(base)) {
+    return false;
+  }
+  return /volume\s*[123]|gate\s*overflow|aptitude\s*question\s*bank|pyq/i.test(base);
+}
+
 function walkLocalPdfs(rootDir: string, currentDir: string, out: string[], depth = 0): void {
   if (depth > 4) return;
   let entries: fs.Dirent[];
@@ -345,10 +358,8 @@ function walkLocalPdfs(rootDir: string, currentDir: string, out: string[], depth
     if (ent.isDirectory()) {
       walkLocalPdfs(rootDir, full, out, depth + 1);
     } else if (ent.isFile() && ent.name.toLowerCase().endsWith('.pdf')) {
-      // Skip syllabus PDFs — only index PYQ / question bank PDFs
       const rel = path.relative(rootDir, full).replace(/\\/g, '/');
-      if (/syllabus/i.test(rel)) continue;
-      if (/volume\s*[123]|gate\s*overflow|aptitude\s*question\s*bank|pyq/i.test(rel)) {
+      if (isLikelyGateOverflowPdf(rel)) {
         out.push(full);
       }
     }
@@ -393,11 +404,12 @@ export function discoverPdfCandidates(): DiscoveredPdfCandidate[] {
     walkLocalPdfs(local.dirPath, local.dirPath, foundPaths);
     for (const fullPath of foundPaths.sort()) {
       const rel = path.relative(local.dirPath, fullPath).replace(/\\/g, '/');
-      // Respect GATE_RESOURCES_INCLUDE when configured
+      // Respect GATE_RESOURCES_INCLUDE when configured (prefix match on relative path, not arbitrary substring)
       if (local.includePatterns.length > 0) {
+        const relLower = rel.toLowerCase();
         const matched = local.includePatterns.some((pat) => {
-          const normPat = pat.replace(/\\/g, '/').toLowerCase();
-          return rel.toLowerCase().startsWith(normPat) || rel.toLowerCase().includes(normPat);
+          const normPat = pat.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+          return normPat && (relLower === normPat || relLower.startsWith(`${normPat}/`));
         });
         if (!matched) continue;
       }

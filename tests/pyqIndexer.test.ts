@@ -5,6 +5,7 @@ import {
   buildPapersFromQuestions,
   deriveMetadataFromTags,
   extractAnswersFromPageData,
+  isLikelyGateOverflowPdf,
   normalizeTagFromUrl,
   parseAnswerKeyAndType,
   parseExamHeaderMeta,
@@ -152,6 +153,16 @@ test('buildPapersFromQuestions groups full and partial papers accurately', () =>
   assert.equal(papers[1].examYear, 1995);
   assert.equal(papers[1].isPartial, true);
   assert.equal(papers[1].recommendedMinutes, Math.round(40 * 1.8));
+});
+
+test('isLikelyGateOverflowPdf skips syllabi, annotated notes, quizzes, and PW handouts', () => {
+  assert.equal(isLikelyGateOverflowPdf('PYQs/Volume 1 Discrete Math, Engineering Math & Aptitude;.pdf'), true);
+  assert.equal(isLikelyGateOverflowPdf('PYQs/(Same gate overflow pdf...) General Aptitude Question Bank .pdf'), true);
+  assert.equal(isLikelyGateOverflowPdf('Books/GATE Overflow for GATE CSE pyqs.pdf'), true);
+  assert.equal(isLikelyGateOverflowPdf('Syllabus/GATE _CS_2025_Syllabus.pdf'), false);
+  assert.equal(isLikelyGateOverflowPdf('PW resources/DBMS/Annotated Notes - Lecture 8D - GATE PYQs.pdf'), false);
+  assert.equal(isLikelyGateOverflowPdf('PW resources/DL/Combinational Ckts - PYQs.pdf'), false);
+  assert.equal(isLikelyGateOverflowPdf('PW resources/DBMS/SQL - Complete Summary & GATE PYQs.pdf'), false);
 });
 
 test('normalizeTagFromUrl decodes double-encoded tags and deduplicates casing', () => {

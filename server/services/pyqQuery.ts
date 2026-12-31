@@ -54,6 +54,15 @@ export function buildPyqTagSummary(index: PyqIndex | null, db: AppDatabase): Pyq
   return { tags, difficulties, descriptiveCount, years };
 }
 
+export function parseYearsParam(raw: string | null | undefined): number[] | undefined {
+  if (!raw) return undefined;
+  const nums = raw
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1980 && n <= 2100);
+  return nums.length > 0 ? [...new Set(nums)] : undefined;
+}
+
 export interface PyqQuestionQueryParams {
   subjectId?: string;
   chapterId?: string;
@@ -63,6 +72,7 @@ export interface PyqQuestionQueryParams {
   type?: string;
   exam?: string;
   year?: number;
+  years?: number[];
   status?: string;
   onlyKeyed?: boolean;
   bookmarked?: boolean;
@@ -91,7 +101,12 @@ export function queryPyqQuestions(
   const qType: PyqQuestionType | undefined = isValidQuestionType(params.type)
     ? params.type
     : undefined;
-  const year = params.year && Number.isFinite(params.year) ? params.year : undefined;
+  const yearSet = new Set<number>();
+  if (params.year && Number.isFinite(params.year)) yearSet.add(params.year);
+  for (const yr of params.years ?? []) {
+    if (Number.isFinite(yr)) yearSet.add(yr);
+  }
+  const hasYearFilter = yearSet.size > 0;
   const search = (params.search || '').trim().toLowerCase();
   const includeQuarantined =
     Boolean(params.includeQuarantined) || Boolean(db.settings.pyqSettings?.showQuarantinedGa);
@@ -116,7 +131,7 @@ export function queryPyqQuestions(
         return false;
       }
     }
-    if (year && q.examYear !== year) return false;
+    if (hasYearFilter && (!q.examYear || !yearSet.has(q.examYear))) return false;
     if (params.bookmarked && !bookmarkSet.has(q.id)) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (params.onlyKeyed && !eff.hasKey) return false;

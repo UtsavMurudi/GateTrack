@@ -183,7 +183,7 @@ test('/api/pyq routes enforce path-traversal guard, create backups, and serve PD
 });
 
 test('pyqQuery honors showQuarantinedGa and countAnsweredItems ignores empty MSQ arrays', async () => {
-  const { queryPyqQuestions, buildTestSummaries } = await import('../server/services/pyqQuery.js');
+  const { queryPyqQuestions, buildTestSummaries, parseYearsParam } = await import('../server/services/pyqQuery.js');
   const { createEmptyDatabase } = await import('../server/services/dbDefaults.js');
   const db = createEmptyDatabase();
   const fakeIndex = {
@@ -199,11 +199,44 @@ test('pyqQuery honors showQuarantinedGa and countAnsweredItems ignores empty MSQ
         topicHint: 'Spatial',
         topicSlug: 'ga-spatial',
         exam: 'GATE CE',
+        examYear: 2020,
         questionType: 'MCQ' as const,
         marks: 1 as const,
         answerKey: 'A',
         hasKey: true,
         isQuarantinedGa: true,
+        segments: [],
+        links: [],
+      },
+      {
+        id: 'go:y-2022',
+        sourcePdfId: 'p',
+        sourcePriority: 'local' as const,
+        subjectHint: 'Operating System',
+        topicHint: 'Paging',
+        topicSlug: 'os-paging',
+        exam: 'GATE CSE',
+        examYear: 2022,
+        questionType: 'MCQ' as const,
+        marks: 1 as const,
+        answerKey: 'B',
+        hasKey: true,
+        segments: [],
+        links: [],
+      },
+      {
+        id: 'go:y-2024',
+        sourcePdfId: 'p',
+        sourcePriority: 'local' as const,
+        subjectHint: 'Operating System',
+        topicHint: 'Paging',
+        topicSlug: 'os-paging',
+        exam: 'GATE CSE',
+        examYear: 2024,
+        questionType: 'MCQ' as const,
+        marks: 1 as const,
+        answerKey: 'C',
+        hasKey: true,
         segments: [],
         links: [],
       },
@@ -213,9 +246,12 @@ test('pyqQuery honors showQuarantinedGa and countAnsweredItems ignores empty MSQ
     warnings: [],
   };
 
-  assert.equal(queryPyqQuestions(fakeIndex, db, {}).total, 0);
+  assert.equal(queryPyqQuestions(fakeIndex, db, {}).total, 2);
   db.settings.pyqSettings = { ...db.settings.pyqSettings!, showQuarantinedGa: true };
-  assert.equal(queryPyqQuestions(fakeIndex, db, {}).total, 1);
+  assert.equal(queryPyqQuestions(fakeIndex, db, {}).total, 3);
+  assert.deepEqual(parseYearsParam('2020,2022,bad,2020'), [2020, 2022]);
+  assert.equal(queryPyqQuestions(fakeIndex, db, { years: [2020, 2022] }).total, 2);
+  assert.equal(queryPyqQuestions(fakeIndex, db, { years: [2024] }).total, 1);
 
   const summaries = buildTestSummaries([
     {

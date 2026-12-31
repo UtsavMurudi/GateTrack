@@ -12,6 +12,7 @@ import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
 import { TopicMappingModal } from './TopicMappingModal';
+import { YearMultiSelect } from './YearMultiSelect';
 import { Bookmark, Check, Edit3, Layers, Search } from 'lucide-react';
 
 interface BankItem extends PyqQuestion {
@@ -51,7 +52,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [qType, setQType] = useState('');
   const [status, setStatus] = useState('');
   const [exam, setExam] = useState('');
-  const [year, setYear] = useState('');
+  const [selectedYears, setSelectedYears] = useState<number[]>([]);
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [tagFilter, setTagFilter] = useState('');
   const [includeDescriptive, setIncludeDescriptive] = useState(false);
@@ -73,7 +74,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
 
   useEffect(() => {
     setRevealedIds(new Set());
-  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page]);
+  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page]);
 
   useEffect(() => {
     if (initialSubjectId !== undefined) setSubjectId(initialSubjectId);
@@ -91,7 +92,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       if (qType) params.set('type', qType);
       if (status) params.set('status', status);
       if (exam) params.set('exam', exam);
-      if (year) params.set('year', year);
+      if (selectedYears.length > 0) params.set('years', selectedYears.join(','));
       if (difficultyFilter) params.set('difficulty', difficultyFilter);
       if (tagFilter) params.set('tag', tagFilter);
       if (includeDescriptive) params.set('includeDescriptive', '1');
@@ -109,7 +110,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
+  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
 
   useEffect(() => {
     void loadQuestions();
@@ -290,23 +291,15 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
               }}
             />
           </div>
-          <select
-            className="field-select"
-            aria-label="Filter by year"
-            style={{ width: '115px' }}
-            value={year}
-            onChange={(e) => {
-              setYear(e.target.value);
+          <YearMultiSelect
+            availableYears={tagMeta?.years ?? []}
+            selectedYears={selectedYears}
+            ariaLabel="Filter by years"
+            onChange={(next) => {
+              setSelectedYears(next);
               setPage(1);
             }}
-          >
-            <option value="">All years</option>
-            {(tagMeta?.years ?? []).map((yr) => (
-              <option key={yr} value={String(yr)}>
-                {yr}
-              </option>
-            ))}
-          </select>
+          />
           <select
             className="field-select"
             aria-label="Filter by question type"

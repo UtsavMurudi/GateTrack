@@ -13,6 +13,7 @@ import { createDefaultPyqSettingsValue } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
+import { YearMultiSelect } from './YearMultiSelect';
 import { Check, Play, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 
 interface TestSummaryRow {
@@ -63,7 +64,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [customCount, setCustomCount] = useState(20);
   const [customSubjects, setCustomSubjects] = useState<string[]>([]);
   const [customChapterId, setCustomChapterId] = useState('');
-  const [customYear, setCustomYear] = useState('');
+  const [customYears, setCustomYears] = useState<number[]>([]);
   const [customMarks, setCustomMarks] = useState<Array<1 | 2>>([]);
   const [customTypes, setCustomTypes] = useState<PyqQuestionType[]>([]);
   const [customOnlyKeyed, setCustomOnlyKeyed] = useState(false);
@@ -127,14 +128,13 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const startCustomMock = async () => {
     setBusy('custom');
     try {
-      const yearNum = customYear ? Number(customYear) : undefined;
       const t = await api.post<{ id: string }>('/pyq/tests', {
         mode: 'custom_mock',
         title: customTitle.trim() || undefined,
         count: customCount,
         subjectIds: customSubjects.length ? customSubjects : undefined,
         chapterIds: singleSelectedSubject && customChapterId ? [customChapterId] : undefined,
-        years: yearNum && Number.isFinite(yearNum) ? [yearNum] : undefined,
+        years: customYears.length ? customYears : undefined,
         marks: customMarks.length ? customMarks : undefined,
         questionTypes: customTypes.length ? customTypes : undefined,
         onlyKeyed: customOnlyKeyed,
@@ -156,7 +156,6 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const handleSavePreset = async () => {
     if (!onUpdateSettings) return;
     const name = presetName.trim() || customTitle.trim() || `${customCount}Q Custom Preset`;
-    const yearNum = customYear ? Number(customYear) : undefined;
     const preset: PyqTestPreset = {
       id: `preset-${Date.now().toString(36)}`,
       name,
@@ -164,7 +163,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
       ...(customSubjects.length ? { subjectIds: customSubjects } : {}),
       ...(singleSelectedSubject && customChapterId ? { chapterIds: [customChapterId] } : {}),
       ...(customTypes.length ? { questionTypes: customTypes } : {}),
-      ...(yearNum && Number.isFinite(yearNum) ? { years: [yearNum] } : {}),
+      ...(customYears.length ? { years: customYears } : {}),
       ...(customMarks.length ? { marks: customMarks } : {}),
       ...(customDifficulties.length ? { difficulties: customDifficulties } : {}),
       fillUntaggedOnShortfall: customDifficulties.length > 0 ? customFillUntagged : false,
@@ -190,7 +189,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
     setCustomSubjects(p.subjectIds ?? []);
     setCustomChapterId(p.chapterIds?.[0] ?? '');
     setCustomTypes(p.questionTypes ?? []);
-    setCustomYear(p.years?.[0] ? String(p.years[0]) : '');
+    setCustomYears(p.years ?? []);
     setCustomMarks(p.marks ?? []);
     setCustomDifficulties(p.difficulties ?? []);
     setCustomFillUntagged(p.fillUntaggedOnShortfall ?? true);
@@ -432,20 +431,12 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 ))}
               </select>
             )}
-            <select
-              className="field-select"
-              aria-label="Filter custom mock by year"
-              style={{ width: '130px' }}
-              value={customYear}
-              onChange={(e) => setCustomYear(e.target.value)}
-            >
-              <option value="">All years</option>
-              {availableYears.map((yr) => (
-                <option key={yr} value={String(yr)}>
-                  {yr}
-                </option>
-              ))}
-            </select>
+            <YearMultiSelect
+              availableYears={availableYears}
+              selectedYears={customYears}
+              ariaLabel="Filter custom mock by years"
+              onChange={setCustomYears}
+            />
             {([1, 2] as const).map((m) => (
               <button
                 key={m}

@@ -8,10 +8,10 @@
       "name": "Engineering Mathematics",
       "accent": "amber",
       "order": 1,
-      "pyqTarget": 321,
+      "pyqTarget": 309,
       "pyqSolved": 0,
       "pyqLogs": [],
-      "targetLectureMinutes": 9720,
+      "targetLectureMinutes": 4200,
       "planSections": [
         {
           "id": "engineering-mathematics",
@@ -32,19 +32,6 @@
             "pwpl-engineering-mathematics-ch-10",
             "pwpl-engineering-mathematics-ch-11",
             "pwpl-engineering-mathematics-ch-12"
-          ]
-        },
-        {
-          "id": "discrete-mathematics",
-          "label": "Discrete Mathematics",
-          "targetHours": 92,
-          "sourceFile": "Lecture Planner Discrete Mathematics.pdf",
-          "originTag": "PW Batch 2026 · Discrete Mathematics",
-          "chapterIds": [
-            "pwpl-discrete-mathematics-ch-1",
-            "pwpl-discrete-mathematics-ch-2",
-            "pwpl-discrete-mathematics-ch-3",
-            "pwpl-discrete-mathematics-ch-4"
           ]
         }
       ],
@@ -1009,541 +996,6 @@
               "plannedDate": "2026-10-23"
             }
           ]
-        },
-        {
-          "id": "pwpl-discrete-mathematics-ch-1",
-          "subjectId": "gg-cs-em",
-          "title": "GRAPH THEORY",
-          "order": 13,
-          "originTag": "PW Batch 2026 · Discrete Mathematics",
-          "externalId": "pw-planner-2026:discrete-mathematics:ch:1",
-          "lectures": [
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-1",
-              "title": "GRAPH THEORY — Lecture 1",
-              "order": 1,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:1",
-              "plannedDate": "2026-07-27"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-2",
-              "title": "GRAPH THEORY — Lecture 2",
-              "order": 2,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:2",
-              "plannedDate": "2026-07-28"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-3",
-              "title": "GRAPH THEORY — Lecture 3",
-              "order": 3,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:3",
-              "plannedDate": "2026-07-29"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-4",
-              "title": "GRAPH THEORY — Lecture 4",
-              "order": 4,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:4",
-              "plannedDate": "2026-07-30"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-5",
-              "title": "GRAPH THEORY — Lecture 5",
-              "order": 5,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:5",
-              "plannedDate": "2026-07-31"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-6",
-              "title": "GRAPH THEORY — Lecture 6",
-              "order": 6,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:6",
-              "plannedDate": "2026-08-03"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-7",
-              "title": "GRAPH THEORY — Lecture 7",
-              "order": 7,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:7",
-              "plannedDate": "2026-08-04"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-8",
-              "title": "GRAPH THEORY — Lecture 8",
-              "order": 8,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:8",
-              "plannedDate": "2026-08-05"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-9",
-              "title": "GRAPH THEORY — Lecture 9",
-              "order": 9,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:9",
-              "plannedDate": "2026-08-06"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-10",
-              "title": "GRAPH THEORY — Lecture 10",
-              "order": 10,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:10",
-              "plannedDate": "2026-08-07"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-11",
-              "title": "GRAPH THEORY — Lecture 11",
-              "order": 11,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:11",
-              "plannedDate": "2026-08-10"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-1-12",
-              "title": "GRAPH THEORY — Lecture 12",
-              "order": 12,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:12",
-              "plannedDate": "2026-08-11"
-            }
-          ]
-        },
-        {
-          "id": "pwpl-discrete-mathematics-ch-2",
-          "subjectId": "gg-cs-em",
-          "title": "Mathematical Logic",
-          "order": 14,
-          "originTag": "PW Batch 2026 · Discrete Mathematics",
-          "externalId": "pw-planner-2026:discrete-mathematics:ch:2",
-          "lectures": [
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-1",
-              "title": "Mathematical Logic — Lecture 1",
-              "order": 1,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:1",
-              "plannedDate": "2026-08-12"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-2",
-              "title": "Mathematical Logic — Lecture 2",
-              "order": 2,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:2",
-              "plannedDate": "2026-08-13"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-3",
-              "title": "Mathematical Logic — Lecture 3",
-              "order": 3,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:3",
-              "plannedDate": "2026-08-14"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-4",
-              "title": "Mathematical Logic — Lecture 4",
-              "order": 4,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:4",
-              "plannedDate": "2026-08-17"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-5",
-              "title": "Mathematical Logic — Lecture 5",
-              "order": 5,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:5",
-              "plannedDate": "2026-08-18"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-6",
-              "title": "Mathematical Logic — Lecture 6",
-              "order": 6,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:6",
-              "plannedDate": "2026-08-19"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-7",
-              "title": "Mathematical Logic — Lecture 7",
-              "order": 7,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:7",
-              "plannedDate": "2026-08-20"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-2-8",
-              "title": "Mathematical Logic — Lecture 8",
-              "order": 8,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:8",
-              "plannedDate": "2026-08-21"
-            }
-          ]
-        },
-        {
-          "id": "pwpl-discrete-mathematics-ch-3",
-          "subjectId": "gg-cs-em",
-          "title": "Set Theory",
-          "order": 15,
-          "originTag": "PW Batch 2026 · Discrete Mathematics",
-          "externalId": "pw-planner-2026:discrete-mathematics:ch:3",
-          "lectures": [
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-1",
-              "title": "Set Theory — Lecture 1",
-              "order": 1,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:1",
-              "plannedDate": "2026-08-24"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-2",
-              "title": "Set Theory — Lecture 2",
-              "order": 2,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:2",
-              "plannedDate": "2026-08-25"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-3",
-              "title": "Set Theory — Lecture 3",
-              "order": 3,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:3",
-              "plannedDate": "2026-08-26"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-4",
-              "title": "Set Theory — Lecture 4",
-              "order": 4,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:4",
-              "plannedDate": "2026-08-27"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-5",
-              "title": "Set Theory — Lecture 5",
-              "order": 5,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:5",
-              "plannedDate": "2026-08-28"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-6",
-              "title": "Set Theory — Lecture 6",
-              "order": 6,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:6",
-              "plannedDate": "2026-08-31"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-7",
-              "title": "Set Theory — Lecture 7",
-              "order": 7,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:7",
-              "plannedDate": "2026-09-01"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-8",
-              "title": "Set Theory — Lecture 8",
-              "order": 8,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:8",
-              "plannedDate": "2026-09-02"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-9",
-              "title": "Set Theory — Lecture 9",
-              "order": 9,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:9",
-              "plannedDate": "2026-09-03"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-10",
-              "title": "Set Theory — Lecture 10",
-              "order": 10,
-              "durationMinutes": 123,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:10",
-              "plannedDate": "2026-09-04"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-11",
-              "title": "Set Theory — Lecture 11",
-              "order": 11,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:11",
-              "plannedDate": "2026-09-07"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-12",
-              "title": "Set Theory — Lecture 12",
-              "order": 12,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:12",
-              "plannedDate": "2026-09-08"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-3-13",
-              "title": "Set Theory — Lecture 13",
-              "order": 13,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:13",
-              "plannedDate": "2026-09-09"
-            }
-          ]
-        },
-        {
-          "id": "pwpl-discrete-mathematics-ch-4",
-          "subjectId": "gg-cs-em",
-          "title": "Combinatorics",
-          "order": 16,
-          "originTag": "PW Batch 2026 · Discrete Mathematics",
-          "externalId": "pw-planner-2026:discrete-mathematics:ch:4",
-          "lectures": [
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-1",
-              "title": "Combinatorics — Lecture 1",
-              "order": 1,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:1",
-              "plannedDate": "2026-09-10"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-2",
-              "title": "Combinatorics — Lecture 2",
-              "order": 2,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:2",
-              "plannedDate": "2026-09-11"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-3",
-              "title": "Combinatorics — Lecture 3",
-              "order": 3,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:3",
-              "plannedDate": "2026-09-14"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-4",
-              "title": "Combinatorics — Lecture 4",
-              "order": 4,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:4",
-              "plannedDate": "2026-09-15"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-5",
-              "title": "Combinatorics — Lecture 5",
-              "order": 5,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:5",
-              "plannedDate": "2026-09-16"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-6",
-              "title": "Combinatorics — Lecture 6",
-              "order": 6,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:6",
-              "plannedDate": "2026-09-17"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-7",
-              "title": "Combinatorics — Lecture 7",
-              "order": 7,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:7",
-              "plannedDate": "2026-09-18"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-8",
-              "title": "Combinatorics — Lecture 8",
-              "order": 8,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:8",
-              "plannedDate": "2026-09-21"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-9",
-              "title": "Combinatorics — Lecture 9",
-              "order": 9,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:9",
-              "plannedDate": "2026-09-22"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-10",
-              "title": "Combinatorics — Lecture 10",
-              "order": 10,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:10",
-              "plannedDate": "2026-09-23"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-11",
-              "title": "Combinatorics — Lecture 11",
-              "order": 11,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:11",
-              "plannedDate": "2026-09-24"
-            },
-            {
-              "id": "pwpl-discrete-mathematics-lec-4-12",
-              "title": "Combinatorics — Lecture 12",
-              "order": 12,
-              "durationMinutes": 122,
-              "completed": false,
-              "originTag": "PW Batch 2026 · Discrete Mathematics",
-              "source": "import",
-              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:12",
-              "plannedDate": "2026-09-25"
-            }
-          ]
         }
       ],
       "dpps": [
@@ -1819,84 +1271,6 @@
           "plannedDate": "2026-10-22",
           "syllabus": "Transform Theory",
           "originTag": "PW Batch 2026 · Engineering Mathematics"
-        },
-        {
-          "id": "pwpl-discrete-mathematics-dpp-1",
-          "subjectId": "gg-cs-em",
-          "chapterTag": "GRAPH THEORY",
-          "title": "DPP 01 · GRAPH THEORY",
-          "estimatedMinutes": 45,
-          "completed": false,
-          "source": "import",
-          "externalId": "pw-planner-2026:discrete-mathematics:dpp:1",
-          "plannedDate": "2026-07-29",
-          "syllabus": "GRAPH THEORY",
-          "originTag": "PW Batch 2026 · Discrete Mathematics"
-        },
-        {
-          "id": "pwpl-discrete-mathematics-dpp-2",
-          "subjectId": "gg-cs-em",
-          "chapterTag": "GRAPH THEORY",
-          "title": "DPP 02 · GRAPH THEORY",
-          "estimatedMinutes": 45,
-          "completed": false,
-          "source": "import",
-          "externalId": "pw-planner-2026:discrete-mathematics:dpp:2",
-          "plannedDate": "2026-08-07",
-          "syllabus": "GRAPH THEORY",
-          "originTag": "PW Batch 2026 · Discrete Mathematics"
-        },
-        {
-          "id": "pwpl-discrete-mathematics-dpp-3",
-          "subjectId": "gg-cs-em",
-          "chapterTag": "Mathematical Logic",
-          "title": "DPP 03 · Mathematical Logic",
-          "estimatedMinutes": 45,
-          "completed": false,
-          "source": "import",
-          "externalId": "pw-planner-2026:discrete-mathematics:dpp:3",
-          "plannedDate": "2026-08-19",
-          "syllabus": "Mathematical Logic",
-          "originTag": "PW Batch 2026 · Discrete Mathematics"
-        },
-        {
-          "id": "pwpl-discrete-mathematics-dpp-4",
-          "subjectId": "gg-cs-em",
-          "chapterTag": "Set Theory",
-          "title": "DPP 04 · Set Theory",
-          "estimatedMinutes": 45,
-          "completed": false,
-          "source": "import",
-          "externalId": "pw-planner-2026:discrete-mathematics:dpp:4",
-          "plannedDate": "2026-08-27",
-          "syllabus": "Set Theory",
-          "originTag": "PW Batch 2026 · Discrete Mathematics"
-        },
-        {
-          "id": "pwpl-discrete-mathematics-dpp-5",
-          "subjectId": "gg-cs-em",
-          "chapterTag": "Set Theory",
-          "title": "DPP 05 · Set Theory",
-          "estimatedMinutes": 45,
-          "completed": false,
-          "source": "import",
-          "externalId": "pw-planner-2026:discrete-mathematics:dpp:5",
-          "plannedDate": "2026-09-08",
-          "syllabus": "Set Theory",
-          "originTag": "PW Batch 2026 · Discrete Mathematics"
-        },
-        {
-          "id": "pwpl-discrete-mathematics-dpp-6",
-          "subjectId": "gg-cs-em",
-          "chapterTag": "Combinatorics",
-          "title": "DPP 06 · Combinatorics",
-          "estimatedMinutes": 45,
-          "completed": false,
-          "source": "import",
-          "externalId": "pw-planner-2026:discrete-mathematics:dpp:6",
-          "plannedDate": "2026-09-24",
-          "syllabus": "Combinatorics",
-          "originTag": "PW Batch 2026 · Discrete Mathematics"
         }
       ],
       "plannedTests": [
@@ -1982,10 +1356,654 @@
           "completed": false,
           "source": "import",
           "externalId": "pw-planner-2026:engineering-mathematics:test:5"
+        }
+      ]
+    },
+    {
+      "id": "gg-cs-dm",
+      "code": "DM",
+      "name": "Discrete Mathematics",
+      "accent": "cobalt",
+      "order": 2,
+      "chapters": [
+        {
+          "id": "pwpl-discrete-mathematics-ch-1",
+          "subjectId": "gg-cs-dm",
+          "title": "GRAPH THEORY",
+          "order": 1,
+          "originTag": "PW Batch 2026 · Discrete Mathematics",
+          "externalId": "pw-planner-2026:discrete-mathematics:ch:1",
+          "lectures": [
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-1",
+              "title": "GRAPH THEORY — Lecture 1",
+              "order": 1,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:1",
+              "plannedDate": "2026-07-27"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-2",
+              "title": "GRAPH THEORY — Lecture 2",
+              "order": 2,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:2",
+              "plannedDate": "2026-07-28"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-3",
+              "title": "GRAPH THEORY — Lecture 3",
+              "order": 3,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:3",
+              "plannedDate": "2026-07-29"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-4",
+              "title": "GRAPH THEORY — Lecture 4",
+              "order": 4,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:4",
+              "plannedDate": "2026-07-30"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-5",
+              "title": "GRAPH THEORY — Lecture 5",
+              "order": 5,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:5",
+              "plannedDate": "2026-07-31"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-6",
+              "title": "GRAPH THEORY — Lecture 6",
+              "order": 6,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:6",
+              "plannedDate": "2026-08-03"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-7",
+              "title": "GRAPH THEORY — Lecture 7",
+              "order": 7,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:7",
+              "plannedDate": "2026-08-04"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-8",
+              "title": "GRAPH THEORY — Lecture 8",
+              "order": 8,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:8",
+              "plannedDate": "2026-08-05"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-9",
+              "title": "GRAPH THEORY — Lecture 9",
+              "order": 9,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:9",
+              "plannedDate": "2026-08-06"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-10",
+              "title": "GRAPH THEORY — Lecture 10",
+              "order": 10,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:10",
+              "plannedDate": "2026-08-07"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-11",
+              "title": "GRAPH THEORY — Lecture 11",
+              "order": 11,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:11",
+              "plannedDate": "2026-08-10"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-1-12",
+              "title": "GRAPH THEORY — Lecture 12",
+              "order": 12,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:1:12",
+              "plannedDate": "2026-08-11"
+            }
+          ]
         },
         {
+          "id": "pwpl-discrete-mathematics-ch-2",
+          "subjectId": "gg-cs-dm",
+          "title": "Mathematical Logic",
+          "order": 2,
+          "originTag": "PW Batch 2026 · Discrete Mathematics",
+          "externalId": "pw-planner-2026:discrete-mathematics:ch:2",
+          "lectures": [
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-1",
+              "title": "Mathematical Logic — Lecture 1",
+              "order": 1,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:1",
+              "plannedDate": "2026-08-12"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-2",
+              "title": "Mathematical Logic — Lecture 2",
+              "order": 2,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:2",
+              "plannedDate": "2026-08-13"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-3",
+              "title": "Mathematical Logic — Lecture 3",
+              "order": 3,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:3",
+              "plannedDate": "2026-08-14"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-4",
+              "title": "Mathematical Logic — Lecture 4",
+              "order": 4,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:4",
+              "plannedDate": "2026-08-17"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-5",
+              "title": "Mathematical Logic — Lecture 5",
+              "order": 5,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:5",
+              "plannedDate": "2026-08-18"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-6",
+              "title": "Mathematical Logic — Lecture 6",
+              "order": 6,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:6",
+              "plannedDate": "2026-08-19"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-7",
+              "title": "Mathematical Logic — Lecture 7",
+              "order": 7,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:7",
+              "plannedDate": "2026-08-20"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-2-8",
+              "title": "Mathematical Logic — Lecture 8",
+              "order": 8,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:2:8",
+              "plannedDate": "2026-08-21"
+            }
+          ]
+        },
+        {
+          "id": "pwpl-discrete-mathematics-ch-3",
+          "subjectId": "gg-cs-dm",
+          "title": "Set Theory",
+          "order": 3,
+          "originTag": "PW Batch 2026 · Discrete Mathematics",
+          "externalId": "pw-planner-2026:discrete-mathematics:ch:3",
+          "lectures": [
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-1",
+              "title": "Set Theory — Lecture 1",
+              "order": 1,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:1",
+              "plannedDate": "2026-08-24"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-2",
+              "title": "Set Theory — Lecture 2",
+              "order": 2,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:2",
+              "plannedDate": "2026-08-25"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-3",
+              "title": "Set Theory — Lecture 3",
+              "order": 3,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:3",
+              "plannedDate": "2026-08-26"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-4",
+              "title": "Set Theory — Lecture 4",
+              "order": 4,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:4",
+              "plannedDate": "2026-08-27"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-5",
+              "title": "Set Theory — Lecture 5",
+              "order": 5,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:5",
+              "plannedDate": "2026-08-28"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-6",
+              "title": "Set Theory — Lecture 6",
+              "order": 6,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:6",
+              "plannedDate": "2026-08-31"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-7",
+              "title": "Set Theory — Lecture 7",
+              "order": 7,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:7",
+              "plannedDate": "2026-09-01"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-8",
+              "title": "Set Theory — Lecture 8",
+              "order": 8,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:8",
+              "plannedDate": "2026-09-02"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-9",
+              "title": "Set Theory — Lecture 9",
+              "order": 9,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:9",
+              "plannedDate": "2026-09-03"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-10",
+              "title": "Set Theory — Lecture 10",
+              "order": 10,
+              "durationMinutes": 123,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:10",
+              "plannedDate": "2026-09-04"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-11",
+              "title": "Set Theory — Lecture 11",
+              "order": 11,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:11",
+              "plannedDate": "2026-09-07"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-12",
+              "title": "Set Theory — Lecture 12",
+              "order": 12,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:12",
+              "plannedDate": "2026-09-08"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-3-13",
+              "title": "Set Theory — Lecture 13",
+              "order": 13,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:3:13",
+              "plannedDate": "2026-09-09"
+            }
+          ]
+        },
+        {
+          "id": "pwpl-discrete-mathematics-ch-4",
+          "subjectId": "gg-cs-dm",
+          "title": "Combinatorics",
+          "order": 4,
+          "originTag": "PW Batch 2026 · Discrete Mathematics",
+          "externalId": "pw-planner-2026:discrete-mathematics:ch:4",
+          "lectures": [
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-1",
+              "title": "Combinatorics — Lecture 1",
+              "order": 1,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:1",
+              "plannedDate": "2026-09-10"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-2",
+              "title": "Combinatorics — Lecture 2",
+              "order": 2,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:2",
+              "plannedDate": "2026-09-11"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-3",
+              "title": "Combinatorics — Lecture 3",
+              "order": 3,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:3",
+              "plannedDate": "2026-09-14"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-4",
+              "title": "Combinatorics — Lecture 4",
+              "order": 4,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:4",
+              "plannedDate": "2026-09-15"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-5",
+              "title": "Combinatorics — Lecture 5",
+              "order": 5,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:5",
+              "plannedDate": "2026-09-16"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-6",
+              "title": "Combinatorics — Lecture 6",
+              "order": 6,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:6",
+              "plannedDate": "2026-09-17"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-7",
+              "title": "Combinatorics — Lecture 7",
+              "order": 7,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:7",
+              "plannedDate": "2026-09-18"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-8",
+              "title": "Combinatorics — Lecture 8",
+              "order": 8,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:8",
+              "plannedDate": "2026-09-21"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-9",
+              "title": "Combinatorics — Lecture 9",
+              "order": 9,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:9",
+              "plannedDate": "2026-09-22"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-10",
+              "title": "Combinatorics — Lecture 10",
+              "order": 10,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:10",
+              "plannedDate": "2026-09-23"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-11",
+              "title": "Combinatorics — Lecture 11",
+              "order": 11,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:11",
+              "plannedDate": "2026-09-24"
+            },
+            {
+              "id": "pwpl-discrete-mathematics-lec-4-12",
+              "title": "Combinatorics — Lecture 12",
+              "order": 12,
+              "durationMinutes": 122,
+              "completed": false,
+              "originTag": "PW Batch 2026 · Discrete Mathematics",
+              "source": "import",
+              "externalId": "pw-planner-2026:discrete-mathematics:lec:4:12",
+              "plannedDate": "2026-09-25"
+            }
+          ]
+        }
+      ],
+      "dpps": [
+        {
+          "id": "pwpl-discrete-mathematics-dpp-1",
+          "subjectId": "gg-cs-dm",
+          "chapterTag": "GRAPH THEORY",
+          "title": "DPP 01 · GRAPH THEORY",
+          "estimatedMinutes": 45,
+          "completed": false,
+          "source": "import",
+          "externalId": "pw-planner-2026:discrete-mathematics:dpp:1",
+          "plannedDate": "2026-07-29",
+          "syllabus": "GRAPH THEORY",
+          "originTag": "PW Batch 2026 · Discrete Mathematics"
+        },
+        {
+          "id": "pwpl-discrete-mathematics-dpp-2",
+          "subjectId": "gg-cs-dm",
+          "chapterTag": "GRAPH THEORY",
+          "title": "DPP 02 · GRAPH THEORY",
+          "estimatedMinutes": 45,
+          "completed": false,
+          "source": "import",
+          "externalId": "pw-planner-2026:discrete-mathematics:dpp:2",
+          "plannedDate": "2026-08-07",
+          "syllabus": "GRAPH THEORY",
+          "originTag": "PW Batch 2026 · Discrete Mathematics"
+        },
+        {
+          "id": "pwpl-discrete-mathematics-dpp-3",
+          "subjectId": "gg-cs-dm",
+          "chapterTag": "Mathematical Logic",
+          "title": "DPP 03 · Mathematical Logic",
+          "estimatedMinutes": 45,
+          "completed": false,
+          "source": "import",
+          "externalId": "pw-planner-2026:discrete-mathematics:dpp:3",
+          "plannedDate": "2026-08-19",
+          "syllabus": "Mathematical Logic",
+          "originTag": "PW Batch 2026 · Discrete Mathematics"
+        },
+        {
+          "id": "pwpl-discrete-mathematics-dpp-4",
+          "subjectId": "gg-cs-dm",
+          "chapterTag": "Set Theory",
+          "title": "DPP 04 · Set Theory",
+          "estimatedMinutes": 45,
+          "completed": false,
+          "source": "import",
+          "externalId": "pw-planner-2026:discrete-mathematics:dpp:4",
+          "plannedDate": "2026-08-27",
+          "syllabus": "Set Theory",
+          "originTag": "PW Batch 2026 · Discrete Mathematics"
+        },
+        {
+          "id": "pwpl-discrete-mathematics-dpp-5",
+          "subjectId": "gg-cs-dm",
+          "chapterTag": "Set Theory",
+          "title": "DPP 05 · Set Theory",
+          "estimatedMinutes": 45,
+          "completed": false,
+          "source": "import",
+          "externalId": "pw-planner-2026:discrete-mathematics:dpp:5",
+          "plannedDate": "2026-09-08",
+          "syllabus": "Set Theory",
+          "originTag": "PW Batch 2026 · Discrete Mathematics"
+        },
+        {
+          "id": "pwpl-discrete-mathematics-dpp-6",
+          "subjectId": "gg-cs-dm",
+          "chapterTag": "Combinatorics",
+          "title": "DPP 06 · Combinatorics",
+          "estimatedMinutes": 45,
+          "completed": false,
+          "source": "import",
+          "externalId": "pw-planner-2026:discrete-mathematics:dpp:6",
+          "plannedDate": "2026-09-24",
+          "syllabus": "Combinatorics",
+          "originTag": "PW Batch 2026 · Discrete Mathematics"
+        }
+      ],
+      "pyqTarget": 392,
+      "pyqSolved": 0,
+      "pyqLogs": [],
+      "planSections": [
+        {
+          "id": "discrete-mathematics",
+          "label": "Discrete Mathematics",
+          "targetHours": 92,
+          "sourceFile": "Lecture Planner Discrete Mathematics.pdf",
+          "originTag": "PW Batch 2026 · Discrete Mathematics",
+          "chapterIds": [
+            "pwpl-discrete-mathematics-ch-1",
+            "pwpl-discrete-mathematics-ch-2",
+            "pwpl-discrete-mathematics-ch-3",
+            "pwpl-discrete-mathematics-ch-4"
+          ]
+        }
+      ],
+      "plannedTests": [
+        {
           "id": "pwpl-discrete-mathematics-test-1",
-          "subjectId": "gg-cs-em",
+          "subjectId": "gg-cs-dm",
           "title": "Weekly Test 1",
           "kind": "weekly",
           "plannedDate": "2026-08-16",
@@ -1999,7 +2017,7 @@
         },
         {
           "id": "pwpl-discrete-mathematics-test-2",
-          "subjectId": "gg-cs-em",
+          "subjectId": "gg-cs-dm",
           "title": "Weekly Test 2",
           "kind": "weekly",
           "plannedDate": "2026-08-23",
@@ -2013,7 +2031,7 @@
         },
         {
           "id": "pwpl-discrete-mathematics-test-3",
-          "subjectId": "gg-cs-em",
+          "subjectId": "gg-cs-dm",
           "title": "Weekly Test 3",
           "kind": "weekly",
           "plannedDate": "2026-09-13",
@@ -2027,7 +2045,7 @@
         },
         {
           "id": "pwpl-discrete-mathematics-test-4",
-          "subjectId": "gg-cs-em",
+          "subjectId": "gg-cs-dm",
           "title": "Weekly Test 4",
           "kind": "weekly",
           "plannedDate": "2026-09-27",
@@ -2039,15 +2057,17 @@
           "source": "import",
           "externalId": "pw-planner-2026:discrete-mathematics:test:4"
         }
-      ]
+      ],
+      "source": "manual",
+      "targetLectureMinutes": 5520
     },
     {
       "id": "gg-cs-dl",
       "code": "DL",
       "name": "Digital Logic",
       "accent": "olive",
-      "order": 2,
-      "pyqTarget": 131,
+      "order": 3,
+      "pyqTarget": 313,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 5520,
@@ -2743,8 +2763,8 @@
       "code": "COA",
       "name": "Computer Organization and Architecture",
       "accent": "cobalt",
-      "order": 3,
-      "pyqTarget": 145,
+      "order": 4,
+      "pyqTarget": 251,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 3660,
@@ -3526,8 +3546,8 @@
       "code": "PDS",
       "name": "Programming and Data Structures",
       "accent": "red",
-      "order": 4,
-      "pyqTarget": 196,
+      "order": 5,
+      "pyqTarget": 369,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 5160,
@@ -4420,8 +4440,8 @@
       "code": "ALGO",
       "name": "Algorithms",
       "accent": "amber",
-      "order": 5,
-      "pyqTarget": 174,
+      "order": 6,
+      "pyqTarget": 358,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 3540,
@@ -5171,8 +5191,8 @@
       "code": "TOC",
       "name": "Theory of Computation",
       "accent": "olive",
-      "order": 6,
-      "pyqTarget": 153,
+      "order": 7,
+      "pyqTarget": 293,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 5340,
@@ -5780,8 +5800,8 @@
       "code": "CD",
       "name": "Compiler Design",
       "accent": "cobalt",
-      "order": 7,
-      "pyqTarget": 106,
+      "order": 8,
+      "pyqTarget": 241,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 1740,
@@ -6161,8 +6181,8 @@
       "code": "OS",
       "name": "Operating System",
       "accent": "red",
-      "order": 8,
-      "pyqTarget": 157,
+      "order": 9,
+      "pyqTarget": 343,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 2460,
@@ -6742,8 +6762,8 @@
       "code": "DBMS",
       "name": "Databases",
       "accent": "amber",
-      "order": 9,
-      "pyqTarget": 146,
+      "order": 10,
+      "pyqTarget": 301,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 5100,
@@ -7316,8 +7336,8 @@
       "code": "CN",
       "name": "Computer Networks",
       "accent": "olive",
-      "order": 10,
-      "pyqTarget": 165,
+      "order": 11,
+      "pyqTarget": 226,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 7380,
@@ -8475,8 +8495,8 @@
       "code": "AE",
       "name": "Aptitude",
       "accent": "olive",
-      "order": 18,
-      "pyqTarget": 0,
+      "order": 12,
+      "pyqTarget": 1047,
       "pyqSolved": 0,
       "pyqLogs": [],
       "targetLectureMinutes": 5400,

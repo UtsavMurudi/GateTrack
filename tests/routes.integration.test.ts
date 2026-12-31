@@ -995,8 +995,9 @@ describe('HTTP routes & store security/integrity integration', () => {
       schemaVersion: number;
       subjects: Array<{ id: string; code: string; lectureCount: number }>;
     };
-    assert.equal(tpl.subjects.length, 11);
+    assert.equal(tpl.subjects.length, 12);
     assert.ok(tpl.subjects.some((s) => s.code === 'EM' && s.lectureCount > 0));
+    assert.ok(tpl.subjects.some((s) => s.code === 'DM' && s.lectureCount > 0));
 
     // Seed selectively then full seed idempotently
     const seedOne = await req('/api/sync/seed-subjects', {
@@ -1014,7 +1015,7 @@ describe('HTTP routes & store security/integrity integration', () => {
     });
     assert.equal(seedAll.status, 200);
     const seedAllBody = seedAll.json() as { addedSubjects: number; skippedSubjects: number };
-    assert.equal(seedAllBody.addedSubjects, 10);
+    assert.equal(seedAllBody.addedSubjects, 11);
     assert.equal(seedAllBody.skippedSubjects, 1);
 
     // No-op re-seed must skip creating another pre-subject-seed backup

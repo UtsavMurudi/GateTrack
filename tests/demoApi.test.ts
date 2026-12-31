@@ -18,11 +18,11 @@ describe('demoApi (in-browser static demo adapter)', () => {
     );
     assert.equal(loaded.loaded, true);
     assert.equal(loaded.isDemo, true);
-    assert.equal(loaded.subjectCount, 11);
+    assert.equal(loaded.subjectCount, 12);
 
     const boot = await handleDemoRequest<AppBootstrapResponse>('GET', '/bootstrap');
     assert.equal(boot.meta.isDemo, true);
-    assert.equal(boot.subjects.length, 11);
+    assert.equal(boot.subjects.length, 12);
     assert.ok(boot.revisions.length >= 8);
     assert.ok(boot.todayPlan && boot.todayPlan.blocks.length >= 1);
     assert.ok(boot.gateGrindSnapshot);

@@ -121,7 +121,7 @@ Standalone, zero-install GATE prep utilities hosted alongside the web app:
 
 ### Dashboard, Full-Day Timeline & Study Heatmap
 
-Compact single-row hero banner paired with a shared 12:00 AM–12:00 AM **Full-Day Timeline**, grouped sidebar navigation (**Study** & **Insights**), an icon-only top-bar theme dropdown, standardized KPI rings, a yearly **Study Heatmap** (resets Jan 1) with 6 selectable flat hue-shifted palettes (**Ember Glow**, **GitHub Green**, **Nordic Cobalt**, **Abyssal Mint**, **Sunset Orchid**, **Graphite**), built-in stopwatch minutes in tooltips & **Done Today**, plus **Done Today & Next Wins**.
+Compact single-row hero banner paired with a shared 12:00 AM–12:00 AM **Full-Day Timeline**, unified **Study** sidebar navigation, an icon-only top-bar theme dropdown, standardized KPI rings, a yearly **Study Heatmap** (resets Jan 1) with 6 selectable flat hue-shifted palettes (**Ember Glow**, **GitHub Green**, **Nordic Cobalt**, **Abyssal Mint**, **Sunset Orchid**, **Graphite**), built-in stopwatch minutes in tooltips & **Done Today**, plus **Done Today & Next Wins**.
 
 ![Study Heatmap & Done Today](docs/screenshots/dashboard-heatmap.png)
 

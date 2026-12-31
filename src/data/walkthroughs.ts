@@ -70,7 +70,7 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         tab: 'dashboard',
         target: 'rail-nav',
         title: 'Workspace Navigation & Collapse',
-        description: 'Jump between Dashboard, Curriculum & DPPs, Timetable, PYQ Grind, Revision Queue, TickTick Effort, and Settings. Use the collapse icon in the top-left corner for a wider focus bay.',
+        description: 'Jump between Dashboard, Curriculum & DPPs, Timetable, PYQ Grind, Reports & Effort, Revision Queue, and Settings. Use the collapse icon in the top-left corner for a wider focus bay.',
         action: 'Click any item to switch views instantly; your active tab stays saved in the URL hash.',
       },
       {

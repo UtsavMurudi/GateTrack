@@ -18,6 +18,16 @@ import {
   parseYearsParam,
   queryPyqQuestions,
 } from '@shared/services/pyqQuery';
+import {
+  addQuestionsToListBulk,
+  createPyqList,
+  deletePyqList,
+  getQuestionListIdsMap,
+  listPyqLists,
+  PyqListError,
+  renamePyqList,
+  setQuestionInList,
+} from '@shared/services/pyqLists';
 import { isValidDifficulty, isValidQuestionType } from '@shared/services/pyqShared';
 import {
   needsDiscreteMathSplit,
@@ -78,6 +88,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       },
       answerOverrideCount: Object.keys(db.pyqAnswerOverrides ?? {}).length,
       bookmarkCount: (db.pyqBookmarks ?? []).length,
+      customListCount: (db.pyqLists ?? []).length,
       activeTests: tests.filter((t) => t.status === 'in_progress').length,
       completedTests: tests.filter((t) => t.status === 'completed').length,
       seriesCount: (db.pyqSeriesCollections ?? []).length,
@@ -176,6 +187,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       status: query.get('status') || undefined,
       onlyKeyed: query.get('onlyKeyed') === '1' || query.get('onlyKeyed') === 'true',
       bookmarked: query.get('bookmarked') === '1' || query.get('bookmarked') === 'true',
+      listId: query.get('listId') || undefined,
       includeDescriptive: query.get('includeDescriptive') === '1' || query.get('includeDescriptive') === 'true',
       includeQuarantined: query.get('includeQuarantined') === '1' || query.get('includeQuarantined') === 'true',
       search: query.get('search') || undefined,
@@ -200,6 +212,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       subjectId: target.subjectId,
       chapterId: target.chapterId,
       bookmarked: (db.pyqBookmarks ?? []).includes(q.id),
+      listIds: getQuestionListIdsMap(db).get(q.id) ?? [],
       record: db.pyqAttempts?.[q.id] ?? null,
     };
   }
@@ -223,6 +236,91 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
     db.pyqBookmarks = [...set];
     saveDemoDatabase(db);
     return { questionId: qBmMatch.id, bookmarked: set.has(qBmMatch.id) };
+  }
+
+  if (method === 'GET' && pathname === '/pyq/lists') {
+    return { lists: listPyqLists(db) };
+  }
+
+  if (method === 'POST' && pathname === '/pyq/lists') {
+    try {
+      const list = createPyqList(db, b.name);
+      saveDemoDatabase(db);
+      return { list, lists: listPyqLists(db) };
+    } catch (err) {
+      throw new DemoHttpError(
+        err instanceof Error ? err.message : 'Failed creating list.',
+        err instanceof PyqListError ? err.status : 400,
+      );
+    }
+  }
+
+  const listRenameMatch = method === 'PATCH' ? matchPath('/pyq/lists/:id', pathname) : null;
+  if (listRenameMatch) {
+    try {
+      const list = renamePyqList(db, listRenameMatch.id, b.name);
+      if (!list) throw new DemoHttpError('List not found.', 404);
+      saveDemoDatabase(db);
+      return { list, lists: listPyqLists(db) };
+    } catch (err) {
+      if (err instanceof DemoHttpError) throw err;
+      throw new DemoHttpError(
+        err instanceof Error ? err.message : 'Failed renaming list.',
+        err instanceof PyqListError ? err.status : 400,
+      );
+    }
+  }
+
+  const listDelMatch = method === 'DELETE' ? matchPath('/pyq/lists/:id', pathname) : null;
+  if (listDelMatch) {
+    const deleted = deletePyqList(db, listDelMatch.id);
+    if (!deleted) throw new DemoHttpError('List not found.', 404);
+    saveDemoDatabase(db);
+    return { ok: true, lists: listPyqLists(db) };
+  }
+
+  const listBulkMatch = method === 'POST' ? matchPath('/pyq/lists/:id/questions/bulk', pathname) : null;
+  if (listBulkMatch) {
+    try {
+      const out = addQuestionsToListBulk(db, listBulkMatch.id, b.questionIds);
+      if (!out) throw new DemoHttpError('List not found.', 404);
+      saveDemoDatabase(db);
+      return {
+        listId: out.list.id,
+        addedCount: out.addedCount,
+        questionCount: out.list.questionIds.length,
+        lists: listPyqLists(db),
+      };
+    } catch (err) {
+      if (err instanceof DemoHttpError) throw err;
+      throw new DemoHttpError(
+        err instanceof Error ? err.message : 'Failed updating list.',
+        err instanceof PyqListError ? err.status : 400,
+      );
+    }
+  }
+
+  const listQMatch = method === 'POST' ? matchPath('/pyq/lists/:id/questions/:questionId', pathname) : null;
+  if (listQMatch) {
+    try {
+      const member = typeof b.member === 'boolean' ? b.member : undefined;
+      const out = setQuestionInList(db, listQMatch.id, listQMatch.questionId, member);
+      if (!out) throw new DemoHttpError('List not found.', 404);
+      saveDemoDatabase(db);
+      return {
+        listId: out.list.id,
+        questionId: listQMatch.questionId,
+        inList: out.inList,
+        questionCount: out.list.questionIds.length,
+        lists: listPyqLists(db),
+      };
+    } catch (err) {
+      if (err instanceof DemoHttpError) throw err;
+      throw new DemoHttpError(
+        err instanceof Error ? err.message : 'Failed updating list.',
+        err instanceof PyqListError ? err.status : 400,
+      );
+    }
   }
 
   if (method === 'GET' && pathname === '/pyq/answer-overrides') {

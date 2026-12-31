@@ -20,6 +20,7 @@ import {
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from './pyqMapper.js';
+import { getQuestionListIdsMap } from './pyqLists.js';
 import {
   hasNonEmptyResponse as sharedHasNonEmptyResponse,
   seededShuffle,
@@ -266,6 +267,8 @@ export interface HydratedTestItem {
   examYear?: number;
   segments: PyqQuestion['segments'];
   croppedHeightWarning?: boolean;
+  bookmarked?: boolean;
+  listIds?: string[];
   // Post-submission review fields ONLY (strictly stripped during active tests!)
   correct?: boolean | null;
   selfChecked?: boolean;
@@ -300,6 +303,8 @@ export function hydrateTestSession(
   db: AppDatabase,
 ): HydratedTestSession {
   const qMap = new Map((index?.questions ?? []).map((q) => [q.id, q]));
+  const bookmarkSet = new Set(db.pyqBookmarks ?? []);
+  const questionListMap = getQuestionListIdsMap(db);
   const isReview = test.status === 'completed';
   const synonyms = isReview
     ? getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch)
@@ -320,6 +325,8 @@ export function hydrateTestSession(
       examYear: q?.examYear ?? item.examYear,
       segments: q?.segments ?? [],
       ...(q?.croppedHeightWarning ? { croppedHeightWarning: true } : {}),
+      bookmarked: bookmarkSet.has(item.questionId),
+      listIds: questionListMap.get(item.questionId) ?? [],
     };
     if (!isReview) {
       return base;
@@ -419,6 +426,9 @@ export interface CustomMockFilterInput {
   onlyUnattempted?: boolean;
   onlyWrong?: boolean;
   onlyKeyed?: boolean;
+  listId?: string;
+  bookmarkedOnly?: boolean;
+  preserveOrder?: boolean;
   untimed?: boolean;
   seed?: string;
 }
@@ -436,10 +446,19 @@ export function createCustomMockTest(
   const markSet = input.marks?.length ? new Set(input.marks) : null;
   const diffSet = input.difficulties?.length ? new Set(input.difficulties) : null;
   const tagSet = input.tags?.length ? new Set(input.tags.map((t) => t.trim().toLowerCase()).filter(Boolean)) : null;
+  const bookmarkSet = input.bookmarkedOnly ? new Set(db.pyqBookmarks ?? []) : null;
+  let listOrderMap: Map<string, number> | null = null;
+  if (input.listId) {
+    const targetList = (db.pyqLists ?? []).find((l) => l.id === input.listId);
+    if (!targetList) throw new Error('Custom list not found.');
+    listOrderMap = new Map(targetList.questionIds.map((id, i) => [id, i]));
+  }
   const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
   const attempts = db.pyqAttempts ?? {};
 
   const matchesBaseFilters = (q: PyqQuestion): boolean => {
+    if (bookmarkSet && !bookmarkSet.has(q.id)) return false;
+    if (listOrderMap && !listOrderMap.has(q.id)) return false;
     if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
     if (q.isDescriptive && !input.includeDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
@@ -460,21 +479,28 @@ export function createCustomMockTest(
   };
 
   const basePool = index.questions.filter(matchesBaseFilters);
+  if (listOrderMap && input.preserveOrder) {
+    basePool.sort(
+      (a, b) => (listOrderMap.get(a.id) ?? Infinity) - (listOrderMap.get(b.id) ?? Infinity),
+    );
+  }
   const seed = input.seed || randomUUID();
+  const orderItems = (pool: PyqQuestion[], salt = ''): PyqQuestion[] =>
+    listOrderMap && input.preserveOrder ? pool : seededShuffle(pool, salt ? `${seed}:${salt}` : seed);
   let picked: PyqQuestion[];
   if (diffSet) {
     const primary = basePool.filter((q) => diffSet.has(getEffectiveQuestionDifficulty(q, db).difficulty));
     if (input.fillUntaggedOnShortfall && primary.length < count && !diffSet.has('untagged')) {
       const untaggedPad = basePool.filter((q) => getEffectiveQuestionDifficulty(q, db).difficulty === 'untagged');
       picked = [
-        ...seededShuffle(primary, seed),
-        ...seededShuffle(untaggedPad, `${seed}:pad`),
+        ...orderItems(primary),
+        ...orderItems(untaggedPad, 'pad'),
       ].slice(0, count);
     } else {
-      picked = seededShuffle(primary, seed).slice(0, count);
+      picked = orderItems(primary).slice(0, count);
     }
   } else {
-    picked = seededShuffle(basePool, seed).slice(0, count);
+    picked = orderItems(basePool).slice(0, count);
   }
 
   if (picked.length === 0) {

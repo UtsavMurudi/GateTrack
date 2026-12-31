@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { PyqCropSegment, PyqDifficulty, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
+import type { PyqCropSegment, PyqDifficulty, PyqListSummary, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
 import { getAnswerKeyInputHint, inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
-import { ActionButton, PanelFrame, SurfaceCard } from '../ui';
+import { ActionButton, FieldInput, Modal, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas, prefetchPdfSegments } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
-import { ArrowLeft, Bookmark, Check, Edit3, Pause, Play, RotateCcw, Send } from 'lucide-react';
+import { QuestionListsPopover } from './QuestionListsPopover';
+import { ArrowLeft, Bookmark, Check, Edit3, Flag, ListPlus, Pause, Play, Plus, RotateCcw, Send } from 'lucide-react';
 
 interface TestItemView {
   questionId: string;
@@ -20,6 +21,8 @@ interface TestItemView {
   examYear?: number;
   segments: PyqCropSegment[];
   croppedHeightWarning?: boolean;
+  bookmarked?: boolean;
+  listIds?: string[];
   correct?: boolean | null;
   selfChecked?: boolean;
   answerKey?: string;
@@ -92,7 +95,161 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
   const [editingKeyIds, setEditingKeyIds] = useState<Set<string>>(() => new Set());
   const [savePermanent, setSavePermanent] = useState(true);
   const [lastSavedLabel, setLastSavedLabel] = useState('');
+  const [lists, setLists] = useState<PyqListSummary[]>([]);
+  const [bulkSaveOpen, setBulkSaveOpen] = useState(false);
+  const [bulkListName, setBulkListName] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState('');
   const latestStateRef = useRef<{ test: TestView | null; elapsed: number }>({ test: null, elapsed: 0 });
+
+  const loadLists = useCallback(async () => {
+    try {
+      const res = await api.get<{ lists: PyqListSummary[] }>('/pyq/lists');
+      setLists(res.lists ?? []);
+    } catch {
+      // ignore if unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLists();
+  }, [loadLists]);
+
+  const toggleItemBookmark = async (questionId: string) => {
+    try {
+      const res = await api.post<{ bookmarked: boolean }>(
+        `/pyq/questions/${encodeURIComponent(questionId)}/bookmark`,
+        {},
+      );
+      setTest((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.questionId === questionId ? { ...it, bookmarked: res.bookmarked } : it,
+              ),
+            }
+          : prev,
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Bookmark update failed.', 'red');
+    }
+  };
+
+  const toggleItemInList = async (questionId: string, listId: string) => {
+    try {
+      const res = await api.post<{ inList: boolean; lists: PyqListSummary[] }>(
+        `/pyq/lists/${encodeURIComponent(listId)}/questions/${encodeURIComponent(questionId)}`,
+        {},
+      );
+      setLists(res.lists);
+      setTest((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) => {
+                if (it.questionId !== questionId) return it;
+                const cur = it.listIds ?? [];
+                const next = res.inList
+                  ? [...new Set([...cur, listId])]
+                  : cur.filter((x) => x !== listId);
+                return { ...it, listIds: next };
+              }),
+            }
+          : prev,
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed updating list.', 'red');
+    }
+  };
+
+  const handleCreateListWithQuestion = async (questionId: string, name: string): Promise<boolean> => {
+    const created = await api.post<{ list: { id: string; name: string }; lists: PyqListSummary[] }>(
+      '/pyq/lists',
+      { name },
+    );
+    const added = await api.post<{ lists: PyqListSummary[] }>(
+      `/pyq/lists/${encodeURIComponent(created.list.id)}/questions/${encodeURIComponent(questionId)}`,
+      { member: true },
+    );
+    setLists(added.lists);
+    setTest((prev) =>
+      prev
+        ? {
+            ...prev,
+            items: prev.items.map((it) =>
+              it.questionId === questionId
+                ? { ...it, listIds: [...new Set([...(it.listIds ?? []), created.list.id])] }
+                : it,
+            ),
+          }
+        : prev,
+    );
+    onNotify(`Saved to new list "${created.list.name}".`, 'olive');
+    return true;
+  };
+
+  const saveWrongToList = async (listId: string, listName: string) => {
+    if (!test) return;
+    const wrongIds = test.items.filter((it) => it.correct === false).map((it) => it.questionId);
+    if (wrongIds.length === 0) return;
+    setBulkBusy(true);
+    setBulkError('');
+    try {
+      const res = await api.post<{ addedCount: number; lists: PyqListSummary[] }>(
+        `/pyq/lists/${encodeURIComponent(listId)}/questions/bulk`,
+        { questionIds: wrongIds },
+      );
+      setLists(res.lists);
+      const wrongSet = new Set(wrongIds);
+      setTest((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                wrongSet.has(it.questionId)
+                  ? { ...it, listIds: [...new Set([...(it.listIds ?? []), listId])] }
+                  : it,
+              ),
+            }
+          : prev,
+      );
+      setBulkSaveOpen(false);
+      setBulkListName('');
+      onNotify(
+        res.addedCount > 0
+          ? `Added ${res.addedCount} wrong question${res.addedCount === 1 ? '' : 's'} to "${listName}".`
+          : `All wrong questions are already in "${listName}".`,
+        'olive',
+      );
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : 'Failed saving wrong questions.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleCreateAndSaveWrong = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = bulkListName.trim();
+    if (!trimmed) {
+      setBulkError('Enter a list name.');
+      return;
+    }
+    setBulkBusy(true);
+    setBulkError('');
+    try {
+      const created = await api.post<{ list: { id: string; name: string }; lists: PyqListSummary[] }>(
+        '/pyq/lists',
+        { name: trimmed },
+      );
+      setLists(created.lists);
+      await saveWrongToList(created.list.id, created.list.name);
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : 'Failed creating list.');
+      setBulkBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -313,9 +470,24 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
               </ActionButton>
             )}
             {isReview && (
-              <ActionButton size="sm" variant="primary" onClick={() => void handleRetakeWrong()}>
-                <RotateCcw size={12} /> Retake Wrong / Skipped
-              </ActionButton>
+              <>
+                {test.items.some((it) => it.correct === false) && (
+                  <ActionButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setBulkError('');
+                      setBulkListName('');
+                      setBulkSaveOpen(true);
+                    }}
+                  >
+                    <ListPlus size={12} aria-hidden="true" /> Save Wrong to List
+                  </ActionButton>
+                )}
+                <ActionButton size="sm" variant="primary" onClick={() => void handleRetakeWrong()}>
+                  <RotateCcw size={12} /> Retake Wrong / Skipped
+                </ActionButton>
+              </>
             )}
             <ActionButton size="sm" variant="ghost" onClick={() => { void flushAutosave(); onExit(); }}>
               <ArrowLeft size={12} /> Back
@@ -395,14 +567,32 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                   <ActionButton
                     size="sm"
                     variant="ghost"
-                    title="Flag this question to revisit before submitting"
+                    title="Temporary flag to revisit this question before submitting (does not save to permanent Bookmarks)"
                     aria-pressed={Boolean(current.markedForReview)}
                     onClick={() => updateCurrent({ markedForReview: !current.markedForReview })}
                   >
-                    <Bookmark size={12} fill={current.markedForReview ? 'currentColor' : 'none'} />
+                    <Flag size={12} fill={current.markedForReview ? 'currentColor' : 'none'} />
                     Mark
                   </ActionButton>
                 )}
+                <ActionButton
+                  size="sm"
+                  variant="ghost"
+                  aria-label={current.bookmarked ? 'Remove bookmark' : 'Bookmark question'}
+                  title={current.bookmarked ? 'Remove from permanent Bookmarks' : 'Save to permanent Bookmarks'}
+                  onClick={() => void toggleItemBookmark(current.questionId)}
+                >
+                  <Bookmark size={13} fill={current.bookmarked ? 'currentColor' : 'none'} />
+                </ActionButton>
+                <QuestionListsPopover
+                  questionId={current.questionId}
+                  bookmarked={Boolean(current.bookmarked)}
+                  listIds={current.listIds ?? []}
+                  lists={lists}
+                  onToggleBookmark={() => toggleItemBookmark(current.questionId)}
+                  onToggleList={(listId) => toggleItemInList(current.questionId, listId)}
+                  onCreateListWithQuestion={(name) => handleCreateListWithQuestion(current.questionId, name)}
+                />
               </div>
             }
           >
@@ -661,6 +851,78 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
           </div>
         </SurfaceCard>
       </div>
+
+      <Modal
+        open={bulkSaveOpen}
+        onClose={bulkBusy ? () => {} : () => setBulkSaveOpen(false)}
+        code="REVIEW // BULK SAVE"
+        title={`Save ${test.items.filter((it) => it.correct === false).length} wrong question(s) to list`}
+        width="sm"
+        footer={
+          <div className="flex-row" style={{ justifyContent: 'flex-end', width: '100%' }}>
+            <ActionButton size="sm" variant="ghost" onClick={() => setBulkSaveOpen(false)} disabled={bulkBusy}>
+              Cancel
+            </ActionButton>
+          </div>
+        }
+      >
+        <div className="flex-col gap-3">
+          {lists.length > 0 && (
+            <div className="flex-col gap-1" style={{ maxHeight: '220px', overflowY: 'auto' }}>
+              {lists.map((list) => (
+                <button
+                  key={list.id}
+                  type="button"
+                  disabled={bulkBusy}
+                  className="flex-between gap-2"
+                  onClick={() => void saveWrongToList(list.id, list.name)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-canvas)',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                    fontSize: '12.5px',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span>{list.name}</span>
+                  <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
+                    {list.questionCount}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={(e) => void handleCreateAndSaveWrong(e)} className="flex-col gap-1">
+            <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+              <div className="flex-1">
+                <FieldInput
+                  placeholder="Or create new list…"
+                  aria-label="New list name for wrong questions"
+                  maxLength={60}
+                  value={bulkListName}
+                  onChange={(e) => {
+                    setBulkListName(e.target.value);
+                    if (bulkError) setBulkError('');
+                  }}
+                />
+              </div>
+              <ActionButton type="submit" size="sm" variant="primary" disabled={bulkBusy || !bulkListName.trim()}>
+                <Plus size={12} aria-hidden="true" /> Save
+              </ActionButton>
+            </div>
+            {bulkError && (
+              <span className="text-red" style={{ fontSize: '11.5px' }}>
+                {bulkError}
+              </span>
+            )}
+          </form>
+        </div>
+      </Modal>
     </div>
   );
 };

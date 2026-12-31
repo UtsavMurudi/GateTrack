@@ -308,7 +308,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             {
               key: 'bank',
               title: 'Question Bank',
-              sub: 'Browse · Filter · Tags · Bookmarks',
+              sub: 'Browse · Filter · Bookmarks · Lists',
               Icon: Library,
             },
           ] as const).map(({ key, title, sub, Icon }) => {
@@ -357,6 +357,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
           initialSubjectId={deepLink?.subjectId}
           initialChapterId={deepLink?.chapterId}
           initialSearch={deepLink?.search}
+          onLaunchTest={launchTest}
           onRefresh={onRefresh}
           onNotify={onNotify}
         />

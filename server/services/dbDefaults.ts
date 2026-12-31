@@ -68,6 +68,7 @@ export function createEmptyDatabase(
     pyqAnswerOverrides: {},
     pyqDifficultyOverrides: {},
     pyqBookmarks: [],
+    pyqLists: [],
     pyqTopicMappings: {},
     pyqTests: [],
     pyqSeriesCollections: [],

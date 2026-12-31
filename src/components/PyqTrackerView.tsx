@@ -22,14 +22,13 @@ import {
   PanelFrame,
   StatusDot,
   ActionButton,
-  OverflowMenu,
   ProgressRing,
 } from './ui';
 import { QuestionBankPanel } from './pyq/QuestionBankPanel';
 import { TestsHubPanel } from './pyq/TestsHubPanel';
 import { PyqTestPlayer } from './pyq/PyqTestPlayer';
 import { DailyChallengePanel } from './pyq/DailyChallengePanel';
-import { Check, ClipboardCheck, ExternalLink, Library, Plus, RefreshCw, Target, Upload } from 'lucide-react';
+import { Check, ClipboardCheck, ExternalLink, Library, Plus, RefreshCw, Target } from 'lucide-react';
 
 function formatLocalIndexTime(iso?: string): string {
   return formatLocalDateTime(iso, 'Not indexed yet');
@@ -428,21 +427,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                 : `Sync Targets to Index (${mismatchedSubjects.length})`}
             </ActionButton>
           )}
-          <OverflowMenu
-            label="Import options"
-            items={[
-              {
-                label: 'Paste Text / CSV',
-                icon: <Upload size={12} />,
-                onSelect: () => onOpenSyncModal('paste'),
-              },
-              {
-                label: 'Import JSON',
-                icon: <Upload size={12} />,
-                onSelect: () => onOpenSyncModal('json'),
-              },
-            ]}
-          />
         </div>
       </div>
 

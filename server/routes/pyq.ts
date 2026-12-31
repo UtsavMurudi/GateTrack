@@ -37,6 +37,7 @@ import {
   buildTestSummaries,
   listAnswerOverrides,
   listEnrichedTopics,
+  parseYearsParam,
   queryPyqQuestions,
 } from '../services/pyqQuery.js';
 import { isValidDifficulty, isValidQuestionType } from '../services/pyqShared.js';
@@ -290,6 +291,7 @@ pyqRouter.get('/questions', (req, res) => {
     type: typeof req.query.type === 'string' ? req.query.type : undefined,
     exam: typeof req.query.exam === 'string' ? req.query.exam : undefined,
     year: req.query.year ? Number(req.query.year) : undefined,
+    years: parseYearsParam(typeof req.query.years === 'string' ? req.query.years : undefined),
     status: typeof req.query.status === 'string' ? req.query.status : undefined,
     onlyKeyed: req.query.onlyKeyed === '1' || req.query.onlyKeyed === 'true',
     bookmarked: req.query.bookmarked === '1' || req.query.bookmarked === 'true',

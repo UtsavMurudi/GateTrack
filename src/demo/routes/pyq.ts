@@ -15,6 +15,7 @@ import {
   buildTestSummaries,
   listAnswerOverrides,
   listEnrichedTopics,
+  parseYearsParam,
   queryPyqQuestions,
 } from '@shared/services/pyqQuery';
 import { isValidDifficulty, isValidQuestionType } from '@shared/services/pyqShared';
@@ -169,6 +170,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       type: query.get('type') || undefined,
       exam: query.get('exam') || undefined,
       year: query.get('year') ? Number(query.get('year')) : undefined,
+      years: parseYearsParam(query.get('years')),
       status: query.get('status') || undefined,
       onlyKeyed: query.get('onlyKeyed') === '1' || query.get('onlyKeyed') === 'true',
       bookmarked: query.get('bookmarked') === '1' || query.get('bookmarked') === 'true',

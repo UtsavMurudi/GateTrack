@@ -75,7 +75,11 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
       status={isDone ? 'olive' : 'cobalt'}
       headerRight={
         <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-          <span className="badge badge-amber tabular-nums" style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+          <span
+            className="badge badge-amber tabular-nums"
+            title="Consecutive days you completed the Daily 15-MCQ Challenge"
+            style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}
+          >
             <Flame size={11} /> Streak: {streak}d
           </span>
           <span className="badge badge-neutral tabular-nums">
@@ -85,19 +89,19 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
       }
     >
       <div className="grid-3" style={{ gap: '10px' }}>
-        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
+        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }} title="5 questions pulled from General Aptitude">
           <span className="section-label-muted" style={{ fontSize: '11px' }}>GENERAL APTITUDE</span>
           <span className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.gaCount}
           </span>
         </PanelFrame>
-        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
+        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }} title="6 questions from chapters you are currently studying">
           <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETING NOW</span>
           <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.completingNowCount}
           </span>
         </PanelFrame>
-        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
+        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }} title="4 questions from chapters you have already completed">
           <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETED</span>
           <span className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.completedCount}
@@ -121,7 +125,13 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
         </div>
         <div className="flex-row gap-2">
           {!isDone && (
-            <ActionButton size="sm" variant="ghost" disabled={busy} onClick={() => void handleRegenerate()}>
+            <ActionButton
+              size="sm"
+              variant="ghost"
+              title="Generate a fresh set of 15 keyed MCQs for today"
+              disabled={busy}
+              onClick={() => void handleRegenerate()}
+            >
               <RefreshCw size={12} /> Shuffle
             </ActionButton>
           )}

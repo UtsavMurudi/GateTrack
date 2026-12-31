@@ -392,6 +392,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
             <ActionButton
               size="sm"
               variant="primary"
+              title="Update saved per-subject PYQ targets to match the indexed PDF question counts"
               disabled={syncingTargets}
               onClick={() => void handleSyncTargetsToIndex()}
             >
@@ -552,6 +553,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               <button
                 type="button"
                 className="declutter-chip"
+                title="Show or hide horizontal completion bars on each card"
                 aria-pressed={showProgress}
                 onClick={toggleShowProgress}
               >
@@ -561,6 +563,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               <button
                 type="button"
                 className="declutter-chip"
+                title="Hide subjects that have already reached their target"
                 aria-pressed={incompleteOnly}
                 onClick={toggleIncompleteOnly}
               >
@@ -594,17 +597,26 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                     headerRight={
                       <div className="flex-row gap-1 flex-wrap" style={{ justifyContent: 'flex-end' }}>
                         {accuracyPct !== null && accuracyPct !== undefined && (
-                          <span className="badge badge-olive tabular-nums">
+                          <span
+                            className="badge badge-olive tabular-nums"
+                            title="Accuracy across graded PYQ attempts"
+                          >
                             ACC {Math.round(accuracyPct)}%
                           </span>
                         )}
                         {idxStat && (
-                          <span className="badge badge-neutral tabular-nums">
+                          <span
+                            className="badge badge-neutral tabular-nums"
+                            title="Questions in this subject that have an extracted or verified answer key"
+                          >
                             {idxStat.keyed} keyed
                           </span>
                         )}
                         {subject.syllabusCheckpoints && (
-                          <span className="badge badge-cobalt tabular-nums">
+                          <span
+                            className="badge badge-cobalt tabular-nums"
+                            title="Imported syllabus checkpoints completed"
+                          >
                             CP {subject.syllabusCheckpoints.done}/{subject.syllabusCheckpoints.total}
                           </span>
                         )}
@@ -651,6 +663,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                               size="sm"
                               variant="ghost"
                               className="hit-expand"
+                              title="Open Question Bank filtered to this subject"
                               onClick={() => onDeepLinkChange?.({ subTab: 'bank', subjectId: subject.id })}
                             >
                               <Library size={11} />

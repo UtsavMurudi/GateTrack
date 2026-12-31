@@ -227,7 +227,11 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
             {segments.length > 1 ? `–${segments[segments.length - 1].page}` : ''}
           </span>
           {croppedHeightWarning && (
-            <span className="badge badge-amber" style={{ fontSize: '11px' }}>
+            <span
+              className="badge badge-amber"
+              style={{ fontSize: '11px' }}
+              title="Detected question height looked unusual, so the crop was safely clamped — open Full Page to verify"
+            >
               Crop clamped — check Full Page
             </span>
           )}
@@ -236,6 +240,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
+            title="Open the previous PDF page in Full Page view"
             onClick={() => {
               setPageOffset(-1);
               setFullPageOpen(true);
@@ -246,6 +251,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
+            title="Open the next PDF page in Full Page view"
             onClick={() => {
               setPageOffset(1);
               setFullPageOpen(true);
@@ -256,6 +262,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
+            title="View the entire uncropped PDF page"
             onClick={() => {
               setPageOffset(0);
               setFullPageOpen(true);

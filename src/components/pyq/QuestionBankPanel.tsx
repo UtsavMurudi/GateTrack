@@ -12,6 +12,7 @@ import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
 import { TopicMappingModal } from './TopicMappingModal';
+import { YearMultiSelect } from './YearMultiSelect';
 import { Bookmark, Check, Edit3, Layers, Search } from 'lucide-react';
 
 interface BankItem extends PyqQuestion {
@@ -51,7 +52,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [qType, setQType] = useState('');
   const [status, setStatus] = useState('');
   const [exam, setExam] = useState('');
-  const [year, setYear] = useState('');
+  const [selectedYears, setSelectedYears] = useState<number[]>([]);
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [tagFilter, setTagFilter] = useState('');
   const [includeDescriptive, setIncludeDescriptive] = useState(false);
@@ -73,7 +74,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
 
   useEffect(() => {
     setRevealedIds(new Set());
-  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page]);
+  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page]);
 
   useEffect(() => {
     if (initialSubjectId !== undefined) setSubjectId(initialSubjectId);
@@ -91,7 +92,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       if (qType) params.set('type', qType);
       if (status) params.set('status', status);
       if (exam) params.set('exam', exam);
-      if (year) params.set('year', year);
+      if (selectedYears.length > 0) params.set('years', selectedYears.join(','));
       if (difficultyFilter) params.set('difficulty', difficultyFilter);
       if (tagFilter) params.set('tag', tagFilter);
       if (includeDescriptive) params.set('includeDescriptive', '1');
@@ -109,7 +110,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
+  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
 
   useEffect(() => {
     void loadQuestions();
@@ -219,7 +220,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         title={`Browse PYQs (${total})`}
         status="cobalt"
         headerRight={
-          <ActionButton size="sm" variant="ghost" onClick={() => setMappingOpen(true)}>
+          <ActionButton
+            size="sm"
+            variant="ghost"
+            title="Map PDF outline topics to your curriculum subjects and chapters"
+            onClick={() => setMappingOpen(true)}
+          >
             <Layers size={12} /> Topic Mapping
           </ActionButton>
         }
@@ -290,23 +296,15 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
               }}
             />
           </div>
-          <select
-            className="field-select"
-            aria-label="Filter by year"
-            style={{ width: '115px' }}
-            value={year}
-            onChange={(e) => {
-              setYear(e.target.value);
+          <YearMultiSelect
+            availableYears={tagMeta?.years ?? []}
+            selectedYears={selectedYears}
+            ariaLabel="Filter by years"
+            onChange={(next) => {
+              setSelectedYears(next);
               setPage(1);
             }}
-          >
-            <option value="">All years</option>
-            {(tagMeta?.years ?? []).map((yr) => (
-              <option key={yr} value={String(yr)}>
-                {yr}
-              </option>
-            ))}
-          </select>
+          />
           <select
             className="field-select"
             aria-label="Filter by question type"
@@ -342,6 +340,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           <button
             type="button"
             className="declutter-chip"
+            title="Hide unkeyed questions that lack an extracted or verified answer key"
             aria-pressed={onlyKeyed}
             onClick={() => {
               setOnlyKeyed((v) => !v);
@@ -364,6 +363,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           <button
             type="button"
             className="declutter-chip"
+            title="Include older subjective/essay GATE questions (1987–2002) alongside objective PYQs"
             aria-pressed={includeDescriptive}
             onClick={() => {
               setIncludeDescriptive((v) => !v);
@@ -387,6 +387,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 key={lvl || 'all'}
                 type="button"
                 className="declutter-chip tabular-nums"
+                title={lvl === 'untagged' ? 'Questions with no difficulty tag in the PDF' : undefined}
                 aria-pressed={difficultyFilter === lvl}
                 onClick={() => {
                   setDifficultyFilter(lvl);
@@ -449,7 +450,14 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 }
                 headerRight={
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                    {item.isDescriptive && <span className="badge badge-amber">DESCRIPTIVE</span>}
+                    {item.isDescriptive && (
+                      <span
+                        className="badge badge-amber"
+                        title="Subjective/essay question from an older GATE paper (no MCQ/MSQ/NAT key)"
+                      >
+                        DESCRIPTIVE
+                      </span>
+                    )}
                     {item.difficulty && item.difficulty !== 'untagged' && (
                       <span
                         className={`badge ${
@@ -463,7 +471,16 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                         {item.difficulty.toUpperCase()}
                       </span>
                     )}
-                    <span className="badge badge-neutral">{item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}</span>
+                    <span
+                      className="badge badge-neutral"
+                      title={
+                        item.questionType === 'UNKNOWN'
+                          ? 'No answer key in PDF — grade yourself or add a verified key'
+                          : undefined
+                      }
+                    >
+                      {item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}
+                    </span>
                     <span className="badge badge-cobalt tabular-nums">{item.marks}M</span>
                     <ActionButton
                       size="sm"
@@ -531,7 +548,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                         </button>
                       ))
                     )}
-                    <ActionButton size="sm" variant="primary" onClick={() => void checkAnswer(item)}>
+                    <ActionButton
+                      size="sm"
+                      variant="primary"
+                      title="Grade your selection (clears afterward so revisits stay spoiler-free)"
+                      onClick={() => void checkAnswer(item)}
+                    >
                       Check
                     </ActionButton>
                     {solved && revealed ? (
@@ -547,7 +569,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                             : 'Self-Check saved'}
                       </span>
                     ) : solved ? (
-                      <span className="badge badge-neutral">Attempted</span>
+                      <span
+                        className="badge badge-neutral"
+                        title="Attempted previously — answer key stays hidden until you check again"
+                      >
+                        Attempted
+                      </span>
                     ) : null}
                   </div>
                   <QuestionLinksBar links={revealed ? item.links : item.links.filter((l) => l.kind !== 'answer')} />
@@ -650,6 +677,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     <ActionButton
                       size="sm"
                       variant="ghost"
+                      title="Override the extracted answer key, question type, or marks (regrades history)"
                       onClick={() => {
                         setOverrideDrafts((prev) => ({ ...prev, [item.id]: item.answerKey ?? '' }));
                         setOverrideTypes((prev) => ({

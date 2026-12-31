@@ -6,7 +6,7 @@ import type {
   PyqQuestionType,
   Subject,
 } from '@shared/types';
-import { inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
+import { getAnswerKeyInputHint, inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { ActionButton, FieldInput, InfoTip, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas } from './PdfQuestionCanvas';
@@ -647,77 +647,76 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                   </div>
                 )}
 
-                {!item.hasKey || editingKeyIds.has(item.id) ? (
-                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
-                    <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-                      {item.hasKey ? 'Edit verified key:' : 'Unkeyed PDF item — save verified key:'}
-                    </span>
-                    <input
-                      className="field-input"
-                      style={{ width: '125px', padding: '4px 8px', fontSize: '11.5px' }}
-                      placeholder="e.g. B or A;C or 4.2"
-                      value={overrideDrafts[item.id] ?? (item.hasKey ? (item.answerKey ?? '') : '')}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setOverrideDrafts((prev) => ({ ...prev, [item.id]: val }));
-                        if (item.questionType === 'UNKNOWN' && val.trim()) {
-                          setOverrideTypes((prev) => ({
-                            ...prev,
-                            [item.id]: inferQuestionTypeFromAnswerKey(val, 'MCQ'),
-                          }));
-                        }
-                      }}
-                    />
-                    <select
-                      className="field-select"
-                      aria-label="Key override question type"
-                      style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
-                      value={
-                        overrideTypes[item.id] ??
-                        (item.questionType === 'UNKNOWN'
-                          ? inferQuestionTypeFromAnswerKey(overrideDrafts[item.id] ?? '', 'MCQ')
-                          : item.questionType)
-                      }
-                      onChange={(e) =>
-                        setOverrideTypes((prev) => ({ ...prev, [item.id]: e.target.value as PyqQuestionType }))
-                      }
-                    >
-                      <option value="MCQ">MCQ</option>
-                      <option value="MSQ">MSQ</option>
-                      <option value="NAT">NAT</option>
-                    </select>
-                    <select
-                      className="field-select"
-                      aria-label="Key override marks"
-                      style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
-                      value={String(overrideMarks[item.id] ?? item.marks)}
-                      onChange={(e) =>
-                        setOverrideMarks((prev) => ({ ...prev, [item.id]: Number(e.target.value) === 2 ? 2 : 1 }))
-                      }
-                    >
-                      <option value="1">1M</option>
-                      <option value="2">2M</option>
-                    </select>
-                    <ActionButton size="sm" variant="primary" onClick={() => void saveKeyOverride(item)}>
-                      Save Key
-                    </ActionButton>
-                    {item.hasKey && (
-                      <ActionButton
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setEditingKeyIds((prev) => {
-                            const next = new Set(prev);
-                            next.delete(item.id);
-                            return next;
-                          })
+                {!item.hasKey || editingKeyIds.has(item.id) ? (() => {
+                  const selectedOverrideType =
+                    overrideTypes[item.id] ??
+                    (item.questionType === 'UNKNOWN'
+                      ? inferQuestionTypeFromAnswerKey(overrideDrafts[item.id] ?? '', 'MCQ')
+                      : item.questionType);
+                  const keyHint = getAnswerKeyInputHint(selectedOverrideType);
+                  return (
+                    <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+                      <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                        {item.hasKey ? 'Edit verified key:' : 'Unkeyed PDF item — save verified key:'}
+                      </span>
+                      <input
+                        className="field-input"
+                        style={{ width: '135px', padding: '4px 8px', fontSize: '11.5px' }}
+                        placeholder={keyHint.placeholder}
+                        aria-label={keyHint.ariaLabel}
+                        spellCheck={false}
+                        value={overrideDrafts[item.id] ?? (item.hasKey ? (item.answerKey ?? '') : '')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setOverrideDrafts((prev) => ({ ...prev, [item.id]: val }));
+                        }}
+                      />
+                      <select
+                        className="field-select"
+                        aria-label="Key override question type"
+                        style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
+                        value={selectedOverrideType}
+                        onChange={(e) =>
+                          setOverrideTypes((prev) => ({ ...prev, [item.id]: e.target.value as PyqQuestionType }))
                         }
                       >
-                        Cancel
+                        <option value="MCQ">MCQ</option>
+                        <option value="MSQ">MSQ</option>
+                        <option value="NAT">NAT</option>
+                      </select>
+                      <select
+                        className="field-select"
+                        aria-label="Key override marks"
+                        style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
+                        value={String(overrideMarks[item.id] ?? item.marks)}
+                        onChange={(e) =>
+                          setOverrideMarks((prev) => ({ ...prev, [item.id]: Number(e.target.value) === 2 ? 2 : 1 }))
+                        }
+                      >
+                        <option value="1">1M</option>
+                        <option value="2">2M</option>
+                      </select>
+                      <ActionButton size="sm" variant="primary" onClick={() => void saveKeyOverride(item)}>
+                        Save Key
                       </ActionButton>
-                    )}
-                  </div>
-                ) : (
+                      {item.hasKey && (
+                        <ActionButton
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setEditingKeyIds((prev) => {
+                              const next = new Set(prev);
+                              next.delete(item.id);
+                              return next;
+                            })
+                          }
+                        >
+                          Cancel
+                        </ActionButton>
+                      )}
+                    </div>
+                  );
+                })() : (
                   <div className="flex-row gap-1" style={{ justifyContent: 'flex-end', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
                     <ActionButton
                       size="sm"

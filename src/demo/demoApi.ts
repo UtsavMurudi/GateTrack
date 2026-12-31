@@ -2,6 +2,7 @@ import type { AppBootstrapResponse } from '@shared/types';
 import { computeOverallMastery } from '@shared/services/mastery';
 import { computeCountdown, computeGoalSummary, ensureTimetableInitialized } from '@shared/services/scheduler';
 import { buildYearActivityHeatmap, buildDoneList, computeNextNearestWins } from '@shared/services/activity';
+import { buildPyqOverview } from '@shared/services/pyqMapper';
 import { sortRevisionsByUrgency } from '@shared/services/spacedRepetition';
 import { normalizeOffset } from '@shared/services/dateUtils';
 import { buildDemoTickTickFocusResponse, getDemoDatabase, getDemoTodayLocal, saveDemoDatabase } from './demoStore';
@@ -11,6 +12,8 @@ import { handleTimetableRoute } from './routes/timetable';
 import { handleRevisionRoute } from './routes/revision';
 import { handleHighlightsAndTickTickRoute } from './routes/highlightsAndTicktick';
 import { handleSyncAndSettingsRoute } from './routes/syncAndSettings';
+import { handlePyqRoute } from './routes/pyq';
+import { getDemoPyqIndex } from './samplePyqBank';
 
 function splitPathAndQuery(rawPath: string): { pathname: string; query: URLSearchParams } {
   const withoutOrigin = rawPath.replace(/^https?:\/\/[^/]+/i, '');
@@ -50,6 +53,7 @@ function buildBootstrapPayload(): AppBootstrapResponse {
     futurePlans,
     goalSummary,
     gateGrindSnapshot: db.gateGrindSnapshot,
+    pyqOverview: buildPyqOverview(getDemoPyqIndex(), db, today),
     activityHeatmap,
     doneListToday,
     nextNearestWins,
@@ -87,6 +91,7 @@ function buildBootstrapPayload(): AppBootstrapResponse {
 }
 
 const DOMAIN_HANDLERS: Array<(ctx: DemoRouteContext) => unknown> = [
+  handlePyqRoute,
   handleHighlightsAndTickTickRoute,
   handleSyncAndSettingsRoute,
   handleRevisionRoute,

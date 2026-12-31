@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type {
   AppDatabase,
   DailyChallengeRecord,
@@ -52,7 +52,7 @@ export function getOrGenerateDailyChallenge(
     return existing;
   }
 
-  const seed = opts?.forceRegenerate ? `${date}:${crypto.randomUUID().slice(0, 6)}` : `daily:${date}`;
+  const seed = opts?.forceRegenerate ? `${date}:${randomUUID().slice(0, 6)}` : `daily:${date}`;
   const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
   const subjectById = new Map(db.subjects.map((s) => [s.id, s]));
 
@@ -172,7 +172,7 @@ export function startDailyChallengeTest(
 
   const nowIso = new Date().toISOString();
   const session: PyqTestSession = {
-    id: `test-daily-${date}-${crypto.randomUUID().slice(0, 6)}`,
+    id: `test-daily-${date}-${randomUUID().slice(0, 6)}`,
     title: `Daily 15 MCQ · ${date}`,
     mode: 'daily_15',
     status: 'in_progress',

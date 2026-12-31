@@ -22,6 +22,7 @@ const BLOCK_KIND_LABELS: Record<string, string> = {
   dpp: 'DPP',
   pyq: 'PYQ',
   revision: 'Revision',
+  test: 'Mock / Test',
 };
 
 function inlineDeltaText(current: number, previous: number, deltaPct: number | null): string {

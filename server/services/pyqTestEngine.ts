@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type {
   AppDatabase,
   PyqAttemptEntry,
@@ -168,7 +168,7 @@ function appendPyqLogDelta(
   const subj = db.subjects.find((s) => s.id === opts.subjectId);
   if (!subj) return;
   subj.pyqLogs.push({
-    id: `pyqlog-${crypto.randomUUID().slice(0, 8)}`,
+    id: `pyqlog-${randomUUID().slice(0, 8)}`,
     subjectId: opts.subjectId,
     ...(opts.chapterId ? { chapterId: opts.chapterId } : {}),
     date: opts.date,
@@ -208,7 +208,7 @@ export function recordSingleQuestionAttempt(
   const existing = db.pyqAttempts[questionId] ?? makeRecord(questionId, target.subjectId, target.chapterId);
   const wasSolved = existing.solved;
   const entry: PyqAttemptEntry = {
-    id: `att-${crypto.randomUUID().slice(0, 8)}`,
+    id: `att-${randomUUID().slice(0, 8)}`,
     at: nowIso,
     mode: input.mode ?? 'bank',
     response: input.response,
@@ -370,7 +370,7 @@ export function createRegularMockTest(
   const nowIso = new Date().toISOString();
   const { items, totalMarks } = buildTestItems(qs, db);
   const session: PyqTestSession = {
-    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    id: `test-${randomUUID().slice(0, 8)}`,
     title: paper.title,
     mode: 'regular_mock',
     status: 'in_progress',
@@ -458,13 +458,13 @@ export function createCustomMockTest(
     throw new Error('No indexed questions match those filters.');
   }
 
-  const picked = seededShuffle(pool, input.seed || crypto.randomUUID()).slice(0, count);
+  const picked = seededShuffle(pool, input.seed || randomUUID()).slice(0, count);
   const { items, totalMarks } = buildTestItems(picked, db);
   const durationMinutes = Math.max(10, Math.round(totalMarks * 1.8));
   const nowIso = new Date().toISOString();
 
   const session: PyqTestSession = {
-    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    id: `test-${randomUUID().slice(0, 8)}`,
     title: input.title?.trim() || `Custom Mock · ${picked.length} Qs`,
     mode: 'custom_mock',
     status: 'in_progress',
@@ -543,9 +543,9 @@ export function createSeriesCollection(
     throw new Error('No questions found for the selected subjects.');
   }
 
-  const slots = buildSeriesPaperSlots(pool, questionsPerPaper, paperCount, crypto.randomUUID());
+  const slots = buildSeriesPaperSlots(pool, questionsPerPaper, paperCount, randomUUID());
   const series: PyqSeriesCollection = {
-    id: `series-${crypto.randomUUID().slice(0, 8)}`,
+    id: `series-${randomUUID().slice(0, 8)}`,
     name: input.name.trim() || 'Subject Test Series',
     subjectIds: [...subjectSet],
     ...(chapterSet ? { chapterIds: [...chapterSet] } : {}),
@@ -584,7 +584,7 @@ export function startSeriesPaper(
   const nowIso = new Date().toISOString();
 
   const session: PyqTestSession = {
-    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    id: `test-${randomUUID().slice(0, 8)}`,
     title: `${series.name} · ${slot.label}`,
     mode: 'subject_series',
     status: 'in_progress',
@@ -637,7 +637,7 @@ export function regenerateSeriesCollection(
     pool,
     series.questionsPerPaper,
     series.paperCount,
-    crypto.randomUUID(),
+    randomUUID(),
   );
   series.regeneratedAt = new Date().toISOString();
   return series;
@@ -758,7 +758,7 @@ export function submitTestSession(
     const wasSolved = existing.solved;
 
     const entry: PyqAttemptEntry = {
-      id: `att-${crypto.randomUUID().slice(0, 8)}`,
+      id: `att-${randomUUID().slice(0, 8)}`,
       at: nowIso,
       mode: session.mode,
       testId: session.id,
@@ -989,7 +989,7 @@ export function createRetakeWrongTest(
   const nowIso = new Date().toISOString();
 
   const session: PyqTestSession = {
-    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    id: `test-${randomUUID().slice(0, 8)}`,
     title: `Retake Wrong/Skipped · ${source.title}`,
     mode: 'custom_mock',
     status: 'in_progress',

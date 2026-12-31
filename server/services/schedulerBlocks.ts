@@ -10,6 +10,8 @@ import {
 import { formatPlannedTestMeta } from './schedulerGoals.js';
 
 export function blockIdentityKey(block: ScheduledBlock): string {
+  if (block.pyqDailyDate) return `pyq-daily:${block.pyqDailyDate}`;
+  if (block.pyqTestId) return `pyq-test:${block.pyqTestId}`;
   if (block.lectureId) return `lecture:${block.lectureId}`;
   if (block.dppId) return `dpp:${block.dppId}`;
   if (block.testId) return `test:${block.testId}`;

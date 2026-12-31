@@ -272,23 +272,6 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
           Full Day · {formatDateShort(date)} (12:00 AM – 12:00 AM)
         </h2>
         <span className="mobile-swipe-hint">Swipe timeline →</span>
-        {report && (
-          <span
-            className="font-mono-tech text-secondary tabular-nums"
-            style={{ fontSize: '11px' }}
-          >
-            6 AM–12 AM gap:{' '}
-            <strong className="text-bright">
-              {report.daytimeLongestGap
-                ? formatMinutes(report.daytimeLongestGap.durationMinutes)
-                : formatMinutes(report.daytimeUnstudiedElapsedMinutes)}
-            </strong>
-            {report.daytimeLongestGap &&
-              report.daytimeLongestGap.durationMinutes !== report.daytimeUnstudiedElapsedMinutes && (
-                <> ({formatMinutes(report.daytimeUnstudiedElapsedMinutes)} total)</>
-              )}
-          </span>
-        )}
       </div>
 
       {error && !report ? (

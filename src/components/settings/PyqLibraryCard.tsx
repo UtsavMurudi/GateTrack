@@ -373,7 +373,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
         <PanelFrame padding="sm" className="flex-col gap-2">
           <div className="flex-between flex-wrap gap-2">
             <strong className="font-mono-tech" style={{ fontSize: '12px' }}>
-              2. Official GATE Overflow Releases (`GATEOverflow/GO-PDFs`)
+              2. Official GATE Overflow Releases (GATEOverflow/GO-PDFs)
             </strong>
             <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
               <label className="font-mono-tech text-dim flex-row gap-1" style={{ fontSize: '11px', alignItems: 'center' }}>

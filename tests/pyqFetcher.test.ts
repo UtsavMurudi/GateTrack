@@ -83,6 +83,148 @@ test('URL allowlist and filename sanitization block traversal and untrusted host
   assert.throws(() => sanitizePdfFilename('not-a-pdf.txt'));
 });
 
+test('selectBranchReleases includes active prerelease editions, filters to selected branch(es), and excludes CAT/non-GATE exams', () => {
+  const releasesWithPrerelease = [
+    {
+      tag_name: 'gatecse-2026',
+      name: 'GATE Overflow for GATE CSE 2026',
+      published_at: '2025-06-02T11:23:28Z',
+      prerelease: false,
+      assets: [
+        {
+          name: 'volume1.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2026/volume1.pdf',
+          size: 17_000_000,
+        },
+        {
+          name: 'volume2.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2026/volume2.pdf',
+          size: 25_000_000,
+        },
+      ],
+    },
+    {
+      tag_name: 'gatecse-2027',
+      name: 'GATE Overflow for GATE CSE 2027',
+      published_at: '2026-05-24T16:09:12Z',
+      prerelease: true,
+      assets: [
+        {
+          name: 'filter1_volume1.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/filter1_volume1.pdf',
+          size: 13_000_000,
+        },
+        {
+          name: 'filter1_volume2.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/filter1_volume2.pdf',
+          size: 16_000_000,
+        },
+        {
+          name: 'filter1_volume3.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/filter1_volume3.pdf',
+          size: 14_000_000,
+        },
+      ],
+    },
+    {
+      tag_name: 'gateda-2027',
+      name: 'GATE Overflow for GATE DA 2027',
+      published_at: '2026-11-24T05:37:06Z',
+      prerelease: true,
+      assets: [
+        {
+          name: 'da.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gateda-2027/da.pdf',
+          size: 25_000_000,
+        },
+      ],
+    },
+    {
+      tag_name: 'cat-2026',
+      name: 'CAT Aptitude',
+      published_at: '2026-01-01T00:00:00Z',
+      prerelease: true,
+      assets: [
+        {
+          name: 'aptitude-volume1.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/cat-2026/aptitude-volume1.pdf',
+          size: 10_000_000,
+        },
+      ],
+    },
+    {
+      tag_name: 'gateda2025',
+      name: 'GATE DA 2025',
+      published_at: '2024-10-13T13:37:47Z',
+      prerelease: false,
+      assets: [
+        {
+          name: 'da.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gateda2025/da.pdf',
+          size: 12_000_000,
+        },
+      ],
+    },
+    {
+      tag_name: 'gate-2027-common',
+      name: 'GATE Overflow for Engineering Mathematics | GATE 2027',
+      published_at: '2026-12-10T13:24:54Z',
+      prerelease: true,
+      assets: [
+        {
+          name: 'em.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gate-2027-common/em.pdf',
+          size: 8_000_000,
+        },
+      ],
+    },
+    {
+      tag_name: 'gate-2026-common',
+      name: 'GATE Overflow for Engineering Mathematics and General Aptitude | GATE 2026',
+      published_at: '2025-09-13T13:11:49Z',
+      prerelease: true,
+      assets: [
+        {
+          name: 'em.pdf',
+          browser_download_url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gate-2026-common/em.pdf',
+          size: 9_000_000,
+        },
+      ],
+    },
+  ];
+
+  // CSE only: picks gatecse-2027 prerelease (Vol 1/2/3), hides DA, hides CAT, hides common EM, drops older gatecse-2026
+  const cseOnly = selectBranchReleases(releasesWithPrerelease, 'CSE', undefined, false);
+  assert.deepEqual(
+    cseOnly.map((r) => r.tag),
+    ['gatecse-2027'],
+  );
+  assert.deepEqual(
+    cseOnly[0].assets.map((a) => a.name),
+    ['filter1_volume1.pdf', 'filter1_volume2.pdf', 'filter1_volume3.pdf'],
+  );
+  assert.ok(cseOnly[0].assets.every((a) => a.preselected));
+
+  // Non-CSE (e.g. DA): includes gateda-2027 + latest gate-2027-common (not old gate-2026-common)
+  const daOnly = selectBranchReleases(releasesWithPrerelease, 'DA', undefined, false);
+  assert.deepEqual(
+    daOnly.map((r) => r.tag).sort(),
+    ['gate-2027-common', 'gateda-2027'],
+  );
+
+  // Dual paper CSE + DA: includes both gatecse-2027 and gateda-2027 (not old gateda2025 or cat-2026)
+  const cseDa = selectBranchReleases(releasesWithPrerelease, 'CSE', 'DA', false);
+  assert.deepEqual(
+    cseDa.map((r) => r.tag).sort(),
+    ['gatecse-2027', 'gateda-2027'],
+  );
+
+  // OTHER branch still lists non-draft releases
+  const other = selectBranchReleases(releasesWithPrerelease, 'OTHER', undefined, false);
+  assert.ok(other.some((r) => r.tag === 'gatecse-2027'));
+  assert.ok(other.some((r) => r.tag === 'gateda-2027'));
+});
+
 test('selectBranchReleases picks latest edition per branch and respects questions-only toggle', () => {
   const cseOnly = selectBranchReleases(FAKE_RELEASES, 'CSE', undefined, false);
   assert.ok(cseOnly.every((r) => r.tag !== 'gatecse-2026'));

@@ -19,8 +19,8 @@ export default defineConfig(({ mode }) => {
           if (!isDemo) return html;
           return html
             .replaceAll(
-              'content="Free, open-source GATE study planner with adaptive timetable, FSRS-6 revision, Study Clock, PYQ tracker, and CS/IT syllabus. Zero login or cloud."',
-              'content="Try GateTrack free in your browser: adaptive GATE timetable, FSRS-6 revision, Study Reports, PYQ tracker, and CS/IT syllabus. No login or install."',
+              'content="Free, open-source GATE tracker and study planner for GATE 2027/2028 CS/IT: adaptive timetable, FSRS-6 revision, Study Clock, and PYQ tracker. Zero login."',
+              'content="Try GateTrack free in your browser: GATE 2027/2028 CS/IT tracker with adaptive timetable, FSRS-6 revision, Study Clock, and PYQ tracker. No login or install."',
             );
         },
       },

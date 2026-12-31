@@ -45,19 +45,5 @@
       "form_factor": "wide",
       "label": "GateTrack dashboard with Full-Day Timeline, KPI rings, and Study Heatmap"
     }
-  ],
-  "shortcuts": [
-    {
-      "name": "GATE CS/IT Syllabus",
-      "url": "/gate-cs-syllabus/"
-    },
-    {
-      "name": "GATE Countdown",
-      "url": "/gate-countdown/"
-    },
-    {
-      "name": "FSRS-6 Calculator",
-      "url": "/fsrs-calculator/"
-    }
   ]
 }

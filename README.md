@@ -89,7 +89,6 @@ For Windows background autostart with zero terminal window, see `scripts/install
   - [Option 2: One-Line PowerShell Install (Windows)](#option-2-one-line-powershell-install-windows-recommended)
   - [Option 3: macOS & Linux Install](#option-3-macos--linux-install)
   - [Option 4: Portable Release or Run from Source](#option-4-portable-release-or-run-from-source)
-- [Free Browser Tools (No Login)](#free-browser-tools-no-login)
 - [Features](#features)
   - [Dashboard, Full-Day Timeline & Study Heatmap](#dashboard-full-day-timeline--study-heatmap)
   - [Reports & Effort Telemetry](#reports--effort-telemetry)
@@ -103,17 +102,6 @@ For Windows background autostart with zero terminal window, see `scripts/install
 - [Development](#development)
 - [Contributing & Security](#contributing--security)
 - [License](#license)
-
----
-
-## Free Browser Tools (No Login)
-
-Standalone, zero-install GATE prep utilities hosted alongside the web app:
-
-- **[GATE CS/IT Syllabus Checklist](https://gatetrack.pages.dev/gate-cs-syllabus/)** — Interactive, printable checklist for 10 core subjects, 82 chapters, 464 lectures (~828h), 90 DPPs, and 63 tests. Progress saves in your browser.
-- **[GATE CS/IT Marks Weightage & Study Hours](https://gatetrack.pages.dev/gate-cs-weightage/)** — Typical 5-year historical marks ranges (out of 100) compared side by side with lecture hours.
-- **[GATE Exam Countdown & Study Pace Planner](https://gatetrack.pages.dev/gate-countdown/)** — Evergreen countdown with custom exam date, remaining hours, and revision buffer.
-- **[FSRS-6 Retention & Interval Calculator](https://gatetrack.pages.dev/fsrs-calculator/)** — Interactive forgetting curve and next-interval preview across desired retention targets (85%–94%).
 
 ---
 

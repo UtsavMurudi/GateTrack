@@ -235,7 +235,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="flex-col gap-3">
-      <h1 className="sr-only">Dashboard</h1>
+      <h1 className="sr-only">GateTrack — GATE Study Planner &amp; Tracker Dashboard</h1>
       {/* COMPACT BLUEPRINT STRIP: Heading, Readiness Snapshot & Single Pop CTA */}
       {(() => {
         const phaseMeta: Record<typeof countdown.phase, { ctaLabel: string; ctaTab: string }> = {

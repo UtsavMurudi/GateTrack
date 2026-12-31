@@ -244,77 +244,6 @@ export interface DayPlan {
   note?: string;
 }
 
-export interface TickTickSession {
-  id: string;
-  type: 0 | 1; // 0 = Pomodoro (legacy/ignored), 1 = Stopwatch
-  title: string;
-  taskId?: string;
-  taskTitle?: string;
-  tags: string[];
-  startTime: string;
-  endTime: string;
-  durationMinutes: number;
-  date: string; // YYYY-MM-DD in local timezone
-  subjectId?: string;
-  autoMatchedBy?: string;
-  manualAssignment?: boolean;
-  cachedAt: string;
-}
-
-export interface TickTickTaskSyncSettings {
-  enabled: boolean;
-  autoSync: boolean;
-  projectId?: string;
-  projectName?: string;
-  horizonDays: 1 | 7 | 14;
-  includeSkipped: boolean;
-}
-
-export interface TickTickTaskLink {
-  identityKey: string;
-  taskId: string;
-  projectId: string;
-  date: string; // YYYY-MM-DD last pushed
-  status: BlockStatus;
-  fingerprint: string;
-  lastPushedAt: string; // ISO timestamp
-  lastBlockId?: string;
-}
-
-export interface TickTickTaskSyncResult {
-  ok: boolean;
-  skipped?: boolean;
-  reason?: string;
-  created: number;
-  updated: number;
-  completed: number;
-  reopened: number;
-  deleted: number;
-  unchanged: number;
-  failed: number;
-  errors: string[];
-  syncedAt: string;
-  horizonDays: number;
-  projectId?: string;
-  projectName?: string;
-}
-
-export interface TickTickProject {
-  id: string;
-  name: string;
-  color?: string;
-  kind?: string;
-  closed?: boolean;
-}
-
-export interface TickTickCache {
-  sessions: TickTickSession[];
-  taskTitles: Record<string, string>;
-  lastSyncedAt?: string;
-  taskLinks?: Record<string, TickTickTaskLink>;
-  lastTaskSyncAt?: string;
-}
-
 export interface MasteryWeights {
   lectures: number;
   dpps: number;
@@ -388,7 +317,6 @@ export interface AppSettings {
   subjectTargetDates?: Record<string, string>; // subjectId -> YYYY-MM-DD
   timetableGoal?: TimetableGoal;
   srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-6
-  ticktickTaskSync?: TickTickTaskSyncSettings;
   examBranch?: GateBranchCode;
   secondaryBranch?: GateBranchCode;
   pyqSettings?: PyqSettings;
@@ -416,7 +344,6 @@ export interface AppMeta {
   onboardingCompletedAt?: string;
   onboardingVersion?: number;
   lastPwSyncAt?: string;
-  lastTickTickSyncAt?: string;
   lastBackupAt?: string;
 }
 
@@ -426,7 +353,6 @@ export interface AppDatabase {
   subjects: Subject[];
   revisions: RevisionRow[];
   timetable: Record<string, DayPlan>;
-  ticktickCache: TickTickCache;
   studySessions?: StudySession[];
   pyqAttempts?: Record<string, PyqQuestionRecord>;
   pyqAnswerOverrides?: Record<string, PyqAnswerOverride>;
@@ -518,6 +444,7 @@ export interface PeriodComparison {
 export interface DaySessionLogItem {
   id: string;
   source: 'stopwatch';
+  blockId?: string;
   title: string;
   subjectId?: string;
   subjectCode?: string;
@@ -528,6 +455,15 @@ export interface DaySessionLogItem {
   endMinute: number;
   durationMinutes: number;
   deletable: boolean;
+  editable: boolean;
+}
+
+export interface StudySubjectBreakdown {
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  minutes: number;
+  sessionCount: number;
 }
 
 export type StudyChronotype =
@@ -565,6 +501,11 @@ export interface StudyClockResponse {
   chronotype: StudyChronotype | null;
   chronotypeNote: string | null;
   clockTotalMinutes: number;
+  dailyTotalMinutes: number;
+  weeklyTotalMinutes: number;
+  unassignedMinutes: number;
+  unassignedCount: number;
+  bySubject: StudySubjectBreakdown[];
   // Full 12:00 AM -> 12:00 AM (1,440 min) breakdown for `date`
   dayTotalMinutes: 1440;
   nowMinute: number | null;
@@ -670,49 +611,6 @@ export interface ReopenDayResult {
   timetable: DayPlan[];
 }
 
-// --- TickTick ---
-
-export interface TickTickStatus {
-  configured: boolean;
-  envPath: string;
-  lastSyncedAt?: string;
-  cachedSessionCount: number;
-  unassignedCount: number;
-  timezoneOffset: string;
-  taskSyncEnabled?: boolean;
-  taskSyncAuto?: boolean;
-  taskSyncProjectId?: string;
-  taskSyncProjectName?: string;
-  taskSyncHorizonDays?: 1 | 7 | 14;
-  taskSyncIncludeSkipped?: boolean;
-  linkedTaskCount?: number;
-  lastTaskSyncAt?: string;
-  lastTaskSyncError?: string;
-}
-
-export interface TickTickFocusResponse {
-  date: string;
-  rangeStart: string;
-  rangeEnd: string;
-  timezoneOffset: string;
-  source: 'live' | 'cache' | 'cache_fallback';
-  warning?: string;
-  dailyTotalMinutes: number;
-  weeklyTotalMinutes: number;
-  stopwatchMinutes: number;
-  unassignedMinutes: number;
-  unassignedCount: number;
-  bySubject: Array<{
-    subjectId: string;
-    subjectCode: string;
-    subjectName: string;
-    minutes: number;
-    stopwatchMinutes: number;
-  }>;
-  sessions: TickTickSession[];
-  allCachedSessions: TickTickSession[];
-}
-
 // --- Backups, Diagnostics & Activity ---
 
 export interface BackupInfo {
@@ -751,15 +649,14 @@ export interface DiagnosticsReport {
     revisions: number;
     plannedTests: number;
     dayPlans: number;
-    ticktickSessions: number;
+    studySessions: number;
   };
   orphans: {
     revisions: number;
     timetableBlocks: number;
-    ticktickSessions: number;
+    studySessions: number;
   };
   syncFreshness: {
-    lastTickTickSyncAt?: string;
     lastBackupAt?: string;
   };
   logTails: {
@@ -833,13 +730,12 @@ export interface ActivityHeatmapDay {
   pyqsSolved: number;
   revisionsDone: number;
   blocksDone: number;
-  ticktickMinutes: number;
   stopwatchMinutes?: number;
 }
 
 export interface DoneListItem {
   id: string;
-  kind: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'block' | 'ticktick' | 'stopwatch';
+  kind: 'lecture' | 'dpp' | 'pyq' | 'revision' | 'block' | 'stopwatch';
   title: string;
   subjectCode?: string;
   minutes?: number;
@@ -880,7 +776,6 @@ export interface AppBootstrapResponse {
   todayPlan: DayPlan | null;
   futurePlans: DayPlan[];
   goalSummary?: GoalSummary;
-  ticktickStatus: TickTickStatus;
   pyqOverview?: PyqOverview;
   activityHeatmap?: ActivityHeatmapDay[];
   doneListToday?: DoneListItem[];
@@ -891,12 +786,12 @@ export interface AppBootstrapResponse {
     stopwatchMinutes: number;
     unassignedMinutes: number;
     unassignedCount: number;
+    sessionCount?: number;
   };
   setupChecklist: {
     hasSubjects: boolean;
     hasActiveSubjects: boolean;
     hasPyqData: boolean;
-    hasTickTickToken: boolean;
     hasCompletedBlock: boolean;
     examDateSet: boolean;
     hasRevisions: boolean;

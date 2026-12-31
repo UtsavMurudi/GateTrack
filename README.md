@@ -10,10 +10,10 @@
 
 **[Open Web App → `gatetrack.pages.dev`](https://gatetrack.pages.dev/)** · **[Desktop Install](#quick-start)** · **[Join Discussions](https://github.com/UtsavMurudi/GateTrack/discussions)**
 
-A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first obsidian workbench UI (with light & auto modes), adaptive timetable with EWMA pacing, planned tests & optional one-way TickTick task sync, **Reports & Effort** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, built-in stopwatch, and TickTick Effort tab), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, yearly **Study Heatmap** with 6 flat hue-shifted palettes, built-in **GATE Overflow PDF PYQ Bank** (multi-branch syllabus, 3-mode mock test engine, Daily 15 MCQ Challenge), `fsync` GFS backups, and keyboard shortcuts.
+A **local-first GATE preparation hub** built with React 19, Express, and TypeScript — featuring a dark-first obsidian workbench UI (with light & auto modes), adaptive timetable with EWMA pacing & planned tests, **Reports & Effort** (24-hour polar Study Clock, 52-week hourly ridgeline, period comparisons, daily effort quota, per-subject breakdown, and built-in stopwatch), **Highlights** (**GATE Wrapped**, **Stats Poster**, **On This Day**), FSRS-6 spaced repetition with live interval previews, yearly **Study Heatmap** with 6 flat hue-shifted palettes, built-in **GATE Overflow PDF PYQ Bank** (multi-branch syllabus, 3-mode mock test engine, Daily 15 MCQ Challenge), `fsync` GFS backups, and keyboard shortcuts.
 
 > **Try it in 10 seconds with zero install:** Visit **[`gatetrack.pages.dev`](https://gatetrack.pages.dev/)** to explore the full-year **Demo Workspace**, then click **Start My Workspace** to track your own GATE prep privately in your browser (export/import JSON anytime).  
-> Want auto-backups, TickTick sync, or official GATE Overflow PDF downloads? Run the optional **local desktop app** — all data stays exclusively on your computer (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
+> Want auto-backups or official GATE Overflow PDF downloads? Run the optional **local desktop app** — all data stays exclusively on your computer (`server/data/db.json` and `server/.env`). Zero cloud accounts, zero telemetry.
 
 ![Dashboard — Demo Workspace](docs/screenshots/dashboard.png)
 
@@ -115,7 +115,7 @@ Compact single-row hero banner paired with a shared 12:00 AM–12:00 AM **Full-D
 
 ### Reports & Effort Telemetry
 
-Last.fm-style analytics view (`#reports`) combining **Built-in Stopwatch** and **TickTick Effort** tabs, 5 chamfered **Quick Facts** tiles (including selected day vs same weekday last week), Weekly/Monthly grouped period comparison bar charts, a 24-hour polar **Study Clock** with chronotype classification, a **Playback · 52-Week Hourly Ridgeline** plot, and built-in GateTrack stopwatch session logging with offline `localStorage` queueing.
+Last.fm-style analytics view (`#reports`) powered by the built-in GateTrack stopwatch, with 5 chamfered **Quick Facts** tiles (including selected day vs same weekday last week), daily effort quota & per-subject breakdown, Weekly/Monthly grouped period comparison bar charts, a 24-hour polar **Study Clock** with chronotype classification, a **Playback · 52-Week Hourly Ridgeline** plot, manual session logging/editing/subject reassignment, and offline `localStorage` queueing.
 
 | Quick Facts & Weekly Study Time | 24-Hour Polar Study Clock |
 | :---: | :---: |
@@ -163,7 +163,7 @@ Subject Tracker with real indexed per-subject PYQ counts, quick `+1` / `+5` / `+
 ### Onboarding, Effort Telemetry & Local Durability
 
 - **First-Time Onboarding & Guided Walkthroughs:** Setup wizard with selective syllabus template seeding, smart setup checklist, and sequential interactive tours across all primary views.
-- **TickTick Effort Telemetry & One-Way Task Sync:** Stopwatch-only (`type=1`) session syncing inside **Reports & Effort** with automatic subject mapping, unassigned effort totals, and optional one-way **Timetable block → TickTick task sync**.
+- **Built-in Stopwatch & Study Reports:** Exclusive single-active stopwatch accessible from the top bar (freeform quick-start) or inside any Timetable Focus block, with live browser tab title readout, daily effort quota, per-subject breakdown, and manual add/edit/reassign controls in **Reports & Effort**.
 - **Keyboard Shortcuts & Mobile Polish:** `j`/`k` navigation, keyboard-accessible `InfoTip`/menus, batch actions, and zero horizontal overflow across all 8 views down to `390px`.
 - **Local Durability & Diagnostics:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, and a diagnostics panel (including collapsible log tails and running build version, stamped git SHA, and build time).
 - **Sanitized Subject Catalog Included:** Ships with a clean 11-subject GATE CS/IT syllabus template (`server/fixtures/subjectsTemplate.json` — 82 chapters, 464 lectures, durations, 90 DPPs, 63 planned tests) containing **zero personal progress, completion flags, notes, or logs**.
@@ -177,7 +177,7 @@ Subject Tracker with real indexed per-subject PYQ counts, quick `+1` / `+5` / `+
 | `server/data/db.json` | Your personal progress, completions, timetable, logs | **No** (`.gitignore`) |
 | `server/data/backups/` | Automatic JSON backups created on major actions | **No** (`.gitignore`) |
 | `server/data/pyq-index.json` & `server/data/pdfs/` | Local GATE Overflow PDF index manifest & optional downloaded PDFs | **No** (`.gitignore`) |
-| `server/.env` | Your optional TickTick API token & `GATE_RESOURCES_DIR` path | **No** (`.gitignore`) |
+| `server/.env` | Your optional `GATE_RESOURCES_DIR` path | **No** (`.gitignore`) |
 | `server/fixtures/subjectsTemplate.json` | Public syllabus structure only (zero progress) | Yes |
 
 Use **Settings → Export JSON** anytime to back up your personal `db.json` to your own drive.

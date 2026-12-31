@@ -169,11 +169,11 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
         </SurfaceCard>
       </div>
 
-      {/* TickTick Effort Ring */}
+      {/* Built-in Stopwatch Effort Ring */}
       <div
         className="col-span-4 dash-card-trigger"
         data-tour="dash-effort-ring"
-        {...cardTriggerProps('Open Effort Telemetry for Focus Effort', 'ticktick')}
+        {...cardTriggerProps('Open Reports & Effort for Focus Effort', 'reports')}
       >
         <SurfaceCard
           className="interactive-card flex-1"
@@ -189,7 +189,7 @@ export const DashboardRingsGrid: React.FC<DashboardRingsGridProps> = ({
           }
           footer={
             <div className="flex-between" style={{ whiteSpace: 'nowrap', gap: '8px' }}>
-              <span className="text-dim" style={{ fontSize: '11px' }}>TickTick Stopwatch</span>
+              <span className="text-dim" style={{ fontSize: '11px' }}>Built-in Stopwatch</span>
               <span className="tabular-nums text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
                 {formatMinutes(effortSummary.dailyTotalMinutes)} / {(settings.dailyEffortTargetMinutes / 60).toFixed(1)}h
               </span>

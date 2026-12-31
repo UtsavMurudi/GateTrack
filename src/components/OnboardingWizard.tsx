@@ -83,9 +83,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     data.settings.activeSubjectIds ?? [],
   );
 
-  const [ttTokenDraft, setTtTokenDraft] = useState('');
-  const [ttSaved, setTtSaved] = useState(data.setupChecklist.hasTickTickToken);
-
   const [busy, setBusy] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [startGuidedTour, setStartGuidedTour] = useState(true);
@@ -111,8 +108,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         setWeekendMin(data.settings.weekendCapacityMinutes);
         setGoalMode(data.settings.timetableGoal?.mode ?? 'hours_per_day');
         setSelectedSubjectIds(data.settings.activeSubjectIds ?? []);
-        setTtSaved(data.setupChecklist.hasTickTickToken);
-        setTtTokenDraft('');
         templateAutoSelectedRef.current = false;
       }
       if (!dialog.open) {
@@ -130,7 +125,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     data.settings.weekendCapacityMinutes,
     data.settings.timetableGoal?.mode,
     data.settings.activeSubjectIds,
-    data.setupChecklist.hasTickTickToken,
   ]);
 
   // Load CS/IT syllabus template once without resetting wizard step/drafts
@@ -268,26 +262,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     } finally {
       setBusy(null);
       e.target.value = '';
-    }
-  };
-
-  const handleSaveTtToken = async () => {
-    const trimmed = ttTokenDraft.trim();
-    if (trimmed.length < 8) {
-      setInlineError('Paste a valid TickTick Personal API token (8+ characters).');
-      return;
-    }
-    setBusy('tt');
-    setInlineError(null);
-    try {
-      await api.post('/ticktick/token', { token: trimmed });
-      setTtTokenDraft('');
-      setTtSaved(true);
-      onNotify('TickTick token saved to server/.env.', 'olive');
-    } catch (err) {
-      setInlineError(err instanceof Error ? err.message : 'Failed to save TickTick token.');
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -534,14 +508,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             titleId={titleId}
             candidateSubjects={candidateSubjects}
             selectedSubjectIds={selectedSubjectIds}
-            ttTokenDraft={ttTokenDraft}
-            ttSaved={ttSaved}
-            busy={busy}
             onApplyStarterTrio={applyStarterTrio}
             onClearSubjects={() => setSelectedSubjectIds([])}
             onToggleSubjectId={toggleSubjectId}
-            onTtTokenDraftChange={setTtTokenDraft}
-            onSaveTtToken={() => void handleSaveTtToken()}
           />
         )}
 
@@ -558,7 +527,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             weekdayMin={weekdayMin}
             weekendMin={weekendMin}
             goalModeLabel={goalModeLabel}
-            ttSaved={ttSaved}
             timezoneOffset={timezoneOffset}
             themeMode={themeMode}
             startGuidedTour={startGuidedTour}

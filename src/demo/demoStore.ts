@@ -1,7 +1,7 @@
 import type { AppDatabase, Subject } from '@shared/types';
 import { toLocalDateString } from '@shared/services/dateUtils';
 import {
-  buildTickTickFocusResponse as buildDemoTickTickFocusResponse,
+  buildEffortSummary,
   createDefaultSettings as createDemoDefaultSettings,
   createEmptyDatabase,
 } from '@shared/services/dbDefaults';
@@ -9,7 +9,7 @@ import { buildDemoWorkspace } from '@shared/fixtures/demoWorkspace';
 import subjectsTemplateJson from '@shared/fixtures/subjectsTemplate.json';
 import { readStringPref, writeStringPref } from '@/utils/theme';
 
-export { buildDemoTickTickFocusResponse, createDemoDefaultSettings };
+export { buildEffortSummary, createDemoDefaultSettings };
 
 export const DEMO_STORAGE_KEY = 'gcc-demo-db:v1';
 
@@ -38,8 +38,6 @@ export function isValidDemoDatabase(parsed: unknown): parsed is AppDatabase {
       candidate.timetable &&
       typeof candidate.timetable === 'object' &&
       !Array.isArray(candidate.timetable) &&
-      candidate.ticktickCache &&
-      Array.isArray(candidate.ticktickCache.sessions) &&
       candidate.settings &&
       typeof candidate.settings === 'object' &&
       candidate.meta &&
@@ -57,7 +55,55 @@ export function restoreDemoDatabase(payload: unknown): AppDatabase {
   if (!isValidDemoDatabase(payload)) {
     throw new Error('Invalid GateTrack JSON backup file. Expected subjects, revisions, timetable, settings, and meta.');
   }
-  const cloned = structuredClone(payload);
+  const cloned = structuredClone(payload) as AppDatabase & {
+    ticktickCache?: { sessions?: Array<Record<string, unknown>> };
+  };
+  const legacySessions = Array.isArray(cloned.ticktickCache?.sessions)
+    ? cloned.ticktickCache.sessions
+    : [];
+  const studySessions = Array.isArray(cloned.studySessions) ? [...cloned.studySessions] : [];
+  if (legacySessions.length > 0) {
+    const validSubjectById = new Map(cloned.subjects.map((s) => [s.id, s]));
+    const tz = cloned.settings.timezoneOffset || '+0530';
+    for (const s of legacySessions) {
+      if (!s || typeof s !== 'object' || s.type !== 1 || typeof s.id !== 'string' || !s.id.trim()) continue;
+      const startMs = Date.parse(String(s.startTime ?? ''));
+      const endMs = Date.parse(String(s.endTime ?? ''));
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+      const migratedId = `tt-mig-${s.id.trim()}`;
+      const isDup = studySessions.some(
+        (existing) =>
+          existing.id === migratedId ||
+          (Math.abs(Date.parse(existing.startTime) - startMs) < 1000 &&
+            Math.abs(Date.parse(existing.endTime) - endMs) < 1000),
+      );
+      if (isDup) continue;
+      const startIso = new Date(startMs).toISOString();
+      const endIso = new Date(endMs).toISOString();
+      const subj = typeof s.subjectId === 'string' ? validSubjectById.get(s.subjectId) : undefined;
+      const rawMins = Number(s.durationMinutes);
+      studySessions.push({
+        id: migratedId,
+        source: 'stopwatch',
+        ...(subj ? { subjectId: subj.id, subjectCode: subj.code } : {}),
+        kind: 'lecture',
+        title: (String(s.taskTitle || s.title || 'TickTick Stopwatch').trim() || 'TickTick Stopwatch').slice(0, 160),
+        startTime: startIso,
+        endTime: endIso,
+        durationMinutes: Math.max(
+          1,
+          Math.round(Number.isFinite(rawMins) && rawMins > 0 ? rawMins : (endMs - startMs) / 60_000),
+        ),
+        date: typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date)
+          ? s.date
+          : toLocalDateString(startIso, tz),
+      });
+    }
+  }
+  cloned.studySessions = studySessions;
+  delete cloned.ticktickCache;
+  delete (cloned.settings as unknown as Record<string, unknown>).ticktickTaskSync;
+  delete (cloned.meta as unknown as Record<string, unknown>).lastTickTickSyncAt;
   saveDemoDatabase(cloned);
   return cloned;
 }

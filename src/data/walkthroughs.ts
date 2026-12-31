@@ -6,7 +6,6 @@ export type WalkthroughTab =
   | 'timetable'
   | 'pyq'
   | 'revision'
-  | 'ticktick'
   | 'settings';
 
 export type WalkthroughCategory =
@@ -111,7 +110,7 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         tab: 'dashboard',
         target: 'dash-effort-ring',
         title: 'Daily Focus Effort Ring',
-        description: 'Displays TickTick Stopwatch effort against your daily quota. Effort stays strictly separate from lecture speed so raw time never skews timetable pace.',
+        description: 'Displays built-in stopwatch effort against your daily quota. Effort stays strictly separate from lecture speed so raw time never skews timetable pace.',
       },
       {
         id: 'dash-mastery',
@@ -484,45 +483,13 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
     ],
   },
   {
-    id: 'ticktick-effort',
-    title: 'TickTick Effort Telemetry',
-    summary: 'Stopwatch-only session sync, daily quota slider, subject breakdown, and manual subject mapping.',
-    category: 'Integrations & System',
-    tab: 'ticktick',
-    durationLabel: '~45 sec',
-    keywords: ['ticktick', 'stopwatch', 'effort ring', 'quota', 'unassigned', 'assign subject', 'refresh'],
-    steps: [
-      {
-        id: 'tt-hero',
-        tab: 'ticktick',
-        target: 'tt-effort-hero',
-        title: 'Daily Quota Ring & Stopwatch Sync',
-        description: 'Pick any date and hit Refresh to pull Stopwatch focus sessions (saved locally in cache for offline viewing). Adjust the independent Daily Effort Quota slider right underneath.',
-      },
-      {
-        id: 'tt-subjects',
-        tab: 'ticktick',
-        target: 'tt-effort-subjects',
-        title: 'Effort by Subject & Unassigned Total',
-        description: 'Shows how many minutes mapped cleanly to each subject while still counting unassigned sessions inside Total Effort so zero real study time is lost. Dismiss the tip banner once read.',
-      },
-      {
-        id: 'tt-sessions',
-        tab: 'ticktick',
-        target: 'tt-effort-sessions',
-        title: 'Assign Sessions to Subjects',
-        description: 'Use the dropdown to map any unassigned session to a subject. Your manual assignments are preserved across future TickTick refreshes.',
-      },
-    ],
-  },
-  {
     id: 'settings-system',
     title: 'Settings, Sync, Backups & Diagnostics',
-    summary: 'Setup replay, Check for Updates, FSRS retention, mastery weights, .env tokens, Direct Sync & GFS backups.',
+    summary: 'Setup replay, Check for Updates, FSRS retention, mastery weights, Direct Sync & GFS backups.',
     category: 'Integrations & System',
     tab: 'settings',
     durationLabel: '~1 min',
-    keywords: ['settings', 'setup wizard', 'updates', 'backup', 'export json', 'restore', 'verify', 'fsrs retention', 'weights', 'token', 'direct sync', 'canary', 'wipe', 'demo', 'diagnostics'],
+    keywords: ['settings', 'setup wizard', 'updates', 'backup', 'export json', 'restore', 'verify', 'fsrs retention', 'weights', 'direct sync', 'canary', 'wipe', 'demo', 'diagnostics'],
     steps: [
       {
         id: 'set-snapshot',
@@ -542,8 +509,8 @@ export const WALKTHROUGHS: ReadonlyArray<WalkthroughItem> = [
         id: 'set-weights',
         tab: 'settings',
         target: 'set-weights-card',
-        title: 'Mastery Weights & TickTick Token',
-        description: 'Tune Lectures / DPPs / PYQs weights (auto-normalizes zero buckets) and save your TickTick Personal API token securely into server/.env (never returned to the browser).',
+        title: 'Mastery Weights',
+        description: 'Tune Lectures / DPPs / PYQs weights (auto-normalizes zero buckets) to match your GATE prep focus.',
       },
       {
         id: 'set-pyq-library',

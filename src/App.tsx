@@ -46,8 +46,8 @@ import { CurriculumView } from '@/components/CurriculumView';
 import { TimetableView } from '@/components/TimetableView';
 import { PyqTrackerView } from '@/components/PyqTrackerView';
 import { RevisionView } from '@/components/RevisionView';
-import { TickTickView } from '@/components/TickTickView';
 import { ReportsView } from '@/components/ReportsView';
+import { QuickStopwatchDrawer } from '@/components/QuickStopwatchDrawer';
 import { SettingsView } from '@/components/SettingsView';
 import { CloseDayModal } from '@/components/CloseDayModal';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
@@ -65,7 +65,6 @@ import {
   Repeat,
   Settings as SettingsIcon,
   Target,
-  Timer,
 } from 'lucide-react';
 
 type NavKey =
@@ -74,7 +73,6 @@ type NavKey =
   | 'timetable'
   | 'pyq'
   | 'revision'
-  | 'ticktick'
   | 'reports'
   | 'settings';
 
@@ -87,7 +85,6 @@ const NAV_KEYS: NavKey[] = [
   'timetable',
   'pyq',
   'revision',
-  'ticktick',
   'reports',
   'settings',
 ];
@@ -117,13 +114,11 @@ const NAV_ITEMS: Array<NavItemConfig<NavKey>> = [
     key: 'reports',
     label: 'Reports & Effort',
     shortLabel: 'Reports',
-    channel: 'Reports · Stopwatch',
-    title: 'Reports & Effort (Stopwatch + TickTick)',
-    activeForKeys: ['ticktick'],
+    channel: 'Reports & Effort',
+    title: 'Reports & Effort',
     icon: <BarChart3 size={15} aria-hidden="true" />,
   },
   { key: 'revision', label: 'Revision Queue', shortLabel: 'Revise', channel: 'Revision Queue', icon: <Repeat size={15} aria-hidden="true" /> },
-  { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'Reports · TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
 
@@ -174,6 +169,8 @@ export const App: React.FC = () => {
   const [railOpen, setRailOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => readSidebarCollapsed());
   const [focusRequestBlockId, setFocusRequestBlockId] = useState<string | null>(null);
+  const [quickStopwatchOpen, setQuickStopwatchOpen] = useState(false);
+  const [quickStopwatchId, setQuickStopwatchId] = useState<string | null>(null);
   const [openWrappedSignal, setOpenWrappedSignal] = useState(0);
 
   const navigateToPyq = useCallback((link: PyqDeepLink) => {
@@ -389,10 +386,17 @@ export const App: React.FC = () => {
         body
       );
       if (nextStatus === 'completed') {
+        const meta = {
+          title: block.title,
+          subjectId: block.subjectId,
+          subjectCode: block.subjectCode,
+          kind: block.type,
+          isFreeform: false,
+        };
         if (body.actualMinutes !== undefined) {
-          pausedSegment = pauseStopwatch(block.id, body.actualMinutes * 60, body.actualMinutes);
+          pausedSegment = pauseStopwatch(block.id, body.actualMinutes * 60, body.actualMinutes, meta);
         } else {
-          pausedSegment = pauseStopwatch(block.id, 0, undefined);
+          pausedSegment = pauseStopwatch(block.id, 0, undefined, meta);
         }
         if (pausedSegment) void recordStudySegment(block, pausedSegment);
       }
@@ -668,6 +672,10 @@ export const App: React.FC = () => {
                 setFocusRequestBlockId(blockId);
                 setActiveTab('timetable');
               }}
+              onOpenQuickStopwatch={(freeformId) => {
+                setQuickStopwatchId(freeformId);
+                setQuickStopwatchOpen(true);
+              }}
             />
             <ActionButton
               size="sm"
@@ -748,6 +756,7 @@ export const App: React.FC = () => {
                   setActiveTab('reports');
                 }}
                 onDismissChecklist={handleDismissChecklist}
+                onRefreshBootstrap={loadBootstrap}
                 busyAction={busyAction}
               />
             )}
@@ -775,7 +784,6 @@ export const App: React.FC = () => {
                 meta={data.meta}
                 settings={data.settings}
                 goalSummary={data.goalSummary}
-                ticktickStatus={data.ticktickStatus}
                 onToggleBlock={handleToggleBlock}
                 onUpdateBlockConfidence={handleUpdateBlockConfidence}
                 onToggleLock={handleToggleLock}
@@ -823,56 +831,19 @@ export const App: React.FC = () => {
               />
             )}
 
-            {(activeTab === 'reports' || activeTab === 'ticktick') && (
-              <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center', marginBottom: '10px' }}>
-                <div className="seg" role="tablist" aria-label="Reports data source">
-                  <button
-                    type="button"
-                    role="tab"
-                    className="seg-btn"
-                    aria-selected={activeTab === 'reports'}
-                    onClick={() => setActiveTab('reports')}
-                  >
-                    Built-in Stopwatch
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    className="seg-btn"
-                    aria-selected={activeTab === 'ticktick'}
-                    onClick={() => setActiveTab('ticktick')}
-                  >
-                    TickTick Effort
-                  </button>
-                </div>
-                <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-                  {activeTab === 'reports'
-                    ? 'Source: Built-in GateTrack stopwatch sessions only'
-                    : 'Source: Synced TickTick Stopwatch (type=1) sessions'}
-                </span>
-              </div>
-            )}
-
-            {activeTab === 'ticktick' && (
-              <TickTickView
-                today={data.today}
-                subjects={data.subjects}
-                settings={data.settings}
-                ticktickStatus={data.ticktickStatus}
-                onUpdateSettings={async (patch) => {
-                  return handleUpdateSettings(patch);
-                }}
-                onRefreshBootstrap={loadBootstrap}
-                onOpenSettings={() => setActiveTab('settings')}
-                onNotify={notify}
-              />
-            )}
-
             {activeTab === 'reports' && (
               <ReportsView
                 today={data.today}
                 timezoneOffset={data.settings.timezoneOffset}
+                subjects={data.subjects}
+                settings={data.settings}
                 openWrappedSignal={openWrappedSignal}
+                onUpdateSettings={handleUpdateSettings}
+                onRefreshBootstrap={loadBootstrap}
+                onOpenQuickStopwatch={() => {
+                  setQuickStopwatchId(null);
+                  setQuickStopwatchOpen(true);
+                }}
                 onNotify={notify}
               />
             )}
@@ -881,7 +852,6 @@ export const App: React.FC = () => {
               <SettingsView
                 settings={data.settings}
                 meta={data.meta}
-                ticktickStatus={data.ticktickStatus}
                 updateStatus={updateStatus}
                 updateJob={updateJob}
                 updatingTarget={updatingTarget ?? (startingUpdate ? updateJob.targetVersion ?? updateStatus?.latestVersion ?? null : null)}
@@ -951,6 +921,15 @@ export const App: React.FC = () => {
       />
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      <QuickStopwatchDrawer
+        open={quickStopwatchOpen}
+        stopwatchId={quickStopwatchId}
+        subjects={data?.subjects ?? []}
+        onClose={() => setQuickStopwatchOpen(false)}
+        onActiveIdChange={setQuickStopwatchId}
+        onNotify={notify}
+      />
 
       <AppMobileBottomNav
         navItems={NAV_ITEMS}

@@ -79,7 +79,7 @@ test('selectGfsBackupsToKeep retains recent, daily, weekly, and monthly tiers', 
   assert.equal(weekKeep.keep.has('ist-mon-early.json'), false);
 });
 
-test('computeIntegrityDiagnostics detects orphaned revisions, blocks, and ticktick sessions', () => {
+test('computeIntegrityDiagnostics detects orphaned revisions, blocks, and study sessions', () => {
   const db = createEmptyDatabase('+0530');
   db.subjects = [
     {
@@ -154,27 +154,27 @@ test('computeIntegrityDiagnostics detects orphaned revisions, blocks, and tickti
       ],
     },
   };
-  db.ticktickCache.sessions = [
+  db.studySessions = [
     {
-      id: 't-orphan',
-      type: 1,
+      id: 'sw-orphan',
+      source: 'stopwatch',
+      kind: 'lecture',
       title: 'Ghost focus',
-      tags: [],
       startTime: '2026-12-24T10:00:00+0530',
       endTime: '2026-12-24T10:30:00+0530',
       durationMinutes: 30,
       date: '2026-12-24',
       subjectId: 'subj-missing',
-      cachedAt: '2026-12-24T10:30:00Z',
     },
   ];
 
   const report = computeIntegrityDiagnostics(db);
   assert.equal(report.counts.subjects, 1);
   assert.equal(report.counts.chapters, 1);
+  assert.equal(report.counts.studySessions, 1);
   assert.equal(report.orphans.revisions, 1);
   assert.equal(report.orphans.timetableBlocks, 1);
-  assert.equal(report.orphans.ticktickSessions, 1);
+  assert.equal(report.orphans.studySessions, 1);
   assert.ok(Array.isArray(report.logTails.autostart));
   assert.ok(Array.isArray(report.logTails.server));
   assert.ok(Array.isArray(report.logTails.serverErr));
@@ -258,6 +258,53 @@ test('mutateDatabase leaves cachedDb untouched on throw and restoreBackup reject
       'assert.equal(getDatabase().subjects.length, 0);',
       'assert.throws(() => restoreBackup({ data: { subjects: [], revisions: [{}] } }), /revisions\\[0\\]/);',
       "assert.throws(() => restoreBackup({ data: { subjects: [], studySessions: [{ id: 's1', startTime: 'bad', endTime: 'bad' }] } }), /studySessions\\[0\\]/);",
+    ].join('\n');
+    execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
+      cwd: process.cwd(),
+      env: { ...process.env, GCC_DATA_DIR: tmpDir },
+      stdio: 'pipe',
+    });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('restoreBackup migrates legacy TickTick stopwatch sessions once and strips legacy fields', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-tt-mig-'));
+  try {
+    const script = [
+      "import assert from 'node:assert/strict';",
+      "import { restoreBackup, getDatabase } from './server/store.js';",
+      'const legacy = {',
+      '  subjects: [{ id: "sub-os", code: "OS", name: "OS", order: 1, chapters: [], dpps: [], pyqTarget: 0, pyqSolved: 0, pyqLogs: [] }],',
+      '  revisions: [],',
+      '  timetable: {},',
+      '  settings: { ticktickTaskSync: { enabled: true, autoSync: true, horizonDays: 7, includeSkipped: false } },',
+      '  meta: { schemaVersion: 1, isDemo: false, lastDateOpened: "2026-12-26", currentPaceFactor: 1, paceHistory: [], setupDismissed: true, lastTickTickSyncAt: "2026-12-26T10:00:00Z" },',
+      '  studySessions: [{ id: "sw-dup", source: "stopwatch", kind: "lecture", title: "Already here", startTime: "2026-12-26T05:00:00.000Z", endTime: "2026-12-26T05:30:00.000Z", durationMinutes: 30, date: "2026-12-26" }],',
+      '  ticktickCache: {',
+      '    taskTitles: {},',
+      '    sessions: [',
+      '      { id: "t1", type: 1, title: "OS Focus", taskTitle: "OS Paging", subjectId: "sub-os", startTime: "2026-12-26T08:00:00.000Z", endTime: "2026-12-26T09:00:00.000Z", durationMinutes: 60, date: "2026-12-26", tags: [], cachedAt: "2026-12-26T09:00:00.000Z" },',
+      '      { id: "t-pomo", type: 0, title: "Ignored Pomo", startTime: "2026-12-26T06:00:00.000Z", endTime: "2026-12-26T06:25:00.000Z", durationMinutes: 25, date: "2026-12-26", tags: [], cachedAt: "2026-12-26T06:25:00.000Z" },',
+      '      { id: "t-dup", type: 1, title: "Dup Time", startTime: "2026-12-26T05:00:00.000Z", endTime: "2026-12-26T05:30:00.000Z", durationMinutes: 30, date: "2026-12-26", tags: [], cachedAt: "2026-12-26T05:30:00.000Z" },',
+      '      { id: "t-orphan", type: 1, title: "Orphan Sub", subjectId: "gone", startTime: "2026-12-26T10:00:00.000Z", endTime: "2026-12-26T10:20:00.000Z", durationMinutes: 20, date: "2026-12-26", tags: [], cachedAt: "2026-12-26T10:20:00.000Z" },',
+      '    ]',
+      '  }',
+      '};',
+      'restoreBackup({ data: legacy });',
+      'const db = getDatabase();',
+      'assert.equal("ticktickCache" in db, false);',
+      'assert.equal("ticktickTaskSync" in db.settings, false);',
+      'assert.equal("lastTickTickSyncAt" in db.meta, false);',
+      'assert.equal(db.studySessions.length, 3);',
+      'const os = db.studySessions.find((s) => s.id === "tt-mig-t1");',
+      'assert.ok(os);',
+      'assert.equal(os.title, "OS Paging");',
+      'assert.equal(os.subjectCode, "OS");',
+      'const orphan = db.studySessions.find((s) => s.id === "tt-mig-t-orphan");',
+      'assert.ok(orphan);',
+      'assert.equal(orphan.subjectId, undefined);',
     ].join('\n');
     execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
       cwd: process.cwd(),

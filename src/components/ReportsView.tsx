@@ -1,21 +1,34 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AppSettings,
   ComparisonBucket,
   DaySessionLogItem,
   RidgelineWeekRow,
   StudyClockRange,
   StudyClockResponse,
+  Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
+import { STUDY_SESSION_EVENT } from '@/utils/stopwatch';
 import { formatDateShort, formatMinutes, formatTimeInOffset } from '@/utils/format';
-import { ActionButton, FieldInput, InfoTip, StatusDot } from './ui';
+import {
+  ActionButton,
+  FieldInput,
+  FieldSelect,
+  InfoTip,
+  PanelFrame,
+  ProgressRing,
+  RangeSlider,
+  StatusDot,
+} from './ui';
 import { FullDayTimeline } from './FullDayTimeline';
-import { RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, Sparkles, Timer, Trash2 } from 'lucide-react';
 import { StatsPosterCard } from './highlights/StatsPosterCard';
 import { WrappedDeckModal } from './highlights/WrappedDeckModal';
 import { StudyClockWheel, formatHourRange } from './reports/StudyClockWheel';
 import { StudyRidgelineChart, formatHourStart } from './reports/StudyRidgelineChart';
 import { PeriodComparisonCard, type ComparisonMode } from './reports/PeriodComparisonCard';
+import { StudySessionModal } from './reports/StudySessionModal';
 
 const BLOCK_KIND_LABELS: Record<string, string> = {
   lecture: 'Lecture',
@@ -55,14 +68,24 @@ function inlineMinuteDeltaClass(diff: number): string {
 export interface ReportsViewProps {
   today: string;
   timezoneOffset: string;
+  subjects: Subject[];
+  settings: AppSettings;
   openWrappedSignal?: number;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<boolean | void>;
+  onRefreshBootstrap: () => Promise<void>;
+  onOpenQuickStopwatch: () => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   today,
   timezoneOffset,
+  subjects,
+  settings,
   openWrappedSignal = 0,
+  onUpdateSettings,
+  onRefreshBootstrap,
+  onOpenQuickStopwatch,
   onNotify,
 }) => {
   const [date, setDate] = useState(today);
@@ -75,9 +98,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
   const [hoveredRidge, setHoveredRidge] = useState<{ week: RidgelineWeekRow; hour: number } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState<DaySessionLogItem | null>(null);
+  const [draftTargetMin, setDraftTargetMin] = useState(settings.dailyEffortTargetMinutes || 240);
   const lastWrappedSignalRef = useRef(0);
   const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    setDraftTargetMin(settings.dailyEffortTargetMinutes || 240);
+  }, [settings.dailyEffortTargetMinutes]);
 
   useEffect(() => {
     if (openWrappedSignal > lastWrappedSignalRef.current) {
@@ -85,6 +116,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       setWrappedOpen(true);
     }
   }, [openWrappedSignal]);
+
   const activeDateRef = useRef(date);
   const activeRangeRef = useRef(clockRange);
   activeDateRef.current = date;
@@ -99,7 +131,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
     try {
       const res = await api.get<StudyClockResponse>(
-        `/ticktick/clock?date=${encodeURIComponent(targetDate)}&clockRange=${encodeURIComponent(targetRange)}`,
+        `/study/clock?date=${encodeURIComponent(targetDate)}&clockRange=${encodeURIComponent(targetRange)}`,
         { snapshotKey: `reports:${targetDate}:${targetRange}`, useSnapshotOnOffline: true },
       );
       if (seq !== loadSeqRef.current) return false;
@@ -121,6 +153,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     void loadReport(date, clockRange);
   }, [date, clockRange, loadReport]);
 
+  useEffect(() => {
+    const onRecorded = () => {
+      void loadReport(activeDateRef.current, activeRangeRef.current);
+      void onRefreshBootstrap();
+    };
+    window.addEventListener(STUDY_SESSION_EVENT, onRecorded);
+    return () => window.removeEventListener(STUDY_SESSION_EVENT, onRecorded);
+  }, [loadReport, onRefreshBootstrap]);
+
   const handleReload = async () => {
     const ok = await loadReport(date, clockRange);
     if (ok) {
@@ -128,21 +169,52 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
+  const handleAssignSubject = async (session: DaySessionLogItem, subjectId: string) => {
+    setAssigningId(session.id);
+    try {
+      await api.patch(`/study/sessions/${encodeURIComponent(session.id)}`, {
+        subjectId: subjectId || null,
+      });
+      await Promise.all([
+        loadReport(activeDateRef.current, activeRangeRef.current),
+        onRefreshBootstrap(),
+      ]);
+      onNotify(subjectId ? 'Session assigned to subject.' : 'Session unassigned.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update session subject.', 'red');
+    } finally {
+      setAssigningId(null);
+    }
+  };
+
   const handleDeleteSession = async (session: DaySessionLogItem) => {
     setDeletingId(session.id);
     try {
-      await api.delete(`/ticktick/study-sessions/${encodeURIComponent(session.id)}`);
-      const reloaded = await loadReport(activeDateRef.current, activeRangeRef.current);
+      await api.delete(`/study/sessions/${encodeURIComponent(session.id)}`);
+      const [reloaded] = await Promise.all([
+        loadReport(activeDateRef.current, activeRangeRef.current),
+        onRefreshBootstrap(),
+      ]);
       if (reloaded) {
-        onNotify(`Deleted GateTrack stopwatch session (${session.durationMinutes}m).`, 'olive');
+        onNotify(`Deleted study session (${session.durationMinutes}m).`, 'olive');
       } else {
-        onNotify(`Deleted GateTrack stopwatch session (${session.durationMinutes}m); refresh to update view.`, 'amber');
+        onNotify(`Deleted study session (${session.durationMinutes}m); refresh to update view.`, 'amber');
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to delete session.', 'red');
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const handleDailyQuotaCommit = (hours: number) => {
+    const minutes = Math.max(30, Math.min(720, Math.round(hours * 60)));
+    void onUpdateSettings({
+      dailyEffortTargetMinutes: minutes,
+      weeklyEffortTargetMinutes: minutes * 7,
+    }).then((ok) => {
+      if (ok === false) setDraftTargetMin(settings.dailyEffortTargetMinutes || 240);
+    });
   };
 
   const activeComparison = report
@@ -176,6 +248,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ? selectedDayBucket.label
         : formatDateShort(report.date)
     : 'Today';
+
+  const dailyEffortMinutes = report?.dailyTotalMinutes ?? 0;
+  const effortPct = draftTargetMin > 0 ? Math.min(100, Math.round((dailyEffortMinutes / draftTargetMin) * 100)) : 0;
+  const unassignedCount = report?.unassignedCount ?? 0;
+
   return (
     <div className="flex-col" style={{ gap: '26px' }}>
       {/* Clean Quick Facts header + date/refresh controls */}
@@ -193,6 +270,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 aria-label="Select report date"
               />
             </div>
+            <ActionButton
+              size="sm"
+              onClick={onOpenQuickStopwatch}
+            >
+              <Timer size={12} aria-hidden="true" />
+              Start Stopwatch
+            </ActionButton>
             <ActionButton
               size="sm"
               disabled={loading}
@@ -351,11 +435,96 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       )}
 
+      {/* Daily Effort Quota & Per-Subject Breakdown */}
+      <section className="rpt-divider-section" aria-label="Effort quota and subject breakdown">
+        <div className="rpt-section-head">
+          <h2 className="rpt-section-title">Effort by Subject · {formatDateShort(date)}</h2>
+          {unassignedCount > 0 ? (
+            <span className="badge badge-amber tabular-nums">
+              <StatusDot color="amber" />
+              {unassignedCount} Unassigned ({formatMinutes(report?.unassignedMinutes ?? 0)})
+            </span>
+          ) : (
+            <span className="badge badge-olive">
+              <StatusDot color="olive" />
+              All Assigned
+            </span>
+          )}
+        </div>
+
+        <div className="bento-grid">
+          <PanelFrame padding="md" className="col-span-5 flex-col gap-3">
+            <div className="flex-row gap-4" style={{ alignItems: 'center' }}>
+              <ProgressRing
+                percent={effortPct}
+                color="cobalt"
+                size={96}
+                valueText={formatMinutes(dailyEffortMinutes)}
+                subText={`/ ${(draftTargetMin / 60).toFixed(1)}h`}
+                ariaLabel="Daily study effort quota"
+              />
+              <div className="flex-col gap-1 flex-1" style={{ minWidth: 0 }}>
+                <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '12px', fontWeight: 700 }}>
+                  {effortPct}% DAILY QUOTA
+                </span>
+                <span className="font-mono-tech text-muted tabular-nums" style={{ fontSize: '11.5px' }}>
+                  7-day total: <strong className="text-bright">{formatMinutes(report?.weeklyTotalMinutes ?? 0)}</strong>
+                </span>
+              </div>
+            </div>
+            <RangeSlider
+              min={1}
+              max={12}
+              step={0.5}
+              value={+(draftTargetMin / 60).toFixed(1)}
+              onChange={(hours) => setDraftTargetMin(Math.max(30, Math.min(720, Math.round(hours * 60))))}
+              onCommit={handleDailyQuotaCommit}
+              label="Daily Effort Quota"
+              valueDisplay={`${(draftTargetMin / 60).toFixed(1)}h (${draftTargetMin}m)`}
+              footerLeft="Syncs with Dashboard Focus Effort ring"
+              footerRight="1h – 12h"
+              accentColor="cobalt"
+            />
+          </PanelFrame>
+
+          <PanelFrame padding="md" className="col-span-7 flex-col gap-2">
+            {!report || report.bySubject.length === 0 ? (
+              <div className="ui-empty-state" style={{ padding: '24px 12px' }}>
+                <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
+                  No subject-assigned sessions on {formatDateShort(date)}.
+                </span>
+              </div>
+            ) : (
+              <div className="grid-2" style={{ gap: '8px' }}>
+                {report.bySubject.map((item) => (
+                  <div key={item.subjectId} className="ui-list-item">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="ui-list-item-title">
+                        {item.subjectCode} · {item.subjectName}
+                      </div>
+                      <div className="ui-list-item-meta tabular-nums">
+                        {item.sessionCount} session{item.sessionCount === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                    <span
+                      className="font-mono-tech text-cobalt tabular-nums"
+                      style={{ fontSize: '14px', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}
+                    >
+                      {formatMinutes(item.minutes)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </PanelFrame>
+        </div>
+      </section>
+
       <h2 className="rpt-title-underline" style={{ alignSelf: 'flex-start', marginBottom: '-10px' }}>
         Charts
       </h2>
 
-      {/* Side-by-side Last.fm Charts Row (NO nested card soup) */}
+      {/* Side-by-side Charts Row */}
       <div className="rpt-charts-grid">
         <PeriodComparisonCard
           compMode={compMode}
@@ -368,7 +537,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           onSelectDate={setDate}
         />
 
-        {/* Right: Iconic 24-slice Listening Clock */}
+        {/* Right: 24-slice Study Clock */}
         <section className="rpt-chart-section" aria-label="Study clock">
           <div className="rpt-section-head">
             <h3 className="rpt-section-title">Study Clock</h3>
@@ -561,19 +730,30 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* Stats Poster */}
       <StatsPosterCard refreshStamp={`${date}:${report?.clockTotalMinutes ?? 0}`} />
 
-      {/* Streamlined Unified Day Session Log */}
+      {/* Streamlined Unified Day Session Log with Manual Add, Reassign & Edit */}
       <section className="rpt-divider-section" aria-label="Day session log">
         <div className="rpt-section-head">
           <h3 className="rpt-section-title">
             Session Log · {formatDateShort(date)} ({report?.dayLog.length ?? 0})
           </h3>
+          <ActionButton
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              setEditingSession(null);
+              setSessionModalOpen(true);
+            }}
+          >
+            <Plus size={12} aria-hidden="true" />
+            Log Session
+          </ActionButton>
         </div>
 
         {!report || report.dayLog.length === 0 ? (
           <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', padding: '8px 0' }}>
             <StatusDot color="off" />
             <span className="font-mono-tech text-secondary" style={{ fontSize: '12px' }}>
-              No stopwatch sessions on {formatDateShort(date)}. Start any block&apos;s stopwatch in Timetable (runs ≥ 60s save automatically).
+              No sessions on {formatDateShort(date)}. Start the stopwatch from the top bar or log a session manually.
             </span>
           </div>
         ) : (
@@ -586,7 +766,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <th>Subject</th>
                   <th>Type</th>
                   <th>Duration</th>
-                  <th style={{ width: '90px' }}>Action</th>
+                  <th style={{ width: '160px' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -599,7 +779,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <td className="text-bright" style={{ fontWeight: 600 }}>
                       {item.title}
                     </td>
-                    <td className="font-mono-tech text-muted">{item.subjectCode ?? '—'}</td>
+                    <td style={{ minWidth: '170px' }}>
+                      <FieldSelect
+                        aria-label={`Assign subject for ${item.title}`}
+                        value={item.subjectId ?? ''}
+                        disabled={assigningId === item.id}
+                        onChange={(e) => void handleAssignSubject(item, e.target.value)}
+                        options={[
+                          { value: '', label: 'Unassigned' },
+                          ...subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
+                        ]}
+                      />
+                    </td>
                     <td>
                       <span className="badge badge-olive">
                         {BLOCK_KIND_LABELS[item.kind ?? 'lecture'] ?? 'Lecture'}
@@ -609,16 +800,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       {formatMinutes(item.durationMinutes)}
                     </td>
                     <td>
-                      <ActionButton
-                        size="sm"
-                        status="red"
-                        disabled={deletingId === item.id}
-                        aria-label={`Delete ${item.title} stopwatch session`}
-                        onClick={() => void handleDeleteSession(item)}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                        Delete
-                      </ActionButton>
+                      <div className="flex-row gap-1">
+                        <ActionButton
+                          size="sm"
+                          aria-label={`Edit ${item.title} session`}
+                          onClick={() => {
+                            setEditingSession(item);
+                            setSessionModalOpen(true);
+                          }}
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                          Edit
+                        </ActionButton>
+                        <ActionButton
+                          size="sm"
+                          status="red"
+                          disabled={deletingId === item.id}
+                          aria-label={`Delete ${item.title} study session`}
+                          onClick={() => void handleDeleteSession(item)}
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          Delete
+                        </ActionButton>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -627,6 +831,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         )}
       </section>
+
+      <StudySessionModal
+        open={sessionModalOpen}
+        defaultDate={date}
+        timezoneOffset={timezoneOffset}
+        subjects={subjects}
+        session={editingSession}
+        onClose={() => {
+          setSessionModalOpen(false);
+          setEditingSession(null);
+        }}
+        onSaved={async () => {
+          await Promise.all([
+            loadReport(activeDateRef.current, activeRangeRef.current),
+            onRefreshBootstrap(),
+          ]);
+        }}
+        onNotify={onNotify}
+      />
 
       <WrappedDeckModal
         open={wrappedOpen}

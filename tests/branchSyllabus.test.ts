@@ -170,19 +170,6 @@ test('applyBranchSyllabus replace cleans up orphaned revisions, timetable blocks
       },
     ],
   };
-  db.ticktickCache.sessions.push({
-    id: 'tt-1',
-    type: 1,
-    title: 'TMP study',
-    tags: [],
-    startTime: '2026-12-30T10:00:00Z',
-    endTime: '2026-12-30T10:30:00Z',
-    durationMinutes: 30,
-    date: '2026-12-30',
-    subjectId: 'empty-sub',
-    manualAssignment: true,
-    cachedAt: '2026-12-30T10:30:00Z',
-  });
   db.studySessions = [
     {
       id: 'sw-1',
@@ -201,7 +188,6 @@ test('applyBranchSyllabus replace cleans up orphaned revisions, timetable blocks
   applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'replace' });
   assert.equal(db.revisions.length, 0);
   assert.equal(db.timetable['2026-12-31'].blocks.length, 0);
-  assert.equal(db.ticktickCache.sessions[0].subjectId, undefined);
   assert.equal(db.studySessions[0].subjectId, undefined);
   assert.equal(db.studySessions[0].subjectCode, undefined);
   assert.deepEqual(db.settings.activeSubjectIds, []);

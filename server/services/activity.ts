@@ -17,7 +17,6 @@ interface DayBucket {
   plannedBlocks: number;
   missedBlocks: number;
   dayClosed: boolean;
-  ticktickMinutes: number;
   stopwatchMinutes: number;
   scheduledLectureIds: Set<string>;
   scheduledDppIds: Set<string>;
@@ -36,7 +35,6 @@ function emptyBucket(): DayBucket {
     plannedBlocks: 0,
     missedBlocks: 0,
     dayClosed: false,
-    ticktickMinutes: 0,
     stopwatchMinutes: 0,
     scheduledLectureIds: new Set(),
     scheduledDppIds: new Set(),
@@ -129,14 +127,6 @@ function collectDailyBuckets(db: AppDatabase, tzOffset: string): Map<string, Day
     }
   }
 
-  for (const sess of db.ticktickCache.sessions) {
-    if (sess.type !== 1) continue;
-    const d = isoDay(sess.date, tzOffset);
-    if (d && sess.durationMinutes > 0) {
-      get(d).ticktickMinutes += Math.round(sess.durationMinutes);
-    }
-  }
-
   for (const sess of db.studySessions ?? []) {
     const d = isoDay(sess.date || sess.startTime, tzOffset);
     if (d && sess.durationMinutes > 0) {
@@ -154,7 +144,7 @@ function dayActivityScore(b: DayBucket): number {
     b.revisionsDone * 2 +
     Math.min(4, Math.ceil(b.pyqsSolved / 5)) +
     b.blocksDone +
-    Math.floor((b.ticktickMinutes + b.stopwatchMinutes) / 30)
+    Math.floor(b.stopwatchMinutes / 30)
   );
 }
 
@@ -217,7 +207,6 @@ function buildActivityHeatmapRange(
         b.pyqsSolved > 0 ||
         b.revisionsDone > 0 ||
         b.blocksDone > 0 ||
-        b.ticktickMinutes >= minTt ||
         b.stopwatchMinutes >= minTt);
     const score = isFuture ? 0 : dayActivityScore(b);
     const isPastDay = date < today;
@@ -241,7 +230,6 @@ function buildActivityHeatmapRange(
       pyqsSolved: isFuture ? 0 : b.pyqsSolved,
       revisionsDone: isFuture ? 0 : b.revisionsDone,
       blocksDone: isFuture ? 0 : b.blocksDone,
-      ticktickMinutes: isFuture ? 0 : b.ticktickMinutes,
       stopwatchMinutes: isFuture ? 0 : b.stopwatchMinutes,
     });
   }
@@ -361,19 +349,6 @@ export function buildDoneList(
         detail: `${h.confidence.toUpperCase()} · next ${h.nextIntervalDays}d`,
       });
     }
-  }
-
-  for (const sess of db.ticktickCache.sessions) {
-    if (sess.type !== 1 || isoDay(sess.date, tzOffset) !== date || sess.durationMinutes <= 0) continue;
-    const subj = sess.subjectId ? subjById.get(sess.subjectId) : undefined;
-    items.push({
-      id: `tt-${sess.id}`,
-      kind: 'ticktick',
-      title: sess.taskTitle || sess.title || 'Stopwatch session',
-      subjectCode: subj?.code,
-      minutes: Math.round(sess.durationMinutes),
-      detail: 'TickTick stopwatch',
-    });
   }
 
   for (const sess of db.studySessions ?? []) {

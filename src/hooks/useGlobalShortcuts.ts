@@ -7,7 +7,6 @@ export const CHORD_NAV_MAP: Record<string, string> = {
   p: 'pyq',
   r: 'revision',
   o: 'reports',
-  e: 'ticktick',
   s: 'settings',
 };
 

@@ -13,7 +13,6 @@ import {
   recalculateFutureOnly,
   syncBlocksForEntity,
 } from '../../services/scheduler.js';
-import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
 import { sanitizeHttpUrl } from '../../services/pyqShared.js';
 import {
   cleanTrimmedString,
@@ -294,7 +293,6 @@ curriculumSubjectsRouter.post('/subjects/:subjectId/rebalance', (req, res) => {
     recalculateFutureOnly(dbMut, today, 13);
     return { subject: subj, ...outcome };
   });
-  scheduleTickTickTaskSync('curriculum_rebalance');
   res.json(result);
 });
 
@@ -312,6 +310,5 @@ curriculumSubjectsRouter.delete('/subjects/:subjectId', (req, res) => {
     res.status(404).json({ error: 'Subject not found.' });
     return;
   }
-  scheduleTickTickTaskSync('curriculum_subject_delete');
   res.json({ deleted: true });
 });

@@ -51,7 +51,7 @@ test('every walkthrough step target matches an existing data-tour anchor in src/
 
 test('walkthrough catalog covers every primary app tab', () => {
   const coveredTabs = new Set(WALKTHROUGHS.flatMap((w) => w.steps.map((s) => s.tab)));
-  for (const tab of ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'ticktick', 'settings'] as const) {
+  for (const tab of ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'settings'] as const) {
     assert.ok(coveredTabs.has(tab), `Expected walkthrough coverage for tab "${tab}"`);
   }
 });

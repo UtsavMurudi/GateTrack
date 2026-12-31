@@ -4,13 +4,12 @@ import { computeCountdown, computeGoalSummary, ensureTimetableInitialized } from
 import { buildYearActivityHeatmap, buildDoneList, computeNextNearestWins } from '@shared/services/activity';
 import { buildPyqOverview } from '@shared/services/pyqMapper';
 import { sortRevisionsByUrgency } from '@shared/services/spacedRepetition';
-import { normalizeOffset } from '@shared/services/dateUtils';
-import { buildDemoTickTickFocusResponse, getDemoDatabase, getDemoTodayLocal, saveDemoDatabase } from './demoStore';
+import { buildEffortSummary, getDemoDatabase, getDemoTodayLocal, saveDemoDatabase } from './demoStore';
 import { DemoHttpError, type DemoRouteContext, NOT_HANDLED } from './routes/shared';
 import { handleCurriculumRoute } from './routes/curriculum';
 import { handleTimetableRoute } from './routes/timetable';
 import { handleRevisionRoute } from './routes/revision';
-import { handleHighlightsAndTickTickRoute } from './routes/highlightsAndTicktick';
+import { handleHighlightsAndStudyRoute } from './routes/highlightsAndStudy';
 import { handleSyncAndSettingsRoute } from './routes/syncAndSettings';
 import { handlePyqRoute } from './routes/pyq';
 import { getDemoPyqIndex } from './samplePyqBank';
@@ -33,7 +32,7 @@ function buildBootstrapPayload(): AppBootstrapResponse {
   const countdown = computeCountdown(db, today);
   const goalSummary = computeGoalSummary(db, today);
   const revisions = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
-  const focus = buildDemoTickTickFocusResponse(db, today, 'cache');
+  const effortSummary = buildEffortSummary(db, today);
   const hasCompletedBlock = Object.values(db.timetable).some((plan) =>
     plan.blocks.some((b) => b.status === 'completed'),
   );
@@ -56,31 +55,11 @@ function buildBootstrapPayload(): AppBootstrapResponse {
     activityHeatmap,
     doneListToday,
     nextNearestWins,
-    ticktickStatus: {
-      configured: false,
-      envPath: 'Browser Demo Sandbox (localStorage)',
-      lastSyncedAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
-      cachedSessionCount: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
-      unassignedCount: db.ticktickCache.sessions.filter((s) => s.type === 1 && !s.subjectId).length,
-      timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
-      taskSyncEnabled: false,
-      taskSyncAuto: true,
-      taskSyncHorizonDays: 7,
-      taskSyncIncludeSkipped: false,
-      linkedTaskCount: 0,
-    },
-    effortSummary: {
-      dailyTotalMinutes: focus.dailyTotalMinutes,
-      weeklyTotalMinutes: focus.weeklyTotalMinutes,
-      stopwatchMinutes: focus.stopwatchMinutes,
-      unassignedMinutes: focus.unassignedMinutes,
-      unassignedCount: focus.unassignedCount,
-    },
+    effortSummary,
     setupChecklist: {
       hasSubjects: db.subjects.length > 0,
       hasActiveSubjects: (db.settings.activeSubjectIds?.length ?? 0) > 0,
       hasPyqData: db.subjects.some((s) => s.pyqSolved > 0),
-      hasTickTickToken: false,
       hasCompletedBlock,
       examDateSet: Boolean(db.settings.examDate),
       hasRevisions: db.revisions.length > 0,
@@ -90,7 +69,7 @@ function buildBootstrapPayload(): AppBootstrapResponse {
 
 const DOMAIN_HANDLERS: Array<(ctx: DemoRouteContext) => unknown> = [
   handlePyqRoute,
-  handleHighlightsAndTickTickRoute,
+  handleHighlightsAndStudyRoute,
   handleSyncAndSettingsRoute,
   handleRevisionRoute,
   handleTimetableRoute,

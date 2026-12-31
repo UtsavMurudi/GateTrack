@@ -2,10 +2,9 @@ import type {
   AppDatabase,
   AppSettings,
   PyqSettings,
-  TickTickFocusResponse,
 } from '../types.js';
 import { DEFAULT_MASTERY_WEIGHTS } from './mastery.js';
-import { addDays, normalizeOffset, toLocalDateString } from './dateUtils.js';
+import { addDays, isoDay, normalizeOffset, toLocalDateString } from './dateUtils.js';
 import { createDefaultPyqSettingsValue } from './pyqShared.js';
 
 export function createDefaultPyqSettings(): PyqSettings {
@@ -36,12 +35,6 @@ export function createDefaultSettings(): AppSettings {
       includeRevisions: true,
       includeTests: false,
     },
-    ticktickTaskSync: {
-      enabled: false,
-      autoSync: true,
-      horizonDays: 7,
-      includeSkipped: false,
-    },
     examBranch: 'CSE',
     pyqSettings: createDefaultPyqSettings(),
   };
@@ -70,11 +63,6 @@ export function createEmptyDatabase(
     subjects: [],
     revisions: [],
     timetable: {},
-    ticktickCache: {
-      sessions: [],
-      taskTitles: {},
-      taskLinks: {},
-    },
     studySessions: [],
     pyqAttempts: {},
     pyqAnswerOverrides: {},
@@ -87,77 +75,46 @@ export function createEmptyDatabase(
   };
 }
 
-export function buildTickTickFocusResponse(
+export function buildEffortSummary(
   db: AppDatabase,
-  date: string,
-  source: TickTickFocusResponse['source'],
-  warning?: string,
-): TickTickFocusResponse {
-  const rangeStart = addDays(date, -6);
-  const rangeEnd = date;
-
-  const weeklyFiltered = db.ticktickCache.sessions.filter(
-    (s) => s.date >= rangeStart && s.date <= rangeEnd && s.type === 1,
-  );
-  const dailyFiltered = weeklyFiltered.filter((s) => s.date === date);
-
+  today: string,
+): {
+  dailyTotalMinutes: number;
+  weeklyTotalMinutes: number;
+  stopwatchMinutes: number;
+  unassignedMinutes: number;
+  unassignedCount: number;
+  sessionCount: number;
+} {
+  const tzOffset = normalizeOffset(db.settings.timezoneOffset);
+  const rangeStart = addDays(today, -6);
   let dailyTotalMinutes = 0;
-  let stopwatchMinutes = 0;
+  let weeklyTotalMinutes = 0;
   let unassignedMinutes = 0;
   let unassignedCount = 0;
+  let sessionCount = 0;
 
-  const subjectTotals = new Map<
-    string,
-    { minutes: number; stopwatchMinutes: number }
-  >();
-
-  for (const s of dailyFiltered) {
-    dailyTotalMinutes += s.durationMinutes;
-    stopwatchMinutes += s.durationMinutes;
-
-    if (!s.subjectId) {
-      unassignedMinutes += s.durationMinutes;
-      unassignedCount += 1;
-    } else {
-      const cur = subjectTotals.get(s.subjectId) ?? {
-        minutes: 0,
-        stopwatchMinutes: 0,
-      };
-      cur.minutes += s.durationMinutes;
-      cur.stopwatchMinutes += s.durationMinutes;
-      subjectTotals.set(s.subjectId, cur);
+  for (const s of db.studySessions ?? []) {
+    const d = isoDay(s.date || s.startTime, tzOffset);
+    if (!d || d < rangeStart || d > today) continue;
+    const mins = Math.max(0, Math.round(s.durationMinutes || 0));
+    weeklyTotalMinutes += mins;
+    if (d === today) {
+      dailyTotalMinutes += mins;
+      sessionCount += 1;
+      if (!s.subjectId) {
+        unassignedMinutes += mins;
+        unassignedCount += 1;
+      }
     }
   }
 
-  const weeklyTotalMinutes = weeklyFiltered.reduce((sum, s) => sum + s.durationMinutes, 0);
-
-  const bySubject = [...subjectTotals.entries()].map(([subjectId, t]) => {
-    const subj = db.subjects.find((s) => s.id === subjectId);
-    return {
-      subjectId,
-      subjectCode: subj?.code ?? 'SUB',
-      subjectName: subj?.name ?? 'Unknown Subject',
-      minutes: t.minutes,
-      stopwatchMinutes: t.stopwatchMinutes,
-    };
-  });
-
   return {
-    date,
-    rangeStart,
-    rangeEnd,
-    timezoneOffset: normalizeOffset(db.settings.timezoneOffset),
-    source,
-    warning,
     dailyTotalMinutes,
     weeklyTotalMinutes,
-    stopwatchMinutes,
+    stopwatchMinutes: dailyTotalMinutes,
     unassignedMinutes,
     unassignedCount,
-    bySubject,
-    sessions: dailyFiltered,
-    allCachedSessions: db.ticktickCache.sessions
-      .filter((s) => s.type === 1 && s.date >= rangeStart && s.date <= rangeEnd)
-      .sort((a, b) => b.startTime.localeCompare(a.startTime)),
+    sessionCount,
   };
 }

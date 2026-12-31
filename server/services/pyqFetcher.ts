@@ -11,7 +11,7 @@ import type {
 import { renameFileDurable, writeFileDurable } from './fsUtils.js';
 import { getActiveDataDir } from './pyqPaths.js';
 import { detectBranchesFromText, getReleaseFamilyKey } from './pyqShared.js';
-import { readEnvValue } from './ticktick.js';
+import { readEnvValue } from './envUtils.js';
 
 export const GO_PDFS_RELEASES_API =
   'https://api.github.com/repos/GATEOverflow/GO-PDFs/releases?per_page=25';

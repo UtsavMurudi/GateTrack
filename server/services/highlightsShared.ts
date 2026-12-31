@@ -96,11 +96,6 @@ export function collectAllActivityDates(db: AppDatabase, tzOffset: string): Set<
     const d = isoDay(s.date || s.startTime, tzOffset);
     if (d) dates.add(d);
   }
-  for (const s of db.ticktickCache?.sessions ?? []) {
-    if (s.type !== 1) continue;
-    const d = isoDay(s.date || s.startTime, tzOffset);
-    if (d) dates.add(d);
-  }
   for (const subj of db.subjects) {
     for (const ch of subj.chapters ?? []) {
       for (const lec of ch.lectures ?? []) {
@@ -164,18 +159,6 @@ export function gatherUnifiedSessions(db: AppDatabase, tzOffset: string) {
   }> = [];
 
   for (const s of db.studySessions ?? []) {
-    const date = isoDay(s.date || s.startTime, tzOffset);
-    if (!date) continue;
-    out.push({
-      date,
-      startTime: s.startTime,
-      durationMinutes: Math.max(0, s.durationMinutes || 0),
-      subjectId: s.subjectId,
-      title: s.title,
-    });
-  }
-  for (const s of db.ticktickCache?.sessions ?? []) {
-    if (s.type !== 1) continue;
     const date = isoDay(s.date || s.startTime, tzOffset);
     if (!date) continue;
     out.push({

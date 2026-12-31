@@ -9,7 +9,7 @@ import {
 } from '../server/services/activity.js';
 import { addDays } from '../server/services/spacedRepetition.js';
 
-test('buildActivityHeatmap credits any logged progress across lectures, DPPs, PYQs, and TickTick', () => {
+test('buildActivityHeatmap credits any logged progress across lectures, DPPs, PYQs, and stopwatch sessions', () => {
   const today = '2026-12-24';
   const db = createEmptyDatabase('+0530');
   db.subjects = [
@@ -41,17 +41,16 @@ test('buildActivityHeatmap credits any logged progress across lectures, DPPs, PY
       ],
     },
   ];
-  db.ticktickCache.sessions = [
+  db.studySessions = [
     {
-      id: 'tt-1',
-      type: 1,
+      id: 'sw-5',
+      source: 'stopwatch',
+      kind: 'lecture',
       title: 'OS Focus',
-      tags: [],
       startTime: `${addDays(today, -5)}T10:00:00+0530`,
       endTime: `${addDays(today, -5)}T10:25:00+0530`,
       durationMinutes: 25,
       date: addDays(today, -5),
-      cachedAt: `${addDays(today, -5)}T10:25:00Z`,
     },
   ];
 
@@ -448,7 +447,7 @@ test('buildActivityHeatmap credits built-in GateTrack stopwatch studySessions wi
   const heatmap = buildActivityHeatmap(db, today, 7, '+0530');
   const tCell = heatmap.find((d) => d.date === today)!;
   assert.equal(tCell.isActive, true);
-  assert.equal(tCell.ticktickMinutes, 0);
+  assert.equal(tCell.stopwatchMinutes, 60);
   assert.ok(tCell.score >= 2);
   assert.equal(heatmap.find((d) => d.date === '2026-12-25')?.isActive, false);
 });

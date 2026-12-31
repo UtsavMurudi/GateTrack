@@ -197,12 +197,10 @@ export function handleSyncAndSettingsRoute({ method, pathname, query, b }: DemoR
         revisions: db.revisions.length,
         plannedTests: db.subjects.reduce((a, s) => a + (s.plannedTests?.length ?? 0), 0),
         dayPlans: Object.keys(db.timetable).length,
-        ticktickSessions: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
+        studySessions: (db.studySessions ?? []).length,
       },
-      orphans: { revisions: 0, timetableBlocks: 0, ticktickSessions: 0 },
-      syncFreshness: {
-        lastTickTickSyncAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
-      },
+      orphans: { revisions: 0, timetableBlocks: 0, studySessions: 0 },
+      syncFreshness: {},
       logTails: { autostart: [], server: [], serverErr: [] },
     };
   }

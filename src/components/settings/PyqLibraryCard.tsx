@@ -89,9 +89,13 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     void loadStatus();
   }, [loadStatus]);
 
-  // Poll download/index progress while fetch is active
+  // Poll download/index progress while fetch or re-index is active (or server reports active job)
   useEffect(() => {
-    if (busy !== 'fetch') return;
+    const serverActive =
+      status?.fetchProgress?.state === 'downloading' ||
+      status?.fetchProgress?.state === 'verifying' ||
+      status?.fetchProgress?.state === 'indexing';
+    if (busy !== 'fetch' && busy !== 'index' && !serverActive) return;
     const interval = window.setInterval(() => {
       void api
         .get<PyqStatusResponse>('/pyq/status')
@@ -99,7 +103,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
         .catch(() => {});
     }, 600);
     return () => window.clearInterval(interval);
-  }, [busy]);
+  }, [busy, status?.fetchProgress?.state]);
 
   const handleApplyBranch = async () => {
     if (applyMode === 'replace') {
@@ -148,6 +152,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     try {
       const res = await api.get<{ releases: PyqReleaseInfo[]; source: string }>(
         `/pyq/releases${forceRefresh ? '?refresh=1' : ''}`,
+        { timeoutMs: 25_000 },
       );
       const list = res.releases ?? [];
       setReleases(list);
@@ -212,9 +217,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     }
     setBusy('fetch');
     try {
-      const res = await api.post<{ questionCount: number; pdfCount: number }>('/pyq/fetch', {
-        assets: assetsToDownload,
-      });
+      const res = await api.post<{ questionCount: number; pdfCount: number }>(
+        '/pyq/fetch',
+        { assets: assetsToDownload },
+        { timeoutMs: 300_000 },
+      );
       await Promise.all([loadStatus(), onRefresh()]);
       onNotify(`Downloaded & indexed ${res.questionCount} questions across ${res.pdfCount} PDFs.`, 'olive');
     } catch (err) {
@@ -228,7 +235,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
   const handleReindex = async () => {
     setBusy('index');
     try {
-      const res = await api.post<{ questionCount: number; pdfCount: number }>('/pyq/index', {});
+      const res = await api.post<{ questionCount: number; pdfCount: number }>(
+        '/pyq/index',
+        {},
+        { timeoutMs: 300_000 },
+      );
       await Promise.all([loadStatus(), onRefresh()]);
       onNotify(`Indexed ${res.questionCount} questions from ${res.pdfCount} PDFs.`, 'olive');
     } catch (err) {
@@ -438,7 +449,12 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
           )}
 
           {/* Live Download / Indexing Progress Bar */}
-          {busy === 'fetch' && progress && (
+          {(busy === 'fetch' ||
+            busy === 'index' ||
+            progress?.state === 'downloading' ||
+            progress?.state === 'verifying' ||
+            progress?.state === 'indexing') &&
+            progress && (
             <div className="flex-col gap-1" style={{ paddingTop: '6px' }}>
               <div className="flex-between font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
                 <span>
@@ -487,8 +503,8 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               </span>
             </div>
             <div className="flex-row gap-2">
-              <ActionButton size="sm" variant="ghost" disabled={busy === 'index'} onClick={() => void handleReindex()}>
-                <RefreshCw size={11} /> Re-index PDFs
+              <ActionButton size="sm" variant="ghost" disabled={busy === 'index' || busy === 'fetch'} onClick={() => void handleReindex()}>
+                <RefreshCw size={11} /> {busy === 'index' ? 'Indexing…' : 'Re-index PDFs'}
               </ActionButton>
               <ActionButton size="sm" variant="danger" disabled={busy === 'clear' || (status?.overview.fetchedPdfCount ?? 0) === 0} onClick={() => void handleClearPdfs()}>
                 <Trash2 size={11} /> Clear Downloaded PDFs

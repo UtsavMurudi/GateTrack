@@ -135,11 +135,27 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       return;
     }
     try {
-      await api.post(`/pyq/questions/${encodeURIComponent(item.id)}/attempt`, {
+      const res = await api.post<{
+        record: PyqQuestionRecord;
+        answerKey?: string;
+        overridden: boolean;
+      }>(`/pyq/questions/${encodeURIComponent(item.id)}/attempt`, {
         response: resp,
         mode: 'bank',
       });
-      await Promise.all([loadQuestions(), onRefresh()]);
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === item.id
+            ? {
+                ...it,
+                record: res.record,
+                ...(res.answerKey !== undefined ? { answerKey: res.answerKey } : {}),
+                overridden: res.overridden,
+              }
+            : it,
+        ),
+      );
+      void onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed saving attempt.', 'red');
     }
@@ -170,7 +186,9 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         next.delete(item.id);
         return next;
       });
-      await Promise.all([loadQuestions(), onRefresh()]);
+      const updated = await api.get<BankItem>(`/pyq/questions/${encodeURIComponent(item.id)}`);
+      setItems((prev) => prev.map((it) => (it.id === item.id ? updated : it)));
+      void onRefresh();
       onNotify('Saved verified key and regraded history.', 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed saving key.', 'red');

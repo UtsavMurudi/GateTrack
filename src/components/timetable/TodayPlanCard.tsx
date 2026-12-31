@@ -191,6 +191,25 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   const effectiveEwmaAfter = todayPlan?.ewmaAfter ?? todayClosedEntry?.ewmaAfter;
   const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
 
+  const renderPyqLaunchButton = (block: ScheduledBlock, primary = false) =>
+    (block.pyqDailyDate || block.pyqTestId) && onLaunchPyqBlock ? (
+      <button
+        type="button"
+        className="btn-rect hit-expand"
+        onClick={() => onLaunchPyqBlock(block)}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          padding: primary ? '5px 12px' : '4px 9px',
+          ...(primary ? { borderColor: 'var(--control-selected-line)' } : {}),
+        }}
+      >
+        <Play size={primary ? 11 : 10} />
+        Launch
+      </button>
+    ) : null;
+
   return (
   <div data-tour="tt-today-card">
     <SurfaceCard
@@ -334,17 +353,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               <span className={blockBadge(activeFocusBlock.type)}>
                 {activeFocusBlock.type.toUpperCase()}
               </span>
-              {(activeFocusBlock.pyqDailyDate || activeFocusBlock.pyqTestId) && onLaunchPyqBlock && (
-                <button
-                  type="button"
-                  className="btn-pop hit-expand"
-                  onClick={() => onLaunchPyqBlock(activeFocusBlock)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px' }}
-                >
-                  <Play size={11} />
-                  Launch
-                </button>
-              )}
+              {renderPyqLaunchButton(activeFocusBlock, true)}
               <button
                 type="button"
                 className="btn-rect hit-expand"
@@ -579,17 +588,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       </span>
                     )}
                     <span className={blockBadge(block.type)}>{block.type.toUpperCase()}</span>
-                    {(block.pyqDailyDate || block.pyqTestId) && onLaunchPyqBlock && (
-                      <button
-                        type="button"
-                        className="btn-rect hit-expand"
-                        onClick={() => onLaunchPyqBlock(block)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 9px' }}
-                      >
-                        <Play size={10} />
-                        Launch
-                      </button>
-                    )}
+                    {renderPyqLaunchButton(block)}
                     <button
                       type="button"
                       className="btn-expand hit-expand"

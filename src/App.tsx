@@ -4,6 +4,8 @@ import type {
   AppSettings,
   ConfidenceLevel,
   PendingPreviewSummary,
+  PyqDeepLink,
+  PyqSubTab,
   ScheduledBlock,
   SyncPreviewResult,
 } from '@shared/types';
@@ -124,25 +126,75 @@ const STUDY_NAV_KEYS: NavKey[] = ['dashboard', 'curriculum', 'timetable', 'pyq',
 const INSIGHTS_NAV_KEYS: NavKey[] = ['reports'];
 const MOBILE_NAV_KEYS: NavKey[] = ['dashboard', 'timetable', 'revision', 'pyq'];
 
+const VALID_PYQ_SUBTABS = new Set<PyqSubTab>(['bank', 'tests', 'daily', 'tracker']);
+
+function parsePyqDeepLinkFromHash(): PyqDeepLink {
+  try {
+    const raw = window.location.hash.replace(/^#/, '');
+    const [tabPart, qs = ''] = raw.split('?');
+    if (tabPart !== 'pyq' || !qs) return {};
+    const params = new URLSearchParams(qs);
+    const subRaw = params.get('subTab');
+    const link: PyqDeepLink = {};
+    if (subRaw && VALID_PYQ_SUBTABS.has(subRaw as PyqSubTab)) link.subTab = subRaw as PyqSubTab;
+    const subjectId = params.get('subjectId');
+    if (subjectId) link.subjectId = subjectId;
+    const chapterId = params.get('chapterId');
+    if (chapterId) link.chapterId = chapterId;
+    const testId = params.get('testId');
+    if (testId) link.testId = testId;
+    const search = params.get('search');
+    if (search) link.search = search;
+    return link;
+  } catch {
+    return {};
+  }
+}
+
+function buildPyqHash(link: PyqDeepLink): string {
+  const params = new URLSearchParams();
+  if (link.subTab) params.set('subTab', link.subTab);
+  if (link.subjectId) params.set('subjectId', link.subjectId);
+  if (link.chapterId) params.set('chapterId', link.chapterId);
+  if (link.testId) params.set('testId', link.testId);
+  if (link.search) params.set('search', link.search);
+  const qs = params.toString();
+  return qs ? `#pyq?${qs}` : '#pyq';
+}
+
 export const App: React.FC = () => {
   const { mode, setMode } = useTheme();
   const [activeTab, setActiveTabState] = useState<NavKey>(() => readInitialTab());
-  const [pyqDeepLink, setPyqDeepLink] = useState<{
-    subTab?: 'bank' | 'tests' | 'daily' | 'tracker';
-    subjectId?: string;
-    chapterId?: string;
-    testId?: string;
-  }>({});
+  const [pyqDeepLink, setPyqDeepLink] = useState<PyqDeepLink>(() => parsePyqDeepLinkFromHash());
   const [railOpen, setRailOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => readSidebarCollapsed());
   const [focusRequestBlockId, setFocusRequestBlockId] = useState<string | null>(null);
   const [openWrappedSignal, setOpenWrappedSignal] = useState(0);
 
+  const navigateToPyq = useCallback((link: PyqDeepLink) => {
+    setPyqDeepLink(link);
+    setActiveTabState('pyq');
+    writeStringPref(ACTIVE_TAB_KEY, 'pyq');
+    try {
+      const nextHash = buildPyqHash(link);
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    } catch {
+      // Ignore history errors
+    }
+  }, []);
+
   const setActiveTab = useCallback((next: NavKey) => {
     setActiveTabState(next);
     writeStringPref(ACTIVE_TAB_KEY, next);
     try {
-      if (window.location.hash.replace(/^#/, '').split('?')[0] !== next) {
+      if (next === 'pyq') {
+        const cur = window.location.hash.replace(/^#/, '');
+        if (!cur.startsWith('pyq')) {
+          window.history.replaceState(null, '', '#pyq');
+        }
+      } else if (window.location.hash.replace(/^#/, '').split('?')[0] !== next) {
         window.history.replaceState(null, '', `#${next}`);
       }
     } catch {
@@ -153,7 +205,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash.replace(/^#/, '').split('?')[0];
-      if (isNavKey(hash)) setActiveTabState(hash);
+      if (isNavKey(hash)) {
+        setActiveTabState(hash);
+        if (hash === 'pyq') {
+          setPyqDeepLink(parsePyqDeepLinkFromHash());
+        }
+      }
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -765,8 +822,7 @@ export const App: React.FC = () => {
                 activeSubjectIds={data.settings.activeSubjectIds ?? []}
                 gateGrindSnapshot={data.gateGrindSnapshot}
                 onPracticeChapter={(subjectId, chapterId) => {
-                  setPyqDeepLink({ subTab: 'bank', subjectId, chapterId });
-                  setActiveTab('pyq');
+                  navigateToPyq({ subTab: 'bank', subjectId, chapterId });
                 }}
                 onRefresh={loadBootstrap}
                 onNotify={notify}
@@ -789,11 +845,10 @@ export const App: React.FC = () => {
                 onToggleLock={handleToggleLock}
                 onLaunchPyqBlock={(block) => {
                   if (block.pyqTestId) {
-                    setPyqDeepLink({ subTab: 'tests', testId: block.pyqTestId });
+                    navigateToPyq({ subTab: 'tests', testId: block.pyqTestId });
                   } else {
-                    setPyqDeepLink({ subTab: 'daily' });
+                    navigateToPyq({ subTab: 'daily' });
                   }
-                  setActiveTab('pyq');
                 }}
                 onUpdateSettings={async (patch) => {
                   return handleUpdateSettings(patch);
@@ -811,11 +866,11 @@ export const App: React.FC = () => {
               <PyqTrackerView
                 subjects={data.subjects}
                 mastery={data.mastery}
+                settings={data.settings}
                 gateGrindSnapshot={data.gateGrindSnapshot}
-                initialSubTab={pyqDeepLink.subTab}
-                initialSubjectId={pyqDeepLink.subjectId}
-                initialChapterId={pyqDeepLink.chapterId}
-                initialTestId={pyqDeepLink.testId}
+                deepLink={pyqDeepLink}
+                onDeepLinkChange={navigateToPyq}
+                onUpdateSettings={handleUpdateSettings}
                 onRefresh={loadBootstrap}
                 onOpenSyncModal={openSyncModal}
                 onOpenSyncPreview={(preview) => {
@@ -911,6 +966,7 @@ export const App: React.FC = () => {
                 onWipeDemo={handleWipeDemo}
                 onOpenOnboarding={() => setOnboardingOpen(true)}
                 onOpenWalkthroughs={() => setWalkthroughHubOpen(true)}
+                onInspectQuestion={(questionId) => navigateToPyq({ subTab: 'bank', search: questionId })}
                 onNotify={notify}
               />
             )}

@@ -8,6 +8,7 @@ import type {
   Subject,
 } from '../types.js';
 import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
+import { clampDailyChallengeMinutes } from './pyqShared.js';
 import {
   clampPaceFactor,
   computeBlockEffectiveAdjustedMinutes,
@@ -406,7 +407,7 @@ function syncDailyChallengePin(db: AppDatabase, today: string): boolean {
   const alreadyPinned = todayPlan.blocks.some((b) => b.pyqDailyDate === today);
   if (alreadyPinned) return changed;
 
-  const duration = Math.max(15, Math.min(90, pyqSettings.dailyChallengeMinutes || 30));
+  const duration = clampDailyChallengeMinutes(pyqSettings.dailyChallengeMinutes);
   const usedIds = new Set(todayPlan.blocks.map((b) => b.id));
   // Keep Daily 15 counting inside capacityMinutes by dropping trailing unlocked pending blocks if needed
   let usedMin = todayPlan.blocks.reduce((sum, b) => sum + b.adjustedMinutes, 0);

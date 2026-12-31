@@ -12,28 +12,15 @@ import {
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from './pyqMapper.js';
+import {
+  DEFAULT_DAILY_CHALLENGE_MINUTES,
+  seededShuffle,
+} from './pyqShared.js';
 
 const TARGET_GA = 5;
 const TARGET_NOW = 6;
 const TARGET_DONE = 4;
 const TOTAL_DAILY = TARGET_GA + TARGET_NOW + TARGET_DONE;
-
-function seededShuffle<T>(arr: T[], seed: string): T[] {
-  const out = [...arr];
-  let state = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    state = (Math.imul(31, state) + seed.charCodeAt(i)) >>> 0;
-  }
-  const nextRand = () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 0xffffffff;
-  };
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(nextRand() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
 
 /**
  * Generates (or returns cached) Daily 15-MCQ Challenge for `date`:
@@ -137,7 +124,7 @@ export function getOrGenerateDailyChallenge(
     fallbackUsed: reasons.length > 0,
     ...(reasons.length > 0 ? { fallbackReason: `Rebalanced: ${reasons.join(', ')}` } : {}),
     untimed: Boolean(pyqSettings?.dailyChallengeUntimed),
-    durationMinutes: pyqSettings?.dailyChallengeMinutes ?? 30,
+    durationMinutes: pyqSettings?.dailyChallengeMinutes ?? DEFAULT_DAILY_CHALLENGE_MINUTES,
   };
 
   db.pyqDailyChallenges[date] = record;

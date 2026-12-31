@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AppSettings,
   GateGrindDirectStatus,
   GateGrindProgressSnapshot,
   GateGrindSavedList,
   GateGrindTestAttempt,
   ListPassRule,
   OverallMasterySummary,
+  PyqDeepLink,
+  PyqSubTab,
   Subject,
   SyncPreviewResult,
 } from '@shared/types';
@@ -48,11 +51,11 @@ function testsForSubject(
 export interface PyqTrackerViewProps {
   subjects: Subject[];
   mastery: OverallMasterySummary;
+  settings?: AppSettings;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
-  initialSubTab?: 'bank' | 'tests' | 'daily' | 'tracker';
-  initialSubjectId?: string;
-  initialChapterId?: string;
-  initialTestId?: string;
+  deepLink?: PyqDeepLink;
+  onDeepLinkChange?: (next: PyqDeepLink) => void;
+  onUpdateSettings?: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onRefresh: () => Promise<void>;
   onOpenSyncModal: (initialTab?: 'preview' | 'paste' | 'json') => void;
   onOpenSyncPreview?: (preview: SyncPreviewResult) => void;
@@ -63,30 +66,46 @@ export interface PyqTrackerViewProps {
 export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   subjects,
   mastery,
+  settings,
   gateGrindSnapshot,
-  initialSubTab,
-  initialSubjectId,
-  initialChapterId,
-  initialTestId,
+  deepLink,
+  onDeepLinkChange,
+  onUpdateSettings,
   onRefresh,
   onOpenSyncModal,
   onOpenSyncPreview,
   onOpenAutoSync,
   onNotify,
 }) => {
-  const [subTab, setSubTab] = useState<'bank' | 'tests' | 'daily' | 'tracker'>(
-    initialSubTab ?? (initialSubjectId ? 'bank' : 'tests'),
+  const [subTab, setSubTab] = useState<PyqSubTab>(
+    deepLink?.subTab ?? (deepLink?.subjectId || deepLink?.search ? 'bank' : 'tests'),
   );
-  const [activeTestId, setActiveTestId] = useState<string | null>(initialTestId ?? null);
+  const [activeTestId, setActiveTestId] = useState<string | null>(deepLink?.testId ?? null);
 
   useEffect(() => {
-    if (initialSubTab) setSubTab(initialSubTab);
-    else if (initialSubjectId) setSubTab('bank');
-  }, [initialSubTab, initialSubjectId, initialChapterId]);
+    if (deepLink?.subTab) setSubTab(deepLink.subTab);
+    else if (deepLink?.subjectId || deepLink?.search) setSubTab('bank');
+  }, [deepLink?.subTab, deepLink?.subjectId, deepLink?.chapterId, deepLink?.search]);
 
   useEffect(() => {
-    if (initialTestId) setActiveTestId(initialTestId);
-  }, [initialTestId]);
+    setActiveTestId(deepLink?.testId ?? null);
+  }, [deepLink?.testId]);
+
+  const changeSubTab = (tab: PyqSubTab) => {
+    setSubTab(tab);
+    setActiveTestId(null);
+    onDeepLinkChange?.({ subTab: tab });
+  };
+
+  const launchTest = (id: string) => {
+    setActiveTestId(id);
+    onDeepLinkChange?.({ subTab, testId: id });
+  };
+
+  const exitTest = () => {
+    setActiveTestId(null);
+    onDeepLinkChange?.({ subTab });
+  };
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [busyListIds, setBusyListIds] = useState<Set<string>>(() => new Set());
@@ -268,8 +287,8 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     return (
       <PyqTestPlayer
         testId={activeTestId}
-        onExit={() => setActiveTestId(null)}
-        onSwitchTest={(nextId) => setActiveTestId(nextId)}
+        onExit={exitTest}
+        onSwitchTest={launchTest}
         onRefresh={onRefresh}
         onNotify={onNotify}
       />
@@ -292,7 +311,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
               type="button"
               className="declutter-chip"
               aria-pressed={subTab === tab}
-              onClick={() => setSubTab(tab)}
+              onClick={() => changeSubTab(tab)}
             >
               {tab === 'tests'
                 ? 'Tests (3 Modes)'
@@ -309,12 +328,14 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
       {subTab === 'tests' && (
         <div className="flex-col gap-4">
           <DailyChallengePanel
-            onLaunchTest={(id) => setActiveTestId(id)}
+            onLaunchTest={launchTest}
             onNotify={onNotify}
           />
           <TestsHubPanel
             subjects={subjects}
-            onLaunchTest={(id) => setActiveTestId(id)}
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            onLaunchTest={launchTest}
             onNotify={onNotify}
           />
         </div>
@@ -322,7 +343,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
 
       {subTab === 'daily' && (
         <DailyChallengePanel
-          onLaunchTest={(id) => setActiveTestId(id)}
+          onLaunchTest={launchTest}
           onNotify={onNotify}
         />
       )}
@@ -330,8 +351,9 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
       {subTab === 'bank' && (
         <QuestionBankPanel
           subjects={subjects}
-          initialSubjectId={initialSubjectId}
-          initialChapterId={initialChapterId}
+          initialSubjectId={deepLink?.subjectId}
+          initialChapterId={deepLink?.chapterId}
+          initialSearch={deepLink?.search}
           onRefresh={onRefresh}
           onNotify={onNotify}
         />

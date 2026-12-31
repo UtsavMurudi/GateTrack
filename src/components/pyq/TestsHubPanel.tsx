@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
+  AppSettings,
   PyqDifficulty,
   PyqPaperSummary,
   PyqQuestionType,
   PyqSeriesCollection,
   PyqTestMode,
+  PyqTestPreset,
   Subject,
 } from '@shared/types';
+import { createDefaultPyqSettingsValue } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
-import { Check, Play, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Play, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 
 interface TestSummaryRow {
   id: string;
@@ -31,6 +34,8 @@ interface TestSummaryRow {
 
 export interface TestsHubPanelProps {
   subjects: Subject[];
+  settings?: AppSettings;
+  onUpdateSettings?: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onLaunchTest: (testId: string) => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
@@ -40,6 +45,8 @@ const SERIES_COUNTS = [15, 30, 45, 60];
 
 export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   subjects,
+  settings,
+  onUpdateSettings,
   onLaunchTest,
   onNotify,
 }) => {
@@ -48,11 +55,16 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [strictMode, setStrictMode] = useState(false);
   const [series, setSeries] = useState<PyqSeriesCollection[]>([]);
   const [history, setHistory] = useState<TestSummaryRow[]>([]);
+  const [availableYears, setAvailableYears] = useState<number[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
   // Custom Mock state
+  const [customTitle, setCustomTitle] = useState('');
   const [customCount, setCustomCount] = useState(20);
   const [customSubjects, setCustomSubjects] = useState<string[]>([]);
+  const [customChapterId, setCustomChapterId] = useState('');
+  const [customYear, setCustomYear] = useState('');
+  const [customMarks, setCustomMarks] = useState<Array<1 | 2>>([]);
   const [customTypes, setCustomTypes] = useState<PyqQuestionType[]>([]);
   const [customOnlyKeyed, setCustomOnlyKeyed] = useState(false);
   const [customOnlyUnattempted, setCustomOnlyUnattempted] = useState(false);
@@ -60,6 +72,13 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [customDifficulties, setCustomDifficulties] = useState<PyqDifficulty[]>([]);
   const [customFillUntagged, setCustomFillUntagged] = useState(true);
   const [customIncludeDescriptive, setCustomIncludeDescriptive] = useState(false);
+  const [customUntimed, setCustomUntimed] = useState(false);
+  const [presetName, setPresetName] = useState('');
+
+  const pyqSettings = settings?.pyqSettings ?? createDefaultPyqSettingsValue();
+  const customPresets = pyqSettings.customPresets ?? [];
+  const singleSelectedSubject =
+    customSubjects.length === 1 ? subjects.find((s) => s.id === customSubjects[0]) : undefined;
 
   // Multi-Subject Series builder state
   const [seriesName, setSeriesName] = useState('');
@@ -70,14 +89,16 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
 
   const loadAll = useCallback(async () => {
     try {
-      const [pRes, sRes, tRes] = await Promise.all([
+      const [pRes, sRes, tRes, tagRes] = await Promise.all([
         api.get<{ papers: PyqPaperSummary[] }>(`/pyq/papers?includePartial=${includePartial ? '1' : '0'}`),
         api.get<{ series: PyqSeriesCollection[] }>('/pyq/series'),
         api.get<{ tests: TestSummaryRow[] }>('/pyq/tests'),
+        api.get<{ years?: number[] }>('/pyq/tags'),
       ]);
       setPapers(pRes.papers ?? []);
       setSeries(sRes.series ?? []);
       setHistory(tRes.tests ?? []);
+      setAvailableYears(tagRes.years ?? []);
     } catch {
       // ignore if index missing
     }
@@ -106,10 +127,15 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const startCustomMock = async () => {
     setBusy('custom');
     try {
+      const yearNum = customYear ? Number(customYear) : undefined;
       const t = await api.post<{ id: string }>('/pyq/tests', {
         mode: 'custom_mock',
+        title: customTitle.trim() || undefined,
         count: customCount,
         subjectIds: customSubjects.length ? customSubjects : undefined,
+        chapterIds: singleSelectedSubject && customChapterId ? [customChapterId] : undefined,
+        years: yearNum && Number.isFinite(yearNum) ? [yearNum] : undefined,
+        marks: customMarks.length ? customMarks : undefined,
         questionTypes: customTypes.length ? customTypes : undefined,
         onlyKeyed: customOnlyKeyed,
         onlyUnattempted: customOnlyUnattempted,
@@ -117,6 +143,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
         difficulties: customDifficulties.length ? customDifficulties : undefined,
         fillUntaggedOnShortfall: customDifficulties.length > 0 ? customFillUntagged : false,
         includeDescriptive: customIncludeDescriptive,
+        untimed: customUntimed,
       });
       onLaunchTest(t.id);
     } catch (err) {
@@ -124,6 +151,66 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
     } finally {
       setBusy(null);
     }
+  };
+
+  const handleSavePreset = async () => {
+    if (!onUpdateSettings) return;
+    const name = presetName.trim() || customTitle.trim() || `${customCount}Q Custom Preset`;
+    const yearNum = customYear ? Number(customYear) : undefined;
+    const preset: PyqTestPreset = {
+      id: `preset-${Date.now().toString(36)}`,
+      name,
+      count: customCount,
+      ...(customSubjects.length ? { subjectIds: customSubjects } : {}),
+      ...(singleSelectedSubject && customChapterId ? { chapterIds: [customChapterId] } : {}),
+      ...(customTypes.length ? { questionTypes: customTypes } : {}),
+      ...(yearNum && Number.isFinite(yearNum) ? { years: [yearNum] } : {}),
+      ...(customMarks.length ? { marks: customMarks } : {}),
+      ...(customDifficulties.length ? { difficulties: customDifficulties } : {}),
+      fillUntaggedOnShortfall: customDifficulties.length > 0 ? customFillUntagged : false,
+      includeDescriptive: customIncludeDescriptive,
+      onlyUnattempted: customOnlyUnattempted,
+      onlyWrong: customOnlyWrong,
+      onlyKeyed: customOnlyKeyed,
+      untimed: customUntimed,
+    };
+    await onUpdateSettings({
+      pyqSettings: {
+        ...pyqSettings,
+        customPresets: [...customPresets, preset],
+      },
+    });
+    setPresetName('');
+    onNotify(`Saved preset "${name}".`, 'olive');
+  };
+
+  const handleLoadPreset = (p: PyqTestPreset) => {
+    setCustomTitle(p.name);
+    setCustomCount(p.count);
+    setCustomSubjects(p.subjectIds ?? []);
+    setCustomChapterId(p.chapterIds?.[0] ?? '');
+    setCustomTypes(p.questionTypes ?? []);
+    setCustomYear(p.years?.[0] ? String(p.years[0]) : '');
+    setCustomMarks(p.marks ?? []);
+    setCustomDifficulties(p.difficulties ?? []);
+    setCustomFillUntagged(p.fillUntaggedOnShortfall ?? true);
+    setCustomIncludeDescriptive(Boolean(p.includeDescriptive));
+    setCustomOnlyUnattempted(Boolean(p.onlyUnattempted));
+    setCustomOnlyWrong(Boolean(p.onlyWrong));
+    setCustomOnlyKeyed(Boolean(p.onlyKeyed));
+    setCustomUntimed(Boolean(p.untimed));
+    onNotify(`Loaded preset "${p.name}".`, 'cobalt');
+  };
+
+  const handleDeletePreset = async (id: string) => {
+    if (!onUpdateSettings) return;
+    await onUpdateSettings({
+      pyqSettings: {
+        ...pyqSettings,
+        customPresets: customPresets.filter((p) => p.id !== id),
+      },
+    });
+    onNotify('Deleted custom mock preset.', 'cobalt');
   };
 
   const handleCreateSeries = async (e: React.FormEvent) => {
@@ -249,7 +336,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                     <div className="font-mono-tech text-bright" style={{ fontSize: '12.5px', fontWeight: 700 }}>
                       {p.title}
                     </div>
-                    <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10.5px' }}>
+                    <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
                       {p.totalQuestions} Qs · {p.totalMarks} marks · {p.recommendedMinutes}m · {p.keyedCount} keyed
                       {p.isPartial && ' · Partial'}
                     </div>
@@ -275,12 +362,19 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
           status="amber"
           headerRight={
             <span className="badge badge-neutral tabular-nums">
-              ~{Math.round(customCount * 1.5 * 1.8)}m est.
+              {customUntimed ? 'Untimed' : `~${Math.round(customCount * 1.5 * 1.8)}m est.`}
             </span>
           }
         >
+          <FieldInput
+            label="Custom title (optional)"
+            placeholder="e.g. Weekend DBMS + OS Sprint"
+            value={customTitle}
+            onChange={(e) => setCustomTitle(e.target.value)}
+          />
+
           <div className="flex-col gap-2">
-            <span className="section-label-muted" style={{ fontSize: '10px' }}>QUESTION COUNT</span>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>QUESTION COUNT</span>
             <div className="flex-row gap-2 flex-wrap">
               {CUSTOM_COUNTS.map((n) => (
                 <button
@@ -297,7 +391,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
           </div>
 
           <div className="flex-col gap-2">
-            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>
               SUBJECTS ({customSubjects.length === 0 ? 'ALL' : customSubjects.length})
             </span>
             <div className="flex-row gap-1 flex-wrap">
@@ -307,12 +401,70 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                   type="button"
                   className="declutter-chip"
                   aria-pressed={customSubjects.includes(s.id)}
-                  onClick={() => setCustomSubjects((prev) => toggleArr(prev, s.id))}
+                  onClick={() =>
+                    setCustomSubjects((prev) => {
+                      const next = toggleArr(prev, s.id);
+                      if (next.length !== 1) setCustomChapterId('');
+                      return next;
+                    })
+                  }
                 >
                   {s.code}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+            {singleSelectedSubject && (
+              <select
+                className="field-select"
+                aria-label="Filter custom mock by chapter"
+                style={{ flex: '1 1 160px' }}
+                value={customChapterId}
+                onChange={(e) => setCustomChapterId(e.target.value)}
+              >
+                <option value="">All {singleSelectedSubject.code} chapters</option>
+                {singleSelectedSubject.chapters.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              className="field-select"
+              aria-label="Filter custom mock by year"
+              style={{ width: '130px' }}
+              value={customYear}
+              onChange={(e) => setCustomYear(e.target.value)}
+            >
+              <option value="">All years</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={String(yr)}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+            {([1, 2] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="declutter-chip tabular-nums"
+                aria-pressed={customMarks.includes(m)}
+                onClick={() => setCustomMarks((prev) => toggleArr(prev, m))}
+              >
+                {m}M
+              </button>
+            ))}
+            <button
+              type="button"
+              className="declutter-chip"
+              aria-pressed={customUntimed}
+              onClick={() => setCustomUntimed((v) => !v)}
+            >
+              {customUntimed && <Check size={11} />} Untimed
+            </button>
           </div>
 
           <div className="flex-row gap-1 flex-wrap">
@@ -362,7 +514,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
           </div>
 
           <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
-            <span className="section-label-muted" style={{ fontSize: '9.5px', marginRight: '2px' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px', marginRight: '2px' }}>
               DIFFICULTY:
             </span>
             {(['easy', 'normal', 'difficult', 'untagged'] as PyqDifficulty[]).map((d) => (
@@ -387,6 +539,59 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               </button>
             )}
           </div>
+
+          {onUpdateSettings && (
+            <div className="flex-col gap-2" style={{ paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                <input
+                  className="field-input"
+                  style={{ flex: '1 1 160px', padding: '4px 8px', fontSize: '11.5px' }}
+                  placeholder="Preset name…"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                />
+                <ActionButton size="sm" variant="ghost" onClick={() => void handleSavePreset()}>
+                  <Save size={11} /> Save Preset
+                </ActionButton>
+              </div>
+              {customPresets.length > 0 && (
+                <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+                  <span className="section-label-muted" style={{ fontSize: '11px' }}>PRESETS:</span>
+                  {customPresets.map((p) => (
+                    <span
+                      key={p.id}
+                      className="flex-row"
+                      style={{
+                        alignItems: 'center',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-panel)',
+                        padding: '2px 6px',
+                        gap: '4px',
+                        fontSize: '11px',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="font-mono-tech"
+                        style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', padding: 0, fontSize: '11px' }}
+                        onClick={() => handleLoadPreset(p)}
+                      >
+                        {p.name} ({p.count}Q)
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete preset ${p.name}`}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: 0, display: 'flex' }}
+                        onClick={() => void handleDeletePreset(p.id)}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <ActionButton
             variant="primary"
@@ -490,7 +695,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 <div className="flex-between flex-wrap gap-2">
                   <div>
                     <strong className="font-mono-tech" style={{ fontSize: '13px' }}>{s.name}</strong>
-                    <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10.5px' }}>
+                    <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
                       {s.questionsPerPaper} Qs/paper · {s.papers.length} papers · {s.subjectIds.length} subject(s)
                     </div>
                   </div>
@@ -549,12 +754,12 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                         <div className="font-mono-tech" style={{ fontWeight: 700, fontSize: '12px' }}>
                           {row.title}
                         </div>
-                        <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10px' }}>
+                        <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
                           {formatLocalDateTime(row.completedAt ?? row.startedAt)} · {row.questionCount} Qs
                         </div>
                       </td>
                       <td>
-                        <span className="badge badge-neutral" style={{ fontSize: '9.5px' }}>
+                        <span className="badge badge-neutral" style={{ fontSize: '11px' }}>
                           {row.mode.replace('_', ' ')}
                         </span>
                       </td>

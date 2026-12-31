@@ -156,12 +156,14 @@ timetableRouter.post('/days/:date/blocks', (req, res) => {
     dppId?: string;
     revisionId?: string;
     testId?: string;
+    pyqTestId?: string;
+    pyqDailyDate?: string;
   };
   if (!body.type || !['lecture', 'dpp', 'revision', 'test'].includes(body.type)) {
     res.status(400).json({ error: 'type must be lecture, dpp, revision, or test.' });
     return;
   }
-  if (!body.subjectId && body.type !== 'revision') {
+  if (!body.subjectId && body.type !== 'revision' && !body.pyqDailyDate && !body.pyqTestId) {
     res.status(400).json({ error: 'subjectId is required.' });
     return;
   }
@@ -176,6 +178,8 @@ timetableRouter.post('/days/:date/blocks', (req, res) => {
         dppId: body.dppId,
         revisionId: body.revisionId,
         testId: body.testId,
+        pyqTestId: body.pyqTestId,
+        pyqDailyDate: body.pyqDailyDate,
       });
       const today = getTodayLocal(db.settings.timezoneOffset);
       recalculateFutureOnly(db, today, 13);

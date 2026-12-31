@@ -42,6 +42,7 @@ export interface SettingsViewProps {
   onWipeDemo: () => Promise<void>;
   onOpenOnboarding: () => void;
   onOpenWalkthroughs: () => void;
+  onInspectQuestion?: (questionId: string) => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -61,6 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onWipeDemo,
   onOpenOnboarding,
   onOpenWalkthroughs,
+  onInspectQuestion,
   onNotify,
 }) => {
   const [examDate, setExamDate] = useState(settings.examDate);
@@ -603,6 +605,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         settings={settings}
         onUpdateSettings={onUpdateSettings}
         onRefresh={onRefresh}
+        onInspectQuestion={onInspectQuestion}
         onNotify={onNotify}
       />
 

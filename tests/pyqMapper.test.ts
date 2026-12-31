@@ -123,6 +123,9 @@ test('computeCurriculumPyqStats and buildPyqOverview compute unique solved and a
   const stats = computeCurriculumPyqStats(index, db);
   assert.equal(stats['gg-cs-os'].total, 2);
   assert.equal(stats['gg-cs-os'].solved, 2);
+  assert.equal(stats['gg-cs-os'].graded, 1); // excludes unkeyed Self-Check go:2
+  assert.equal(stats['gg-cs-os'].correct, 1);
+  assert.equal(stats['gg-cs-os'].accuracyPct, 100); // 1/1 = 100%, not 1/2 = 50%
   const overview = buildPyqOverview(index, db, '2026-12-31');
   assert.equal(overview.uniqueSolved, 2);
   assert.equal(overview.totalAttempts, 3);

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PyqCropSegment, PyqDifficulty, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
+import { inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { ActionButton, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas, prefetchPdfSegments } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
-import { ArrowLeft, Bookmark, Check, Pause, Play, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Edit3, Pause, Play, RotateCcw, Send } from 'lucide-react';
 
 interface TestItemView {
   questionId: string;
@@ -86,6 +87,9 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
   const [paused, setPaused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const [keyTypes, setKeyTypes] = useState<Record<string, PyqQuestionType>>({});
+  const [keyMarks, setKeyMarks] = useState<Record<string, 1 | 2>>({});
+  const [editingKeyIds, setEditingKeyIds] = useState<Set<string>>(() => new Set());
   const [savePermanent, setSavePermanent] = useState(true);
   const [lastSavedLabel, setLastSavedLabel] = useState('');
   const latestStateRef = useRef<{ test: TestView | null; elapsed: number }>({ test: null, elapsed: 0 });
@@ -181,13 +185,13 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
   const remainingSec = Math.max(0, test.durationMinutes * 60 - elapsed);
 
   const updateCurrent = (patch: Partial<TestItemView>) => {
-    setTest((prev) => {
-      if (!prev) return prev;
-      const items = prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it));
-      const next = { ...prev, items };
-      void flushAutosave(next, elapsed);
-      return next;
-    });
+    const prev = latestStateRef.current.test;
+    if (!prev) return;
+    const items = prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it));
+    const next = { ...prev, items };
+    latestStateRef.current = { test: next, elapsed: latestStateRef.current.elapsed };
+    setTest(next);
+    void flushAutosave(next, latestStateRef.current.elapsed);
   };
 
   const handleSubmit = async () => {
@@ -219,17 +223,30 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
   const handleSaveOverride = async (item: TestItemView) => {
     const key = (keyDrafts[item.questionId] ?? '').trim();
     if (!key) return;
+    const chosenType =
+      keyTypes[item.questionId] ??
+      (item.questionType === 'UNKNOWN'
+        ? inferQuestionTypeFromAnswerKey(key, 'MCQ')
+        : item.questionType);
+    const chosenMarks = keyMarks[item.questionId] ?? item.marks;
     try {
       await api.put(`/pyq/questions/${encodeURIComponent(item.questionId)}/answer-override`, {
         answerKey: key,
-        questionType: item.questionType === 'UNKNOWN' ? 'MCQ' : item.questionType,
-        marks: item.marks,
+        questionType: chosenType,
+        marks: chosenMarks,
+        savePermanent,
+        testId: test.id,
+      });
+      setEditingKeyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.questionId);
+        return next;
       });
       const reloaded = await api.get<TestView>(`/pyq/tests/${encodeURIComponent(test.id)}`);
       setTest(reloaded);
       await onRefresh();
       onNotify(
-        savePermanent ? 'Saved verified key & regraded test.' : 'Regraded test.',
+        savePermanent ? 'Saved verified key & regraded test.' : 'Regraded this test only.',
         'olive',
       );
     } catch (err) {
@@ -309,19 +326,19 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
         {isReview ? (
           <div className="grid-4" style={{ gap: '10px' }}>
             <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '9px' }}>SCORE</div>
+              <div className="section-label-muted" style={{ fontSize: '11px' }}>SCORE</div>
               <div className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
                 {test.score}/{test.maxScore}
               </div>
             </PanelFrame>
             <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '9px' }}>ACCURACY</div>
+              <div className="section-label-muted" style={{ fontSize: '11px' }}>ACCURACY</div>
               <div className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
                 {test.accuracyPct !== undefined ? `${test.accuracyPct}%` : '—'}
               </div>
             </PanelFrame>
             <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '9px' }}>RIGHT / WRONG / SKIP</div>
+              <div className="section-label-muted" style={{ fontSize: '11px' }}>RIGHT / WRONG / SKIP</div>
               <div className="font-mono-tech tabular-nums" style={{ fontSize: '16px', fontWeight: 700 }}>
                 <span className="text-olive">{test.correctCount}</span> /{' '}
                 <span className="text-red">{test.wrongCount}</span> /{' '}
@@ -329,14 +346,14 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
               </div>
             </PanelFrame>
             <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '9px' }}>SELF-CHECK</div>
+              <div className="section-label-muted" style={{ fontSize: '11px' }}>SELF-CHECK</div>
               <div className="font-mono-tech text-amber tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
                 {test.pendingSelfCheckCount ?? 0}
               </div>
             </PanelFrame>
           </div>
         ) : (
-          <div className="flex-between font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
+          <div className="flex-between font-mono-tech text-dim" style={{ fontSize: '11px' }}>
             <span>
               Question {idx + 1} of {test.items.length} · {test.totalMarks} marks total
             </span>
@@ -458,7 +475,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                     <select
                       className="field-select"
                       aria-label="Override difficulty"
-                      style={{ width: 'auto', padding: '3px 8px', fontSize: '10.5px' }}
+                      style={{ width: 'auto', padding: '3px 8px', fontSize: '11px' }}
                       value={current.difficulty ?? 'untagged'}
                       onChange={(e) => void handleSetDifficulty(current, e.target.value)}
                     >
@@ -468,12 +485,35 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                       <option value="difficult">Difficult</option>
                     </select>
                   </div>
-                  <QuestionLinksBar links={current.links} />
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                    {current.hasKey && !editingKeyIds.has(current.questionId) && (
+                      <ActionButton
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setKeyDrafts((prev) => ({ ...prev, [current.questionId]: current.answerKey ?? '' }));
+                          setKeyTypes((prev) => ({
+                            ...prev,
+                            [current.questionId]: current.questionType === 'UNKNOWN' ? 'MCQ' : current.questionType,
+                          }));
+                          setKeyMarks((prev) => ({ ...prev, [current.questionId]: current.marks }));
+                          setEditingKeyIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(current.questionId);
+                            return next;
+                          });
+                        }}
+                      >
+                        <Edit3 size={11} /> Edit Key
+                      </ActionButton>
+                    )}
+                    <QuestionLinksBar links={current.links} />
+                  </div>
                 </div>
 
                 {current.tags && current.tags.length > 0 && (
                   <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
-                    <span className="section-label-muted" style={{ fontSize: '9.5px', marginRight: '2px' }}>
+                    <span className="section-label-muted" style={{ fontSize: '11px', marginRight: '2px' }}>
                       DRILL TAG:
                     </span>
                     {current.tags
@@ -484,7 +524,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                           key={t}
                           type="button"
                           className="badge badge-cobalt"
-                          style={{ cursor: 'pointer', fontSize: '9.5px', border: 'none' }}
+                          style={{ cursor: 'pointer', fontSize: '11px', border: 'none' }}
                           title={`Start a 5-question drill on #${t}`}
                           onClick={() => void handleDrillTag(t)}
                         >
@@ -494,22 +534,76 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                   </div>
                 )}
 
-                {!current.hasKey && (
+                {(!current.hasKey || editingKeyIds.has(current.questionId)) && (
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                     <input
                       className="field-input"
                       style={{ width: '140px', padding: '5px 8px' }}
                       placeholder="Verified key (e.g. B)"
-                      value={keyDrafts[current.questionId] ?? ''}
-                      onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [current.questionId]: e.target.value }))}
+                      value={keyDrafts[current.questionId] ?? (current.hasKey ? (current.answerKey ?? '') : '')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setKeyDrafts((prev) => ({ ...prev, [current.questionId]: val }));
+                        if (current.questionType === 'UNKNOWN' && val.trim()) {
+                          setKeyTypes((prev) => ({
+                            ...prev,
+                            [current.questionId]: inferQuestionTypeFromAnswerKey(val, 'MCQ'),
+                          }));
+                        }
+                      }}
                     />
-                    <label className="font-mono-tech text-dim flex-row gap-1" style={{ fontSize: '10.5px', alignItems: 'center' }}>
+                    <select
+                      className="field-select"
+                      aria-label="Key override question type"
+                      style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
+                      value={
+                        keyTypes[current.questionId] ??
+                        (current.questionType === 'UNKNOWN'
+                          ? inferQuestionTypeFromAnswerKey(keyDrafts[current.questionId] ?? '', 'MCQ')
+                          : current.questionType)
+                      }
+                      onChange={(e) =>
+                        setKeyTypes((prev) => ({ ...prev, [current.questionId]: e.target.value as PyqQuestionType }))
+                      }
+                    >
+                      <option value="MCQ">MCQ</option>
+                      <option value="MSQ">MSQ</option>
+                      <option value="NAT">NAT</option>
+                    </select>
+                    <select
+                      className="field-select"
+                      aria-label="Key override marks"
+                      style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
+                      value={String(keyMarks[current.questionId] ?? current.marks)}
+                      onChange={(e) =>
+                        setKeyMarks((prev) => ({ ...prev, [current.questionId]: Number(e.target.value) === 2 ? 2 : 1 }))
+                      }
+                    >
+                      <option value="1">1M</option>
+                      <option value="2">2M</option>
+                    </select>
+                    <label className="font-mono-tech text-dim flex-row gap-1" style={{ fontSize: '11px', alignItems: 'center' }}>
                       <input type="checkbox" checked={savePermanent} onChange={(e) => setSavePermanent(e.target.checked)} />
                       Save as verified key for future tests &amp; reviews
                     </label>
                     <ActionButton size="sm" variant="primary" onClick={() => void handleSaveOverride(current)}>
                       Save &amp; Regrade
                     </ActionButton>
+                    {current.hasKey && (
+                      <ActionButton
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setEditingKeyIds((prev) => {
+                            const next = new Set(prev);
+                            next.delete(current.questionId);
+                            return next;
+                          })
+                        }
+                      >
+                        Cancel
+                      </ActionButton>
+                    )}
                   </div>
                 )}
               </div>

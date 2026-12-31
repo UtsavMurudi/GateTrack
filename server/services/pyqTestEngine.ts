@@ -20,6 +20,10 @@ import {
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from './pyqMapper.js';
+import {
+  hasNonEmptyResponse as sharedHasNonEmptyResponse,
+  seededShuffle,
+} from './pyqShared.js';
 
 export interface GradeResult {
   correct: boolean | null;
@@ -28,11 +32,7 @@ export interface GradeResult {
   selfChecked: boolean;
 }
 
-export function hasNonEmptyResponse(response: string | string[] | undefined): boolean {
-  if (response === undefined) return false;
-  if (Array.isArray(response)) return response.some((x) => x.trim().length > 0);
-  return response.trim().length > 0;
-}
+export const hasNonEmptyResponse = sharedHasNonEmptyResponse;
 
 function parseNumericRange(key: string): { low: number; high: number } | null {
   const cleaned = key.trim().replace(/\s+/g, ' ');
@@ -421,23 +421,6 @@ export interface CustomMockFilterInput {
   onlyKeyed?: boolean;
   untimed?: boolean;
   seed?: string;
-}
-
-function seededShuffle<T>(arr: T[], seed: string): T[] {
-  const out = [...arr];
-  let state = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    state = (Math.imul(31, state) + seed.charCodeAt(i)) >>> 0;
-  }
-  const nextRand = () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 0xffffffff;
-  };
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(nextRand() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
 }
 
 export function createCustomMockTest(
@@ -910,19 +893,116 @@ export function submitTestSession(
   return session;
 }
 
+function regradeSessionSummary(
+  session: PyqTestSession,
+  index: PyqIndex,
+  db: AppDatabase,
+  nowIso: string,
+  perTestOverride?: { questionId: string; answerKey: string; questionType?: PyqQuestionType; marks?: 1 | 2 },
+): void {
+  let score = 0;
+  let maxScore = 0;
+  let correctCount = 0;
+  let wrongCount = 0;
+  let skippedCount = 0;
+  let pendingSelfCheckCount = 0;
+  for (const it of session.items) {
+    const q = index.questions.find((x) => x.id === it.questionId);
+    const baseEff = q
+      ? getEffectiveQuestionKey(q, db)
+      : { answerKey: it.answerKeySnapshot, questionType: it.questionType, marks: it.marks };
+    const eff =
+      perTestOverride && it.questionId === perTestOverride.questionId
+        ? {
+            answerKey: perTestOverride.answerKey,
+            questionType: perTestOverride.questionType ?? baseEff.questionType,
+            marks: perTestOverride.marks ?? baseEff.marks,
+          }
+        : baseEff;
+    const grade = gradeQuestionResponse(it.response, eff.answerKey, eff.questionType, eff.marks);
+    it.marks = eff.marks;
+    it.questionType = eff.questionType;
+    it.answerKeySnapshot = eff.answerKey;
+    it.correct = grade.correct;
+    it.skipped = grade.skipped;
+    it.selfChecked = grade.selfChecked;
+    maxScore += eff.marks;
+    score += grade.scoreDelta;
+    if (grade.skipped) skippedCount += 1;
+    else if (grade.selfChecked) pendingSelfCheckCount += 1;
+    else if (grade.correct) correctCount += 1;
+    else wrongCount += 1;
+  }
+  const gradedTotal = correctCount + wrongCount;
+  session.score = Math.round(score * 100) / 100;
+  session.maxScore = maxScore;
+  session.correctCount = correctCount;
+  session.wrongCount = wrongCount;
+  session.skippedCount = skippedCount;
+  session.pendingSelfCheckCount = pendingSelfCheckCount;
+  session.accuracyPct = gradedTotal > 0 ? Math.round((correctCount / gradedTotal) * 100) : undefined;
+  session.updatedAt = nowIso;
+
+  if (session.seriesId && session.seriesPaperIndex !== undefined) {
+    const slot = db.pyqSeriesCollections
+      ?.find((s) => s.id === session.seriesId)
+      ?.papers.find((p) => p.index === session.seriesPaperIndex);
+    if (slot) {
+      slot.score = session.score;
+      slot.maxScore = session.maxScore;
+    }
+  }
+
+  if (session.mode === 'daily_15') {
+    const daily = Object.values(db.pyqDailyChallenges ?? {}).find((d) => d.testId === session.id);
+    if (daily) {
+      daily.score = session.score;
+      daily.maxScore = session.maxScore;
+      daily.accuracyPct = session.accuracyPct;
+    }
+  }
+}
+
 /**
- * Saves a verified answer key permanently in `db.pyqAnswerOverrides[questionId]`
- * and auto-regrades any completed tests + question attempts referencing it.
+ * Saves a verified answer key permanently in `db.pyqAnswerOverrides[questionId]` (when
+ * `savePermanent !== false`) and auto-regrades matching completed tests + question attempts.
+ * When `savePermanent === false` and `testId` is provided, regrades ONLY that test session.
  */
 export function saveAnswerOverrideAndRegrade(
   db: AppDatabase,
   index: PyqIndex,
   questionId: string,
-  override: { answerKey: string; questionType?: PyqQuestionType; marks?: 1 | 2; note?: string },
-): { regradedTests: number; regradedAttempts: number } {
+  override: {
+    answerKey: string;
+    questionType?: PyqQuestionType;
+    marks?: 1 | 2;
+    note?: string;
+    savePermanent?: boolean;
+    testId?: string;
+  },
+): { regradedTests: number; regradedAttempts: number; savedPermanently: boolean } {
   const cleaned = override.answerKey.trim();
   if (!cleaned) throw new Error('Answer key is required.');
   const nowIso = new Date().toISOString();
+  const savePermanent = override.savePermanent !== false;
+
+  if (!savePermanent) {
+    let regradedTests = 0;
+    for (const session of db.pyqTests ?? []) {
+      if (session.status !== 'completed') continue;
+      if (override.testId && session.id !== override.testId) continue;
+      if (!session.items.some((it) => it.questionId === questionId)) continue;
+      regradeSessionSummary(session, index, db, nowIso, {
+        questionId,
+        answerKey: cleaned,
+        questionType: override.questionType,
+        marks: override.marks,
+      });
+      regradedTests += 1;
+    }
+    return { regradedTests, regradedAttempts: 0, savedPermanently: false };
+  }
+
   if (!db.pyqAnswerOverrides) db.pyqAnswerOverrides = {};
   db.pyqAnswerOverrides[questionId] = {
     answerKey: cleaned,
@@ -958,56 +1038,12 @@ export function saveAnswerOverrideAndRegrade(
     if (session.status !== 'completed') continue;
     const hasItem = session.items.some((it) => it.questionId === questionId);
     if (!hasItem) continue;
-
-    let score = 0;
-    let maxScore = 0;
-    let correctCount = 0;
-    let wrongCount = 0;
-    let skippedCount = 0;
-    let pendingSelfCheckCount = 0;
-    for (const it of session.items) {
-      const q = index.questions.find((x) => x.id === it.questionId);
-      const eff = q
-        ? getEffectiveQuestionKey(q, db)
-        : { answerKey: it.answerKeySnapshot, questionType: it.questionType, marks: it.marks };
-      const grade = gradeQuestionResponse(it.response, eff.answerKey, eff.questionType, eff.marks);
-      it.marks = eff.marks;
-      it.questionType = eff.questionType;
-      it.answerKeySnapshot = eff.answerKey;
-      it.correct = grade.correct;
-      it.skipped = grade.skipped;
-      it.selfChecked = grade.selfChecked;
-      maxScore += eff.marks;
-      score += grade.scoreDelta;
-      if (grade.skipped) skippedCount += 1;
-      else if (grade.selfChecked) pendingSelfCheckCount += 1;
-      else if (grade.correct) correctCount += 1;
-      else wrongCount += 1;
-    }
-    const gradedTotal = correctCount + wrongCount;
-    session.score = Math.round(score * 100) / 100;
-    session.maxScore = maxScore;
-    session.correctCount = correctCount;
-    session.wrongCount = wrongCount;
-    session.skippedCount = skippedCount;
-    session.pendingSelfCheckCount = pendingSelfCheckCount;
-    session.accuracyPct = gradedTotal > 0 ? Math.round((correctCount / gradedTotal) * 100) : undefined;
-    session.updatedAt = nowIso;
+    regradeSessionSummary(session, index, db, nowIso);
     regradedTests += 1;
-
-    if (session.seriesId && session.seriesPaperIndex !== undefined) {
-      const slot = db.pyqSeriesCollections
-        ?.find((s) => s.id === session.seriesId)
-        ?.papers.find((p) => p.index === session.seriesPaperIndex);
-      if (slot) {
-        slot.score = session.score;
-        slot.maxScore = session.maxScore;
-      }
-    }
   }
 
   syncSubjectPyqRollups(db, index, touchedSubjects);
-  return { regradedTests, regradedAttempts };
+  return { regradedTests, regradedAttempts, savedPermanently: true };
 }
 
 export function createRetakeWrongTest(

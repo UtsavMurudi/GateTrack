@@ -121,7 +121,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
         style={{
           padding: '10px 12px',
           border: '1px solid var(--border-subtle)',
-          borderRadius: '8px',
+          borderRadius: 'var(--radius-panel)',
           fontSize: '11.5px',
           lineHeight: 1.5,
         }}

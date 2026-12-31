@@ -1,21 +1,12 @@
 import React from 'react';
 import type { PyqQuestionLink } from '@shared/types';
+import { sanitizeHttpUrl } from '@shared/services/pyqShared';
 import { ExternalLink } from 'lucide-react';
-
-function safeExternalUrl(raw: string): string | null {
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
 
 export const QuestionLinksBar: React.FC<{ links?: PyqQuestionLink[] }> = ({ links }) => {
   if (!links || links.length === 0) return null;
   const safeLinks = links
-    .map((l) => ({ ...l, safeUrl: safeExternalUrl(l.url) }))
+    .map((l) => ({ ...l, safeUrl: sanitizeHttpUrl(l.url) }))
     .filter((l): l is PyqQuestionLink & { safeUrl: string } => Boolean(l.safeUrl));
   if (safeLinks.length === 0) return null;
 
@@ -39,7 +30,7 @@ export const QuestionLinksBar: React.FC<{ links?: PyqQuestionLink[] }> = ({ link
             display: 'inline-flex',
             alignItems: 'center',
             gap: '4px',
-            fontSize: '10.5px',
+            fontSize: '11px',
           }}
         >
           {link.label}

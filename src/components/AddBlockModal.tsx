@@ -1,9 +1,19 @@
-import React, { useMemo, useState } from 'react';
-import type { EnrichedRevisionRow, ScheduledBlock, Subject } from '@shared/types';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { EnrichedRevisionRow, PyqTestMode, ScheduledBlock, Subject } from '@shared/types';
 import { api } from '@/utils/api';
 import { FieldInput, FieldSelect, PanelFrame, ActionButton, Modal } from './ui';
 import { testKindLabel } from './curriculum/SubjectRail';
 import { Plus } from 'lucide-react';
+
+interface PyqTestOption {
+  id: string;
+  title: string;
+  mode: PyqTestMode;
+  status: 'in_progress' | 'completed';
+  durationMinutes: number;
+  totalMarks: number;
+  questionCount: number;
+}
 
 export interface AddBlockModalProps {
   open: boolean;
@@ -32,19 +42,42 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
   const [subjectId, setSubjectId] = useState<string>('');
   const [query, setQuery] = useState('');
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
+  const [pyqTests, setPyqTests] = useState<PyqTestOption[]>([]);
+
+  useEffect(() => {
+    if (!open || tab !== 'test') return;
+    let cancelled = false;
+    void api
+      .get<{ tests: PyqTestOption[] }>('/pyq/tests')
+      .then((res) => {
+        if (!cancelled) {
+          setPyqTests((res.tests ?? []).filter((t) => t.status === 'in_progress' && t.mode !== 'daily_15'));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPyqTests([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tab]);
 
   const pinnedKeys = useMemo(() => {
     const lectures = new Set<string>();
     const dpps = new Set<string>();
     const tests = new Set<string>();
+    const pyqTestIds = new Set<string>();
+    const pyqDailyDates = new Set<string>();
     const revs = new Set<string>();
     for (const b of existingBlocks) {
       if (b.lectureId) lectures.add(b.lectureId);
       if (b.dppId) dpps.add(b.dppId);
       if (b.testId) tests.add(b.testId);
+      if (b.pyqTestId) pyqTestIds.add(b.pyqTestId);
+      if (b.pyqDailyDate) pyqDailyDates.add(b.pyqDailyDate);
       if (b.revisionId) revs.add(b.revisionId);
     }
-    return { lectures, dpps, tests, revs };
+    return { lectures, dpps, tests, pyqTestIds, pyqDailyDates, revs };
   }, [existingBlocks]);
 
   const normQ = query.trim().toLowerCase();
@@ -195,6 +228,8 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
       dppId?: string;
       revisionId?: string;
       testId?: string;
+      pyqTestId?: string;
+      pyqDailyDate?: string;
     },
     label: string,
   ) => {
@@ -372,46 +407,39 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
               })
             ))}
 
-          {tab === 'test' &&
-            (testItems.length === 0 ? (
-              <div className="ui-empty-state" style={{ padding: '18px' }}>
-                <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
-                  No matching pending planned tests. Add one in Curriculum → Planned Tests.
-                </span>
-              </div>
-            ) : (
-              testItems.map((item) => {
-                const isPinned = pinnedKeys.tests.has(item.testId);
-                return (
-                <div key={item.key} className="ui-list-item flex-between gap-2">
+          {tab === 'test' && (
+            <>
+              {(!normQ || 'daily 15 mcq challenge'.includes(normQ)) && (
+                <div className="ui-list-item flex-between gap-2">
                   <div className="flex-1" style={{ minWidth: 0 }}>
                     <div className="ui-list-item-title">
-                      {item.subjectCode} · {item.title}{' '}
-                      {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
+                      D15 · Daily 15 MCQ Challenge{' '}
+                      {pinnedKeys.pyqDailyDates.has(date) && (
+                        <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>
+                      )}
                     </div>
                     <div className="ui-list-item-meta tabular-nums">
-                      {testKindLabel(item.kind)} · {item.plannedDate} · {item.minutes}m
-                      {item.syllabus ? ` · ${item.syllabus}` : ''}
+                      GATE Overflow · 5 GA + 6 Now + 4 Done keyed MCQs
                     </div>
                   </div>
                   <ActionButton
                     size="sm"
-                    variant={isPinned ? 'default' : 'primary'}
-                    status={isPinned ? undefined : 'cobalt'}
-                    disabled={isPinned || busyKeys.has(item.key)}
+                    variant={pinnedKeys.pyqDailyDates.has(date) ? 'default' : 'primary'}
+                    status={pinnedKeys.pyqDailyDates.has(date) ? undefined : 'olive'}
+                    disabled={pinnedKeys.pyqDailyDates.has(date) || busyKeys.has(`daily:${date}`)}
                     onClick={() =>
                       void handleAdd(
-                        item.key,
+                        `daily:${date}`,
                         {
                           type: 'test',
-                          subjectId: item.subjectId,
-                          testId: item.testId,
+                          subjectId: subjects[0]?.id ?? 'pw-ae',
+                          pyqDailyDate: date,
                         },
-                        item.title,
+                        'Daily 15 MCQ Challenge',
                       )
                     }
                   >
-                    {isPinned ? 'Added' : (
+                    {pinnedKeys.pyqDailyDates.has(date) ? 'Added' : (
                       <>
                         <Plus size={12} />
                         Add
@@ -419,9 +447,102 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({
                     )}
                   </ActionButton>
                 </div>
-                );
-              })
-            ))}
+              )}
+
+              {pyqTests
+                .filter((pt) => !normQ || pt.title.toLowerCase().includes(normQ))
+                .map((pt) => {
+                  const isPinned = pinnedKeys.pyqTestIds.has(pt.id);
+                  return (
+                    <div key={pt.id} className="ui-list-item flex-between gap-2">
+                      <div className="flex-1" style={{ minWidth: 0 }}>
+                        <div className="ui-list-item-title">
+                          PYQ · {pt.title}{' '}
+                          {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
+                        </div>
+                        <div className="ui-list-item-meta tabular-nums">
+                          {pt.mode.replace('_', ' ')} · {pt.questionCount} Qs · {pt.totalMarks} marks · {pt.durationMinutes}m
+                        </div>
+                      </div>
+                      <ActionButton
+                        size="sm"
+                        variant={isPinned ? 'default' : 'primary'}
+                        status={isPinned ? undefined : 'cobalt'}
+                        disabled={isPinned || busyKeys.has(pt.id)}
+                        onClick={() =>
+                          void handleAdd(
+                            pt.id,
+                            {
+                              type: 'test',
+                              subjectId: subjects[0]?.id ?? 'pw-ae',
+                              pyqTestId: pt.id,
+                            },
+                            pt.title,
+                          )
+                        }
+                      >
+                        {isPinned ? 'Added' : (
+                          <>
+                            <Plus size={12} />
+                            Add
+                          </>
+                        )}
+                      </ActionButton>
+                    </div>
+                  );
+                })}
+
+              {testItems.length === 0 && pyqTests.length === 0 && normQ && !'daily 15 mcq challenge'.includes(normQ) ? (
+                <div className="ui-empty-state" style={{ padding: '18px' }}>
+                  <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
+                    No matching pending tests. Add one in Curriculum → Planned Tests or start a draft in PYQ Grind.
+                  </span>
+                </div>
+              ) : (
+                testItems.map((item) => {
+                  const isPinned = pinnedKeys.tests.has(item.testId);
+                  return (
+                    <div key={item.key} className="ui-list-item flex-between gap-2">
+                      <div className="flex-1" style={{ minWidth: 0 }}>
+                        <div className="ui-list-item-title">
+                          {item.subjectCode} · {item.title}{' '}
+                          {isPinned && <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>Pinned</span>}
+                        </div>
+                        <div className="ui-list-item-meta tabular-nums">
+                          {testKindLabel(item.kind)} · {item.plannedDate} · {item.minutes}m
+                          {item.syllabus ? ` · ${item.syllabus}` : ''}
+                        </div>
+                      </div>
+                      <ActionButton
+                        size="sm"
+                        variant={isPinned ? 'default' : 'primary'}
+                        status={isPinned ? undefined : 'cobalt'}
+                        disabled={isPinned || busyKeys.has(item.key)}
+                        onClick={() =>
+                          void handleAdd(
+                            item.key,
+                            {
+                              type: 'test',
+                              subjectId: item.subjectId,
+                              testId: item.testId,
+                            },
+                            item.title,
+                          )
+                        }
+                      >
+                        {isPinned ? 'Added' : (
+                          <>
+                            <Plus size={12} />
+                            Add
+                          </>
+                        )}
+                      </ActionButton>
+                    </div>
+                  );
+                })
+              )}
+            </>
+          )}
 
           {tab === 'revision' &&
             (revisionItems.length === 0 ? (

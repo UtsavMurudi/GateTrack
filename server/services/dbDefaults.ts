@@ -6,18 +6,10 @@ import type {
 } from '../types.js';
 import { DEFAULT_MASTERY_WEIGHTS } from './mastery.js';
 import { addDays, normalizeOffset, toLocalDateString } from './dateUtils.js';
+import { createDefaultPyqSettingsValue } from './pyqShared.js';
 
 export function createDefaultPyqSettings(): PyqSettings {
-  return {
-    includeSolutionsPdfs: false,
-    showQuarantinedGa: false,
-    dailyChallengeEnabled: true,
-    dailyChallengeAutoPin: false,
-    dailyChallengeMinutes: 30,
-    dailyChallengeUntimed: false,
-    includePartialPapers: false,
-    customPresets: [],
-  };
+  return createDefaultPyqSettingsValue();
 }
 
 export function createDefaultSettings(): AppSettings {

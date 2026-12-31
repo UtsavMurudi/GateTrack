@@ -8,6 +8,7 @@ import {
   sumPlanMinutes,
 } from './schedulerPace.js';
 import { formatPlannedTestMeta } from './schedulerGoals.js';
+import { clampDailyChallengeMinutes } from './pyqShared.js';
 
 export function blockIdentityKey(block: ScheduledBlock): string {
   if (block.pyqDailyDate) return `pyq-daily:${block.pyqDailyDate}`;
@@ -150,6 +151,8 @@ export interface ManualBlockInput {
   dppId?: string;
   revisionId?: string;
   testId?: string;
+  pyqTestId?: string;
+  pyqDailyDate?: string;
 }
 
 export function addManualBlockToDate(
@@ -210,6 +213,42 @@ export function addManualBlockToDate(
       plannedMinutes: planned,
       adjustedMinutes: planned,
       meta: dpp.chapterTag || (dpp.questionCount ? `${dpp.questionCount} Qs` : 'DPP'),
+    };
+  } else if (input.type === 'test' && input.pyqDailyDate) {
+    if (plan.blocks.some((b) => b.pyqDailyDate === input.pyqDailyDate)) {
+      throw new Error('Daily 15 MCQ is already pinned on this day.');
+    }
+    const planned = clampDailyChallengeMinutes(db.settings.pyqSettings?.dailyChallengeMinutes);
+    const subj = db.subjects[0];
+    newBlock = {
+      type: 'test',
+      subjectId: subj?.id ?? 'pw-ae',
+      subjectCode: 'D15',
+      subjectName: 'Daily 15 MCQ',
+      pyqDailyDate: input.pyqDailyDate,
+      title: 'Daily 15 MCQ Challenge',
+      plannedMinutes: planned,
+      adjustedMinutes: planned,
+      meta: '5 GA · 6 Now · 4 Done',
+    };
+  } else if (input.type === 'test' && input.pyqTestId) {
+    const pyqTest = db.pyqTests?.find((t) => t.id === input.pyqTestId);
+    if (!pyqTest) throw new Error('PYQ test session not found.');
+    if (plan.blocks.some((b) => b.pyqTestId === pyqTest.id)) {
+      throw new Error('That PYQ test is already pinned on this day.');
+    }
+    const planned = Math.max(15, pyqTest.durationMinutes || 60);
+    const subj = db.subjects[0];
+    newBlock = {
+      type: 'test',
+      subjectId: subj?.id ?? 'pw-ae',
+      subjectCode: 'PYQ',
+      subjectName: 'GATE Overflow PYQ',
+      pyqTestId: pyqTest.id,
+      title: pyqTest.title,
+      plannedMinutes: planned,
+      adjustedMinutes: planned,
+      meta: `${pyqTest.items.length} Qs · ${pyqTest.totalMarks} marks`,
     };
   } else if (input.type === 'test') {
     const subj = db.subjects.find((s) => s.id === input.subjectId);

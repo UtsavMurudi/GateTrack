@@ -6,6 +6,9 @@ import { X } from 'lucide-react';
 
 interface TopicRow extends PyqIndexTopic {
   mapping: PyqTopicMapping | null;
+  resolvedSubjectId?: string;
+  resolvedChapterId?: string;
+  isAutoUnassigned?: boolean;
 }
 
 export interface TopicMappingModalProps {
@@ -34,8 +37,8 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
       .get<{ topics: TopicRow[] }>('/pyq/topics')
       .then((res) => {
         const sorted = [...(res.topics ?? [])].sort((a, b) => {
-          const aUn = !a.mapping?.chapterId ? 0 : 1;
-          const bUn = !b.mapping?.chapterId ? 0 : 1;
+          const aUn = !(a.mapping?.chapterId || a.resolvedChapterId) ? 0 : 1;
+          const bUn = !(b.mapping?.chapterId || b.resolvedChapterId) ? 0 : 1;
           if (aUn !== bUn) return aUn - bUn;
           return b.count - a.count;
         });
@@ -100,7 +103,7 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
         style={{
           background: 'var(--bg-container)',
           border: '1px solid var(--border-strong)',
-          borderRadius: '14px',
+          borderRadius: 'var(--radius-panel)',
           padding: '20px',
           maxWidth: '900px',
           width: '100%',
@@ -111,7 +114,7 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
       >
         <div className="flex-between gap-2">
           <div>
-            <span className="section-label-muted" style={{ fontSize: '10px' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>
               PDF TOPICS → SUBJECT / CHAPTER
             </span>
             <h2 className="font-mono-tech" style={{ margin: 0, fontSize: '18px' }}>
@@ -141,7 +144,10 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                 </thead>
                 <tbody>
                   {topics.map((t) => {
-                    const subjId = t.mapping?.subjectId ?? subjects[0]?.id ?? '';
+                    const subjId = t.mapping?.subjectId ?? t.resolvedSubjectId ?? subjects[0]?.id ?? '';
+                    const chapterId = t.mapping
+                      ? (t.mapping.chapterId ?? '')
+                      : (t.resolvedChapterId ?? '');
                     const subj = subjects.find((s) => s.id === subjId);
                     return (
                       <tr key={t.slug}>
@@ -149,9 +155,10 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                           <div className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700 }}>
                             {t.topicHint}
                           </div>
-                          <div className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
+                          <div className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
                             {t.subjectHint}
                             {t.isQuarantinedGa && ' · Quarantined GA'}
+                            {!t.mapping && t.resolvedSubjectId && ' · Auto-mapped'}
                           </div>
                         </td>
                         <td className="font-mono-tech tabular-nums">{t.count}</td>
@@ -177,7 +184,7 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                         <td>
                           <select
                             className="field-select"
-                            value={t.mapping?.chapterId ?? ''}
+                            value={chapterId}
                             disabled={savingSlug === t.slug || !subj}
                             onChange={(e) =>
                               void saveMapping(t.slug, {

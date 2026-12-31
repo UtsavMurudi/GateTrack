@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { Router } from 'express';
-import type { GateBranchCode, PyqDifficulty, PyqQuestionType, PyqStatusResponse } from '../types.js';
+import type { GateBranchCode, PyqDifficulty, PyqStatusResponse } from '../types.js';
 import { createBackup, getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import {
   applyBranchSyllabus,
@@ -10,6 +10,7 @@ import {
 import {
   clearDownloadedPdfs,
   commitStagedPdfDownloads,
+  discardStagedPdfDownloads,
   fetchGoPdfReleases,
   getPyqFetchProgress,
   getPyqPdfsDir,
@@ -18,17 +19,27 @@ import {
   stageGoPdfDownloads,
 } from '../services/pyqFetcher.js';
 import {
+  buildCandidatesWithStaged,
   loadPyqIndex,
+  pruneFetchedFromPyqIndex,
   rebuildPyqIndex,
   resolveIndexedPdfPath,
+  savePyqIndex,
 } from '../services/pyqIndexer.js';
 import {
   buildPyqOverview,
   computeCurriculumPyqStats,
-  getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from '../services/pyqMapper.js';
+import {
+  buildPyqTagSummary,
+  buildTestSummaries,
+  listAnswerOverrides,
+  listEnrichedTopics,
+  queryPyqQuestions,
+} from '../services/pyqQuery.js';
+import { isValidDifficulty, isValidQuestionType } from '../services/pyqShared.js';
 import {
   hasLegacyGateGrindPyqData,
   needsDiscreteMathSplit,
@@ -137,19 +148,25 @@ pyqRouter.post('/fetch', async (req, res) => {
     res.status(400).json({ error: 'Provide a non-empty assets array to fetch.' });
     return;
   }
+  let staged: Awaited<ReturnType<typeof stageGoPdfDownloads>> = [];
   try {
-    const staged = await stageGoPdfDownloads(assets);
-    setPyqFetchProgressStatus({ state: 'indexing', message: 'Re-indexing downloaded PDFs…' });
+    staged = await stageGoPdfDownloads(assets);
+    setPyqFetchProgressStatus({ state: 'indexing', message: 'Validating and indexing staged PDFs…' });
     const db = getDatabase();
-    // Atomic swap: commit new PDFs, rebuild index; if rebuild throws, report clearly
-    const removed = commitStagedPdfDownloads(staged);
+    // Strict atomic swap: index staged `.tmp-*` PDFs BEFORE committing finals or deleting old releases
+    const stagedCandidates = buildCandidatesWithStaged(staged);
     const index = await rebuildPyqIndex({
       branchHint: db.settings.examBranch ?? 'CSE',
+      candidates: stagedCandidates,
+      persist: false,
       onProgress: (message) => setPyqFetchProgressStatus({ state: 'indexing', message }),
     });
+    const removed = commitStagedPdfDownloads(staged);
+    savePyqIndex(index);
     setPyqFetchProgressStatus({
       state: 'done',
       message: `Indexed ${index.questions.length} questions from ${index.pdfs.length} PDF(s).`,
+      error: undefined,
     });
     res.json({
       ok: true,
@@ -159,15 +176,18 @@ pyqRouter.post('/fetch', async (req, res) => {
       pdfCount: index.pdfs.length,
     });
   } catch (err) {
-    res.status(400).json({
-      error: err instanceof Error ? err.message : 'Failed to download and index PDFs.',
-    });
+    const msg = err instanceof Error ? err.message : 'Failed to download and index PDFs.';
+    if (staged.length > 0) {
+      discardStagedPdfDownloads(staged, msg);
+    }
+    res.status(400).json({ error: msg });
   }
 });
 
 pyqRouter.delete('/pdfs', (_req, res) => {
   const cleared = clearDownloadedPdfs();
-  res.json({ ok: true, ...cleared });
+  const pruned = pruneFetchedFromPyqIndex();
+  res.json({ ok: true, ...cleared, ...pruned });
 });
 
 pyqRouter.get('/pdfs/:pdfId', (req, res) => {
@@ -234,16 +254,7 @@ pyqRouter.post('/index', async (_req, res) => {
 pyqRouter.get('/topics', (_req, res) => {
   const index = loadPyqIndex();
   const db = getDatabase();
-  if (!index) {
-    res.json({ topics: [] });
-    return;
-  }
-  const mappings = db.pyqTopicMappings ?? {};
-  const topics = index.topics.map((t) => ({
-    ...t,
-    mapping: mappings[t.slug] ?? null,
-  }));
-  res.json({ topics });
+  res.json({ topics: listEnrichedTopics(index, db) });
 });
 
 pyqRouter.put('/topics/:topicSlug', (req, res) => {
@@ -266,120 +277,29 @@ pyqRouter.put('/topics/:topicSlug', (req, res) => {
 });
 
 pyqRouter.get('/tags', (_req, res) => {
-  const index = loadPyqIndex();
-  const db = getDatabase();
-  if (!index) {
-    res.json({
-      tags: [],
-      difficulties: { easy: 0, normal: 0, difficult: 0, untagged: 0 },
-      descriptiveCount: 0,
-    });
-    return;
-  }
-  const counts = new Map<string, number>();
-  const difficulties = { easy: 0, normal: 0, difficult: 0, untagged: 0 };
-  let descriptiveCount = 0;
-  for (const q of index.questions) {
-    if (q.isDescriptive) descriptiveCount += 1;
-    const { difficulty } = getEffectiveQuestionDifficulty(q, db);
-    difficulties[difficulty] += 1;
-    for (const t of q.tags ?? []) {
-      counts.set(t, (counts.get(t) ?? 0) + 1);
-    }
-  }
-  const tags = [...counts.entries()]
-    .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
-  res.json({ tags, difficulties, descriptiveCount });
+  res.json(buildPyqTagSummary(loadPyqIndex(), getDatabase()));
 });
 
 pyqRouter.get('/questions', (req, res) => {
-  const index = loadPyqIndex();
-  if (!index) {
-    res.json({ total: 0, page: 1, pageSize: 25, items: [] });
-    return;
-  }
-  const db = getDatabase();
-  const subjectId = typeof req.query.subjectId === 'string' ? req.query.subjectId : undefined;
-  const chapterId = typeof req.query.chapterId === 'string' ? req.query.chapterId : undefined;
-  const topicSlug = typeof req.query.topicSlug === 'string' ? req.query.topicSlug : undefined;
-  const tag = typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase() : undefined;
-  const difficulty = typeof req.query.difficulty === 'string' ? req.query.difficulty.trim().toLowerCase() : undefined;
-  const qType = typeof req.query.type === 'string' ? (req.query.type as PyqQuestionType) : undefined;
-  const exam = typeof req.query.exam === 'string' ? req.query.exam : undefined;
-  const year = req.query.year ? Number(req.query.year) : undefined;
-  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  const onlyKeyed = req.query.onlyKeyed === '1' || req.query.onlyKeyed === 'true';
-  const bookmarked = req.query.bookmarked === '1' || req.query.bookmarked === 'true';
-  const includeDescriptive = req.query.includeDescriptive === '1' || req.query.includeDescriptive === 'true';
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
-  const includeQuarantined =
-    req.query.includeQuarantined === '1' || Boolean(db.settings.pyqSettings?.showQuarantinedGa);
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const pageSize = Math.max(1, Math.min(50, Number(req.query.pageSize) || 20));
-
-  const bookmarkSet = new Set(db.pyqBookmarks ?? []);
-  const attempts = db.pyqAttempts ?? {};
-
-  const filtered = index.questions.filter((q) => {
-    const target = resolveQuestionTarget(q, db);
-    if ((q.isQuarantinedGa || target.quarantined) && !includeQuarantined) return false;
-    if (q.isDescriptive && !includeDescriptive) return false;
-    if (subjectId && target.subjectId !== subjectId) return false;
-    if (chapterId && target.chapterId !== chapterId) return false;
-    if (topicSlug && q.topicSlug !== topicSlug) return false;
-    if (tag && !(q.tags ?? []).some((t) => t.toLowerCase() === tag)) return false;
-    if (difficulty) {
-      const effDiff = getEffectiveQuestionDifficulty(q, db).difficulty;
-      if (effDiff !== difficulty) return false;
-    }
-    if (exam) {
-      if (exam === 'OTHER_GA') {
-        const isOtherGa = q.subjectHint === 'General Aptitude' && !/^GATE\s+(CSE|IT|DA|GA)$/i.test(q.exam);
-        if (!isOtherGa) return false;
-      } else if (q.exam.toUpperCase() !== exam.toUpperCase()) {
-        return false;
-      }
-    }
-    if (year && q.examYear !== year) return false;
-    if (bookmarked && !bookmarkSet.has(q.id)) return false;
-    const eff = getEffectiveQuestionKey(q, db);
-    if (onlyKeyed && !eff.hasKey) return false;
-    if (qType && eff.questionType !== qType) return false;
-    const rec = attempts[q.id];
-    if (status === 'solved' && !rec?.solved) return false;
-    if (status === 'unsolved' && rec?.solved) return false;
-    if (status === 'wrong' && rec?.latestCorrect !== false) return false;
-    if (status === 'self_check' && !(rec?.solved && rec.latestCorrect === null)) return false;
-    if (search) {
-      const hay = `${q.id} ${q.subjectHint} ${q.topicHint} ${q.exam} ${q.examYear ?? ''} ${(q.tags ?? []).join(' ')} ${q.previewText ?? ''}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
+  const result = queryPyqQuestions(loadPyqIndex(), getDatabase(), {
+    subjectId: typeof req.query.subjectId === 'string' ? req.query.subjectId : undefined,
+    chapterId: typeof req.query.chapterId === 'string' ? req.query.chapterId : undefined,
+    topicSlug: typeof req.query.topicSlug === 'string' ? req.query.topicSlug : undefined,
+    tag: typeof req.query.tag === 'string' ? req.query.tag : undefined,
+    difficulty: typeof req.query.difficulty === 'string' ? req.query.difficulty : undefined,
+    type: typeof req.query.type === 'string' ? req.query.type : undefined,
+    exam: typeof req.query.exam === 'string' ? req.query.exam : undefined,
+    year: req.query.year ? Number(req.query.year) : undefined,
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    onlyKeyed: req.query.onlyKeyed === '1' || req.query.onlyKeyed === 'true',
+    bookmarked: req.query.bookmarked === '1' || req.query.bookmarked === 'true',
+    includeDescriptive: req.query.includeDescriptive === '1' || req.query.includeDescriptive === 'true',
+    includeQuarantined: req.query.includeQuarantined === '1' || req.query.includeQuarantined === 'true',
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+    page: req.query.page ? Number(req.query.page) : undefined,
+    pageSize: req.query.pageSize ? Number(req.query.pageSize) : undefined,
   });
-
-  const start = (page - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize).map((q) => {
-    const eff = getEffectiveQuestionKey(q, db);
-    const diff = getEffectiveQuestionDifficulty(q, db);
-    const target = resolveQuestionTarget(q, db);
-    return {
-      ...q,
-      answerKey: eff.answerKey,
-      hasKey: eff.hasKey,
-      questionType: eff.questionType,
-      marks: eff.marks,
-      overridden: eff.overridden,
-      difficulty: diff.difficulty,
-      difficultyOverridden: diff.overridden,
-      subjectId: target.subjectId,
-      chapterId: target.chapterId,
-      bookmarked: bookmarkSet.has(q.id),
-      record: attempts[q.id] ?? null,
-    };
-  });
-
-  res.json({ total: filtered.length, page, pageSize, items });
+  res.json(result);
 });
 
 pyqRouter.get('/questions/:id', (req, res) => {
@@ -439,13 +359,31 @@ pyqRouter.post('/questions/:id/bookmark', (req, res) => {
   res.json({ questionId: id, bookmarked });
 });
 
+pyqRouter.get('/answer-overrides', (_req, res) => {
+  res.json({ overrides: listAnswerOverrides(loadPyqIndex(), getDatabase()) });
+});
+
+pyqRouter.delete('/answer-overrides/:id', (req, res) => {
+  const id = req.params.id;
+  const deleted = mutateDatabase((db) => {
+    if (!db.pyqAnswerOverrides || !(id in db.pyqAnswerOverrides)) return false;
+    delete db.pyqAnswerOverrides[id];
+    return true;
+  });
+  if (!deleted) {
+    res.status(404).json({ error: 'Verified key override not found.' });
+    return;
+  }
+  res.json({ ok: true, questionId: id });
+});
+
 pyqRouter.put('/questions/:id/answer-override', (req, res) => {
   const index = loadPyqIndex();
   if (!index) {
     res.status(400).json({ error: 'No PYQ index found.' });
     return;
   }
-  const { answerKey, questionType, marks, note } = req.body ?? {};
+  const { answerKey, questionType, marks, note, savePermanent, testId } = req.body ?? {};
   if (typeof answerKey !== 'string' || !answerKey.trim()) {
     res.status(400).json({ error: 'answerKey is required.' });
     return;
@@ -454,9 +392,11 @@ pyqRouter.put('/questions/:id/answer-override', (req, res) => {
     const result = mutateDatabase((db) =>
       saveAnswerOverrideAndRegrade(db, index, req.params.id, {
         answerKey,
-        questionType,
+        questionType: isValidQuestionType(questionType) ? questionType : undefined,
         marks: marks === 2 ? 2 : marks === 1 ? 1 : undefined,
         note: typeof note === 'string' ? note : undefined,
+        savePermanent: savePermanent === undefined ? true : Boolean(savePermanent),
+        testId: typeof testId === 'string' && testId.trim() ? testId.trim() : undefined,
       }),
     );
     res.json({ ok: true, questionId: req.params.id, ...result });
@@ -467,8 +407,7 @@ pyqRouter.put('/questions/:id/answer-override', (req, res) => {
 
 pyqRouter.put('/questions/:id/difficulty-override', (req, res) => {
   const { difficulty } = req.body ?? {};
-  const valid = new Set<PyqDifficulty>(['easy', 'normal', 'difficult', 'untagged']);
-  if (difficulty !== null && difficulty !== '' && !valid.has(difficulty as PyqDifficulty)) {
+  if (difficulty !== null && difficulty !== '' && !isValidDifficulty(difficulty)) {
     res.status(400).json({ error: 'Invalid difficulty value.' });
     return;
   }
@@ -566,12 +505,7 @@ pyqRouter.delete('/series/:id', (req, res) => {
 
 pyqRouter.get('/tests', (_req, res) => {
   const db = getDatabase();
-  const tests = (db.pyqTests ?? []).map(({ items, ...summary }) => ({
-    ...summary,
-    questionCount: items.length,
-    answeredCount: items.filter((it) => it.response !== undefined && it.response !== '' && !(Array.isArray(it.response) && it.response.length === 0)).length,
-  }));
-  res.json({ tests });
+  res.json({ tests: buildTestSummaries(db.pyqTests) });
 });
 
 pyqRouter.post('/tests', (req, res) => {

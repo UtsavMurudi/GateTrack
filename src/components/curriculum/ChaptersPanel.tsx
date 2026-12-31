@@ -498,6 +498,12 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                           if (!stat || stat.total === 0) return null;
                           return (
                             <>
+                              {stat.phase === 'completed' && (
+                                <span className="badge badge-olive">Completed</span>
+                              )}
+                              {stat.phase === 'completing_now' && (
+                                <span className="badge badge-amber">Completing Now</span>
+                              )}
                               <span className="badge badge-cobalt tabular-nums">
                                 PYQ: {stat.solved}/{stat.total}
                                 {stat.accuracyPct !== null ? ` · ${stat.accuracyPct}%` : ''}
@@ -506,7 +512,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                                 <button
                                   type="button"
                                   className="declutter-chip"
-                                  style={{ padding: '2px 8px', fontSize: '10px' }}
+                                  style={{ padding: '2px 8px', fontSize: '11px' }}
                                   onClick={() => onPracticeChapter(subject.id, ch.id)}
                                 >
                                   Practice PYQs

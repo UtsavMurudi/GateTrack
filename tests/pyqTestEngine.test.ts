@@ -267,3 +267,48 @@ test('tags/difficulty are stripped during active tests, descriptive excluded by 
   });
   assert.equal(paddedEasy.items.length, 2); // go:1 (easy) + go:2 (untagged), still excludes descriptive go:3
 });
+
+test('saveAnswerOverrideAndRegrade supports savePermanent=false and updates daily_15 summary score', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const index = makeIndex();
+
+  const dailySession = createCustomMockTest(db, index, {
+    count: 1,
+    subjectIds: ['gg-cs-os'],
+    questionTypes: ['UNKNOWN'],
+  });
+  dailySession.mode = 'daily_15';
+  db.pyqDailyChallenges = {
+    '2026-12-31': {
+      date: '2026-12-31',
+      seed: 'seed-1',
+      questionIds: [dailySession.items[0].questionId],
+      testId: dailySession.id,
+      gaCount: 0,
+      completingNowCount: 0,
+      completedCount: 1,
+      fallbackUsed: false,
+      durationMinutes: 30,
+    },
+  };
+  autosaveTestSession(db, dailySession.id, {
+    items: [{ questionId: 'go:53', response: 'B' }],
+  });
+  submitTestSession(db, index, dailySession.id);
+  assert.equal(db.pyqDailyChallenges['2026-12-31'].score, 0);
+
+  saveAnswerOverrideAndRegrade(db, index, 'go:53', {
+    answerKey: 'B',
+    questionType: 'MCQ',
+    marks: 1,
+    savePermanent: false,
+    testId: dailySession.id,
+  });
+
+  // Temporary override must NOT pollute global pyqAnswerOverrides
+  assert.equal(db.pyqAnswerOverrides?.['go:53'], undefined);
+  assert.equal(dailySession.score, 1);
+  assert.equal(db.pyqDailyChallenges['2026-12-31'].score, 1);
+  assert.equal(db.pyqDailyChallenges['2026-12-31'].accuracyPct, 100);
+});

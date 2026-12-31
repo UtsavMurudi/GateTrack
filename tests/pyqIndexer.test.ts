@@ -277,3 +277,56 @@ test('parsePdfDocumentPages enriches questions from gateoverflow.in/tag/ annotat
   assert.ok(q.tags?.includes('cpu-scheduling'));
   assert.equal(q.tags?.filter((t) => t === 'easy').length, 1); // deduped!
 });
+
+test('parsePdfDocumentPages handles compact 3-row answer tables and clamps multi-page trailing crop above answers', () => {
+  const warnings: PyqIndexWarning[] = [];
+  const questions = parsePdfDocumentPages({
+    pdfId: 'compact-multipage',
+    origin: 'local',
+    outline: [{ title: '1 Algorithms (2)' }],
+    pages: [
+      {
+        page: 1,
+        width: 595,
+        height: 842,
+        items: [
+          { str: '1.1.1', transform: [1, 0, 0, 1, 50, 740] },
+          { str: 'DP: GATE CSE 2023 | Question: 5', transform: [1, 0, 0, 1, 80, 740] },
+          { str: 'Question continues on page 2', transform: [1, 0, 0, 1, 80, 120] },
+        ],
+        annots: [
+          { subtype: 'Link', url: 'https://gateoverflow.in/7001/gate-cse-2023-q5', rect: [80, 735, 260, 748] },
+        ],
+      },
+      {
+        page: 2,
+        width: 595,
+        height: 842,
+        items: [
+          { str: 'Options A B C D on top of page 2', transform: [1, 0, 0, 1, 80, 750] },
+          { str: '1.1.1', transform: [1, 0, 0, 1, 50, 300] },
+          { str: 'C', transform: [1, 0, 0, 1, 112, 300] },
+          { str: '1.1.2', transform: [1, 0, 0, 1, 50, 280] },
+          { str: 'A', transform: [1, 0, 0, 1, 112, 280] },
+          { str: '1.1.3', transform: [1, 0, 0, 1, 50, 260] },
+          { str: 'D', transform: [1, 0, 0, 1, 112, 260] },
+          { str: '1.1.2', transform: [1, 0, 0, 1, 50, 120] },
+          { str: 'Greedy: GATE CSE 2023 | Question: 6', transform: [1, 0, 0, 1, 80, 120] },
+        ],
+        annots: [
+          { subtype: 'Link', url: 'https://gateoverflow.in/7001#9101', rect: [110, 298, 125, 310] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/7002#9102', rect: [110, 278, 125, 290] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/7003#9103', rect: [110, 258, 125, 270] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/7002/gate-cse-2023-q6', rect: [80, 115, 260, 128] },
+        ],
+      },
+    ],
+    warnings,
+  });
+
+  assert.equal(questions.length, 2);
+  assert.equal(questions[0].answerKey, 'C');
+  assert.equal(questions[0].segments.length, 2);
+  // Second page trailing segment must be clamped strictly above the compact 3-row answer block (y=310+18=328 -> ~0.61)
+  assert.ok(questions[0].segments[1].yEnd < 0.65);
+});

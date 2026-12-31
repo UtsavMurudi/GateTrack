@@ -86,19 +86,19 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
     >
       <div className="grid-3" style={{ gap: '10px' }}>
         <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
-          <span className="section-label-muted" style={{ fontSize: '9px' }}>GENERAL APTITUDE</span>
+          <span className="section-label-muted" style={{ fontSize: '11px' }}>GENERAL APTITUDE</span>
           <span className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.gaCount}
           </span>
         </PanelFrame>
         <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
-          <span className="section-label-muted" style={{ fontSize: '9px' }}>COMPLETING NOW</span>
+          <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETING NOW</span>
           <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.completingNowCount}
           </span>
         </PanelFrame>
         <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
-          <span className="section-label-muted" style={{ fontSize: '9px' }}>COMPLETED</span>
+          <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETED</span>
           <span className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.completedCount}
           </span>
@@ -108,12 +108,12 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
       <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
         <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
           {daily.fallbackUsed && (
-            <span className="badge badge-amber" style={{ fontSize: '10px' }}>
+            <span className="badge badge-amber" style={{ fontSize: '11px' }}>
               {daily.fallbackReason || 'Rebalanced across pools'}
             </span>
           )}
           {isDone && (
-            <span className="badge badge-olive tabular-nums" style={{ fontSize: '10.5px' }}>
+            <span className="badge badge-olive tabular-nums" style={{ fontSize: '11px' }}>
               Score {daily.score}/{daily.maxScore}
               {daily.accuracyPct !== undefined ? ` · ${daily.accuracyPct}%` : ''}
             </span>

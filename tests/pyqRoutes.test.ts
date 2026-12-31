@@ -124,9 +124,52 @@ test('/api/pyq routes enforce path-traversal guard, create backups, and serve PD
       });
       assert.equal(patchAfter.status, 409);
 
-      // Delete downloaded PDFs preserves user progress
+      // PATCH /api/settings persists examBranch, secondaryBranch (including null clear), and pyqSettings
+      const patchSettingsRes = await fetch(`${base}/api/settings`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          examBranch: 'DA',
+          secondaryBranch: 'CSE',
+          pyqSettings: { showQuarantinedGa: true, dailyChallengeMinutes: 45 },
+        }),
+      });
+      assert.equal(patchSettingsRes.status, 200);
+      const patchedSettings = (await patchSettingsRes.json()).settings;
+      assert.equal(patchedSettings.examBranch, 'DA');
+      assert.equal(patchedSettings.secondaryBranch, 'CSE');
+      assert.equal(patchedSettings.pyqSettings.showQuarantinedGa, true);
+      assert.equal(patchedSettings.pyqSettings.dailyChallengeMinutes, 45);
+
+      const clearSecondaryRes = await fetch(`${base}/api/settings`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secondaryBranch: null }),
+      });
+      assert.equal(clearSecondaryRes.status, 200);
+      const clearedSettings = (await clearSecondaryRes.json()).settings;
+      assert.equal(clearedSettings.secondaryBranch, undefined);
+
+      // Answer overrides GET + DELETE endpoints
+      const putOv = await fetch(`${base}/api/pyq/questions/go%3A42/answer-override`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ answerKey: 'B', questionType: 'MCQ', marks: 2 }),
+      });
+      assert.equal(putOv.status, 200);
+      const ovList = await (await fetch(`${base}/api/pyq/answer-overrides`)).json();
+      assert.equal(ovList.overrides.length, 1);
+      assert.equal(ovList.overrides[0].questionId, 'go:42');
+      const delOv = await fetch(`${base}/api/pyq/answer-overrides/go%3A42`, { method: 'DELETE' });
+      assert.equal(delOv.status, 200);
+      const ovListAfter = await (await fetch(`${base}/api/pyq/answer-overrides`)).json();
+      assert.equal(ovListAfter.overrides.length, 0);
+
+      // Delete downloaded PDFs prunes fetched index entries while preserving user progress
       const delRes = await fetch(`${base}/api/pyq/pdfs`, { method: 'DELETE' });
       assert.equal(delRes.status, 200);
+      const statusAfterDel = await (await fetch(`${base}/api/pyq/status`)).json();
+      assert.equal(statusAfterDel.overview.fetchedPdfCount, 0);
       const testsAfter = await (await fetch(`${base}/api/pyq/tests`)).json();
       assert.equal(testsAfter.tests.length, 1);
     } finally {
@@ -137,4 +180,59 @@ test('/api/pyq routes enforce path-traversal guard, create backups, and serve PD
     else process.env.GCC_DATA_DIR = prevData;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('pyqQuery honors showQuarantinedGa and countAnsweredItems ignores empty MSQ arrays', async () => {
+  const { queryPyqQuestions, buildTestSummaries } = await import('../server/services/pyqQuery.js');
+  const { createEmptyDatabase } = await import('../server/services/dbDefaults.js');
+  const db = createEmptyDatabase();
+  const fakeIndex = {
+    schemaVersion: 1,
+    indexedAt: '2026-12-31T00:00:00Z',
+    pdfs: [],
+    questions: [
+      {
+        id: 'go:ga-q',
+        sourcePdfId: 'p',
+        sourcePriority: 'local' as const,
+        subjectHint: 'General Aptitude',
+        topicHint: 'Spatial',
+        topicSlug: 'ga-spatial',
+        exam: 'GATE CE',
+        questionType: 'MCQ' as const,
+        marks: 1 as const,
+        answerKey: 'A',
+        hasKey: true,
+        isQuarantinedGa: true,
+        segments: [],
+        links: [],
+      },
+    ],
+    papers: [],
+    topics: [],
+    warnings: [],
+  };
+
+  assert.equal(queryPyqQuestions(fakeIndex, db, {}).total, 0);
+  db.settings.pyqSettings = { ...db.settings.pyqSettings!, showQuarantinedGa: true };
+  assert.equal(queryPyqQuestions(fakeIndex, db, {}).total, 1);
+
+  const summaries = buildTestSummaries([
+    {
+      id: 't1',
+      title: 'Test',
+      mode: 'custom_mock',
+      status: 'in_progress',
+      durationMinutes: 10,
+      elapsedSeconds: 0,
+      totalMarks: 2,
+      startedAt: '2026-12-31T00:00:00Z',
+      updatedAt: '2026-12-31T00:00:00Z',
+      items: [
+        { questionId: 'a', order: 1, marks: 1, questionType: 'MSQ', response: [] },
+        { questionId: 'b', order: 2, marks: 1, questionType: 'MSQ', response: ['A'] },
+      ],
+    },
+  ]);
+  assert.equal(summaries[0].answeredCount, 1);
 });

@@ -1,21 +1,10 @@
 import React from 'react';
 import type { GateBranchCode } from '@shared/types';
+import { BRANCH_META_LIST } from '@shared/services/pyqShared';
 import { ActionButton } from '../ui';
 import { BookOpen, Check, ShieldCheck, Sparkles, Upload } from 'lucide-react';
 
 export type StartPath = 'keep' | 'template' | 'demo' | 'blank';
-
-const BRANCH_OPTIONS: Array<{ code: GateBranchCode; label: string }> = [
-  { code: 'CSE', label: 'CSE — CS & IT' },
-  { code: 'DA', label: 'DA — Data Science & AI' },
-  { code: 'EC', label: 'EC — Electronics & Comm.' },
-  { code: 'EE', label: 'EE — Electrical Engg.' },
-  { code: 'ME', label: 'ME — Mechanical Engg.' },
-  { code: 'CE', label: 'CE — Civil Engg.' },
-  { code: 'IN', label: 'IN — Instrumentation' },
-  { code: 'CH', label: 'CH — Chemical Engg.' },
-  { code: 'OTHER', label: 'Other / Auto-from-PDF' },
-];
 
 export interface StartPathStepProps {
   titleId: string;
@@ -175,7 +164,7 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
             value={primaryBranch}
             onChange={(e) => onPrimaryBranchChange(e.target.value as GateBranchCode)}
           >
-            {BRANCH_OPTIONS.map((b) => (
+            {BRANCH_META_LIST.map((b) => (
               <option key={b.code} value={b.code}>
                 {b.label}
               </option>
@@ -190,7 +179,7 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
             onChange={(e) => onSecondaryBranchChange?.(e.target.value)}
           >
             <option value="">None (single paper)</option>
-            {BRANCH_OPTIONS.filter((b) => b.code !== primaryBranch && b.code !== 'OTHER').map((b) => (
+            {BRANCH_META_LIST.filter((b) => b.code !== primaryBranch && b.code !== 'OTHER').map((b) => (
               <option key={b.code} value={b.code}>
                 + {b.label}
               </option>

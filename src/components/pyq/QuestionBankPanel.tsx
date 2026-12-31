@@ -6,12 +6,13 @@ import type {
   PyqQuestionType,
   Subject,
 } from '@shared/types';
+import { inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
 import { TopicMappingModal } from './TopicMappingModal';
-import { Bookmark, Check, Layers, Search } from 'lucide-react';
+import { Bookmark, Check, Edit3, Layers, Search } from 'lucide-react';
 
 interface BankItem extends PyqQuestion {
   overridden?: boolean;
@@ -25,12 +26,14 @@ interface BankItem extends PyqQuestion {
 interface TagMetaSummary {
   difficulties: Record<PyqDifficulty, number>;
   descriptiveCount: number;
+  years?: number[];
 }
 
 export interface QuestionBankPanelProps {
   subjects: Subject[];
   initialSubjectId?: string;
   initialChapterId?: string;
+  initialSearch?: string;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
@@ -39,6 +42,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   subjects,
   initialSubjectId,
   initialChapterId,
+  initialSearch,
   onRefresh,
   onNotify,
 }) => {
@@ -47,11 +51,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [qType, setQType] = useState('');
   const [status, setStatus] = useState('');
   const [exam, setExam] = useState('');
+  const [year, setYear] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [tagFilter, setTagFilter] = useState('');
   const [includeDescriptive, setIncludeDescriptive] = useState(false);
   const [tagMeta, setTagMeta] = useState<TagMetaSummary | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch ?? '');
   const [onlyKeyed, setOnlyKeyed] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
   const [page, setPage] = useState(1);
@@ -60,13 +65,17 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [loading, setLoading] = useState(false);
   const [draftResponses, setDraftResponses] = useState<Record<string, string | string[]>>({});
   const [overrideDrafts, setOverrideDrafts] = useState<Record<string, string>>({});
+  const [overrideTypes, setOverrideTypes] = useState<Record<string, PyqQuestionType>>({});
+  const [overrideMarks, setOverrideMarks] = useState<Record<string, 1 | 2>>({});
+  const [editingKeyIds, setEditingKeyIds] = useState<Set<string>>(() => new Set());
   const [mappingOpen, setMappingOpen] = useState(false);
 
   useEffect(() => {
     if (initialSubjectId !== undefined) setSubjectId(initialSubjectId);
     if (initialChapterId !== undefined) setChapterId(initialChapterId);
+    if (initialSearch !== undefined) setSearch(initialSearch);
     setPage(1);
-  }, [initialSubjectId, initialChapterId]);
+  }, [initialSubjectId, initialChapterId, initialSearch]);
 
   const loadQuestions = useCallback(async () => {
     setLoading(true);
@@ -77,6 +86,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       if (qType) params.set('type', qType);
       if (status) params.set('status', status);
       if (exam) params.set('exam', exam);
+      if (year) params.set('year', year);
       if (difficultyFilter) params.set('difficulty', difficultyFilter);
       if (tagFilter) params.set('tag', tagFilter);
       if (includeDescriptive) params.set('includeDescriptive', '1');
@@ -94,7 +104,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [subjectId, chapterId, qType, status, exam, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
+  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
 
   useEffect(() => {
     void loadQuestions();
@@ -138,15 +148,26 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const saveKeyOverride = async (item: BankItem) => {
     const key = (overrideDrafts[item.id] ?? '').trim();
     if (!key) return;
+    const chosenType =
+      overrideTypes[item.id] ??
+      (item.questionType === 'UNKNOWN'
+        ? inferQuestionTypeFromAnswerKey(key, 'MCQ')
+        : item.questionType);
+    const chosenMarks = overrideMarks[item.id] ?? item.marks;
     try {
       await api.put(`/pyq/questions/${encodeURIComponent(item.id)}/answer-override`, {
         answerKey: key,
-        questionType: item.questionType === 'UNKNOWN' ? ('MCQ' as PyqQuestionType) : item.questionType,
-        marks: item.marks,
+        questionType: chosenType,
+        marks: chosenMarks,
       });
       setOverrideDrafts((prev) => {
         const next = { ...prev };
         delete next[item.id];
+        return next;
+      });
+      setEditingKeyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
         return next;
       });
       await Promise.all([loadQuestions(), onRefresh()]);
@@ -238,6 +259,23 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           </div>
           <select
             className="field-select"
+            aria-label="Filter by year"
+            style={{ width: '115px' }}
+            value={year}
+            onChange={(e) => {
+              setYear(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All years</option>
+            {(tagMeta?.years ?? []).map((yr) => (
+              <option key={yr} value={String(yr)}>
+                {yr}
+              </option>
+            ))}
+          </select>
+          <select
+            className="field-select"
             aria-label="Filter by question type"
             style={{ width: '130px' }}
             value={qType}
@@ -305,7 +343,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         </div>
 
         <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
-          <span className="section-label-muted" style={{ fontSize: '9.5px', marginRight: '4px' }}>
+          <span className="section-label-muted" style={{ fontSize: '11px', marginRight: '4px' }}>
             DIFFICULTY:
           </span>
           {(['', 'easy', 'normal', 'difficult', 'untagged'] as const).map((lvl) => {
@@ -481,7 +519,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                           key={t}
                           type="button"
                           className="badge badge-neutral"
-                          style={{ cursor: 'pointer', fontSize: '9.5px', border: 'none' }}
+                          style={{ cursor: 'pointer', fontSize: '11px', border: 'none' }}
                           onClick={() => {
                             setTagFilter(t);
                             setPage(1);
@@ -493,20 +531,96 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                   </div>
                 )}
 
-                {!item.hasKey && (
+                {!item.hasKey || editingKeyIds.has(item.id) ? (
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
-                    <span className="font-mono-tech text-dim" style={{ fontSize: '10.5px' }}>
-                      Unkeyed PDF item — save verified key:
+                    <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                      {item.hasKey ? 'Edit verified key:' : 'Unkeyed PDF item — save verified key:'}
                     </span>
                     <input
                       className="field-input"
-                      style={{ width: '120px', padding: '4px 8px', fontSize: '11.5px' }}
+                      style={{ width: '125px', padding: '4px 8px', fontSize: '11.5px' }}
                       placeholder="e.g. B or A;C or 4.2"
-                      value={overrideDrafts[item.id] ?? ''}
-                      onChange={(e) => setOverrideDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      value={overrideDrafts[item.id] ?? (item.hasKey ? (item.answerKey ?? '') : '')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOverrideDrafts((prev) => ({ ...prev, [item.id]: val }));
+                        if (item.questionType === 'UNKNOWN' && val.trim()) {
+                          setOverrideTypes((prev) => ({
+                            ...prev,
+                            [item.id]: inferQuestionTypeFromAnswerKey(val, 'MCQ'),
+                          }));
+                        }
+                      }}
                     />
-                    <ActionButton size="sm" variant="ghost" onClick={() => void saveKeyOverride(item)}>
+                    <select
+                      className="field-select"
+                      aria-label="Key override question type"
+                      style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
+                      value={
+                        overrideTypes[item.id] ??
+                        (item.questionType === 'UNKNOWN'
+                          ? inferQuestionTypeFromAnswerKey(overrideDrafts[item.id] ?? '', 'MCQ')
+                          : item.questionType)
+                      }
+                      onChange={(e) =>
+                        setOverrideTypes((prev) => ({ ...prev, [item.id]: e.target.value as PyqQuestionType }))
+                      }
+                    >
+                      <option value="MCQ">MCQ</option>
+                      <option value="MSQ">MSQ</option>
+                      <option value="NAT">NAT</option>
+                    </select>
+                    <select
+                      className="field-select"
+                      aria-label="Key override marks"
+                      style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
+                      value={String(overrideMarks[item.id] ?? item.marks)}
+                      onChange={(e) =>
+                        setOverrideMarks((prev) => ({ ...prev, [item.id]: Number(e.target.value) === 2 ? 2 : 1 }))
+                      }
+                    >
+                      <option value="1">1M</option>
+                      <option value="2">2M</option>
+                    </select>
+                    <ActionButton size="sm" variant="primary" onClick={() => void saveKeyOverride(item)}>
                       Save Key
+                    </ActionButton>
+                    {item.hasKey && (
+                      <ActionButton
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setEditingKeyIds((prev) => {
+                            const next = new Set(prev);
+                            next.delete(item.id);
+                            return next;
+                          })
+                        }
+                      >
+                        Cancel
+                      </ActionButton>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex-row gap-2" style={{ justifyContent: 'flex-end', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setOverrideDrafts((prev) => ({ ...prev, [item.id]: item.answerKey ?? '' }));
+                        setOverrideTypes((prev) => ({
+                          ...prev,
+                          [item.id]: item.questionType === 'UNKNOWN' ? 'MCQ' : item.questionType,
+                        }));
+                        setOverrideMarks((prev) => ({ ...prev, [item.id]: item.marks }));
+                        setEditingKeyIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(item.id);
+                          return next;
+                        });
+                      }}
+                    >
+                      <Edit3 size={11} /> Edit Key
                     </ActionButton>
                   </div>
                 )}

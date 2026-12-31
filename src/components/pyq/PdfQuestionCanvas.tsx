@@ -222,12 +222,12 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
     <div ref={containerRef} className="flex-col gap-2">
       <div className="flex-between flex-wrap gap-2">
         <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-          <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '10.5px' }}>
+          <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
             Page {basePage}
             {segments.length > 1 ? `–${segments[segments.length - 1].page}` : ''}
           </span>
           {croppedHeightWarning && (
-            <span className="badge badge-amber" style={{ fontSize: '9.5px' }}>
+            <span className="badge badge-amber" style={{ fontSize: '11px' }}>
               Crop clamped — check Full Page
             </span>
           )}
@@ -278,7 +278,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
             padding: '8px',
             background: '#ffffff',
             border: '1px solid var(--border-subtle)',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-panel)',
             overflow: 'hidden',
           }}
         >
@@ -322,7 +322,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
             style={{
               background: 'var(--bg-container)',
               border: '1px solid var(--border-strong)',
-              borderRadius: '14px',
+              borderRadius: 'var(--radius-panel)',
               padding: '16px',
               maxWidth: '920px',
               width: '100%',
@@ -354,7 +354,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
                 </ActionButton>
               </div>
             </div>
-            <div style={{ background: '#ffffff', borderRadius: '8px', padding: '8px' }}>
+            <div style={{ background: '#ffffff', borderRadius: 'var(--radius-panel)', padding: '8px' }}>
               <canvas ref={fullCanvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
             </div>
           </div>

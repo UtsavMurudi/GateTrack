@@ -8,7 +8,9 @@ import path from 'node:path';
 import {
   clearDownloadedPdfs,
   commitStagedPdfDownloads,
+  discardStagedPdfDownloads,
   fetchGoPdfReleases,
+  getPyqFetchProgress,
   getPyqPdfsDir,
   isAllowedPdfDownloadUrl,
   sanitizePdfFilename,
@@ -184,6 +186,29 @@ test('stageGoPdfDownloads verifies %PDF- magic bytes and SHA-256, swaps atomical
         ),
       /SHA-256 mismatch/,
     );
+
+    // discardStagedPdfDownloads cleans up temp file and preserves existing releases
+    const stagedRollback = await stageGoPdfDownloads(
+      [
+        {
+          releaseTag: 'gatecse-2027',
+          name: 'rollback.pdf',
+          url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/rollback.pdf',
+          sizeBytes: validPdfBytes.byteLength,
+          digest: `sha256:${validSha}`,
+        },
+      ],
+      {
+        fetchImpl: (async () =>
+          new Response(validPdfBytes, { status: 200 })) as unknown as typeof fetch,
+      },
+    );
+    assert.equal(fs.existsSync(stagedRollback[0].tmpPath), true);
+    discardStagedPdfDownloads(stagedRollback, 'index failed');
+    assert.equal(fs.existsSync(stagedRollback[0].tmpPath), false);
+    assert.equal(fs.existsSync(path.join(pdfsDir, 'gatecse-2026__old.pdf')), true);
+    assert.equal(getPyqFetchProgress().state, 'error');
+    assert.equal(getPyqFetchProgress().error, 'index failed');
 
     // Accept valid PDF + matching SHA-256 and atomically remove older gatecse-2026 only
     const staged = await stageGoPdfDownloads(

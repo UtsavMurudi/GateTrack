@@ -348,7 +348,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
 
       if (startPath === 'template') {
-        await api.post('/sync/seed-subjects');
+        await api.post('/pyq/apply-branch', {
+          primaryBranch,
+          secondaryBranch: secondaryBranch || undefined,
+          mode: hasExisting ? 'merge' : 'replace',
+        });
       }
 
       await api.patch('/settings', {
@@ -357,7 +361,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         weekdayCapacityMinutes: weekdayMin,
         weekendCapacityMinutes: weekendMin,
         examBranch: primaryBranch,
-        ...(secondaryBranch ? { secondaryBranch: secondaryBranch as GateBranchCode } : {}),
+        secondaryBranch: secondaryBranch ? (secondaryBranch as GateBranchCode) : null,
         ...(startPath !== 'keep'
           ? {
               dailyEffortTargetMinutes: weekdayMin,
@@ -405,7 +409,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       const targetTab = validSelected.length > 0 ? 'timetable' : 'dashboard';
       onNotify(
         startPath === 'template'
-          ? `Workbench ready — ${templateTotals.subjects || 11} GATE CS/IT subjects loaded.`
+          ? `Workbench ready — ${primaryBranch}${secondaryBranch ? ` + ${secondaryBranch}` : ''} syllabus loaded.`
           : 'Setup saved. Your workbench is ready.',
         'olive',
       );

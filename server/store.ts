@@ -23,6 +23,11 @@ import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
 import { loadSubjectsTemplate } from './services/subjectSeed.js';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from './services/validation.js';
+import { isValidBranchCode } from './services/branchSyllabus.js';
+import {
+  MAX_DAILY_CHALLENGE_MINUTES,
+  MIN_DAILY_CHALLENGE_MINUTES,
+} from './services/pyqShared.js';
 
 export const DATA_DIR = process.env.GCC_DATA_DIR
   ? path.resolve(process.env.GCC_DATA_DIR)
@@ -417,31 +422,17 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeSkipped: Boolean(rawTaskSync?.includeSkipped),
   };
 
-  const VALID_BRANCHES = new Set<GateBranchCode>([
-    'CSE',
-    'DA',
-    'EC',
-    'EE',
-    'ME',
-    'CE',
-    'IN',
-    'CH',
-    'OTHER',
-  ]);
   const rawExamBranch = rawSettings.examBranch;
   delete restSettings.examBranch;
-  const examBranch: GateBranchCode =
-    typeof rawExamBranch === 'string' && VALID_BRANCHES.has(rawExamBranch as GateBranchCode)
-      ? (rawExamBranch as GateBranchCode)
-      : 'CSE';
+  const examBranch: GateBranchCode = isValidBranchCode(rawExamBranch)
+    ? rawExamBranch
+    : 'CSE';
 
   const rawSecondaryBranch = rawSettings.secondaryBranch;
   delete restSettings.secondaryBranch;
   const secondaryBranch: GateBranchCode | undefined =
-    typeof rawSecondaryBranch === 'string' &&
-    VALID_BRANCHES.has(rawSecondaryBranch as GateBranchCode) &&
-    rawSecondaryBranch !== examBranch
-      ? (rawSecondaryBranch as GateBranchCode)
+    isValidBranchCode(rawSecondaryBranch) && rawSecondaryBranch !== examBranch
+      ? rawSecondaryBranch
       : undefined;
 
   const rawPyqSettings =
@@ -452,7 +443,12 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
   const defaultPyq = createDefaultPyqSettings();
   const dailyChallengeMinutes =
     rawPyqSettings.dailyChallengeMinutes !== undefined
-      ? (parseFiniteInt(rawPyqSettings.dailyChallengeMinutes, 10, 120, true) ?? defaultPyq.dailyChallengeMinutes)
+      ? (parseFiniteInt(
+          rawPyqSettings.dailyChallengeMinutes,
+          MIN_DAILY_CHALLENGE_MINUTES,
+          MAX_DAILY_CHALLENGE_MINUTES,
+          true,
+        ) ?? defaultPyq.dailyChallengeMinutes)
       : defaultPyq.dailyChallengeMinutes;
   const pyqSettings: PyqSettings = {
     includeSolutionsPdfs: Boolean(rawPyqSettings.includeSolutionsPdfs),

@@ -7,8 +7,9 @@ import type {
   PyqReleaseAsset,
   PyqReleaseInfo,
 } from '../types.js';
-import { DATA_DIR } from '../store.js';
 import { renameFileDurable, writeFileDurable } from './fsUtils.js';
+import { getActiveDataDir } from './pyqPaths.js';
+import { detectBranchesFromText } from './pyqShared.js';
 import { readEnvValue } from './ticktick.js';
 
 export const GO_PDFS_RELEASES_API =
@@ -19,10 +20,6 @@ const ALLOWED_DOWNLOAD_HOSTS = new Set([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
 ]);
-
-function getActiveDataDir(): string {
-  return process.env.GCC_DATA_DIR ? path.resolve(process.env.GCC_DATA_DIR) : DATA_DIR;
-}
 
 export function getPyqPdfsDir(): string {
   return path.join(getActiveDataDir(), 'pdfs');
@@ -83,19 +80,7 @@ export function sanitizePdfFilename(name: string): string {
 }
 
 export function detectReleaseBranches(tag: string, name: string, assetName: string): GateBranchCode[] {
-  const text = `${tag} ${name} ${assetName}`.toLowerCase();
-  const branches: GateBranchCode[] = [];
-  if (/\bgatecse\b|\bgate[-_\s]*cs\b|filter1_volume|\bcse\b/.test(text) && !/isro|ugcnet|tifr|nielit/.test(text)) {
-    branches.push('CSE');
-  }
-  if (/\bgateda\b|\b^da\.pdf\b|[-_/\s]da[-_.\s]|\bda\.pdf$/.test(text)) branches.push('DA');
-  if (/\bgateece?\b|\bece\.pdf\b|\bec\.pdf\b/.test(text)) branches.push('EC');
-  if (/\bgateee\b|\bee\.pdf\b/.test(text)) branches.push('EE');
-  if (/\bgateme\b|\bme\.pdf\b/.test(text)) branches.push('ME');
-  if (/\bgatece\b|\bce\.pdf\b/.test(text)) branches.push('CE');
-  if (/\bgatein\b|\bin\.pdf\b/.test(text)) branches.push('IN');
-  if (/\bgatech\b|\bch\.pdf\b/.test(text)) branches.push('CH');
-  return [...new Set(branches)];
+  return detectBranchesFromText(`${tag} ${name} ${assetName}`);
 }
 
 export function classifyReleaseAssetRole(
@@ -473,9 +458,29 @@ export async function stageGoPdfDownloads(
 }
 
 /**
+ * Removes staged `.tmp-*` files after a failed re-index without touching existing PDFs or index.
+ */
+export function discardStagedPdfDownloads(staged: StagedPdfDownload[], errorMessage?: string): void {
+  for (const s of staged) {
+    try {
+      if (fs.existsSync(s.tmpPath)) fs.unlinkSync(s.tmpPath);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+  if (errorMessage) {
+    setProgress({
+      state: 'error',
+      error: errorMessage,
+      message: 'Re-indexing failed; existing PDFs and index preserved.',
+    });
+  }
+}
+
+/**
  * Promotes staged `.tmp-*` PDFs to their final paths and removes superseded fetched PDFs
  * from the SAME release family (e.g. older `gatecse-2026__*.pdf` once `gatecse-2027__*.pdf`
- * is verified and committed). Never touches `GATE_RESOURCES_DIR`.
+ * is verified and re-indexed). Never touches `GATE_RESOURCES_DIR`.
  */
 export function commitStagedPdfDownloads(staged: StagedPdfDownload[]): string[] {
   const pdfsDir = getPyqPdfsDir();

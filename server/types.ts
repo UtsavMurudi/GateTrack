@@ -1260,6 +1260,15 @@ export type PyqQuestionType = 'MCQ' | 'MSQ' | 'NAT' | 'UNKNOWN';
 export type PyqDifficulty = 'easy' | 'normal' | 'difficult' | 'untagged';
 export type GaCategory = 'verbal' | 'quantitative' | 'analytical' | 'spatial' | 'quarantined';
 export type PyqTestMode = 'regular_mock' | 'custom_mock' | 'subject_series' | 'daily_15';
+export type PyqSubTab = 'bank' | 'tests' | 'daily' | 'tracker';
+
+export interface PyqDeepLink {
+  subTab?: PyqSubTab;
+  subjectId?: string;
+  chapterId?: string;
+  testId?: string;
+  search?: string;
+}
 
 export interface BranchSyllabusChapter {
   title: string;
@@ -1480,6 +1489,7 @@ export interface PyqTestPreset {
   onlyUnattempted?: boolean;
   onlyWrong?: boolean;
   onlyKeyed?: boolean;
+  untimed?: boolean;
 }
 
 export interface PyqTestSession {
@@ -1643,6 +1653,7 @@ export interface ChapterPyqStat {
   total: number;
   keyed: number;
   solved: number;
+  graded: number;
   correct: number;
   accuracyPct: number | null;
   phase: 'completed' | 'completing_now' | 'upcoming';
@@ -1653,6 +1664,7 @@ export interface SubjectPyqStat {
   total: number;
   keyed: number;
   solved: number;
+  graded: number;
   correct: number;
   accuracyPct: number | null;
   unassignedCount: number;

@@ -15,19 +15,18 @@ import type {
   PyqQuestionLink,
   PyqQuestionType,
 } from '../types.js';
-import { DATA_DIR } from '../store.js';
 import { classifyGaTopic } from '../fixtures/branchSyllabi/ga.js';
 import { writeFileDurable } from './fsUtils.js';
+import { getActiveDataDir } from './pyqPaths.js';
+import { detectBranchesFromText, sanitizeHttpUrl } from './pyqShared.js';
 import { normalizeText } from './subjectMatch.js';
 import { getPyqPdfsDir, resolveLocalResourcesDir } from './pyqFetcher.js';
+
+export { sanitizeHttpUrl };
 
 export const PYQ_INDEX_SCHEMA_VERSION = 2;
 const MIN_CROP_PX = 40;
 const MAX_CROP_PAGES = 2.5;
-
-function getActiveDataDir(): string {
-  return process.env.GCC_DATA_DIR ? path.resolve(process.env.GCC_DATA_DIR) : DATA_DIR;
-}
 
 export function getPyqIndexPath(): string {
   return path.join(getActiveDataDir(), 'pyq-index.json');
@@ -89,16 +88,6 @@ export function savePyqIndex(index: PyqIndex): void {
 export function makeTopicSlug(subjectHint: string, topicHint: string): string {
   const raw = normalizeText(`${subjectHint} ${topicHint}`).replace(/\s+/g, '-');
   return raw.slice(0, 80) || 'unassigned-general';
-}
-
-export function sanitizeHttpUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
 }
 
 export function parseAnswerKeyAndType(rawAnswer: string): {
@@ -317,19 +306,7 @@ function inferRoleFromFilename(filename: string): PyqPdfSource['role'] {
 }
 
 function inferBranchesFromFilename(filename: string): GateBranchCode[] {
-  const lower = filename.toLowerCase();
-  const tags: GateBranchCode[] = [];
-  if (/cse|\bcs\b|discrete|algorithm|compiler|toc|coa|dbms|operating|digital logic|computer networks/.test(lower)) {
-    tags.push('CSE');
-  }
-  if (/gateda|\bda\.pdf|data\s*science/.test(lower)) tags.push('DA');
-  if (/gateece|\bece\.pdf/.test(lower)) tags.push('EC');
-  if (/gateee|\bee\.pdf/.test(lower)) tags.push('EE');
-  if (/gateme|\bme\.pdf/.test(lower)) tags.push('ME');
-  if (/gatece|\bce\.pdf/.test(lower)) tags.push('CE');
-  if (/gatein|\bin\.pdf/.test(lower)) tags.push('IN');
-  if (/gatech|\bch\.pdf/.test(lower)) tags.push('CH');
-  return [...new Set(tags)];
+  return detectBranchesFromText(filename);
 }
 
 export function isLikelyGateOverflowPdf(relPath: string): boolean {
@@ -650,8 +627,28 @@ export function parsePdfDocumentPages(opts: {
     const hashAnnots = pg.annots.filter(
       (a) => a.subtype === 'Link' && a.url && a.rect && /gateoverflow\.in\/\d+#\d+/i.test(a.url),
     );
-    const isAnswerTablePage = hashAnnots.length >= 6;
-    const hashRowYs = isAnswerTablePage ? hashAnnots.map((a) => (a.rect![1] + a.rect![3]) / 2) : [];
+    // Treat a page as containing an answer-key table when:
+    // - it has >= 6 `#<aid>` answer links (full/multi-row table), OR
+    // - it has 1..5 `#<aid>` answer links whose overlapping text looks like compact answer tokens
+    //   (`A`, `A;C`, `42`, `50 : 50`, `N/A`) rather than inline prose links.
+    const tableHashAnnots =
+      hashAnnots.length >= 6
+        ? hashAnnots
+        : hashAnnots.filter((a) => {
+            const [x1, y1, x2, y2] = a.rect!;
+            const tok = pg.items
+              .filter((it) => {
+                const ix = it.transform[4];
+                const iy = it.transform[5];
+                return ix >= x1 - 4 && ix <= x2 + 4 && iy >= y1 - 4 && iy <= y2 + 4;
+              })
+              .map((it) => it.str.trim())
+              .join(' ')
+              .trim();
+            return /^(?:[A-D](?:\s*[;,/]\s*[A-D])*|N\/?A|MTA|-?\d+(?:\.\d+)?(?:\s*(?::|to|-|–)\s*-?\d+(?:\.\d+)?)?)$/i.test(tok);
+          });
+    const isAnswerTablePage = tableHashAnnots.length > 0;
+    const hashRowYs = isAnswerTablePage ? tableHashAnnots.map((a) => (a.rect![1] + a.rect![3]) / 2) : [];
     const maxHashY = hashRowYs.length > 0 ? Math.max(...hashRowYs) : -Infinity;
     if (isAnswerTablePage && Number.isFinite(maxHashY)) {
       pageAnswerTopPdfY.set(pg.page, maxHashY + 18);
@@ -747,7 +744,12 @@ export function parsePdfDocumentPages(opts: {
         });
       }
       if (next.page <= cur.page + 2) {
-        const nextNormEnd = Math.min(0.96, 1 - (next.yTopPdf - 2) / Math.max(1, next.pageHeight));
+        const nextAnsTop = pageAnswerTopPdfY.get(next.page);
+        const endPdfY =
+          nextAnsTop !== undefined && nextAnsTop > next.yTopPdf - 2
+            ? nextAnsTop
+            : next.yTopPdf - 2;
+        const nextNormEnd = Math.min(0.96, 1 - endPdfY / Math.max(1, next.pageHeight));
         if (nextNormEnd > 0.06) {
           rawSegments.push({
             pdfId,
@@ -966,12 +968,80 @@ export function buildTopicsFromQuestions(questions: PyqQuestion[]): PyqIndexTopi
 }
 
 /**
+ * Builds candidate list swapping in staged downloads BEFORE committing them to disk,
+ * so `rebuildPyqIndex` can validate the new PDFs before superseded files are deleted.
+ */
+export function buildCandidatesWithStaged(
+  staged: Array<{ releaseTag: string; filename: string; tmpPath: string; sizeBytes: number }>,
+): DiscoveredPdfCandidate[] {
+  const newFamilies = new Set(staged.map((s) => s.releaseTag.toLowerCase().replace(/-\d{4}$/, '')));
+  const newNames = new Set(staged.map((s) => s.filename));
+  const existing = discoverPdfCandidates().filter((cand) => {
+    if (cand.origin !== 'fetched') return true;
+    if (newNames.has(cand.filename)) return false;
+    const tagPart = cand.releaseTag ?? (cand.filename.includes('__') ? cand.filename.split('__')[0] : '');
+    const family = tagPart.toLowerCase().replace(/-\d{4}$/, '');
+    return !(family && newFamilies.has(family));
+  });
+  for (const s of staged) {
+    existing.push({
+      id: makePdfId('fetched', s.filename),
+      fullPath: s.tmpPath,
+      relativePath: s.filename,
+      filename: s.filename,
+      origin: 'fetched',
+      sizeBytes: s.sizeBytes,
+      mtimeMs: Date.now(),
+      role: inferRoleFromFilename(s.filename),
+      branchTags: inferBranchesFromFilename(s.filename),
+      releaseTag: s.releaseTag,
+    });
+  }
+  return existing;
+}
+
+/**
+ * Prunes all `origin: 'fetched'` PDFs (and their exclusive questions/warnings) from `pyq-index.json`.
+ * Keeps local fallback PDFs intact; deletes `pyq-index.json` if nothing remains.
+ * Never touches user progress in `db.json`.
+ */
+export function pruneFetchedFromPyqIndex(): { remainingPdfs: number; remainingQuestions: number } {
+  const index = loadPyqIndex();
+  if (!index) return { remainingPdfs: 0, remainingQuestions: 0 };
+  const remainingPdfs = index.pdfs.filter((p) => p.origin !== 'fetched');
+  const keptIds = new Set(remainingPdfs.map((p) => p.id));
+  if (remainingPdfs.length === 0) {
+    const indexPath = getPyqIndexPath();
+    try {
+      if (fs.existsSync(indexPath)) fs.unlinkSync(indexPath);
+    } catch {
+      // ignore unlink errors
+    }
+    invalidatePyqIndexCache();
+    return { remainingPdfs: 0, remainingQuestions: 0 };
+  }
+  const remainingQuestions = index.questions.filter((q) => keptIds.has(q.sourcePdfId));
+  const nextIndex: PyqIndex = {
+    ...index,
+    indexedAt: new Date().toISOString(),
+    pdfs: remainingPdfs,
+    questions: remainingQuestions,
+    papers: buildPapersFromQuestions(remainingQuestions),
+    topics: buildTopicsFromQuestions(remainingQuestions),
+    warnings: index.warnings.filter((w) => !w.pdfId || keptIds.has(w.pdfId)),
+  };
+  savePyqIndex(nextIndex);
+  return { remainingPdfs: remainingPdfs.length, remainingQuestions: remainingQuestions.length };
+}
+
+/**
  * Indexes all discovered PDFs (`server/data/pdfs/` fetched first, then read-only `GATE_RESOURCES_DIR`).
  * Deduplicates by canonical `go:<qid>` ID so fetched Volumes 1–3 always win crop priority.
  */
 export async function rebuildPyqIndex(opts?: {
   branchHint?: GateBranchCode;
   candidates?: DiscoveredPdfCandidate[];
+  persist?: boolean;
   onProgress?: (msg: string) => void;
 }): Promise<PyqIndex> {
   const candidates = opts?.candidates ?? discoverPdfCandidates();
@@ -1098,6 +1168,8 @@ export async function rebuildPyqIndex(opts?: {
     warnings,
   };
 
-  savePyqIndex(index);
+  if (opts?.persist !== false) {
+    savePyqIndex(index);
+  }
   return index;
 }

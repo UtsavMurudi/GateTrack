@@ -11,6 +11,7 @@ import type {
   SubjectPyqStat,
 } from '../types.js';
 import { getBranchTopicSynonyms } from './branchSyllabus.js';
+import { addDays } from './dateUtils.js';
 import { normalizeText } from './subjectMatch.js';
 
 export const UNASSIGNED_CHAPTER_LABEL = 'Unassigned / General';
@@ -224,6 +225,7 @@ export function computeCurriculumPyqStats(
         total: 0,
         keyed: 0,
         solved: 0,
+        graded: 0,
         correct: 0,
         accuracyPct: null,
         phase: classifyChapterPhase(subj, ch.id),
@@ -234,6 +236,7 @@ export function computeCurriculumPyqStats(
       total: 0,
       keyed: 0,
       solved: 0,
+      graded: 0,
       correct: 0,
       accuracyPct: null,
       unassignedCount: 0,
@@ -258,7 +261,12 @@ export function computeCurriculumPyqStats(
     if (eff.hasKey) subjStat.keyed += 1;
     if (rec?.solved) {
       subjStat.solved += 1;
-      if (rec.latestCorrect === true) subjStat.correct += 1;
+      if (rec.latestCorrect === true) {
+        subjStat.graded += 1;
+        subjStat.correct += 1;
+      } else if (rec.latestCorrect === false) {
+        subjStat.graded += 1;
+      }
     }
 
     if (target.chapterId && subjStat.chapters[target.chapterId]) {
@@ -267,7 +275,12 @@ export function computeCurriculumPyqStats(
       if (eff.hasKey) chStat.keyed += 1;
       if (rec?.solved) {
         chStat.solved += 1;
-        if (rec.latestCorrect === true) chStat.correct += 1;
+        if (rec.latestCorrect === true) {
+          chStat.graded += 1;
+          chStat.correct += 1;
+        } else if (rec.latestCorrect === false) {
+          chStat.graded += 1;
+        }
       }
     } else {
       subjStat.unassignedCount += 1;
@@ -275,12 +288,11 @@ export function computeCurriculumPyqStats(
   }
 
   for (const subjStat of Object.values(out)) {
-    const gradedSubj = subjStat.solved;
     subjStat.accuracyPct =
-      gradedSubj > 0 ? Math.round((subjStat.correct / gradedSubj) * 100) : null;
+      subjStat.graded > 0 ? Math.round((subjStat.correct / subjStat.graded) * 100) : null;
     for (const chStat of Object.values(subjStat.chapters)) {
       chStat.accuracyPct =
-        chStat.solved > 0 ? Math.round((chStat.correct / chStat.solved) * 100) : null;
+        chStat.graded > 0 ? Math.round((chStat.correct / chStat.graded) * 100) : null;
     }
   }
 
@@ -301,15 +313,11 @@ export function computeDailyStreak(db: AppDatabase, today: string): number {
   const completedSet = new Set(completedDates);
   // Allow streak to stay alive if today isn't completed yet but yesterday is
   if (!completedSet.has(cursor)) {
-    const dt = new Date(`${cursor}T00:00:00Z`);
-    dt.setUTCDate(dt.getUTCDate() - 1);
-    cursor = dt.toISOString().slice(0, 10);
+    cursor = addDays(cursor, -1);
   }
   while (completedSet.has(cursor)) {
     streak += 1;
-    const dt = new Date(`${cursor}T00:00:00Z`);
-    dt.setUTCDate(dt.getUTCDate() - 1);
-    cursor = dt.toISOString().slice(0, 10);
+    cursor = addDays(cursor, -1);
   }
   return streak;
 }

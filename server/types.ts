@@ -109,7 +109,7 @@ export interface PyqLog {
   count: number;
   correctCount?: number;
   minutesSpent?: number;
-  source: 'manual' | 'gategrind' | 'import';
+  source: 'manual' | 'gategrind' | 'import' | 'gateoverflow' | 'gateoverflow_daily';
   note?: string;
   externalId?: string;
 }
@@ -216,6 +216,8 @@ export interface ScheduledBlock {
   dppId?: string;
   revisionId?: string;
   testId?: string;
+  pyqTestId?: string;
+  pyqDailyDate?: string;
   title: string;
   plannedMinutes: number;
   adjustedMinutes: number;
@@ -388,6 +390,9 @@ export interface AppSettings {
   timetableGoal?: TimetableGoal;
   srDesiredRetention?: number; // 0.85..0.94 (default 0.90) for FSRS-6
   ticktickTaskSync?: TickTickTaskSyncSettings;
+  examBranch?: GateBranchCode;
+  secondaryBranch?: GateBranchCode;
+  pyqSettings?: PyqSettings;
 }
 
 export interface PaceHistoryEntry {
@@ -513,6 +518,14 @@ export interface AppDatabase {
   gateGrindSnapshot?: GateGrindProgressSnapshot;
   syncAuditLog?: SyncAuditEntry[];
   studySessions?: StudySession[];
+  pyqAttempts?: Record<string, PyqQuestionRecord>;
+  pyqAnswerOverrides?: Record<string, PyqAnswerOverride>;
+  pyqDifficultyOverrides?: Record<string, PyqDifficulty>;
+  pyqBookmarks?: string[];
+  pyqTopicMappings?: Record<string, PyqTopicMapping>;
+  pyqTests?: PyqTestSession[];
+  pyqSeriesCollections?: PyqSeriesCollection[];
+  pyqDailyChallenges?: Record<string, DailyChallengeRecord>;
 }
 
 export type StudyClockRange = 'week' | '30d' | 'all';
@@ -1093,6 +1106,7 @@ export interface AppBootstrapResponse {
   goalSummary?: GoalSummary;
   ticktickStatus: TickTickStatus;
   gateGrindSnapshot?: GateGrindProgressSnapshot;
+  pyqOverview?: PyqOverview;
   activityHeatmap?: ActivityHeatmapDay[];
   doneListToday?: DoneListItem[];
   nextNearestWins?: NextWinMilestone[];
@@ -1227,4 +1241,432 @@ export interface OnThisDayResponse {
   earliestActivityDate: string | null;
   daysTracked: number;
   echoes: OnThisDayEcho[];
+}
+
+// --- Multi-Branch GATE Overflow PDF PYQ Bank, 3-Mode Tests & Daily 15 ---
+
+export type GateBranchCode =
+  | 'CSE'
+  | 'DA'
+  | 'EC'
+  | 'EE'
+  | 'ME'
+  | 'CE'
+  | 'IN'
+  | 'CH'
+  | 'OTHER';
+
+export type PyqQuestionType = 'MCQ' | 'MSQ' | 'NAT' | 'UNKNOWN';
+export type PyqDifficulty = 'easy' | 'normal' | 'difficult' | 'untagged';
+export type GaCategory = 'verbal' | 'quantitative' | 'analytical' | 'spatial' | 'quarantined';
+export type PyqTestMode = 'regular_mock' | 'custom_mock' | 'subject_series' | 'daily_15';
+export type PyqSubTab = 'bank' | 'tests' | 'daily' | 'tracker';
+
+export interface PyqDeepLink {
+  subTab?: PyqSubTab;
+  subjectId?: string;
+  chapterId?: string;
+  testId?: string;
+  search?: string;
+}
+
+export interface BranchSyllabusChapter {
+  title: string;
+  topics: string[];
+  aliases?: string[];
+}
+
+export interface BranchSyllabusSubject {
+  id: string;
+  code: string;
+  name: string;
+  accent: LedAccent;
+  isGeneralAptitude?: boolean;
+  aliases?: string[];
+  chapters: BranchSyllabusChapter[];
+}
+
+export interface BranchSyllabusTemplate {
+  code: GateBranchCode;
+  name: string;
+  shortName: string;
+  description: string;
+  hasOfficialGoPdfs: boolean;
+  subjects: BranchSyllabusSubject[];
+}
+
+export interface BranchSyllabusSummary {
+  code: GateBranchCode;
+  name: string;
+  shortName: string;
+  description: string;
+  hasOfficialGoPdfs: boolean;
+  subjectCount: number;
+  chapterCount: number;
+}
+
+export interface BranchApplyResult {
+  branch: GateBranchCode;
+  secondaryBranch?: GateBranchCode;
+  mode: 'merge' | 'replace';
+  addedSubjects: number;
+  skippedSubjects: number;
+  replacedSubjects: number;
+  preservedSubjects: number;
+  backupFilename?: string;
+}
+
+export interface PyqQuestionLink {
+  label: string;
+  url: string;
+  kind: 'gateoverflow' | 'answer' | 'external';
+}
+
+export interface PyqCropSegment {
+  pdfId: string;
+  page: number; // 1-indexed
+  yStart: number; // normalized 0..1 from top of page
+  yEnd: number; // normalized 0..1 from top of page
+  pageWidth: number;
+  pageHeight: number;
+}
+
+export interface PyqPdfSource {
+  id: string;
+  filename: string;
+  origin: 'fetched' | 'local';
+  relativePath: string;
+  sizeBytes: number;
+  pageCount: number;
+  role: 'questions' | 'solutions' | 'ga' | 'combined';
+  branchTags: GateBranchCode[];
+  questionCount: number;
+  sha256?: string;
+  releaseTag?: string;
+  mtimeMs: number;
+}
+
+export interface PyqQuestion {
+  id: string; // canonical `go:<qid>` or `<pdfId>:p<page>:q<n>`
+  qid?: string;
+  sourcePdfId: string;
+  sourcePriority: 'fetched' | 'local';
+  subjectHint: string;
+  topicHint: string;
+  topicSlug: string;
+  exam: string; // e.g. 'GATE CSE', 'GATE IT', 'GATE DA', 'GA'
+  examYear?: number;
+  examSet?: string; // e.g. 'Set 1', 'Set 2'
+  questionNumber?: number;
+  questionType: PyqQuestionType;
+  marks: 1 | 2;
+  options?: string[];
+  answerKey?: string;
+  hasKey: boolean;
+  isQuarantinedGa?: boolean;
+  gaCategory?: GaCategory;
+  tags?: string[];
+  difficulty?: PyqDifficulty;
+  isDescriptive?: boolean;
+  segments: PyqCropSegment[];
+  links: PyqQuestionLink[];
+  previewText?: string;
+  croppedHeightWarning?: boolean;
+}
+
+export interface PyqPaperSummary {
+  id: string;
+  title: string;
+  exam: string;
+  examYear: number;
+  examSet?: string;
+  questionIds: string[];
+  totalQuestions: number;
+  totalMarks: number;
+  keyedCount: number;
+  recommendedMinutes: number;
+  isPartial: boolean;
+}
+
+export interface PyqIndexTopic {
+  slug: string;
+  subjectHint: string;
+  topicHint: string;
+  count: number;
+  keyedCount: number;
+  isQuarantinedGa?: boolean;
+  gaCategory?: GaCategory;
+}
+
+export interface PyqIndexWarning {
+  code: 'degenerate_crop' | 'unparsed_answer' | 'duplicate_id' | 'parse_error';
+  message: string;
+  questionId?: string;
+  pdfId?: string;
+  page?: number;
+}
+
+export interface PyqIndex {
+  schemaVersion: number;
+  indexedAt: string;
+  branchHint?: GateBranchCode;
+  pdfs: PyqPdfSource[];
+  questions: PyqQuestion[];
+  papers: PyqPaperSummary[];
+  topics: PyqIndexTopic[];
+  tagCounts?: Record<string, number>;
+  warnings: PyqIndexWarning[];
+}
+
+export interface PyqAnswerOverride {
+  answerKey: string;
+  questionType?: PyqQuestionType;
+  marks?: 1 | 2;
+  updatedAt: string;
+  note?: string;
+}
+
+export interface PyqTopicMapping {
+  subjectId: string;
+  chapterId?: string;
+  quarantined?: boolean;
+  updatedAt: string;
+}
+
+export interface PyqAttemptEntry {
+  id: string;
+  at: string; // ISO timestamp
+  mode: 'bank' | PyqTestMode | 'retake';
+  testId?: string;
+  response: string | string[];
+  correct: boolean | null; // null = pending self-check
+  skipped: boolean;
+  selfChecked?: boolean;
+  timeSeconds?: number;
+}
+
+export interface PyqQuestionRecord {
+  questionId: string;
+  subjectId?: string;
+  chapterId?: string;
+  attempts: PyqAttemptEntry[];
+  latestAttemptAt?: string;
+  latestCorrect?: boolean | null;
+  latestResponse?: string | string[];
+  latestSkipped?: boolean;
+  solved: boolean;
+  totalTimeSeconds: number;
+}
+
+export interface PyqTestItem {
+  questionId: string;
+  order: number;
+  response?: string | string[];
+  markedForReview?: boolean;
+  skipped?: boolean;
+  timeSeconds?: number;
+  correct?: boolean | null;
+  selfChecked?: boolean;
+  answerKeySnapshot?: string;
+  marks: 1 | 2;
+  questionType: PyqQuestionType;
+  examYear?: number;
+}
+
+export interface PyqTestPreset {
+  id: string;
+  name: string;
+  count: number;
+  subjectIds?: string[];
+  chapterIds?: string[];
+  questionTypes?: PyqQuestionType[];
+  years?: number[];
+  marks?: Array<1 | 2>;
+  difficulties?: PyqDifficulty[];
+  tags?: string[];
+  fillUntaggedOnShortfall?: boolean;
+  includeDescriptive?: boolean;
+  onlyUnattempted?: boolean;
+  onlyWrong?: boolean;
+  onlyKeyed?: boolean;
+  untimed?: boolean;
+}
+
+export interface PyqTestSession {
+  id: string;
+  title: string;
+  mode: PyqTestMode;
+  status: 'in_progress' | 'completed';
+  strictMode?: boolean;
+  untimed?: boolean;
+  paperId?: string;
+  seriesId?: string;
+  seriesPaperIndex?: number;
+  durationMinutes: number;
+  elapsedSeconds: number;
+  totalMarks: number;
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  lastAutosavedAt?: string;
+  scheduledBlockId?: string;
+  studySessionLogged?: boolean;
+  items: PyqTestItem[];
+  score?: number;
+  maxScore?: number;
+  accuracyPct?: number;
+  correctCount?: number;
+  wrongCount?: number;
+  skippedCount?: number;
+  pendingSelfCheckCount?: number;
+}
+
+export interface PyqSeriesPaperSlot {
+  index: number;
+  label: string;
+  questionIds: string[];
+  testId?: string;
+  status: 'ready' | 'in_progress' | 'completed';
+  score?: number;
+  maxScore?: number;
+}
+
+export interface PyqSeriesCollection {
+  id: string;
+  name: string;
+  subjectIds: string[];
+  chapterIds?: string[];
+  questionsPerPaper: number;
+  paperCount: number;
+  onlyKeyed?: boolean;
+  questionTypes?: PyqQuestionType[];
+  createdAt: string;
+  regeneratedAt?: string;
+  papers: PyqSeriesPaperSlot[];
+}
+
+export interface DailyChallengeRecord {
+  date: string; // YYYY-MM-DD
+  seed: string;
+  questionIds: string[];
+  testId?: string;
+  gaCount: number;
+  completingNowCount: number;
+  completedCount: number;
+  fallbackUsed: boolean;
+  fallbackReason?: string;
+  untimed?: boolean;
+  durationMinutes: number;
+  completedAt?: string;
+  score?: number;
+  maxScore?: number;
+  accuracyPct?: number;
+  autoPinnedBlockId?: string;
+}
+
+export interface PyqReleaseAsset {
+  name: string;
+  url: string;
+  sizeBytes: number;
+  contentType?: string;
+  digest?: string;
+  role: 'questions' | 'solutions' | 'ga' | 'combined';
+  branchTags: GateBranchCode[];
+  preselected: boolean;
+}
+
+export interface PyqReleaseInfo {
+  tag: string;
+  name: string;
+  publishedAt: string;
+  htmlUrl: string;
+  assets: PyqReleaseAsset[];
+  cachedAt: string;
+  source?: 'live' | 'cache';
+}
+
+export interface PyqFetchProgress {
+  state: 'idle' | 'downloading' | 'verifying' | 'indexing' | 'done' | 'error';
+  releaseTag?: string;
+  currentAsset?: string;
+  assetIndex?: number;
+  assetCount?: number;
+  bytesDone: number;
+  bytesTotal: number;
+  message?: string;
+  error?: string;
+  updatedAt: string;
+}
+
+export interface PyqSettings {
+  includeSolutionsPdfs: boolean;
+  showQuarantinedGa: boolean;
+  dailyChallengeEnabled: boolean;
+  dailyChallengeAutoPin: boolean;
+  dailyChallengeMinutes: number;
+  dailyChallengeUntimed: boolean;
+  includePartialPapers: boolean;
+  customPresets: PyqTestPreset[];
+}
+
+export interface PyqOverview {
+  hasIndex: boolean;
+  indexedAt?: string;
+  totalQuestions: number;
+  keyedQuestions: number;
+  uniqueSolved: number;
+  totalAttempts: number;
+  accuracyPct: number | null;
+  fetchedPdfCount: number;
+  localPdfCount: number;
+  fetchedBytes: number;
+  paperCount: number;
+  warningCount: number;
+  pendingSelfCheckCount: number;
+  dailyStreak: number;
+  dailyToday?: DailyChallengeRecord;
+  activeBranch: GateBranchCode;
+  secondaryBranch?: GateBranchCode;
+}
+
+export interface PyqStatusResponse {
+  overview: PyqOverview;
+  pdfs: PyqPdfSource[];
+  warnings: PyqIndexWarning[];
+  localDirConfigured: boolean;
+  localDirExists: boolean;
+  localDirPath?: string;
+  fetchedDirPath: string;
+  fetchProgress: PyqFetchProgress;
+  answerOverrideCount: number;
+  bookmarkCount: number;
+  activeTests: number;
+  completedTests: number;
+  seriesCount: number;
+  legacyGateGrindDetected: boolean;
+  dmSplitNeeded: boolean;
+}
+
+export interface ChapterPyqStat {
+  chapterId: string;
+  subjectId: string;
+  total: number;
+  keyed: number;
+  solved: number;
+  graded: number;
+  correct: number;
+  accuracyPct: number | null;
+  phase: 'completed' | 'completing_now' | 'upcoming';
+}
+
+export interface SubjectPyqStat {
+  subjectId: string;
+  total: number;
+  keyed: number;
+  solved: number;
+  graded: number;
+  correct: number;
+  accuracyPct: number | null;
+  unassignedCount: number;
+  chapters: Record<string, ChapterPyqStat>;
 }

@@ -6,10 +6,16 @@ import type {
   BackupInfo,
   BackupVerificationResult,
   DiagnosticsReport,
+  GateBranchCode,
+  PyqSettings,
   Subject,
 } from './types.js';
-import { createDefaultSettings, createEmptyDatabase } from './services/dbDefaults.js';
-export { createDefaultSettings, createEmptyDatabase };
+import {
+  createDefaultPyqSettings,
+  createDefaultSettings,
+  createEmptyDatabase,
+} from './services/dbDefaults.js';
+export { createDefaultPyqSettings, createDefaultSettings, createEmptyDatabase };
 import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.js';
 import { toLocalDateString } from './services/ticktick.js';
 import { isoWeekKeyFromYmd } from './services/dateUtils.js';
@@ -17,6 +23,11 @@ import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
 import { loadSubjectsTemplate } from './services/subjectSeed.js';
 import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from './services/validation.js';
+import { isValidBranchCode } from './services/branchSyllabus.js';
+import {
+  MAX_DAILY_CHALLENGE_MINUTES,
+  MIN_DAILY_CHALLENGE_MINUTES,
+} from './services/pyqShared.js';
 
 export const DATA_DIR = process.env.GCC_DATA_DIR
   ? path.resolve(process.env.GCC_DATA_DIR)
@@ -411,6 +422,50 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeSkipped: Boolean(rawTaskSync?.includeSkipped),
   };
 
+  const rawExamBranch = rawSettings.examBranch;
+  delete restSettings.examBranch;
+  const examBranch: GateBranchCode = isValidBranchCode(rawExamBranch)
+    ? rawExamBranch
+    : 'CSE';
+
+  const rawSecondaryBranch = rawSettings.secondaryBranch;
+  delete restSettings.secondaryBranch;
+  const secondaryBranch: GateBranchCode | undefined =
+    isValidBranchCode(rawSecondaryBranch) && rawSecondaryBranch !== examBranch
+      ? rawSecondaryBranch
+      : undefined;
+
+  const rawPyqSettings =
+    rawSettings.pyqSettings && typeof rawSettings.pyqSettings === 'object' && !Array.isArray(rawSettings.pyqSettings)
+      ? (rawSettings.pyqSettings as Record<string, unknown>)
+      : {};
+  delete restSettings.pyqSettings;
+  const defaultPyq = createDefaultPyqSettings();
+  const dailyChallengeMinutes =
+    rawPyqSettings.dailyChallengeMinutes !== undefined
+      ? (parseFiniteInt(
+          rawPyqSettings.dailyChallengeMinutes,
+          MIN_DAILY_CHALLENGE_MINUTES,
+          MAX_DAILY_CHALLENGE_MINUTES,
+          true,
+        ) ?? defaultPyq.dailyChallengeMinutes)
+      : defaultPyq.dailyChallengeMinutes;
+  const pyqSettings: PyqSettings = {
+    includeSolutionsPdfs: Boolean(rawPyqSettings.includeSolutionsPdfs),
+    showQuarantinedGa: Boolean(rawPyqSettings.showQuarantinedGa),
+    dailyChallengeEnabled: rawPyqSettings.dailyChallengeEnabled !== false,
+    dailyChallengeAutoPin: Boolean(rawPyqSettings.dailyChallengeAutoPin),
+    dailyChallengeMinutes,
+    dailyChallengeUntimed: Boolean(rawPyqSettings.dailyChallengeUntimed),
+    includePartialPapers: Boolean(rawPyqSettings.includePartialPapers),
+    customPresets: Array.isArray(rawPyqSettings.customPresets)
+      ? rawPyqSettings.customPresets.filter(
+          (p): p is PyqSettings['customPresets'][number] =>
+            Boolean(p && typeof p === 'object' && typeof (p as { id?: unknown }).id === 'string' && typeof (p as { name?: unknown }).name === 'string'),
+        )
+      : [],
+  };
+
   return {
     meta: { ...base.meta, ...(raw.meta ?? {}) },
     settings: {
@@ -433,6 +488,9 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       timetableGoal,
       srDesiredRetention: clampDesiredRetention(raw.settings?.srDesiredRetention),
       ticktickTaskSync,
+      examBranch,
+      ...(secondaryBranch ? { secondaryBranch } : {}),
+      pyqSettings,
     },
     subjects: rawSubjects,
     revisions: Array.isArray(raw.revisions)
@@ -492,6 +550,47 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
         : undefined,
     syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
     studySessions: Array.isArray(raw.studySessions) ? raw.studySessions : [],
+    pyqAttempts:
+      raw.pyqAttempts && typeof raw.pyqAttempts === 'object' && !Array.isArray(raw.pyqAttempts)
+        ? raw.pyqAttempts
+        : {},
+    pyqAnswerOverrides:
+      raw.pyqAnswerOverrides && typeof raw.pyqAnswerOverrides === 'object' && !Array.isArray(raw.pyqAnswerOverrides)
+        ? raw.pyqAnswerOverrides
+        : {},
+    pyqDifficultyOverrides:
+      raw.pyqDifficultyOverrides &&
+      typeof raw.pyqDifficultyOverrides === 'object' &&
+      !Array.isArray(raw.pyqDifficultyOverrides)
+        ? Object.fromEntries(
+            Object.entries(raw.pyqDifficultyOverrides).filter(
+              ([, v]) => v === 'easy' || v === 'normal' || v === 'difficult' || v === 'untagged',
+            ),
+          )
+        : {},
+    pyqBookmarks: Array.isArray(raw.pyqBookmarks)
+      ? [...new Set(raw.pyqBookmarks.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))]
+      : [],
+    pyqTopicMappings:
+      raw.pyqTopicMappings && typeof raw.pyqTopicMappings === 'object' && !Array.isArray(raw.pyqTopicMappings)
+        ? raw.pyqTopicMappings
+        : {},
+    pyqTests: Array.isArray(raw.pyqTests)
+      ? raw.pyqTests.filter(
+          (t): t is NonNullable<AppDatabase['pyqTests']>[number] =>
+            Boolean(t && typeof t === 'object' && typeof t.id === 'string' && Array.isArray(t.items)),
+        )
+      : [],
+    pyqSeriesCollections: Array.isArray(raw.pyqSeriesCollections)
+      ? raw.pyqSeriesCollections.filter(
+          (s): s is NonNullable<AppDatabase['pyqSeriesCollections']>[number] =>
+            Boolean(s && typeof s === 'object' && typeof s.id === 'string' && Array.isArray(s.papers)),
+        )
+      : [],
+    pyqDailyChallenges:
+      raw.pyqDailyChallenges && typeof raw.pyqDailyChallenges === 'object' && !Array.isArray(raw.pyqDailyChallenges)
+        ? raw.pyqDailyChallenges
+        : {},
   };
 }
 

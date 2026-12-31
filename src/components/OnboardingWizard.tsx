@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   AppBootstrapResponse,
+  GateBranchCode,
   SubjectTemplateSummary,
   TimetableGoalMode,
 } from '@shared/types';
@@ -65,6 +66,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const [step, setStep] = useState(0);
   const [startPath, setStartPath] = useState<StartPath>(hasExisting ? 'keep' : 'template');
+  const [primaryBranch, setPrimaryBranch] = useState<GateBranchCode>(data.settings.examBranch ?? 'CSE');
+  const [secondaryBranch, setSecondaryBranch] = useState<string>(data.settings.secondaryBranch ?? '');
   const [templateSubjects, setTemplateSubjects] = useState<SubjectTemplateSummary[]>([]);
   const [templateLoaded, setTemplateLoaded] = useState(false);
 
@@ -345,7 +348,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
 
       if (startPath === 'template') {
-        await api.post('/sync/seed-subjects');
+        await api.post('/pyq/apply-branch', {
+          primaryBranch,
+          secondaryBranch: secondaryBranch || undefined,
+          mode: hasExisting ? 'merge' : 'replace',
+        });
       }
 
       await api.patch('/settings', {
@@ -353,6 +360,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         timezoneOffset: timezoneOffset.trim(),
         weekdayCapacityMinutes: weekdayMin,
         weekendCapacityMinutes: weekendMin,
+        examBranch: primaryBranch,
+        secondaryBranch: secondaryBranch ? (secondaryBranch as GateBranchCode) : null,
         ...(startPath !== 'keep'
           ? {
               dailyEffortTargetMinutes: weekdayMin,
@@ -400,7 +409,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       const targetTab = validSelected.length > 0 ? 'timetable' : 'dashboard';
       onNotify(
         startPath === 'template'
-          ? `Workbench ready — ${templateTotals.subjects || 11} GATE CS/IT subjects loaded.`
+          ? `Workbench ready — ${primaryBranch}${secondaryBranch ? ` + ${secondaryBranch}` : ''} syllabus loaded.`
           : 'Setup saved. Your workbench is ready.',
         'olive',
       );
@@ -512,6 +521,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             hasExisting={hasExisting}
             existingSubjectCount={data.subjects.length}
             startPath={startPath}
+            primaryBranch={primaryBranch}
+            secondaryBranch={secondaryBranch}
+            onPrimaryBranchChange={setPrimaryBranch}
+            onSecondaryBranchChange={setSecondaryBranch}
             templateTotals={templateTotals}
             busy={busy}
             fileInputRef={fileInputRef}

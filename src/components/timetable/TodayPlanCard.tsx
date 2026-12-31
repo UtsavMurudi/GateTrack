@@ -83,6 +83,7 @@ export interface TodayPlanCardProps {
   onDeferBlock: (date: string, block: ScheduledBlock) => void;
   onDeferBlocks?: (date: string, blocks: ScheduledBlock[]) => Promise<void>;
   onRemoveBlock: (date: string, block: ScheduledBlock) => void;
+  onLaunchPyqBlock?: (block: ScheduledBlock) => void;
 }
 
 export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
@@ -103,6 +104,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   onDeferBlock,
   onDeferBlocks,
   onRemoveBlock,
+  onLaunchPyqBlock,
 }) => {
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
   const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(() => new Set());
@@ -188,6 +190,25 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   const effectiveDailyFactor = todayPlan?.dailyPaceFactor ?? todayClosedEntry?.dailyFactor;
   const effectiveEwmaAfter = todayPlan?.ewmaAfter ?? todayClosedEntry?.ewmaAfter;
   const closedTimeLabel = formatClosedTime(todayPlan?.closedAt);
+
+  const renderPyqLaunchButton = (block: ScheduledBlock, primary = false) =>
+    (block.pyqDailyDate || block.pyqTestId) && onLaunchPyqBlock ? (
+      <button
+        type="button"
+        className="btn-rect hit-expand"
+        onClick={() => onLaunchPyqBlock(block)}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          padding: primary ? '5px 12px' : '4px 9px',
+          ...(primary ? { borderColor: 'var(--control-selected-line)' } : {}),
+        }}
+      >
+        <Play size={primary ? 11 : 10} />
+        Launch
+      </button>
+    ) : null;
 
   return (
   <div data-tour="tt-today-card">
@@ -332,6 +353,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               <span className={blockBadge(activeFocusBlock.type)}>
                 {activeFocusBlock.type.toUpperCase()}
               </span>
+              {renderPyqLaunchButton(activeFocusBlock, true)}
               <button
                 type="button"
                 className="btn-rect hit-expand"
@@ -566,6 +588,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                       </span>
                     )}
                     <span className={blockBadge(block.type)}>{block.type.toUpperCase()}</span>
+                    {renderPyqLaunchButton(block)}
                     <button
                       type="button"
                       className="btn-expand hit-expand"

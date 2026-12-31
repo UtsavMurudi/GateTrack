@@ -1,4 +1,6 @@
 import React from 'react';
+import type { GateBranchCode } from '@shared/types';
+import { BRANCH_META_LIST } from '@shared/services/pyqShared';
 import { ActionButton } from '../ui';
 import { BookOpen, Check, ShieldCheck, Sparkles, Upload } from 'lucide-react';
 
@@ -9,6 +11,10 @@ export interface StartPathStepProps {
   hasExisting: boolean;
   existingSubjectCount: number;
   startPath: StartPath;
+  primaryBranch?: GateBranchCode;
+  secondaryBranch?: string;
+  onPrimaryBranchChange?: (code: GateBranchCode) => void;
+  onSecondaryBranchChange?: (code: string) => void;
   templateTotals: {
     subjects: number;
     chapters: number;
@@ -27,6 +33,10 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
   hasExisting,
   existingSubjectCount,
   startPath,
+  primaryBranch = 'CSE',
+  secondaryBranch = '',
+  onPrimaryBranchChange,
+  onSecondaryBranchChange,
   templateTotals,
   busy,
   fileInputRef,
@@ -144,6 +154,40 @@ export const StartPathStep: React.FC<StartPathStepProps> = ({
         </span>
       </button>
     </div>
+
+    {onPrimaryBranchChange && (
+      <div className="grid-2" style={{ gap: '10px', marginBottom: '4px' }}>
+        <label className="flex-col gap-1">
+          <span className="field-label">Primary GATE Branch</span>
+          <select
+            className="field-select"
+            value={primaryBranch}
+            onChange={(e) => onPrimaryBranchChange(e.target.value as GateBranchCode)}
+          >
+            {BRANCH_META_LIST.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex-col gap-1">
+          <span className="field-label">Secondary Paper (Optional)</span>
+          <select
+            className="field-select"
+            value={secondaryBranch}
+            onChange={(e) => onSecondaryBranchChange?.(e.target.value)}
+          >
+            <option value="">None (single paper)</option>
+            {BRANCH_META_LIST.filter((b) => b.code !== primaryBranch && b.code !== 'OTHER').map((b) => (
+              <option key={b.code} value={b.code}>
+                + {b.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    )}
 
     {startPath === 'blank' && (
       <div className="flex-row gap-2 flex-wrap" style={{ paddingLeft: '4px' }}>

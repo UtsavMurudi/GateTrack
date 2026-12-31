@@ -10,6 +10,8 @@ import {
   verifyLatestBackup,
 } from '../store.js';
 import { normalizeWeights } from '../services/mastery.js';
+import { isValidBranchCode } from '../services/branchSyllabus.js';
+import { clampDailyChallengeMinutes, createDefaultPyqSettingsValue } from '../services/pyqShared.js';
 import { recalculateFutureOnly } from '../services/scheduler.js';
 import { isValidTimezoneOffset } from '../services/dateUtils.js';
 import { normalizeOffset } from '../services/ticktick.js';
@@ -158,6 +160,40 @@ settingsRouter.patch('/', (req, res) => {
     }
     if (typeof body.autoApplyGateGrindApi === 'boolean') {
       db.settings.autoApplyGateGrindApi = body.autoApplyGateGrindApi;
+    }
+    const rawBranchBody = body as Record<string, unknown>;
+    if (rawBranchBody.examBranch !== undefined && isValidBranchCode(rawBranchBody.examBranch)) {
+      db.settings.examBranch = rawBranchBody.examBranch;
+      if (db.settings.secondaryBranch === db.settings.examBranch) {
+        delete db.settings.secondaryBranch;
+      }
+    }
+    if (rawBranchBody.secondaryBranch !== undefined) {
+      if (rawBranchBody.secondaryBranch === null || rawBranchBody.secondaryBranch === '') {
+        delete db.settings.secondaryBranch;
+      } else if (
+        isValidBranchCode(rawBranchBody.secondaryBranch) &&
+        rawBranchBody.secondaryBranch !== db.settings.examBranch
+      ) {
+        db.settings.secondaryBranch = rawBranchBody.secondaryBranch;
+      }
+    }
+    if (body.pyqSettings && typeof body.pyqSettings === 'object' && !Array.isArray(body.pyqSettings)) {
+      const prevPyq = db.settings.pyqSettings ?? createDefaultPyqSettingsValue();
+      const ps = body.pyqSettings;
+      db.settings.pyqSettings = {
+        ...prevPyq,
+        ...(typeof ps.includeSolutionsPdfs === 'boolean' ? { includeSolutionsPdfs: ps.includeSolutionsPdfs } : {}),
+        ...(typeof ps.showQuarantinedGa === 'boolean' ? { showQuarantinedGa: ps.showQuarantinedGa } : {}),
+        ...(typeof ps.dailyChallengeEnabled === 'boolean' ? { dailyChallengeEnabled: ps.dailyChallengeEnabled } : {}),
+        ...(typeof ps.dailyChallengeAutoPin === 'boolean' ? { dailyChallengeAutoPin: ps.dailyChallengeAutoPin } : {}),
+        ...(ps.dailyChallengeMinutes !== undefined
+          ? { dailyChallengeMinutes: clampDailyChallengeMinutes(ps.dailyChallengeMinutes) }
+          : {}),
+        ...(typeof ps.dailyChallengeUntimed === 'boolean' ? { dailyChallengeUntimed: ps.dailyChallengeUntimed } : {}),
+        ...(typeof ps.includePartialPapers === 'boolean' ? { includePartialPapers: ps.includePartialPapers } : {}),
+        ...(Array.isArray(ps.customPresets) ? { customPresets: ps.customPresets } : {}),
+      };
     }
     if (body.ticktickTaskSync) {
       const prev = db.settings.ticktickTaskSync ?? {

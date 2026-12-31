@@ -1,0 +1,660 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import type {
+  PyqDifficulty,
+  PyqQuestion,
+  PyqQuestionRecord,
+  PyqQuestionType,
+  Subject,
+} from '@shared/types';
+import { inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
+import { api } from '@/utils/api';
+import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
+import { PdfQuestionCanvas } from './PdfQuestionCanvas';
+import { QuestionLinksBar } from './QuestionLinksBar';
+import { TopicMappingModal } from './TopicMappingModal';
+import { Bookmark, Check, Edit3, Layers, Search } from 'lucide-react';
+
+interface BankItem extends PyqQuestion {
+  overridden?: boolean;
+  difficultyOverridden?: boolean;
+  subjectId?: string;
+  chapterId?: string;
+  bookmarked?: boolean;
+  record: PyqQuestionRecord | null;
+}
+
+interface TagMetaSummary {
+  difficulties: Record<PyqDifficulty, number>;
+  descriptiveCount: number;
+  years?: number[];
+}
+
+export interface QuestionBankPanelProps {
+  subjects: Subject[];
+  initialSubjectId?: string;
+  initialChapterId?: string;
+  initialSearch?: string;
+  onRefresh: () => Promise<void>;
+  onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
+}
+
+export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
+  subjects,
+  initialSubjectId,
+  initialChapterId,
+  initialSearch,
+  onRefresh,
+  onNotify,
+}) => {
+  const [subjectId, setSubjectId] = useState(initialSubjectId ?? '');
+  const [chapterId, setChapterId] = useState(initialChapterId ?? '');
+  const [qType, setQType] = useState('');
+  const [status, setStatus] = useState('');
+  const [exam, setExam] = useState('');
+  const [year, setYear] = useState('');
+  const [difficultyFilter, setDifficultyFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [includeDescriptive, setIncludeDescriptive] = useState(false);
+  const [tagMeta, setTagMeta] = useState<TagMetaSummary | null>(null);
+  const [search, setSearch] = useState(initialSearch ?? '');
+  const [onlyKeyed, setOnlyKeyed] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [items, setItems] = useState<BankItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [draftResponses, setDraftResponses] = useState<Record<string, string | string[]>>({});
+  const [overrideDrafts, setOverrideDrafts] = useState<Record<string, string>>({});
+  const [overrideTypes, setOverrideTypes] = useState<Record<string, PyqQuestionType>>({});
+  const [overrideMarks, setOverrideMarks] = useState<Record<string, 1 | 2>>({});
+  const [editingKeyIds, setEditingKeyIds] = useState<Set<string>>(() => new Set());
+  const [mappingOpen, setMappingOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialSubjectId !== undefined) setSubjectId(initialSubjectId);
+    if (initialChapterId !== undefined) setChapterId(initialChapterId);
+    if (initialSearch !== undefined) setSearch(initialSearch);
+    setPage(1);
+  }, [initialSubjectId, initialChapterId, initialSearch]);
+
+  const loadQuestions = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (subjectId) params.set('subjectId', subjectId);
+      if (chapterId) params.set('chapterId', chapterId);
+      if (qType) params.set('type', qType);
+      if (status) params.set('status', status);
+      if (exam) params.set('exam', exam);
+      if (year) params.set('year', year);
+      if (difficultyFilter) params.set('difficulty', difficultyFilter);
+      if (tagFilter) params.set('tag', tagFilter);
+      if (includeDescriptive) params.set('includeDescriptive', '1');
+      if (search.trim()) params.set('search', search.trim());
+      if (onlyKeyed) params.set('onlyKeyed', '1');
+      if (bookmarked) params.set('bookmarked', '1');
+      params.set('page', String(page));
+      params.set('pageSize', '15');
+
+      const res = await api.get<{ total: number; items: BankItem[] }>(`/pyq/questions?${params.toString()}`);
+      setTotal(res.total);
+      setItems(res.items);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed loading PYQ bank.', 'red');
+    } finally {
+      setLoading(false);
+    }
+  }, [subjectId, chapterId, qType, status, exam, year, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
+
+  useEffect(() => {
+    void loadQuestions();
+  }, [loadQuestions]);
+
+  useEffect(() => {
+    void api
+      .get<TagMetaSummary>('/pyq/tags')
+      .then((res) => setTagMeta(res))
+      .catch(() => {});
+  }, []);
+
+  const selectedSubj = subjects.find((s) => s.id === subjectId);
+
+  const toggleBookmark = async (id: string) => {
+    try {
+      const res = await api.post<{ bookmarked: boolean }>(`/pyq/questions/${encodeURIComponent(id)}/bookmark`, {});
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, bookmarked: res.bookmarked } : it)));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Bookmark update failed.', 'red');
+    }
+  };
+
+  const checkAnswer = async (item: BankItem) => {
+    const resp = draftResponses[item.id];
+    if (resp === undefined || (Array.isArray(resp) ? resp.length === 0 : !resp.trim())) {
+      onNotify('Enter or select an answer first.', 'amber');
+      return;
+    }
+    try {
+      await api.post(`/pyq/questions/${encodeURIComponent(item.id)}/attempt`, {
+        response: resp,
+        mode: 'bank',
+      });
+      await Promise.all([loadQuestions(), onRefresh()]);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed saving attempt.', 'red');
+    }
+  };
+
+  const saveKeyOverride = async (item: BankItem) => {
+    const key = (overrideDrafts[item.id] ?? '').trim();
+    if (!key) return;
+    const chosenType =
+      overrideTypes[item.id] ??
+      (item.questionType === 'UNKNOWN'
+        ? inferQuestionTypeFromAnswerKey(key, 'MCQ')
+        : item.questionType);
+    const chosenMarks = overrideMarks[item.id] ?? item.marks;
+    try {
+      await api.put(`/pyq/questions/${encodeURIComponent(item.id)}/answer-override`, {
+        answerKey: key,
+        questionType: chosenType,
+        marks: chosenMarks,
+      });
+      setOverrideDrafts((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      setEditingKeyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      await Promise.all([loadQuestions(), onRefresh()]);
+      onNotify('Saved verified key and regraded history.', 'olive');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed saving key.', 'red');
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / 15));
+
+  return (
+    <div className="flex-col gap-3">
+      <SurfaceCard
+        code="QUESTION BANK // LOCAL-FIRST"
+        title={`Browse PYQs (${total})`}
+        status="cobalt"
+        headerRight={
+          <ActionButton size="sm" variant="ghost" onClick={() => setMappingOpen(true)}>
+            <Layers size={12} /> Topic Mapping
+          </ActionButton>
+        }
+      >
+        <div className="grid-3" style={{ gap: '10px' }}>
+          <select
+            className="field-select"
+            aria-label="Filter by subject"
+            value={subjectId}
+            onChange={(e) => {
+              setSubjectId(e.target.value);
+              setChapterId('');
+              setPage(1);
+            }}
+          >
+            <option value="">All subjects</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} · {s.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="field-select"
+            aria-label="Filter by chapter"
+            value={chapterId}
+            disabled={!selectedSubj}
+            onChange={(e) => {
+              setChapterId(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All chapters</option>
+            {(selectedSubj?.chapters ?? []).map((ch) => (
+              <option key={ch.id} value={ch.id}>
+                {ch.title}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="field-select"
+            aria-label="Filter by exam"
+            value={exam}
+            onChange={(e) => {
+              setExam(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All exams (CSE/IT/DA/GA)</option>
+            <option value="GATE CSE">GATE CSE</option>
+            <option value="GATE IT">GATE IT</option>
+            <option value="GATE DA">GATE DA</option>
+            <option value="GATE GA">GATE GA</option>
+            <option value="OTHER_GA">Other branches GA</option>
+          </select>
+        </div>
+
+        <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+          <div className="flex-1" style={{ minWidth: '180px' }}>
+            <FieldInput
+              placeholder="Search topic, year, ID, text…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <select
+            className="field-select"
+            aria-label="Filter by year"
+            style={{ width: '115px' }}
+            value={year}
+            onChange={(e) => {
+              setYear(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All years</option>
+            {(tagMeta?.years ?? []).map((yr) => (
+              <option key={yr} value={String(yr)}>
+                {yr}
+              </option>
+            ))}
+          </select>
+          <select
+            className="field-select"
+            aria-label="Filter by question type"
+            style={{ width: '130px' }}
+            value={qType}
+            onChange={(e) => {
+              setQType(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All types</option>
+            <option value="MCQ">MCQ</option>
+            <option value="MSQ">MSQ</option>
+            <option value="NAT">NAT</option>
+            <option value="UNKNOWN">Self-Check</option>
+          </select>
+          <select
+            className="field-select"
+            aria-label="Filter by status"
+            style={{ width: '140px' }}
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All status</option>
+            <option value="unsolved">Unsolved</option>
+            <option value="solved">Solved</option>
+            <option value="wrong">Wrong</option>
+            <option value="self_check">Self-Check</option>
+          </select>
+          <button
+            type="button"
+            className="declutter-chip"
+            aria-pressed={onlyKeyed}
+            onClick={() => {
+              setOnlyKeyed((v) => !v);
+              setPage(1);
+            }}
+          >
+            {onlyKeyed && <Check size={11} />} Keyed only
+          </button>
+          <button
+            type="button"
+            className="declutter-chip"
+            aria-pressed={bookmarked}
+            onClick={() => {
+              setBookmarked((v) => !v);
+              setPage(1);
+            }}
+          >
+            {bookmarked && <Check size={11} />} Bookmarked
+          </button>
+          <button
+            type="button"
+            className="declutter-chip"
+            aria-pressed={includeDescriptive}
+            onClick={() => {
+              setIncludeDescriptive((v) => !v);
+              setPage(1);
+            }}
+          >
+            {includeDescriptive && <Check size={11} />} Descriptive
+            {tagMeta ? ` (${tagMeta.descriptiveCount})` : ''}
+          </button>
+        </div>
+
+        <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+          <span className="section-label-muted" style={{ fontSize: '11px', marginRight: '4px' }}>
+            DIFFICULTY:
+          </span>
+          {(['', 'easy', 'normal', 'difficult', 'untagged'] as const).map((lvl) => {
+            const label = lvl === '' ? 'All' : lvl[0].toUpperCase() + lvl.slice(1);
+            const cnt = lvl && tagMeta ? ` (${tagMeta.difficulties[lvl]})` : '';
+            return (
+              <button
+                key={lvl || 'all'}
+                type="button"
+                className="declutter-chip tabular-nums"
+                aria-pressed={difficultyFilter === lvl}
+                onClick={() => {
+                  setDifficultyFilter(lvl);
+                  setPage(1);
+                }}
+              >
+                {label}{cnt}
+              </button>
+            );
+          })}
+          {tagFilter && (
+            <button
+              type="button"
+              className="badge badge-cobalt"
+              style={{ cursor: 'pointer', border: 'none' }}
+              onClick={() => {
+                setTagFilter('');
+                setPage(1);
+              }}
+            >
+              Tag: #{tagFilter} ×
+            </button>
+          )}
+        </div>
+      </SurfaceCard>
+
+      {loading ? (
+        <PanelFrame padding="md">
+          <span className="font-mono-tech text-dim" style={{ fontSize: '12px' }}>
+            Loading questions…
+          </span>
+        </PanelFrame>
+      ) : items.length === 0 ? (
+        <PanelFrame padding="md" className="ui-empty-state">
+          <Search size={18} className="text-dim" />
+          <span className="font-mono-tech text-muted" style={{ fontSize: '12px' }}>
+            No questions match these filters. Fetch &amp; index official PDFs in Settings → PYQ Library.
+          </span>
+        </PanelFrame>
+      ) : (
+        <div className="flex-col gap-3">
+          {items.map((item) => {
+            const draft = draftResponses[item.id];
+            const solved = item.record?.solved;
+            const correct = item.record?.latestCorrect;
+            return (
+              <SurfaceCard
+                key={item.id}
+                code={`${item.exam}${item.examYear ? ` ${item.examYear}` : ''}${item.examSet ? ` · ${item.examSet}` : ''}`}
+                title={`${item.subjectHint} · ${item.topicHint}`}
+                status={correct === true ? 'olive' : correct === false ? 'red' : solved ? 'amber' : 'cobalt'}
+                headerRight={
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                    {item.isDescriptive && <span className="badge badge-amber">DESCRIPTIVE</span>}
+                    {item.difficulty && item.difficulty !== 'untagged' && (
+                      <span
+                        className={`badge ${
+                          item.difficulty === 'easy'
+                            ? 'badge-olive'
+                            : item.difficulty === 'difficult'
+                              ? 'badge-red'
+                              : 'badge-neutral'
+                        }`}
+                      >
+                        {item.difficulty.toUpperCase()}
+                      </span>
+                    )}
+                    <span className="badge badge-neutral">{item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}</span>
+                    <span className="badge badge-cobalt tabular-nums">{item.marks}M</span>
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      aria-label={item.bookmarked ? 'Remove bookmark' : 'Bookmark question'}
+                      onClick={() => void toggleBookmark(item.id)}
+                    >
+                      <Bookmark size={13} fill={item.bookmarked ? 'currentColor' : 'none'} />
+                    </ActionButton>
+                  </div>
+                }
+              >
+                <PdfQuestionCanvas
+                  segments={item.segments}
+                  previewText={item.previewText}
+                  croppedHeightWarning={item.croppedHeightWarning}
+                  lazy
+                  label={item.id}
+                />
+
+                <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                    {item.questionType === 'MSQ' ? (
+                      ['A', 'B', 'C', 'D'].map((opt) => {
+                        const arr = Array.isArray(draft) ? draft : [];
+                        const active = arr.includes(opt);
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            className="declutter-chip"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setDraftResponses((prev) => {
+                                const cur = Array.isArray(prev[item.id]) ? (prev[item.id] as string[]) : [];
+                                return {
+                                  ...prev,
+                                  [item.id]: cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt],
+                                };
+                              })
+                            }
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })
+                    ) : item.questionType === 'NAT' ? (
+                      <input
+                        className="field-input tabular-nums"
+                        style={{ width: '130px', padding: '5px 8px' }}
+                        placeholder="Numeric answer"
+                        value={typeof draft === 'string' ? draft : ''}
+                        onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      />
+                    ) : (
+                      ['A', 'B', 'C', 'D'].map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          className="declutter-chip"
+                          aria-pressed={draft === opt}
+                          onClick={() => setDraftResponses((prev) => ({ ...prev, [item.id]: opt }))}
+                        >
+                          {opt}
+                        </button>
+                      ))
+                    )}
+                    <ActionButton size="sm" variant="primary" onClick={() => void checkAnswer(item)}>
+                      Check
+                    </ActionButton>
+                    {solved && (
+                      <span
+                        className={`badge ${
+                          correct === true ? 'badge-olive' : correct === false ? 'badge-red' : 'badge-amber'
+                        }`}
+                      >
+                        {correct === true
+                          ? `Correct (${item.answerKey})`
+                          : correct === false
+                            ? `Wrong · Key: ${item.answerKey}`
+                            : 'Self-Check saved'}
+                      </span>
+                    )}
+                  </div>
+                  <QuestionLinksBar links={solved ? item.links : item.links.filter((l) => l.kind !== 'answer')} />
+                </div>
+
+                {item.tags && item.tags.length > 0 && (
+                  <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+                    {item.tags
+                      .filter((t) => !/^(one-mark|two-marks|easy|normal|difficult|descriptive)$/i.test(t))
+                      .slice(0, 8)
+                      .map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="badge badge-neutral"
+                          style={{ cursor: 'pointer', fontSize: '11px', border: 'none' }}
+                          onClick={() => {
+                            setTagFilter(t);
+                            setPage(1);
+                          }}
+                        >
+                          #{t}
+                        </button>
+                      ))}
+                  </div>
+                )}
+
+                {!item.hasKey || editingKeyIds.has(item.id) ? (
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+                    <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                      {item.hasKey ? 'Edit verified key:' : 'Unkeyed PDF item — save verified key:'}
+                    </span>
+                    <input
+                      className="field-input"
+                      style={{ width: '125px', padding: '4px 8px', fontSize: '11.5px' }}
+                      placeholder="e.g. B or A;C or 4.2"
+                      value={overrideDrafts[item.id] ?? (item.hasKey ? (item.answerKey ?? '') : '')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOverrideDrafts((prev) => ({ ...prev, [item.id]: val }));
+                        if (item.questionType === 'UNKNOWN' && val.trim()) {
+                          setOverrideTypes((prev) => ({
+                            ...prev,
+                            [item.id]: inferQuestionTypeFromAnswerKey(val, 'MCQ'),
+                          }));
+                        }
+                      }}
+                    />
+                    <select
+                      className="field-select"
+                      aria-label="Key override question type"
+                      style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
+                      value={
+                        overrideTypes[item.id] ??
+                        (item.questionType === 'UNKNOWN'
+                          ? inferQuestionTypeFromAnswerKey(overrideDrafts[item.id] ?? '', 'MCQ')
+                          : item.questionType)
+                      }
+                      onChange={(e) =>
+                        setOverrideTypes((prev) => ({ ...prev, [item.id]: e.target.value as PyqQuestionType }))
+                      }
+                    >
+                      <option value="MCQ">MCQ</option>
+                      <option value="MSQ">MSQ</option>
+                      <option value="NAT">NAT</option>
+                    </select>
+                    <select
+                      className="field-select"
+                      aria-label="Key override marks"
+                      style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
+                      value={String(overrideMarks[item.id] ?? item.marks)}
+                      onChange={(e) =>
+                        setOverrideMarks((prev) => ({ ...prev, [item.id]: Number(e.target.value) === 2 ? 2 : 1 }))
+                      }
+                    >
+                      <option value="1">1M</option>
+                      <option value="2">2M</option>
+                    </select>
+                    <ActionButton size="sm" variant="primary" onClick={() => void saveKeyOverride(item)}>
+                      Save Key
+                    </ActionButton>
+                    {item.hasKey && (
+                      <ActionButton
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setEditingKeyIds((prev) => {
+                            const next = new Set(prev);
+                            next.delete(item.id);
+                            return next;
+                          })
+                        }
+                      >
+                        Cancel
+                      </ActionButton>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex-row gap-2" style={{ justifyContent: 'flex-end', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setOverrideDrafts((prev) => ({ ...prev, [item.id]: item.answerKey ?? '' }));
+                        setOverrideTypes((prev) => ({
+                          ...prev,
+                          [item.id]: item.questionType === 'UNKNOWN' ? 'MCQ' : item.questionType,
+                        }));
+                        setOverrideMarks((prev) => ({ ...prev, [item.id]: item.marks }));
+                        setEditingKeyIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(item.id);
+                          return next;
+                        });
+                      }}
+                    >
+                      <Edit3 size={11} /> Edit Key
+                    </ActionButton>
+                  </div>
+                )}
+              </SurfaceCard>
+            );
+          })}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="flex-between">
+          <span className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
+            Page {page} of {totalPages} · {total} questions
+          </span>
+          <div className="flex-row gap-2">
+            <ActionButton size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              Prev
+            </ActionButton>
+            <ActionButton size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </ActionButton>
+          </div>
+        </div>
+      )}
+
+      <TopicMappingModal
+        open={mappingOpen}
+        subjects={subjects}
+        onClose={() => setMappingOpen(false)}
+        onSaved={async () => {
+          await Promise.all([loadQuestions(), onRefresh()]);
+        }}
+        onNotify={onNotify}
+      />
+    </div>
+  );
+};

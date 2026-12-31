@@ -1,10 +1,16 @@
 import type {
   AppDatabase,
   AppSettings,
+  PyqSettings,
   TickTickFocusResponse,
 } from '../types.js';
 import { DEFAULT_MASTERY_WEIGHTS } from './mastery.js';
 import { addDays, normalizeOffset, toLocalDateString } from './dateUtils.js';
+import { createDefaultPyqSettingsValue } from './pyqShared.js';
+
+export function createDefaultPyqSettings(): PyqSettings {
+  return createDefaultPyqSettingsValue();
+}
 
 export function createDefaultSettings(): AppSettings {
   return {
@@ -37,6 +43,8 @@ export function createDefaultSettings(): AppSettings {
       horizonDays: 7,
       includeSkipped: false,
     },
+    examBranch: 'CSE',
+    pyqSettings: createDefaultPyqSettings(),
   };
 }
 
@@ -69,6 +77,14 @@ export function createEmptyDatabase(
       taskLinks: {},
     },
     studySessions: [],
+    pyqAttempts: {},
+    pyqAnswerOverrides: {},
+    pyqDifficultyOverrides: {},
+    pyqBookmarks: [],
+    pyqTopicMappings: {},
+    pyqTests: [],
+    pyqSeriesCollections: [],
+    pyqDailyChallenges: {},
   };
 }
 

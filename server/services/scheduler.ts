@@ -8,6 +8,7 @@ import type {
   Subject,
 } from '../types.js';
 import { addDays, diffDays, sortRevisionsByUrgency } from './spacedRepetition.js';
+import { clampDailyChallengeMinutes } from './pyqShared.js';
 import {
   clampPaceFactor,
   computeBlockEffectiveAdjustedMinutes,
@@ -380,6 +381,68 @@ export function buildScheduleFromDate(
  * Ensures `today` exists as a frozen DayPlan and future days (date > today) are populated.
  * Never mutates an existing frozen `today` plan mid-day.
  */
+function syncDailyChallengePin(db: AppDatabase, today: string): boolean {
+  let changed = false;
+  // Auto-expire uncompleted Daily 15 blocks from earlier unclosed days.
+  for (const [dateStr, plan] of Object.entries(db.timetable)) {
+    if (!plan || plan.closed || dateStr >= today) continue;
+    const before = plan.blocks.length;
+    plan.blocks = plan.blocks.filter(
+      (b) => !(b.pyqDailyDate && b.pyqDailyDate < today && b.status !== 'completed'),
+    );
+    if (plan.blocks.length !== before) {
+      plan.blocks.forEach((b, idx) => {
+        b.order = idx + 1;
+      });
+      recomputeDayTotals(plan);
+      changed = true;
+    }
+  }
+
+  const pyqSettings = db.settings.pyqSettings;
+  const todayPlan = db.timetable[today];
+  if (!pyqSettings?.dailyChallengeEnabled || !pyqSettings?.dailyChallengeAutoPin || !todayPlan || todayPlan.closed) {
+    return changed;
+  }
+  const alreadyPinned = todayPlan.blocks.some((b) => b.pyqDailyDate === today);
+  if (alreadyPinned) return changed;
+
+  const duration = clampDailyChallengeMinutes(pyqSettings.dailyChallengeMinutes);
+  const usedIds = new Set(todayPlan.blocks.map((b) => b.id));
+  // Keep Daily 15 counting inside capacityMinutes by dropping trailing unlocked pending blocks if needed
+  let usedMin = todayPlan.blocks.reduce((sum, b) => sum + b.adjustedMinutes, 0);
+  while (usedMin + duration > todayPlan.capacityMinutes) {
+    const dropIdx = [...todayPlan.blocks]
+      .reverse()
+      .findIndex((b) => !b.locked && b.status === 'pending' && !b.pyqDailyDate);
+    if (dropIdx === -1) break;
+    const realIdx = todayPlan.blocks.length - 1 - dropIdx;
+    const [removed] = todayPlan.blocks.splice(realIdx, 1);
+    usedMin -= removed.adjustedMinutes;
+  }
+  const subj = db.subjects[0];
+  todayPlan.blocks.unshift({
+    id: allocateUniqueBlockId(today, 'PYQ', 1, usedIds),
+    type: 'test',
+    subjectId: subj?.id ?? 'pw-ae',
+    subjectCode: 'D15',
+    subjectName: 'Daily 15 MCQ',
+    pyqDailyDate: today,
+    title: 'Daily 15 MCQ Challenge',
+    plannedMinutes: duration,
+    adjustedMinutes: duration,
+    status: 'pending',
+    locked: true,
+    order: 1,
+    meta: '5 GA · 6 Now · 4 Done',
+  });
+  todayPlan.blocks.forEach((b, idx) => {
+    b.order = idx + 1;
+  });
+  recomputeDayTotals(todayPlan);
+  return true;
+}
+
 export function ensureTimetableInitialized(
   db: AppDatabase,
   today: string,
@@ -402,6 +465,7 @@ export function ensureTimetableInitialized(
     todayPlan.frozen = true;
     db.timetable[today] = todayPlan;
     db.meta.lastDateOpened = today;
+    syncDailyChallengePin(db, today);
     return { todayPlan, futurePlans, changed: true };
   }
 
@@ -440,6 +504,9 @@ export function ensureTimetableInitialized(
 
   if (db.meta.lastDateOpened !== today) {
     db.meta.lastDateOpened = today;
+    changed = true;
+  }
+  if (syncDailyChallengePin(db, today)) {
     changed = true;
   }
   return { todayPlan: existingToday, futurePlans, changed };

@@ -302,6 +302,14 @@ export function apiPatch<T, B = unknown>(
   return apiRequest<T>('PATCH', path, body, options);
 }
 
+export function apiPut<T, B = unknown>(
+  path: string,
+  body?: B,
+  options?: ApiRequestOptions
+): Promise<T> {
+  return apiRequest<T>('PUT', path, body, options);
+}
+
 export function apiDelete<T>(path: string, options?: ApiRequestOptions): Promise<T> {
   return apiRequest<T>('DELETE', path, undefined, options);
 }
@@ -346,6 +354,7 @@ export const api = {
   get: apiGet,
   post: apiPost,
   patch: apiPatch,
+  put: apiPut,
   delete: apiDelete,
   downloadText: apiDownloadText,
   checkHealth,

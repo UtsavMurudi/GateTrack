@@ -21,6 +21,7 @@ import {
   ConfirmModal,
 } from './ui';
 import { GateGrindSyncCard } from './settings/GateGrindSyncCard';
+import { PyqLibraryCard } from './settings/PyqLibraryCard';
 import { BackupsDiagnosticsCard } from './settings/BackupsDiagnosticsCard';
 import { TickTickTaskSyncPanel } from './settings/TickTickTaskSyncPanel';
 import { Database, Download, ExternalLink, KeyRound, Play, RefreshCw } from 'lucide-react';
@@ -41,6 +42,7 @@ export interface SettingsViewProps {
   onWipeDemo: () => Promise<void>;
   onOpenOnboarding: () => void;
   onOpenWalkthroughs: () => void;
+  onInspectQuestion?: (questionId: string) => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -60,6 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onWipeDemo,
   onOpenOnboarding,
   onOpenWalkthroughs,
+  onInspectQuestion,
   onNotify,
 }) => {
   const [examDate, setExamDate] = useState(settings.examDate);
@@ -598,14 +601,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      <GateGrindSyncCard
-        refreshToken={syncRefreshToken}
-        restoreBusy={restoreBusy}
+      <PyqLibraryCard
+        settings={settings}
+        onUpdateSettings={onUpdateSettings}
         onRefresh={onRefresh}
-        onDataChanged={loadBackups}
-        onRestoreBackup={requestRestoreServerBackup}
+        onInspectQuestion={onInspectQuestion}
         onNotify={onNotify}
       />
+
+      <details className="onboarding-disclosure">
+        <summary className="font-mono-tech" style={{ fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+          Legacy: GATE Grind Direct Sync (Deprecated)
+        </summary>
+        <div style={{ marginTop: '10px' }}>
+          <GateGrindSyncCard
+            refreshToken={syncRefreshToken}
+            restoreBusy={restoreBusy}
+            onRefresh={onRefresh}
+            onDataChanged={loadBackups}
+            onRestoreBackup={requestRestoreServerBackup}
+            onNotify={onNotify}
+          />
+        </div>
+      </details>
 
       <BackupsDiagnosticsCard
         meta={meta}

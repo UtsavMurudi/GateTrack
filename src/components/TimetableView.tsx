@@ -61,6 +61,7 @@ export interface TimetableViewProps {
   openFocusBlockId?: string | null;
   onFocusRequestHandled?: () => void;
   tourExpandGoalSeq?: number;
+  onLaunchPyqBlock?: (block: ScheduledBlock) => void;
 }
 
 export const TimetableView: React.FC<TimetableViewProps> = ({
@@ -83,6 +84,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   openFocusBlockId,
   onFocusRequestHandled,
   tourExpandGoalSeq = 0,
+  onLaunchPyqBlock,
 }) => {
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [ticktickPushBusy, setTicktickPushBusy] = useState(false);
@@ -495,6 +497,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         onDeferBlock={(d, block) => void handleDeferBlocks(d, [block])}
         onDeferBlocks={handleDeferBlocks}
         onRemoveBlock={(d, block) => void handleRemoveBlock(d, block)}
+        onLaunchPyqBlock={onLaunchPyqBlock}
       />
 
       <FuturePlansSection

@@ -114,14 +114,13 @@ const NAV_ITEMS: Array<NavItemConfig<NavKey>> = [
   { key: 'curriculum', label: 'Curriculum & DPPs', shortLabel: 'Syllabus', channel: 'Curriculum & DPPs', icon: <BookOpen size={15} aria-hidden="true" /> },
   { key: 'timetable', label: 'Timetable', shortLabel: 'Plan', channel: 'Timetable', icon: <CalendarDays size={15} aria-hidden="true" /> },
   { key: 'pyq', label: 'PYQ Grind', shortLabel: 'PYQ', channel: 'PYQ Grind', icon: <Target size={15} aria-hidden="true" /> },
-  { key: 'revision', label: 'Revision Queue', shortLabel: 'Revise', channel: 'Revision Queue', icon: <Repeat size={15} aria-hidden="true" /> },
   { key: 'reports', label: 'Reports & Effort', shortLabel: 'Reports', channel: 'Reports · Stopwatch', icon: <BarChart3 size={15} aria-hidden="true" /> },
+  { key: 'revision', label: 'Revision Queue', shortLabel: 'Revise', channel: 'Revision Queue', icon: <Repeat size={15} aria-hidden="true" /> },
   { key: 'ticktick', label: 'TickTick Effort', shortLabel: 'Effort', channel: 'Reports · TickTick Effort', icon: <Timer size={15} aria-hidden="true" /> },
   { key: 'settings', label: 'Settings', shortLabel: 'Settings', channel: 'Settings', icon: <SettingsIcon size={15} aria-hidden="true" /> },
 ];
 
-const STUDY_NAV_KEYS: NavKey[] = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision'];
-const INSIGHTS_NAV_KEYS: NavKey[] = ['reports'];
+const STUDY_NAV_KEYS: NavKey[] = ['dashboard', 'curriculum', 'timetable', 'pyq', 'reports', 'revision'];
 const MOBILE_NAV_KEYS: NavKey[] = ['dashboard', 'timetable', 'revision', 'pyq'];
 
 export const App: React.FC = () => {
@@ -621,7 +620,6 @@ export const App: React.FC = () => {
       <AppSidebar
         navItems={NAV_ITEMS}
         studyNavKeys={STUDY_NAV_KEYS}
-        insightsNavKeys={INSIGHTS_NAV_KEYS}
         activeTab={activeTab}
         railOpen={railOpen}
         railCollapsed={railCollapsed}

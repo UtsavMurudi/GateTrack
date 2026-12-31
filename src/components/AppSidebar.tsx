@@ -14,7 +14,6 @@ export interface NavItemConfig<K extends string = string> {
 export interface AppSidebarProps<K extends string> {
   navItems: Array<NavItemConfig<K>>;
   studyNavKeys: K[];
-  insightsNavKeys: K[];
   activeTab: K;
   railOpen: boolean;
   railCollapsed: boolean;
@@ -34,7 +33,6 @@ export interface AppSidebarProps<K extends string> {
 export function AppSidebar<K extends string>({
   navItems,
   studyNavKeys,
-  insightsNavKeys,
   activeTab,
   railOpen,
   railCollapsed,
@@ -146,7 +144,7 @@ export function AppSidebar<K extends string>({
               <nav className="rail-nav" aria-label="Study views">
                 {studyNavKeys.map((navKey) => {
                   const item = navItems.find((n) => n.key === navKey)!;
-                  const isActive = item.key === activeTab;
+                  const isActive = item.key === activeTab || (item.key === 'reports' && activeTab === 'ticktick');
                   return (
                     <ActionButton
                       key={item.key}
@@ -154,38 +152,7 @@ export function AppSidebar<K extends string>({
                       nav
                       active={isActive}
                       status={isActive ? 'cobalt' : undefined}
-                      title={item.label}
-                      aria-label={item.label}
-                      onClick={() => {
-                        onSelectTab(item.key);
-                        onSetRailOpen(false);
-                      }}
-                      style={railCollapsed ? { justifyContent: 'center', padding: '0 8px' } : undefined}
-                    >
-                      <span className="flex-row gap-2" style={railCollapsed ? { justifyContent: 'center' } : undefined}>
-                        {item.icon}
-                        {!railCollapsed && <span>{item.label}</span>}
-                      </span>
-                    </ActionButton>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div>
-              {!railCollapsed && <div className="section-label rail-nav-label">Insights</div>}
-              <nav className="rail-nav" aria-label="Insights views">
-                {insightsNavKeys.map((navKey) => {
-                  const item = navItems.find((n) => n.key === navKey)!;
-                  const isActive = activeTab === 'reports' || activeTab === 'ticktick';
-                  return (
-                    <ActionButton
-                      key={item.key}
-                      data-nav-key={item.key}
-                      nav
-                      active={isActive}
-                      status={isActive ? 'cobalt' : undefined}
-                      title="Reports & Effort (Stopwatch + TickTick)"
+                      title={item.key === 'reports' ? 'Reports & Effort (Stopwatch + TickTick)' : item.label}
                       aria-label={item.label}
                       onClick={() => {
                         onSelectTab(item.key);

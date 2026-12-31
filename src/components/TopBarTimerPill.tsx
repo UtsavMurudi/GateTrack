@@ -17,6 +17,7 @@ import { Pause, Play, Timer, X } from 'lucide-react';
 
 export interface TopBarTimerPillProps {
   data: AppBootstrapResponse | null;
+  pageTitle?: string;
   onOpenFocusBlock: (blockId: string) => void;
   onOpenQuickStopwatch: (freeformId: string | null) => void;
 }
@@ -27,6 +28,7 @@ export interface TopBarTimerPillProps {
  */
 export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
   data,
+  pageTitle,
   onOpenFocusBlock,
   onOpenQuickStopwatch,
 }) => {
@@ -62,7 +64,12 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
     activeBlock?.title ||
     'Focus';
 
-  useStopwatchTitle(Boolean(activeTimer?.running), activeTimer?.elapsedSeconds ?? 0, activeLabel);
+  useStopwatchTitle(
+    Boolean(activeTimer?.running),
+    activeTimer?.elapsedSeconds ?? 0,
+    activeLabel,
+    pageTitle,
+  );
 
   if (!activeTimer) {
     return (

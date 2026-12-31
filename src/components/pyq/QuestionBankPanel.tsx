@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
+  PyqDifficulty,
   PyqQuestion,
   PyqQuestionRecord,
   PyqQuestionType,
@@ -14,10 +15,16 @@ import { Bookmark, Check, Layers, Search } from 'lucide-react';
 
 interface BankItem extends PyqQuestion {
   overridden?: boolean;
+  difficultyOverridden?: boolean;
   subjectId?: string;
   chapterId?: string;
   bookmarked?: boolean;
   record: PyqQuestionRecord | null;
+}
+
+interface TagMetaSummary {
+  difficulties: Record<PyqDifficulty, number>;
+  descriptiveCount: number;
 }
 
 export interface QuestionBankPanelProps {
@@ -40,6 +47,10 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [qType, setQType] = useState('');
   const [status, setStatus] = useState('');
   const [exam, setExam] = useState('');
+  const [difficultyFilter, setDifficultyFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [includeDescriptive, setIncludeDescriptive] = useState(false);
+  const [tagMeta, setTagMeta] = useState<TagMetaSummary | null>(null);
   const [search, setSearch] = useState('');
   const [onlyKeyed, setOnlyKeyed] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
@@ -66,6 +77,9 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       if (qType) params.set('type', qType);
       if (status) params.set('status', status);
       if (exam) params.set('exam', exam);
+      if (difficultyFilter) params.set('difficulty', difficultyFilter);
+      if (tagFilter) params.set('tag', tagFilter);
+      if (includeDescriptive) params.set('includeDescriptive', '1');
       if (search.trim()) params.set('search', search.trim());
       if (onlyKeyed) params.set('onlyKeyed', '1');
       if (bookmarked) params.set('bookmarked', '1');
@@ -80,11 +94,18 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [subjectId, chapterId, qType, status, exam, search, onlyKeyed, bookmarked, page, onNotify]);
+  }, [subjectId, chapterId, qType, status, exam, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
 
   useEffect(() => {
     void loadQuestions();
   }, [loadQuestions]);
+
+  useEffect(() => {
+    void api
+      .get<TagMetaSummary>('/pyq/tags')
+      .then((res) => setTagMeta(res))
+      .catch(() => {});
+  }, []);
 
   const selectedSubj = subjects.find((s) => s.id === subjectId);
 
@@ -200,6 +221,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
             <option value="GATE IT">GATE IT</option>
             <option value="GATE DA">GATE DA</option>
             <option value="GATE GA">GATE GA</option>
+            <option value="OTHER_GA">Other branches GA</option>
           </select>
         </div>
 
@@ -268,6 +290,55 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           >
             {bookmarked && <Check size={11} />} Bookmarked
           </button>
+          <button
+            type="button"
+            className="declutter-chip"
+            aria-pressed={includeDescriptive}
+            onClick={() => {
+              setIncludeDescriptive((v) => !v);
+              setPage(1);
+            }}
+          >
+            {includeDescriptive && <Check size={11} />} Descriptive
+            {tagMeta ? ` (${tagMeta.descriptiveCount})` : ''}
+          </button>
+        </div>
+
+        <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+          <span className="section-label-muted" style={{ fontSize: '9.5px', marginRight: '4px' }}>
+            DIFFICULTY:
+          </span>
+          {(['', 'easy', 'normal', 'difficult', 'untagged'] as const).map((lvl) => {
+            const label = lvl === '' ? 'All' : lvl[0].toUpperCase() + lvl.slice(1);
+            const cnt = lvl && tagMeta ? ` (${tagMeta.difficulties[lvl]})` : '';
+            return (
+              <button
+                key={lvl || 'all'}
+                type="button"
+                className="declutter-chip tabular-nums"
+                aria-pressed={difficultyFilter === lvl}
+                onClick={() => {
+                  setDifficultyFilter(lvl);
+                  setPage(1);
+                }}
+              >
+                {label}{cnt}
+              </button>
+            );
+          })}
+          {tagFilter && (
+            <button
+              type="button"
+              className="badge badge-cobalt"
+              style={{ cursor: 'pointer', border: 'none' }}
+              onClick={() => {
+                setTagFilter('');
+                setPage(1);
+              }}
+            >
+              Tag: #{tagFilter} ×
+            </button>
+          )}
         </div>
       </SurfaceCard>
 
@@ -297,7 +368,21 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 title={`${item.subjectHint} · ${item.topicHint}`}
                 status={correct === true ? 'olive' : correct === false ? 'red' : solved ? 'amber' : 'cobalt'}
                 headerRight={
-                  <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                    {item.isDescriptive && <span className="badge badge-amber">DESCRIPTIVE</span>}
+                    {item.difficulty && item.difficulty !== 'untagged' && (
+                      <span
+                        className={`badge ${
+                          item.difficulty === 'easy'
+                            ? 'badge-olive'
+                            : item.difficulty === 'difficult'
+                              ? 'badge-red'
+                              : 'badge-neutral'
+                        }`}
+                      >
+                        {item.difficulty.toUpperCase()}
+                      </span>
+                    )}
                     <span className="badge badge-neutral">{item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}</span>
                     <span className="badge badge-cobalt tabular-nums">{item.marks}M</span>
                     <ActionButton
@@ -385,6 +470,28 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                   </div>
                   <QuestionLinksBar links={solved ? item.links : item.links.filter((l) => l.kind !== 'answer')} />
                 </div>
+
+                {item.tags && item.tags.length > 0 && (
+                  <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+                    {item.tags
+                      .filter((t) => !/^(one-mark|two-marks|easy|normal|difficult|descriptive)$/i.test(t))
+                      .slice(0, 8)
+                      .map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="badge badge-neutral"
+                          style={{ cursor: 'pointer', fontSize: '9.5px', border: 'none' }}
+                          onClick={() => {
+                            setTagFilter(t);
+                            setPage(1);
+                          }}
+                        >
+                          #{t}
+                        </button>
+                      ))}
+                  </div>
+                )}
 
                 {!item.hasKey && (
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>

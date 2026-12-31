@@ -1,4 +1,4 @@
-import type { GateBranchCode, PyqQuestionType, PyqStatusResponse } from '@shared/types';
+import type { GateBranchCode, PyqDifficulty, PyqQuestionType, PyqStatusResponse } from '@shared/types';
 import {
   applyBranchSyllabus,
   isValidBranchCode,
@@ -7,6 +7,7 @@ import {
 import {
   buildPyqOverview,
   computeCurriculumPyqStats,
+  getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from '@shared/services/pyqMapper';
@@ -150,16 +151,37 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
     return { ok: true, topicSlug: topicMatch.topicSlug };
   }
 
+  if (method === 'GET' && pathname === '/pyq/tags') {
+    const counts = new Map<string, number>();
+    const difficulties = { easy: 0, normal: 0, difficult: 0, untagged: 0 };
+    let descriptiveCount = 0;
+    for (const q of index.questions) {
+      if (q.isDescriptive) descriptiveCount += 1;
+      const { difficulty } = getEffectiveQuestionDifficulty(q, db);
+      difficulties[difficulty] += 1;
+      for (const t of q.tags ?? []) {
+        counts.set(t, (counts.get(t) ?? 0) + 1);
+      }
+    }
+    const tags = [...counts.entries()]
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+    return { tags, difficulties, descriptiveCount };
+  }
+
   if (method === 'GET' && pathname === '/pyq/questions') {
     const subjectId = query.get('subjectId') || undefined;
     const chapterId = query.get('chapterId') || undefined;
     const topicSlug = query.get('topicSlug') || undefined;
+    const tag = (query.get('tag') || '').trim().toLowerCase() || undefined;
+    const difficulty = (query.get('difficulty') || '').trim().toLowerCase() || undefined;
     const qType = (query.get('type') as PyqQuestionType) || undefined;
     const exam = query.get('exam') || undefined;
     const year = query.get('year') ? Number(query.get('year')) : undefined;
     const status = query.get('status') || undefined;
     const onlyKeyed = query.get('onlyKeyed') === '1' || query.get('onlyKeyed') === 'true';
     const bookmarked = query.get('bookmarked') === '1' || query.get('bookmarked') === 'true';
+    const includeDescriptive = query.get('includeDescriptive') === '1' || query.get('includeDescriptive') === 'true';
     const search = (query.get('search') || '').trim().toLowerCase();
     const page = Math.max(1, Number(query.get('page')) || 1);
     const pageSize = Math.max(1, Math.min(50, Number(query.get('pageSize')) || 20));
@@ -168,10 +190,20 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
 
     const filtered = index.questions.filter((q) => {
       const target = resolveQuestionTarget(q, db);
+      if (q.isDescriptive && !includeDescriptive) return false;
       if (subjectId && target.subjectId !== subjectId) return false;
       if (chapterId && target.chapterId !== chapterId) return false;
       if (topicSlug && q.topicSlug !== topicSlug) return false;
-      if (exam && q.exam.toUpperCase() !== exam.toUpperCase()) return false;
+      if (tag && !(q.tags ?? []).some((t) => t.toLowerCase() === tag)) return false;
+      if (difficulty && getEffectiveQuestionDifficulty(q, db).difficulty !== difficulty) return false;
+      if (exam) {
+        if (exam === 'OTHER_GA') {
+          const isOtherGa = q.subjectHint === 'General Aptitude' && !/^GATE\s+(CSE|IT|DA|GA)$/i.test(q.exam);
+          if (!isOtherGa) return false;
+        } else if (q.exam.toUpperCase() !== exam.toUpperCase()) {
+          return false;
+        }
+      }
       if (year && q.examYear !== year) return false;
       if (bookmarked && !bookmarkSet.has(q.id)) return false;
       const eff = getEffectiveQuestionKey(q, db);
@@ -183,7 +215,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       if (status === 'wrong' && rec?.latestCorrect !== false) return false;
       if (status === 'self_check' && !(rec?.solved && rec.latestCorrect === null)) return false;
       if (search) {
-        const hay = `${q.id} ${q.subjectHint} ${q.topicHint} ${q.exam} ${q.examYear ?? ''} ${q.previewText ?? ''}`.toLowerCase();
+        const hay = `${q.id} ${q.subjectHint} ${q.topicHint} ${q.exam} ${q.examYear ?? ''} ${(q.tags ?? []).join(' ')} ${q.previewText ?? ''}`.toLowerCase();
         if (!hay.includes(search)) return false;
       }
       return true;
@@ -195,6 +227,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       pageSize,
       items: filtered.slice(start, start + pageSize).map((q) => {
         const eff = getEffectiveQuestionKey(q, db);
+        const diff = getEffectiveQuestionDifficulty(q, db);
         const target = resolveQuestionTarget(q, db);
         return {
           ...q,
@@ -203,6 +236,8 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
           questionType: eff.questionType,
           marks: eff.marks,
           overridden: eff.overridden,
+          difficulty: diff.difficulty,
+          difficultyOverridden: diff.overridden,
           subjectId: target.subjectId,
           chapterId: target.chapterId,
           bookmarked: bookmarkSet.has(q.id),
@@ -266,6 +301,20 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
     });
     saveDemoDatabase(db);
     return { ok: true, questionId: qOvMatch.id, ...res };
+  }
+
+  const qDiffMatch = method === 'PUT' ? matchPath('/pyq/questions/:id/difficulty-override', pathname) : null;
+  if (qDiffMatch) {
+    const valid = new Set<PyqDifficulty>(['easy', 'normal', 'difficult', 'untagged']);
+    const diff = b.difficulty;
+    if (diff !== null && diff !== '' && !valid.has(diff as PyqDifficulty)) {
+      throw new DemoHttpError('Invalid difficulty value.', 400);
+    }
+    if (!db.pyqDifficultyOverrides) db.pyqDifficultyOverrides = {};
+    if (diff === null || diff === '') delete db.pyqDifficultyOverrides[qDiffMatch.id];
+    else db.pyqDifficultyOverrides[qDiffMatch.id] = diff as PyqDifficulty;
+    saveDemoDatabase(db);
+    return { ok: true, questionId: qDiffMatch.id, difficulty: diff || null };
   }
 
   if (method === 'GET' && pathname === '/pyq/curriculum-stats') {

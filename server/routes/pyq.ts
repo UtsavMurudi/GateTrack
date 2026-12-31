@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { Router } from 'express';
-import type { GateBranchCode, PyqQuestionType, PyqStatusResponse } from '../types.js';
+import type { GateBranchCode, PyqDifficulty, PyqQuestionType, PyqStatusResponse } from '../types.js';
 import { createBackup, getDatabase, getTodayLocal, mutateDatabase } from '../store.js';
 import {
   applyBranchSyllabus,
@@ -25,6 +25,7 @@ import {
 import {
   buildPyqOverview,
   computeCurriculumPyqStats,
+  getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from '../services/pyqMapper.js';
@@ -264,6 +265,34 @@ pyqRouter.put('/topics/:topicSlug', (req, res) => {
   res.json({ ok: true, topicSlug: slug });
 });
 
+pyqRouter.get('/tags', (_req, res) => {
+  const index = loadPyqIndex();
+  const db = getDatabase();
+  if (!index) {
+    res.json({
+      tags: [],
+      difficulties: { easy: 0, normal: 0, difficult: 0, untagged: 0 },
+      descriptiveCount: 0,
+    });
+    return;
+  }
+  const counts = new Map<string, number>();
+  const difficulties = { easy: 0, normal: 0, difficult: 0, untagged: 0 };
+  let descriptiveCount = 0;
+  for (const q of index.questions) {
+    if (q.isDescriptive) descriptiveCount += 1;
+    const { difficulty } = getEffectiveQuestionDifficulty(q, db);
+    difficulties[difficulty] += 1;
+    for (const t of q.tags ?? []) {
+      counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+  }
+  const tags = [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  res.json({ tags, difficulties, descriptiveCount });
+});
+
 pyqRouter.get('/questions', (req, res) => {
   const index = loadPyqIndex();
   if (!index) {
@@ -274,12 +303,15 @@ pyqRouter.get('/questions', (req, res) => {
   const subjectId = typeof req.query.subjectId === 'string' ? req.query.subjectId : undefined;
   const chapterId = typeof req.query.chapterId === 'string' ? req.query.chapterId : undefined;
   const topicSlug = typeof req.query.topicSlug === 'string' ? req.query.topicSlug : undefined;
+  const tag = typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase() : undefined;
+  const difficulty = typeof req.query.difficulty === 'string' ? req.query.difficulty.trim().toLowerCase() : undefined;
   const qType = typeof req.query.type === 'string' ? (req.query.type as PyqQuestionType) : undefined;
   const exam = typeof req.query.exam === 'string' ? req.query.exam : undefined;
   const year = req.query.year ? Number(req.query.year) : undefined;
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const onlyKeyed = req.query.onlyKeyed === '1' || req.query.onlyKeyed === 'true';
   const bookmarked = req.query.bookmarked === '1' || req.query.bookmarked === 'true';
+  const includeDescriptive = req.query.includeDescriptive === '1' || req.query.includeDescriptive === 'true';
   const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
   const includeQuarantined =
     req.query.includeQuarantined === '1' || Boolean(db.settings.pyqSettings?.showQuarantinedGa);
@@ -292,10 +324,23 @@ pyqRouter.get('/questions', (req, res) => {
   const filtered = index.questions.filter((q) => {
     const target = resolveQuestionTarget(q, db);
     if ((q.isQuarantinedGa || target.quarantined) && !includeQuarantined) return false;
+    if (q.isDescriptive && !includeDescriptive) return false;
     if (subjectId && target.subjectId !== subjectId) return false;
     if (chapterId && target.chapterId !== chapterId) return false;
     if (topicSlug && q.topicSlug !== topicSlug) return false;
-    if (exam && q.exam.toUpperCase() !== exam.toUpperCase()) return false;
+    if (tag && !(q.tags ?? []).some((t) => t.toLowerCase() === tag)) return false;
+    if (difficulty) {
+      const effDiff = getEffectiveQuestionDifficulty(q, db).difficulty;
+      if (effDiff !== difficulty) return false;
+    }
+    if (exam) {
+      if (exam === 'OTHER_GA') {
+        const isOtherGa = q.subjectHint === 'General Aptitude' && !/^GATE\s+(CSE|IT|DA|GA)$/i.test(q.exam);
+        if (!isOtherGa) return false;
+      } else if (q.exam.toUpperCase() !== exam.toUpperCase()) {
+        return false;
+      }
+    }
     if (year && q.examYear !== year) return false;
     if (bookmarked && !bookmarkSet.has(q.id)) return false;
     const eff = getEffectiveQuestionKey(q, db);
@@ -307,7 +352,7 @@ pyqRouter.get('/questions', (req, res) => {
     if (status === 'wrong' && rec?.latestCorrect !== false) return false;
     if (status === 'self_check' && !(rec?.solved && rec.latestCorrect === null)) return false;
     if (search) {
-      const hay = `${q.id} ${q.subjectHint} ${q.topicHint} ${q.exam} ${q.examYear ?? ''} ${q.previewText ?? ''}`.toLowerCase();
+      const hay = `${q.id} ${q.subjectHint} ${q.topicHint} ${q.exam} ${q.examYear ?? ''} ${(q.tags ?? []).join(' ')} ${q.previewText ?? ''}`.toLowerCase();
       if (!hay.includes(search)) return false;
     }
     return true;
@@ -316,6 +361,7 @@ pyqRouter.get('/questions', (req, res) => {
   const start = (page - 1) * pageSize;
   const items = filtered.slice(start, start + pageSize).map((q) => {
     const eff = getEffectiveQuestionKey(q, db);
+    const diff = getEffectiveQuestionDifficulty(q, db);
     const target = resolveQuestionTarget(q, db);
     return {
       ...q,
@@ -324,6 +370,8 @@ pyqRouter.get('/questions', (req, res) => {
       questionType: eff.questionType,
       marks: eff.marks,
       overridden: eff.overridden,
+      difficulty: diff.difficulty,
+      difficultyOverridden: diff.overridden,
       subjectId: target.subjectId,
       chapterId: target.chapterId,
       bookmarked: bookmarkSet.has(q.id),
@@ -415,6 +463,25 @@ pyqRouter.put('/questions/:id/answer-override', (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed saving key.' });
   }
+});
+
+pyqRouter.put('/questions/:id/difficulty-override', (req, res) => {
+  const { difficulty } = req.body ?? {};
+  const valid = new Set<PyqDifficulty>(['easy', 'normal', 'difficult', 'untagged']);
+  if (difficulty !== null && difficulty !== '' && !valid.has(difficulty as PyqDifficulty)) {
+    res.status(400).json({ error: 'Invalid difficulty value.' });
+    return;
+  }
+  const id = req.params.id;
+  mutateDatabase((db) => {
+    if (!db.pyqDifficultyOverrides) db.pyqDifficultyOverrides = {};
+    if (difficulty === null || difficulty === '') {
+      delete db.pyqDifficultyOverrides[id];
+    } else {
+      db.pyqDifficultyOverrides[id] = difficulty as PyqDifficulty;
+    }
+  });
+  res.json({ ok: true, questionId: id, difficulty: difficulty || null });
 });
 
 pyqRouter.get('/curriculum-stats', (_req, res) => {

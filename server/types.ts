@@ -520,6 +520,7 @@ export interface AppDatabase {
   studySessions?: StudySession[];
   pyqAttempts?: Record<string, PyqQuestionRecord>;
   pyqAnswerOverrides?: Record<string, PyqAnswerOverride>;
+  pyqDifficultyOverrides?: Record<string, PyqDifficulty>;
   pyqBookmarks?: string[];
   pyqTopicMappings?: Record<string, PyqTopicMapping>;
   pyqTests?: PyqTestSession[];
@@ -1256,6 +1257,7 @@ export type GateBranchCode =
   | 'OTHER';
 
 export type PyqQuestionType = 'MCQ' | 'MSQ' | 'NAT' | 'UNKNOWN';
+export type PyqDifficulty = 'easy' | 'normal' | 'difficult' | 'untagged';
 export type GaCategory = 'verbal' | 'quantitative' | 'analytical' | 'spatial' | 'quarantined';
 export type PyqTestMode = 'regular_mock' | 'custom_mock' | 'subject_series' | 'daily_15';
 
@@ -1354,6 +1356,9 @@ export interface PyqQuestion {
   hasKey: boolean;
   isQuarantinedGa?: boolean;
   gaCategory?: GaCategory;
+  tags?: string[];
+  difficulty?: PyqDifficulty;
+  isDescriptive?: boolean;
   segments: PyqCropSegment[];
   links: PyqQuestionLink[];
   previewText?: string;
@@ -1400,6 +1405,7 @@ export interface PyqIndex {
   questions: PyqQuestion[];
   papers: PyqPaperSummary[];
   topics: PyqIndexTopic[];
+  tagCounts?: Record<string, number>;
   warnings: PyqIndexWarning[];
 }
 
@@ -1467,6 +1473,10 @@ export interface PyqTestPreset {
   questionTypes?: PyqQuestionType[];
   years?: number[];
   marks?: Array<1 | 2>;
+  difficulties?: PyqDifficulty[];
+  tags?: string[];
+  fillUntaggedOnShortfall?: boolean;
+  includeDescriptive?: boolean;
   onlyUnattempted?: boolean;
   onlyWrong?: boolean;
   onlyKeyed?: boolean;

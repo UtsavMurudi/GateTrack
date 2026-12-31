@@ -218,3 +218,52 @@ test('Multi-subject series builds non-overlapping papers and non-destructive reg
   assert.equal((db.pyqTests ?? []).length, testsBefore); // history preserved!
   assert.equal(series.papers[0].status, 'ready');
 });
+
+test('tags/difficulty are stripped during active tests, descriptive excluded by default, and shortfall fills with untagged', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const index = makeIndex();
+  index.questions[0].tags = ['cache-memory', 'easy'];
+  index.questions[0].difficulty = 'easy';
+  index.questions[1].tags = ['cache-memory'];
+  // index.questions[1] has no difficulty (untagged)
+  index.questions[2].tags = ['cache-memory', 'descriptive'];
+  index.questions[2].isDescriptive = true;
+
+  // By default descriptive is excluded from tag drill
+  const tagTest = createCustomMockTest(db, index, {
+    count: 10,
+    tags: ['cache-memory'],
+  });
+  assert.equal(tagTest.items.length, 2); // go:1 + go:2 (go:3 descriptive excluded!)
+
+  // Anti-spoiler: active test hides tags and difficulty
+  const active = hydrateTestSession(tagTest, index, db);
+  assert.equal(active.items[0].tags, undefined);
+  assert.equal(active.items[0].difficulty, undefined);
+
+  // Review reveals tags and difficulty
+  submitTestSession(db, index, tagTest.id);
+  const review = hydrateTestSession(tagTest, index, db);
+  const r0 = review.items.find((it) => it.questionId === 'go:1')!;
+  assert.deepEqual(r0.tags, ['cache-memory', 'easy']);
+  assert.equal(r0.difficulty, 'easy');
+
+  // Difficulty filter without fillUntagged returns strictly tagged easy questions
+  const strictEasy = createCustomMockTest(db, index, {
+    count: 3,
+    tags: ['cache-memory'],
+    difficulties: ['easy'],
+    fillUntaggedOnShortfall: false,
+  });
+  assert.equal(strictEasy.items.length, 1);
+
+  // Difficulty filter WITH fillUntagged pads shortfall with untagged questions from same pool
+  const paddedEasy = createCustomMockTest(db, index, {
+    count: 3,
+    tags: ['cache-memory'],
+    difficulties: ['easy'],
+    fillUntaggedOnShortfall: true,
+  });
+  assert.equal(paddedEasy.items.length, 2); // go:1 (easy) + go:2 (untagged), still excludes descriptive go:3
+});

@@ -562,6 +562,16 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       raw.pyqAnswerOverrides && typeof raw.pyqAnswerOverrides === 'object' && !Array.isArray(raw.pyqAnswerOverrides)
         ? raw.pyqAnswerOverrides
         : {},
+    pyqDifficultyOverrides:
+      raw.pyqDifficultyOverrides &&
+      typeof raw.pyqDifficultyOverrides === 'object' &&
+      !Array.isArray(raw.pyqDifficultyOverrides)
+        ? Object.fromEntries(
+            Object.entries(raw.pyqDifficultyOverrides).filter(
+              ([, v]) => v === 'easy' || v === 'normal' || v === 'difficult' || v === 'untagged',
+            ),
+          )
+        : {},
     pyqBookmarks: Array.isArray(raw.pyqBookmarks)
       ? [...new Set(raw.pyqBookmarks.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))]
       : [],

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 
 import {
   buildPapersFromQuestions,
+  deriveMetadataFromTags,
   extractAnswersFromPageData,
+  normalizeTagFromUrl,
   parseAnswerKeyAndType,
   parseExamHeaderMeta,
   parsePdfDocumentPages,
@@ -150,4 +152,75 @@ test('buildPapersFromQuestions groups full and partial papers accurately', () =>
   assert.equal(papers[1].examYear, 1995);
   assert.equal(papers[1].isPartial, true);
   assert.equal(papers[1].recommendedMinutes, Math.round(40 * 1.8));
+});
+
+test('normalizeTagFromUrl decodes double-encoded tags and deduplicates casing', () => {
+  assert.equal(normalizeTagFromUrl('https://gateoverflow.in/tag/set-theory%26algebra'), 'set-theory&algebra');
+  assert.equal(normalizeTagFromUrl('https://gateoverflow.in/tag/Counting'), 'counting');
+  assert.equal(normalizeTagFromUrl('https://gateoverflow.in/tag/Number+Relations'), 'number-relations');
+  assert.equal(normalizeTagFromUrl('https://gateoverflow.in/tag/gatecse-2016-set2'), 'gatecse-2016-set2');
+  assert.equal(normalizeTagFromUrl('https://example.org/tag/foo'), null);
+});
+
+test('deriveMetadataFromTags fixes marks, unkeyed type, descriptive, difficulty, set, and GA category', () => {
+  const m = deriveMetadataFromTags([
+    'two-marks',
+    'numerical-answers',
+    'difficult',
+    'gatecse2025-set1',
+    'quantitative-aptitude',
+  ]);
+  assert.equal(m.marks, 2);
+  assert.equal(m.questionType, 'NAT');
+  assert.equal(m.difficulty, 'difficult');
+  assert.equal(m.exam, 'GATE CSE');
+  assert.equal(m.examYear, 2025);
+  assert.equal(m.examSet, 'Set 1');
+  assert.equal(m.gaCategory, 'quantitative');
+  assert.equal(m.isDescriptive, false);
+
+  const desc = deriveMetadataFromTags(['descriptive', 'gate1988', 'multiple-selects']);
+  assert.equal(desc.isDescriptive, true);
+  assert.equal(desc.questionType, 'MSQ');
+  assert.equal(desc.examYear, 1988);
+  assert.equal(desc.difficulty, undefined); // never guessed!
+});
+
+test('parsePdfDocumentPages enriches questions from gateoverflow.in/tag/ annotations', () => {
+  const warnings: PyqIndexWarning[] = [];
+  const questions = parsePdfDocumentPages({
+    pdfId: 'fetched-tags',
+    origin: 'fetched',
+    outline: [{ title: '1 Operating System: General (1)' }],
+    pages: [
+      {
+        page: 1,
+        width: 595,
+        height: 842,
+        items: [
+          { str: '1.1.1', transform: [1, 0, 0, 1, 50, 750] },
+          { str: 'CPU: GATE CSE 2016 | Question: 7', transform: [1, 0, 0, 1, 75, 750] },
+        ],
+        annots: [
+          { subtype: 'Link', url: 'https://gateoverflow.in/2001/gate-cse-2016-q7', rect: [75, 745, 200, 760] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/tag/two-marks', rect: [75, 720, 120, 735] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/tag/numerical-answers', rect: [130, 720, 210, 735] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/tag/gatecse-2016-set2', rect: [220, 720, 290, 735] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/tag/Easy', rect: [300, 720, 340, 735] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/tag/easy', rect: [345, 720, 385, 735] },
+          { subtype: 'Link', url: 'https://gateoverflow.in/tag/cpu-scheduling', rect: [390, 720, 470, 735] },
+        ],
+      },
+    ],
+    warnings,
+  });
+
+  assert.equal(questions.length, 1);
+  const q = questions[0];
+  assert.equal(q.marks, 2); // rescued from two-marks tag!
+  assert.equal(q.questionType, 'NAT'); // rescued from numerical-answers tag!
+  assert.equal(q.examSet, 'Set 2'); // rescued from gatecse-2016-set2 tag!
+  assert.equal(q.difficulty, 'easy');
+  assert.ok(q.tags?.includes('cpu-scheduling'));
+  assert.equal(q.tags?.filter((t) => t === 'easy').length, 1); // deduped!
 });

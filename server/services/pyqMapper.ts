@@ -2,6 +2,7 @@ import type {
   AppDatabase,
   ChapterPyqStat,
   GateBranchCode,
+  PyqDifficulty,
   PyqIndex,
   PyqOverview,
   PyqQuestion,
@@ -19,6 +20,15 @@ export interface ResolvedQuestionTarget {
   chapterId?: string;
   isUnassigned: boolean;
   quarantined: boolean;
+}
+
+export function getEffectiveQuestionDifficulty(
+  q: PyqQuestion,
+  db: Pick<AppDatabase, 'pyqDifficultyOverrides'>,
+): { difficulty: PyqDifficulty; overridden: boolean } {
+  const ov = db.pyqDifficultyOverrides?.[q.id];
+  if (ov) return { difficulty: ov, overridden: true };
+  return { difficulty: q.difficulty ?? 'untagged', overridden: false };
 }
 
 export function getEffectiveQuestionKey(
@@ -164,7 +174,22 @@ export function resolveQuestionTarget(
     return { isUnassigned: true, quarantined: false };
   }
 
-  const chapterId = findChapterByHint(q.topicHint, subject, synonyms);
+  let chapterId = findChapterByHint(q.topicHint, subject, synonyms);
+  // Multi-tag chapter rescue: when the single header topicHint falls through to Unassigned,
+  // try matching every normalized PDF concept tag against the subject's chapters & synonyms.
+  if (!chapterId && Array.isArray(q.tags) && q.tags.length > 0) {
+    for (const tag of q.tags) {
+      if (
+        /^(easy|normal|difficult|hard|one-mark|two-marks|descriptive|numerical-answers|multiple-selects|gate\d|gate[a-z]+)/i.test(
+          tag,
+        )
+      ) {
+        continue;
+      }
+      chapterId = findChapterByHint(tag, subject, synonyms);
+      if (chapterId) break;
+    }
+  }
   return {
     subjectId: subject.id,
     chapterId,

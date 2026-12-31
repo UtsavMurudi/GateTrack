@@ -2,8 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  GaCategory,
   GateBranchCode,
   PyqCropSegment,
+  PyqDifficulty,
   PyqIndex,
   PyqIndexTopic,
   PyqIndexWarning,
@@ -19,7 +21,7 @@ import { writeFileDurable } from './fsUtils.js';
 import { normalizeText } from './subjectMatch.js';
 import { getPyqPdfsDir, resolveLocalResourcesDir } from './pyqFetcher.js';
 
-export const PYQ_INDEX_SCHEMA_VERSION = 1;
+export const PYQ_INDEX_SCHEMA_VERSION = 2;
 const MIN_CROP_PX = 40;
 const MAX_CROP_PAGES = 2.5;
 
@@ -131,6 +133,7 @@ export function parseExamHeaderMeta(header: string): {
   questionNumber?: number;
   topicPrefix?: string;
   marks: 1 | 2;
+  hasExplicitMarks: boolean;
 } {
   let topicPrefix: string | undefined;
   let rest = header.trim();
@@ -147,7 +150,9 @@ export function parseExamHeaderMeta(header: string): {
   const setMatch = rest.match(/\b(?:Set|Paper)\s*[-:]?\s*(\d+)\b/i);
   const qNumMatch = rest.match(/Question\s*[:#]?\s*(\d+)/i);
   const isGa = /\bGA\b|General\s+Aptitude/i.test(rest);
-  const marks: 1 | 2 = /\b2\s*Marks?\b/i.test(rest) ? 2 : 1;
+  const hasTwoMarks = /\b2\s*Marks?\b/i.test(rest);
+  const hasOneMark = /\b1\s*Marks?\b/i.test(rest);
+  const marks: 1 | 2 = hasTwoMarks ? 2 : 1;
 
   let exam = examMatch ? examMatch[1].replace(/\s+/g, ' ').toUpperCase() : isGa ? 'GATE GA' : 'GATE';
   if (exam === 'GATE CS') exam = 'GATE CSE';
@@ -159,6 +164,125 @@ export function parseExamHeaderMeta(header: string): {
     questionNumber: qNumMatch ? Number(qNumMatch[1]) : undefined,
     topicPrefix,
     marks,
+    hasExplicitMarks: hasTwoMarks || hasOneMark,
+  };
+}
+
+/**
+ * Extracts and normalizes a tag from a `https://gateoverflow.in/tag/...` annotation URL.
+ * Safely decodes double-encoded sequences (`set-theory%26algebra`), collapses `+`/`_`/spaces
+ * to single hyphens, lowercases, and drops empty fragments.
+ */
+export function normalizeTagFromUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!/gateoverflow\.in$/i.test(parsed.hostname)) return null;
+    const m = parsed.pathname.match(/^\/tag\/(.+)$/i);
+    if (!m) return null;
+    let raw = m[1].replace(/\+/g, ' ');
+    for (let i = 0; i < 2; i += 1) {
+      try {
+        const decoded = decodeURIComponent(raw);
+        if (decoded === raw) break;
+        raw = decoded;
+      } catch {
+        break;
+      }
+    }
+    const slug = raw
+      .trim()
+      .toLowerCase()
+      .replace(/[_\s]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+    return slug || null;
+  } catch {
+    return null;
+  }
+}
+
+export interface DerivedTagMeta {
+  marks?: 1 | 2;
+  questionType?: PyqQuestionType;
+  difficulty?: Exclude<PyqDifficulty, 'untagged'>;
+  isDescriptive: boolean;
+  exam?: string;
+  examYear?: number;
+  examSet?: string;
+  gaCategory?: Exclude<GaCategory, 'quarantined'>;
+}
+
+/**
+ * Derives high-confidence structured metadata from normalized Gate Overflow tags:
+ * - `one-mark` / `two-marks` -> exact marks (fixes silent default-to-1 bug!)
+ * - `numerical-answers` / `multiple-selects` -> exact questionType even when unkeyed
+ * - `descriptive` -> subjective/proof flag so mocks & Self-Check exclude cleanly
+ * - `easy` / `normal` / `difficult` -> honest difficulty (never guessed when absent!)
+ * - `gatecse-2016-set2`, `gatecse2025-set1`, `gateit-2007`, `gate2014-ae` -> exam/year/set
+ * - `verbal-aptitude` / `quantitative-aptitude` / `analytical-aptitude` / `spatial-aptitude`
+ */
+export function deriveMetadataFromTags(tags: string[]): DerivedTagMeta {
+  let marks: 1 | 2 | undefined;
+  let questionType: PyqQuestionType | undefined;
+  let difficulty: Exclude<PyqDifficulty, 'untagged'> | undefined;
+  let isDescriptive = false;
+  let exam: string | undefined;
+  let examYear: number | undefined;
+  let examSet: string | undefined;
+  let gaCategory: Exclude<GaCategory, 'quarantined'> | undefined;
+
+  for (const tag of tags) {
+    if (tag === 'two-marks' || tag === '2-marks' || tag === '2-mark') marks = 2;
+    else if (tag === 'one-mark' || tag === '1-mark') marks = marks ?? 1;
+
+    if (tag === 'numerical-answers' || tag === 'numerical-answer-type' || tag === 'nat') {
+      questionType = 'NAT';
+    } else if (tag === 'multiple-selects' || tag === 'multiple-select' || tag === 'msq') {
+      questionType = 'MSQ';
+    }
+
+    if (tag === 'descriptive') isDescriptive = true;
+
+    if (tag === 'easy' || tag === 'very-easy') difficulty = 'easy';
+    else if (tag === 'normal' || tag === 'moderate' || tag === 'medium') difficulty = difficulty ?? 'normal';
+    else if (tag === 'difficult' || tag === 'hard' || tag === 'very-difficult' || tag === 'tricky') {
+      difficulty = 'difficult';
+    }
+
+    if (tag === 'verbal-aptitude') gaCategory = 'verbal';
+    else if (tag === 'quantitative-aptitude') gaCategory = gaCategory ?? 'quantitative';
+    else if (tag === 'analytical-aptitude') gaCategory = gaCategory ?? 'analytical';
+    else if (tag === 'spatial-aptitude') gaCategory = 'spatial';
+
+    // Exam/year/set tags: gatecse-2016-set2, gatecse2025-set1, gateit-2007, gate2014-ae, gate1996
+    const branchFirst = tag.match(/^gate-?(cse|cs|it|da|ece|ec|ee|me|ce|in|ch|bt|xl|xe|ga)-?(\d{4})(?:-?set-?(\d+))?$/);
+    if (branchFirst) {
+      const code = branchFirst[1].toUpperCase() === 'CS' ? 'CSE' : branchFirst[1].toUpperCase();
+      if (!exam) exam = `GATE ${code}`;
+      if (!examYear) examYear = Number(branchFirst[2]);
+      if (branchFirst[3] && !examSet) examSet = `Set ${branchFirst[3]}`;
+      continue;
+    }
+    const yearFirst = tag.match(/^gate-?(\d{4})(?:-?([a-z]{2,3}))?(?:-?set-?(\d+))?$/);
+    if (yearFirst) {
+      if (!examYear) examYear = Number(yearFirst[1]);
+      if (yearFirst[2] && !exam) {
+        const branchCode = yearFirst[2].toUpperCase();
+        exam = branchCode === 'CS' ? 'GATE CSE' : `GATE ${branchCode}`;
+      }
+      if (yearFirst[3] && !examSet) examSet = `Set ${yearFirst[3]}`;
+    }
+  }
+
+  return {
+    marks,
+    questionType,
+    difficulty,
+    isDescriptive,
+    exam,
+    examYear,
+    examSet,
+    gaCategory,
   };
 }
 
@@ -612,9 +736,10 @@ export function parsePdfDocumentPages(opts: {
 
     const { segments, warning: cropWarn } = clampSegmentAndCheckWarning(rawSegments);
 
-    // Collect links strictly inside this question's crop segments
+    // Collect links AND normalized Gate Overflow tags strictly inside this question's crop segments
     const links: PyqQuestionLink[] = [];
     const seenUrls = new Set<string>();
+    const tagSet = new Set<string>();
     let qid: string | undefined;
 
     for (const seg of segments) {
@@ -623,10 +748,15 @@ export function parsePdfDocumentPages(opts: {
       for (const a of pg.annots) {
         if (a.subtype !== 'Link' || !a.url || !a.rect) continue;
         const safeUrl = sanitizeHttpUrl(a.url);
-        if (!safeUrl || seenUrls.has(safeUrl)) continue;
+        if (!safeUrl) continue;
         const annotCenterNormY = 1 - ((a.rect[1] + a.rect[3]) / 2) / Math.max(1, pg.height);
         if (annotCenterNormY < seg.yStart - 0.01 || annotCenterNormY > seg.yEnd + 0.01) continue;
-        if (/gateoverflow\.in\/tag\//i.test(safeUrl)) continue;
+        if (/gateoverflow\.in\/tag\//i.test(safeUrl)) {
+          const tag = normalizeTagFromUrl(safeUrl);
+          if (tag) tagSet.add(tag);
+          continue;
+        }
+        if (seenUrls.has(safeUrl)) continue;
 
         seenUrls.add(safeUrl);
         if (!qid) {
@@ -645,6 +775,9 @@ export function parsePdfDocumentPages(opts: {
       }
     }
 
+    const tags = [...tagSet];
+    const tagMeta = deriveMetadataFromTags(tags);
+
     const ans = qid ? answerByQid.get(qid) : undefined;
     if (ans?.answerUrl && !links.some((l) => l.kind === 'answer')) {
       links.push({ label: 'Answer', url: ans.answerUrl, kind: 'answer' });
@@ -660,9 +793,23 @@ export function parsePdfDocumentPages(opts: {
     let gaCategory: PyqQuestion['gaCategory'];
     let isQuarantinedGa = false;
 
-    if (/aptitude|\bga\b/i.test(subjectHint) || meta.exam === 'GATE GA') {
+    const resolvedExam = meta.exam !== 'GATE' ? meta.exam : (tagMeta.exam ?? meta.exam);
+    const resolvedYear = meta.examYear ?? tagMeta.examYear;
+    const resolvedSet = meta.examSet ?? tagMeta.examSet;
+    const resolvedMarks: 1 | 2 = meta.hasExplicitMarks ? meta.marks : (tagMeta.marks ?? meta.marks);
+    const resolvedType: PyqQuestionType =
+      ans?.questionType && ans.questionType !== 'UNKNOWN'
+        ? ans.questionType
+        : (tagMeta.questionType ?? 'UNKNOWN');
+
+    if (
+      /aptitude|\bga\b/i.test(subjectHint) ||
+      resolvedExam === 'GATE GA' ||
+      Boolean(tagMeta.gaCategory)
+    ) {
       const classified = classifyGaTopic(topicHint, subjectHint);
-      gaCategory = classified.category;
+      // Prefer explicit PDF GA category tag unless topic is quarantined
+      gaCategory = classified.quarantined ? 'quarantined' : (tagMeta.gaCategory ?? classified.category);
       isQuarantinedGa = classified.quarantined;
       if (classified.quarantined) {
         topicHint = `${topicHint} (Quarantined)`;
@@ -705,16 +852,19 @@ export function parsePdfDocumentPages(opts: {
       subjectHint,
       topicHint,
       topicSlug: makeTopicSlug(subjectHint, topicHint),
-      exam: meta.exam,
-      examYear: meta.examYear,
-      examSet: meta.examSet,
+      exam: resolvedExam,
+      examYear: resolvedYear,
+      examSet: resolvedSet,
       questionNumber: meta.questionNumber,
-      questionType: ans?.questionType ?? 'UNKNOWN',
-      marks: meta.marks,
+      questionType: resolvedType,
+      marks: resolvedMarks,
       ...(ans?.answerKey ? { answerKey: ans.answerKey } : {}),
       hasKey: Boolean(ans?.hasKey),
       ...(isQuarantinedGa ? { isQuarantinedGa: true } : {}),
       ...(gaCategory ? { gaCategory } : {}),
+      ...(tags.length > 0 ? { tags } : {}),
+      ...(tagMeta.difficulty ? { difficulty: tagMeta.difficulty } : {}),
+      ...(tagMeta.isDescriptive ? { isDescriptive: true } : {}),
       segments,
       links,
       previewText,
@@ -849,12 +999,22 @@ export async function rebuildPyqIndex(opts?: {
       let addedCount = 0;
       for (const q of parsedQuestions) {
         if (questionById.has(q.id)) {
-          // Keep higher-priority (fetched) version, or merge missing answer key
+          // Keep higher-priority (fetched) version, or merge missing answer key / tags / metadata
           const existing = questionById.get(q.id)!;
           if (!existing.hasKey && q.hasKey) {
             existing.answerKey = q.answerKey;
             existing.hasKey = true;
             if (existing.questionType === 'UNKNOWN') existing.questionType = q.questionType;
+          }
+          if (q.tags?.length) {
+            const merged = new Set([...(existing.tags ?? []), ...q.tags]);
+            existing.tags = [...merged];
+          }
+          if (!existing.difficulty && q.difficulty) existing.difficulty = q.difficulty;
+          if (!existing.isDescriptive && q.isDescriptive) existing.isDescriptive = true;
+          if (!existing.examSet && q.examSet) existing.examSet = q.examSet;
+          if (existing.questionType === 'UNKNOWN' && q.questionType !== 'UNKNOWN') {
+            existing.questionType = q.questionType;
           }
           continue;
         }
@@ -893,6 +1053,12 @@ export async function rebuildPyqIndex(opts?: {
   }
 
   const questions = [...questionById.values()];
+  const tagCounts: Record<string, number> = {};
+  for (const q of questions) {
+    for (const t of q.tags ?? []) {
+      tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+    }
+  }
   const index: PyqIndex = {
     schemaVersion: PYQ_INDEX_SCHEMA_VERSION,
     indexedAt: new Date().toISOString(),
@@ -901,6 +1067,7 @@ export async function rebuildPyqIndex(opts?: {
     questions,
     papers: buildPapersFromQuestions(questions),
     topics: buildTopicsFromQuestions(questions),
+    tagCounts,
     warnings,
   };
 

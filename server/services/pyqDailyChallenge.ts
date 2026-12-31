@@ -62,9 +62,9 @@ export function getOrGenerateDailyChallenge(
   const otherPool: PyqQuestion[] = [];
 
   for (const q of index.questions) {
-    if (q.isQuarantinedGa) continue;
+    if (q.isQuarantinedGa || q.isDescriptive) continue;
     const eff = getEffectiveQuestionKey(q, db);
-    // Daily 15 is strictly keyed MCQs
+    // Daily 15 is strictly keyed MCQs (never subjective/descriptive prompts)
     if (!eff.hasKey || eff.questionType !== 'MCQ') continue;
 
     const target = resolveQuestionTarget(q, db, synonyms);

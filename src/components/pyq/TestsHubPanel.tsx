@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
+  PyqDifficulty,
   PyqPaperSummary,
   PyqQuestionType,
   PyqSeriesCollection,
@@ -56,6 +57,9 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [customOnlyKeyed, setCustomOnlyKeyed] = useState(false);
   const [customOnlyUnattempted, setCustomOnlyUnattempted] = useState(false);
   const [customOnlyWrong, setCustomOnlyWrong] = useState(false);
+  const [customDifficulties, setCustomDifficulties] = useState<PyqDifficulty[]>([]);
+  const [customFillUntagged, setCustomFillUntagged] = useState(true);
+  const [customIncludeDescriptive, setCustomIncludeDescriptive] = useState(false);
 
   // Multi-Subject Series builder state
   const [seriesName, setSeriesName] = useState('');
@@ -110,6 +114,9 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
         onlyKeyed: customOnlyKeyed,
         onlyUnattempted: customOnlyUnattempted,
         onlyWrong: customOnlyWrong,
+        difficulties: customDifficulties.length ? customDifficulties : undefined,
+        fillUntaggedOnShortfall: customDifficulties.length > 0 ? customFillUntagged : false,
+        includeDescriptive: customIncludeDescriptive,
       });
       onLaunchTest(t.id);
     } catch (err) {
@@ -344,6 +351,41 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
             >
               Wrong only
             </button>
+            <button
+              type="button"
+              className="declutter-chip"
+              aria-pressed={customIncludeDescriptive}
+              onClick={() => setCustomIncludeDescriptive((v) => !v)}
+            >
+              Include descriptive
+            </button>
+          </div>
+
+          <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+            <span className="section-label-muted" style={{ fontSize: '9.5px', marginRight: '2px' }}>
+              DIFFICULTY:
+            </span>
+            {(['easy', 'normal', 'difficult', 'untagged'] as PyqDifficulty[]).map((d) => (
+              <button
+                key={d}
+                type="button"
+                className="declutter-chip"
+                aria-pressed={customDifficulties.includes(d)}
+                onClick={() => setCustomDifficulties((prev) => toggleArr(prev, d))}
+              >
+                {d[0].toUpperCase() + d.slice(1)}
+              </button>
+            ))}
+            {customDifficulties.length > 0 && !customDifficulties.includes('untagged') && (
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={customFillUntagged}
+                onClick={() => setCustomFillUntagged((v) => !v)}
+              >
+                {customFillUntagged && <Check size={11} />} Fill w/ untagged if short
+              </button>
+            )}
           </div>
 
           <ActionButton

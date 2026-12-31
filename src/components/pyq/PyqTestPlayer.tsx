@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { PyqCropSegment, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
+import type { PyqCropSegment, PyqDifficulty, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { ActionButton, PanelFrame, SurfaceCard } from '../ui';
@@ -29,6 +29,10 @@ interface TestItemView {
   subjectHint?: string;
   topicHint?: string;
   links?: PyqQuestionLink[];
+  tags?: string[];
+  difficulty?: PyqDifficulty;
+  difficultyOverridden?: boolean;
+  isDescriptive?: boolean;
 }
 
 interface TestView {
@@ -233,6 +237,33 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
     }
   };
 
+  const handleSetDifficulty = async (item: TestItemView, nextDiff: string) => {
+    try {
+      await api.put(`/pyq/questions/${encodeURIComponent(item.questionId)}/difficulty-override`, {
+        difficulty: nextDiff || null,
+      });
+      const reloaded = await api.get<TestView>(`/pyq/tests/${encodeURIComponent(test.id)}`);
+      setTest(reloaded);
+      onNotify('Updated difficulty rating.', 'cobalt');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed updating difficulty.', 'red');
+    }
+  };
+
+  const handleDrillTag = async (tag: string) => {
+    try {
+      const next = await api.post<TestView>('/pyq/tests', {
+        mode: 'custom_mock',
+        title: `Tag Drill · #${tag}`,
+        count: 5,
+        tags: [tag],
+      });
+      onSwitchTest(next.id);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : `No more questions tagged #${tag}.`, 'amber');
+    }
+  };
+
   const hasResp = (it: TestItemView) =>
     it.response !== undefined && (Array.isArray(it.response) ? it.response.length > 0 : it.response.trim().length > 0);
 
@@ -416,7 +447,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
             ) : (
               <div className="flex-col gap-2" style={{ paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
                 <div className="flex-between flex-wrap gap-2">
-                  <div className="flex-row gap-2 flex-wrap">
+                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                     <span className="badge badge-neutral">
                       Yours: {Array.isArray(current.response) ? current.response.join(';') || 'Skipped' : current.response || 'Skipped'}
                     </span>
@@ -424,9 +455,44 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                       Key: {current.answerKey || 'Unkeyed (Self-Check)'}
                       {current.overridden ? ' · Verified' : ''}
                     </span>
+                    <select
+                      className="field-select"
+                      aria-label="Override difficulty"
+                      style={{ width: 'auto', padding: '3px 8px', fontSize: '10.5px' }}
+                      value={current.difficulty ?? 'untagged'}
+                      onChange={(e) => void handleSetDifficulty(current, e.target.value)}
+                    >
+                      <option value="untagged">Untagged</option>
+                      <option value="easy">Easy</option>
+                      <option value="normal">Normal</option>
+                      <option value="difficult">Difficult</option>
+                    </select>
                   </div>
                   <QuestionLinksBar links={current.links} />
                 </div>
+
+                {current.tags && current.tags.length > 0 && (
+                  <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+                    <span className="section-label-muted" style={{ fontSize: '9.5px', marginRight: '2px' }}>
+                      DRILL TAG:
+                    </span>
+                    {current.tags
+                      .filter((t) => !/^(one-mark|two-marks|easy|normal|difficult|descriptive)$/i.test(t))
+                      .slice(0, 8)
+                      .map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="badge badge-cobalt"
+                          style={{ cursor: 'pointer', fontSize: '9.5px', border: 'none' }}
+                          title={`Start a 5-question drill on #${t}`}
+                          onClick={() => void handleDrillTag(t)}
+                        >
+                          Drill #{t}
+                        </button>
+                      ))}
+                  </div>
+                )}
 
                 {!current.hasKey && (
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>

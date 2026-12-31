@@ -6,6 +6,7 @@ import { applyBranchSyllabus } from '../server/services/branchSyllabus.js';
 import {
   buildPyqOverview,
   computeCurriculumPyqStats,
+  getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from '../server/services/pyqMapper.js';
@@ -127,4 +128,27 @@ test('computeCurriculumPyqStats and buildPyqOverview compute unique solved and a
   assert.equal(overview.totalAttempts, 3);
   assert.equal(overview.accuracyPct, 100); // latest attempt on go:1 is correct; go:2 is pending self-check
   assert.equal(overview.pendingSelfCheckCount, 1);
+});
+
+test('resolveQuestionTarget rescues Unassigned topics via multi-tag matching and honors difficulty overrides', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+
+  const qRescued = makeQuestion({
+    id: 'go:tag-rescue',
+    subjectHint: 'Operating System',
+    topicHint: 'Miscellaneous',
+    topicSlug: 'os-misc',
+    tags: ['two-marks', 'easy', 'cpu-scheduling'],
+    difficulty: 'easy',
+  });
+  const target = resolveQuestionTarget(qRescued, db);
+  assert.equal(target.subjectId, 'gg-cs-os');
+  assert.equal(target.isUnassigned, false);
+  assert.ok(target.chapterId);
+
+  const untagged = makeQuestion({ id: 'go:untagged' });
+  assert.deepEqual(getEffectiveQuestionDifficulty(untagged, db), { difficulty: 'untagged', overridden: false });
+  db.pyqDifficultyOverrides = { 'go:untagged': 'difficult' };
+  assert.deepEqual(getEffectiveQuestionDifficulty(untagged, db), { difficulty: 'difficult', overridden: true });
 });

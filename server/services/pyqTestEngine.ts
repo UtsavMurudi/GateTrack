@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AppDatabase,
   PyqAttemptEntry,
+  PyqDifficulty,
   PyqIndex,
   PyqQuestion,
   PyqQuestionLink,
@@ -14,7 +15,11 @@ import type {
 } from '../types.js';
 import { getBranchTopicSynonyms } from './branchSyllabus.js';
 import { toLocalDateString } from './dateUtils.js';
-import { getEffectiveQuestionKey, resolveQuestionTarget } from './pyqMapper.js';
+import {
+  getEffectiveQuestionDifficulty,
+  getEffectiveQuestionKey,
+  resolveQuestionTarget,
+} from './pyqMapper.js';
 
 export interface GradeResult {
   correct: boolean | null;
@@ -274,6 +279,10 @@ export interface HydratedTestItem {
   subjectId?: string;
   chapterId?: string;
   links?: PyqQuestionLink[];
+  tags?: string[];
+  difficulty?: PyqDifficulty;
+  difficultyOverridden?: boolean;
+  isDescriptive?: boolean;
 }
 
 export interface HydratedTestSession extends Omit<PyqTestSession, 'items'> {
@@ -316,6 +325,7 @@ export function hydrateTestSession(
       return base;
     }
     const target = q ? resolveQuestionTarget(q, db, synonyms) : undefined;
+    const diff = q ? getEffectiveQuestionDifficulty(q, db) : { difficulty: 'untagged' as PyqDifficulty, overridden: false };
     return {
       ...base,
       correct: item.correct,
@@ -330,6 +340,10 @@ export function hydrateTestSession(
       subjectId: target?.subjectId,
       chapterId: target?.chapterId,
       links: q?.links ?? [],
+      tags: q?.tags ?? [],
+      difficulty: diff.difficulty,
+      difficultyOverridden: diff.overridden,
+      ...(q?.isDescriptive ? { isDescriptive: true } : {}),
     };
   });
 
@@ -398,6 +412,10 @@ export interface CustomMockFilterInput {
   questionTypes?: PyqQuestionType[];
   years?: number[];
   marks?: Array<1 | 2>;
+  difficulties?: PyqDifficulty[];
+  tags?: string[];
+  fillUntaggedOnShortfall?: boolean;
+  includeDescriptive?: boolean;
   onlyUnattempted?: boolean;
   onlyWrong?: boolean;
   onlyKeyed?: boolean;
@@ -433,16 +451,20 @@ export function createCustomMockTest(
   const typeSet = input.questionTypes?.length ? new Set(input.questionTypes) : null;
   const yearSet = input.years?.length ? new Set(input.years) : null;
   const markSet = input.marks?.length ? new Set(input.marks) : null;
+  const diffSet = input.difficulties?.length ? new Set(input.difficulties) : null;
+  const tagSet = input.tags?.length ? new Set(input.tags.map((t) => t.trim().toLowerCase()).filter(Boolean)) : null;
   const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
   const attempts = db.pyqAttempts ?? {};
 
-  const pool = index.questions.filter((q) => {
+  const matchesBaseFilters = (q: PyqQuestion): boolean => {
     if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    if (q.isDescriptive && !input.includeDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (input.onlyKeyed && !eff.hasKey) return false;
     if (typeSet && !typeSet.has(eff.questionType)) return false;
     if (yearSet && (!q.examYear || !yearSet.has(q.examYear))) return false;
     if (markSet && !markSet.has(eff.marks)) return false;
+    if (tagSet && !(q.tags ?? []).some((t) => tagSet.has(t.toLowerCase()))) return false;
     if (subjectSet || chapterSet) {
       const target = resolveQuestionTarget(q, db, synonyms);
       if (subjectSet && (!target.subjectId || !subjectSet.has(target.subjectId))) return false;
@@ -452,13 +474,29 @@ export function createCustomMockTest(
     if (input.onlyUnattempted && rec?.solved) return false;
     if (input.onlyWrong && rec?.latestCorrect !== false) return false;
     return true;
-  });
+  };
 
-  if (pool.length === 0) {
-    throw new Error('No indexed questions match those filters.');
+  const basePool = index.questions.filter(matchesBaseFilters);
+  const seed = input.seed || randomUUID();
+  let picked: PyqQuestion[];
+  if (diffSet) {
+    const primary = basePool.filter((q) => diffSet.has(getEffectiveQuestionDifficulty(q, db).difficulty));
+    if (input.fillUntaggedOnShortfall && primary.length < count && !diffSet.has('untagged')) {
+      const untaggedPad = basePool.filter((q) => getEffectiveQuestionDifficulty(q, db).difficulty === 'untagged');
+      picked = [
+        ...seededShuffle(primary, seed),
+        ...seededShuffle(untaggedPad, `${seed}:pad`),
+      ].slice(0, count);
+    } else {
+      picked = seededShuffle(primary, seed).slice(0, count);
+    }
+  } else {
+    picked = seededShuffle(basePool, seed).slice(0, count);
   }
 
-  const picked = seededShuffle(pool, input.seed || randomUUID()).slice(0, count);
+  if (picked.length === 0) {
+    throw new Error('No indexed questions match those filters.');
+  }
   const { items, totalMarks } = buildTestItems(picked, db);
   const durationMinutes = Math.max(10, Math.round(totalMarks * 1.8));
   const nowIso = new Date().toISOString();
@@ -530,6 +568,7 @@ export function createSeriesCollection(
 
   const pool = index.questions.filter((q) => {
     if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    if (q.isDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (input.onlyKeyed && !eff.hasKey) return false;
     if (typeSet && !typeSet.has(eff.questionType)) return false;
@@ -623,6 +662,7 @@ export function regenerateSeriesCollection(
 
   const pool = index.questions.filter((q) => {
     if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    if (q.isDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (series.onlyKeyed && !eff.hasKey) return false;
     if (typeSet && !typeSet.has(eff.questionType)) return false;

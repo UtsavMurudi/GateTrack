@@ -205,31 +205,48 @@ let cachedDemoIndex: PyqIndex | null = null;
 export function getDemoPyqIndex(): PyqIndex {
   if (cachedDemoIndex) return cachedDemoIndex;
 
-  const questions: PyqQuestion[] = SAMPLE_PROMPTS.map((p, idx) => ({
-    id: p.id,
-    qid: p.qid,
-    sourcePdfId: 'demo-sample-pdf',
-    sourcePriority: 'fetched',
-    subjectHint: p.subjectHint,
-    topicHint: p.topicHint,
-    topicSlug: `${p.subjectHint}-${p.topicHint}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-    exam: p.exam,
-    examYear: p.examYear,
-    examSet: p.examSet,
-    questionNumber: idx + 1,
-    questionType: p.questionType,
-    marks: p.marks,
-    answerKey: p.answerKey,
-    hasKey: p.hasKey,
-    segments: [],
-    links: [
-      { label: 'GATE Overflow', url: `https://gateoverflow.in/${p.qid}`, kind: 'gateoverflow' },
-      ...(p.hasKey
-        ? [{ label: 'Answer', url: `https://gateoverflow.in/${p.qid}#demo-ans`, kind: 'answer' as const }]
-        : []),
-    ],
-    previewText: p.previewText,
-  }));
+  const questions: PyqQuestion[] = SAMPLE_PROMPTS.map((p, idx) => {
+    const topicSlug = `${p.subjectHint}-${p.topicHint}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const isDesc = p.id === 'go:420109';
+    const diff: PyqQuestion['difficulty'] =
+      idx % 4 === 0 ? 'easy' : idx % 4 === 1 ? 'normal' : idx === 2 ? 'difficult' : undefined;
+    const baseTags = [
+      p.topicHint.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      p.marks === 2 ? 'two-marks' : 'one-mark',
+      ...(diff ? [diff] : []),
+      ...(isDesc ? ['descriptive'] : []),
+      ...(p.questionType === 'MSQ' ? ['multiple-selects'] : []),
+      ...(p.questionType === 'NAT' ? ['numerical-answers'] : []),
+    ];
+    return {
+      id: p.id,
+      qid: p.qid,
+      sourcePdfId: 'demo-sample-pdf',
+      sourcePriority: 'fetched',
+      subjectHint: p.subjectHint,
+      topicHint: p.topicHint,
+      topicSlug,
+      exam: p.exam,
+      examYear: p.examYear,
+      examSet: p.examSet,
+      questionNumber: idx + 1,
+      questionType: p.questionType,
+      marks: p.marks,
+      answerKey: p.answerKey,
+      hasKey: p.hasKey,
+      tags: [...new Set(baseTags)],
+      ...(diff ? { difficulty: diff } : {}),
+      ...(isDesc ? { isDescriptive: true } : {}),
+      segments: [],
+      links: [
+        { label: 'GATE Overflow', url: `https://gateoverflow.in/${p.qid}`, kind: 'gateoverflow' },
+        ...(p.hasKey
+          ? [{ label: 'Answer', url: `https://gateoverflow.in/${p.qid}#demo-ans`, kind: 'answer' as const }]
+          : []),
+      ],
+      previewText: p.previewText,
+    };
+  });
 
   // Pad a full 50-Q sample Regular Mock (GATE CSE 2024 Set 1) + extra GA MCQs for Daily 15
   const subjectsCycle = [
@@ -246,6 +263,7 @@ export function getDemoPyqIndex(): PyqIndex {
     const [subj, topic] = subjectsCycle[i % subjectsCycle.length];
     const qid = String(421000 + i);
     const marks: 1 | 2 = i <= 25 ? 1 : 2;
+    const diff: PyqQuestion['difficulty'] = i % 5 === 0 ? 'easy' : i % 3 === 0 ? 'normal' : undefined;
     questions.push({
       id: `go:${qid}`,
       qid,
@@ -262,6 +280,12 @@ export function getDemoPyqIndex(): PyqIndex {
       marks,
       answerKey: ['A', 'B', 'C', 'D'][i % 4],
       hasKey: true,
+      tags: [
+        topic.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        marks === 2 ? 'two-marks' : 'one-mark',
+        ...(diff ? [diff] : []),
+      ],
+      ...(diff ? { difficulty: diff } : {}),
       segments: [],
       links: [
         { label: 'GATE Overflow', url: `https://gateoverflow.in/${qid}`, kind: 'gateoverflow' },
@@ -272,7 +296,7 @@ export function getDemoPyqIndex(): PyqIndex {
   }
 
   cachedDemoIndex = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     indexedAt: new Date().toISOString(),
     branchHint: 'CSE',
     pdfs: [

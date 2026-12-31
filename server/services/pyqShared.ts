@@ -133,6 +133,30 @@ export function inferQuestionTypeFromAnswerKey(
   return fallback === 'UNKNOWN' ? 'MCQ' : fallback;
 }
 
+export interface AnswerKeyInputHint {
+  placeholder: string;
+  ariaLabel: string;
+}
+
+export function getAnswerKeyInputHint(questionType: PyqQuestionType): AnswerKeyInputHint {
+  if (questionType === 'MSQ') {
+    return {
+      placeholder: 'e.g. A;C',
+      ariaLabel: 'MSQ answer key (options like A;C)',
+    };
+  }
+  if (questionType === 'NAT') {
+    return {
+      placeholder: 'e.g. 4.2 or 1:2',
+      ariaLabel: 'NAT answer key (number or range like 1:2)',
+    };
+  }
+  return {
+    placeholder: 'e.g. B',
+    ariaLabel: 'MCQ answer key (single option A-D)',
+  };
+}
+
 export function hasNonEmptyResponse(response: string | string[] | undefined): boolean {
   if (response === undefined) return false;
   if (Array.isArray(response)) return response.some((x) => x.trim().length > 0);

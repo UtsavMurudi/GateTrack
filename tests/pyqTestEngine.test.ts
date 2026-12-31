@@ -17,6 +17,7 @@ import {
   submitTestSession,
   TestConflictError,
 } from '../server/services/pyqTestEngine.js';
+import { getAnswerKeyInputHint } from '../server/services/pyqShared.js';
 import type { PyqIndex, PyqQuestion } from '../server/types.js';
 
 function makeIndex(): PyqIndex {
@@ -311,4 +312,23 @@ test('saveAnswerOverrideAndRegrade supports savePermanent=false and updates dail
   assert.equal(dailySession.score, 1);
   assert.equal(db.pyqDailyChallenges['2026-12-31'].score, 1);
   assert.equal(db.pyqDailyChallenges['2026-12-31'].accuracyPct, 100);
+});
+
+test('getAnswerKeyInputHint returns type-specific placeholder and aria-label', () => {
+  assert.deepEqual(getAnswerKeyInputHint('MCQ'), {
+    placeholder: 'e.g. B',
+    ariaLabel: 'MCQ answer key (single option A-D)',
+  });
+  assert.deepEqual(getAnswerKeyInputHint('UNKNOWN'), {
+    placeholder: 'e.g. B',
+    ariaLabel: 'MCQ answer key (single option A-D)',
+  });
+  assert.deepEqual(getAnswerKeyInputHint('MSQ'), {
+    placeholder: 'e.g. A;C',
+    ariaLabel: 'MSQ answer key (options like A;C)',
+  });
+  assert.deepEqual(getAnswerKeyInputHint('NAT'), {
+    placeholder: 'e.g. 4.2 or 1:2',
+    ariaLabel: 'NAT answer key (number or range like 1:2)',
+  });
 });

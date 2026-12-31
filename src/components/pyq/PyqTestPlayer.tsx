@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PyqCropSegment, PyqDifficulty, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
-import { inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
+import { getAnswerKeyInputHint, inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
 import { ActionButton, PanelFrame, SurfaceCard } from '../ui';
@@ -536,42 +536,40 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                   </div>
                 )}
 
-                {(!current.hasKey || editingKeyIds.has(current.questionId)) && (
-                  <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                    <input
-                      className="field-input"
-                      style={{ width: '140px', padding: '5px 8px' }}
-                      placeholder="Verified key (e.g. B)"
-                      value={keyDrafts[current.questionId] ?? (current.hasKey ? (current.answerKey ?? '') : '')}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setKeyDrafts((prev) => ({ ...prev, [current.questionId]: val }));
-                        if (current.questionType === 'UNKNOWN' && val.trim()) {
-                          setKeyTypes((prev) => ({
-                            ...prev,
-                            [current.questionId]: inferQuestionTypeFromAnswerKey(val, 'MCQ'),
-                          }));
+                {(!current.hasKey || editingKeyIds.has(current.questionId)) && (() => {
+                  const selectedOverrideType =
+                    keyTypes[current.questionId] ??
+                    (current.questionType === 'UNKNOWN'
+                      ? inferQuestionTypeFromAnswerKey(keyDrafts[current.questionId] ?? '', 'MCQ')
+                      : current.questionType);
+                  const keyHint = getAnswerKeyInputHint(selectedOverrideType);
+                  return (
+                    <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                      <input
+                        className="field-input"
+                        style={{ width: '140px', padding: '5px 8px' }}
+                        placeholder={keyHint.placeholder}
+                        aria-label={keyHint.ariaLabel}
+                        spellCheck={false}
+                        value={keyDrafts[current.questionId] ?? (current.hasKey ? (current.answerKey ?? '') : '')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setKeyDrafts((prev) => ({ ...prev, [current.questionId]: val }));
+                        }}
+                      />
+                      <select
+                        className="field-select"
+                        aria-label="Key override question type"
+                        style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
+                        value={selectedOverrideType}
+                        onChange={(e) =>
+                          setKeyTypes((prev) => ({ ...prev, [current.questionId]: e.target.value as PyqQuestionType }))
                         }
-                      }}
-                    />
-                    <select
-                      className="field-select"
-                      aria-label="Key override question type"
-                      style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
-                      value={
-                        keyTypes[current.questionId] ??
-                        (current.questionType === 'UNKNOWN'
-                          ? inferQuestionTypeFromAnswerKey(keyDrafts[current.questionId] ?? '', 'MCQ')
-                          : current.questionType)
-                      }
-                      onChange={(e) =>
-                        setKeyTypes((prev) => ({ ...prev, [current.questionId]: e.target.value as PyqQuestionType }))
-                      }
-                    >
-                      <option value="MCQ">MCQ</option>
-                      <option value="MSQ">MSQ</option>
-                      <option value="NAT">NAT</option>
-                    </select>
+                      >
+                        <option value="MCQ">MCQ</option>
+                        <option value="MSQ">MSQ</option>
+                        <option value="NAT">NAT</option>
+                      </select>
                     <select
                       className="field-select"
                       aria-label="Key override marks"
@@ -606,8 +604,9 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                         Cancel
                       </ActionButton>
                     )}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

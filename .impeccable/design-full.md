@@ -267,7 +267,7 @@ Cool steel-blue chrome anchors obsidian and white canvases, reserving vivid acce
 ## Layout
 Persistent collapsible sidebar (`--rail-width: 244px`, collapsed `72px`) paired with a responsive 12-column bento workspace (`max-width: 1480px`, padding `18px 24px 36px`, bento gap `16px`).
 
-- **Grouped Sidebar Navigation:** `STUDY` (`Dashboard`, `Curriculum & DPPs`, `Timetable`, `PYQ Grind`, `Revision Queue`), `INSIGHTS` (`Reports & Effort` unifying `Built-in Stopwatch` and `TickTick Effort` via a sharp `.seg` switcher), and footer `Settings`.
+- **Sidebar Navigation:** `STUDY` (`Dashboard`, `Curriculum & DPPs`, `Timetable`, `PYQ Grind`, `Reports & Effort` unifying `Built-in Stopwatch` and `TickTick Effort` via a sharp `.seg` switcher, `Revision Queue`), and footer `Settings`.
 - **Dashboard Balance:** 2×2 subject ring grid for 4 subjects (`DashboardRingsGrid`), compact `104px` progress ring box with 2-line `Up next:` clamp, 4-anchor heatmap legend (`Missed`, `Partial`, `Base`, `Less…More`), and `gap-3` vertical rhythm.
 - **Spacing Scale:** `gap-1: 6px`, `gap-2: 10px`, `gap-3: 14px`, `gap-4: 18px`, card padding `20px`.
 - **Breakpoints:**

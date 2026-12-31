@@ -501,17 +501,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </section>
       </div>
 
-      {/* Last.fm Playback / 52-Week Hourly Ridgeline */}
+      {/* Yearly Study Ridgeline */}
       <section className="rpt-divider-section" aria-label="Yearly study ridgeline">
         <div className="rpt-section-head">
           <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
-            <h3 className="rpt-section-title">Playback · 52-Week Ridgeline</h3>
+            <h3 className="rpt-section-title">Ridgeline</h3>
             <InfoTip
               className="rpt-clock-tip"
               align="start"
               placement="below"
               label="How to read the ridgeline"
-              text={'Each line = 1 week (Week 1 top → Week 52 bottom)\nDefault window: 6 AM → 12 AM (18 waking hours)\nAuto-expands to 12 AM–12 AM if you study overnight'}
+              text={'Each line = 1 week starting Jan 1 (Week 1 top → Week 52 Dec 31 bottom)\nDefault window: 6 AM → 12 AM (18 waking hours)\nAuto-expands to 12 AM–12 AM if you study overnight'}
             />
           </div>
           {report && (

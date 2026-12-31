@@ -706,17 +706,25 @@ export function buildStudyClockResponse(
 
   const markers = collectCompletionMarkers(db, date, tzOffset);
 
-  // Trailing 52 Mon-Sun weeks ending on the selected week (Week 1 oldest top -> Week 52 bottom)
+  // Calendar-year ridgeline anchored strictly at Jan 1 of the selected year
+  // (Week 1 Jan 1 top -> Week 52 Dec 31 bottom; resets cleanly every Jan 1).
+  const parsedYear = Number(date.slice(0, 4));
+  const ridgelineYear =
+    Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 9999
+      ? parsedYear
+      : Number(today.slice(0, 4));
+  const yearStart = `${ridgelineYear}-01-01`;
+  const yearEnd = `${ridgelineYear}-12-31`;
   const ridgelineWeeks: RidgelineWeekRow[] = [];
   const yearHourlyRaw = Array.from({ length: 24 }, () => 0);
   let ridgelineActiveWeeks = 0;
   let ridgelineYearTotalMinutes = 0;
   for (let w = 0; w < 52; w += 1) {
-    const wStart = addDays(weekStart, (w - 51) * 7);
-    const wEnd = addDays(wStart, 6);
+    const wStart = addDays(yearStart, w * 7);
+    const wEnd = w === 51 ? yearEnd : addDays(wStart, 6);
     const wHourlyRaw = Array.from({ length: 24 }, () => 0);
-    for (let dOffset = 0; dOffset < 7; dOffset += 1) {
-      const dStr = addDays(wStart, dOffset);
+    for (let dStr = wStart; dStr <= wEnd; dStr = addDays(dStr, 1)) {
+      if (dStr > today) continue;
       const merged = mergedByDay.get(dStr);
       if (!merged) continue;
       for (const seg of merged) {

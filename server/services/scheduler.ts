@@ -37,6 +37,7 @@ import {
   allocateUniqueBlockId,
   assignedKeysForDay,
   blockIdentityKey,
+  cleanupRemovedSubjectRefs,
   deduplicatePlanBlockIds,
   deferBlockToDate,
   type ManualBlockInput,
@@ -48,6 +49,7 @@ import {
 export {
   addManualBlockToDate,
   clampPaceFactor,
+  cleanupRemovedSubjectRefs,
   computeBlockEffectiveAdjustedMinutes,
   computeCountdown,
   computeEwma,

@@ -97,6 +97,14 @@ export function sanitizeHttpUrl(rawUrl: string): string | null {
   }
 }
 
+/**
+ * Normalizes a GO-PDFs release tag to its edition-independent family key
+ * (e.g. `gatecse-2027` -> `gatecse`, `gate-2027-common` -> `gate-common`).
+ */
+export function getReleaseFamilyKey(tag: string): string {
+  return tag.toLowerCase().replace(/[-_]?\d{4}(?=[-_]|$)/g, '');
+}
+
 export function seededShuffle<T>(arr: T[], seed: string): T[] {
   const out = [...arr];
   let state = 0;

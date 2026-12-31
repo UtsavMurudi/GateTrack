@@ -26,6 +26,15 @@ curriculumDppsPyqsRouter.post('/subjects/:subjectId/dpps', (req, res) => {
     res.status(400).json({ error: 'DPP numeric fields must be valid finite numbers.' });
     return;
   }
+  if (
+    plannedDate !== undefined &&
+    plannedDate !== null &&
+    plannedDate !== '' &&
+    !isValidIsoDate(plannedDate)
+  ) {
+    res.status(400).json({ error: 'plannedDate must be a valid YYYY-MM-DD date.' });
+    return;
+  }
   const dpp = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
     if (!subj) return null;
@@ -40,7 +49,7 @@ curriculumDppsPyqsRouter.post('/subjects/:subjectId/dpps', (req, res) => {
       completed: false,
       notes,
       source: 'manual',
-      plannedDate: isValidIsoDate(plannedDate) ? plannedDate : undefined,
+      plannedDate: plannedDate ? plannedDate : undefined,
       syllabus: cleanTrimmedString(syllabus),
     };
     subj.dpps.push(item);
@@ -52,6 +61,7 @@ curriculumDppsPyqsRouter.post('/subjects/:subjectId/dpps', (req, res) => {
     res.status(404).json({ error: 'Subject not found.' });
     return;
   }
+  scheduleTickTickTaskSync('curriculum_dpp_create');
   res.status(201).json({ dpp });
 });
 

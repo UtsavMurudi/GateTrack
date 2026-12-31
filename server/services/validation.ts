@@ -57,3 +57,26 @@ export function cleanTrimmedString(value: unknown): string | undefined {
   const trimmed = value.trim();
   return trimmed || undefined;
 }
+
+export const SETTINGS_INT_BOUNDS = [
+  ['weekdayCapacityMinutes', 60, 720],
+  ['weekendCapacityMinutes', 60, 840],
+  ['dppDefaultMinutes', 15, 180],
+  ['pyqBlockMinutes', 20, 180],
+  ['revisionBlockMinutes', 15, 120],
+  ['dailyEffortTargetMinutes', 30, 720],
+  ['weeklyEffortTargetMinutes', 60, 5040],
+] as const;
+
+export function dedupeValidChapterIds(raw: unknown, validIds: Set<string>): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const chapterId of raw) {
+    if (typeof chapterId === 'string' && validIds.has(chapterId) && !seen.has(chapterId)) {
+      seen.add(chapterId);
+      result.push(chapterId);
+    }
+  }
+  return result;
+}

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
@@ -9,7 +10,7 @@ import type {
 } from '../types.js';
 import { renameFileDurable, writeFileDurable } from './fsUtils.js';
 import { getActiveDataDir } from './pyqPaths.js';
-import { detectBranchesFromText } from './pyqShared.js';
+import { detectBranchesFromText, getReleaseFamilyKey } from './pyqShared.js';
 import { readEnvValue } from './ticktick.js';
 
 export const GO_PDFS_RELEASES_API =
@@ -147,7 +148,7 @@ export function selectBranchReleases(
     if (pdfAssets.length === 0) continue;
 
     // Deduplicate older editions of the same release family (e.g. gatecse-2027 beats gatecse-2026, gate-2027-common beats gate-2026-common)
-    const familyKey = tag.toLowerCase().replace(/[-_]?\d{4}(?=[-_]|$)/g, '');
+    const familyKey = getReleaseFamilyKey(tag);
     if (seenPrimaryKey.has(familyKey)) continue;
     seenPrimaryKey.add(familyKey);
 
@@ -361,6 +362,7 @@ export async function stageGoPdfDownloads(
   const totalBytes = assets.reduce((sum, a) => sum + (a.sizeBytes || 0), 0);
   let bytesDone = 0;
   const staged: StagedPdfDownload[] = [];
+  let activeTmpPath: string | null = null;
 
   setProgress({
     state: 'downloading',
@@ -383,6 +385,7 @@ export async function stageGoPdfDownloads(
       const finalName = `${safeTag}__${safeName}`;
       const finalPath = path.join(pdfsDir, finalName);
       const tmpPath = path.join(pdfsDir, `.tmp-${Date.now()}-${finalName}`);
+      activeTmpPath = tmpPath;
 
       setProgress({
         state: 'downloading',
@@ -408,13 +411,22 @@ export async function stageGoPdfDownloads(
       }
 
       const out = fs.createWriteStream(tmpPath);
+      let streamError: Error | null = null;
+      const onStreamError = (err: Error) => {
+        streamError = err;
+      };
+      out.on('error', onStreamError);
       const reader = res.body.getReader();
       try {
         while (true) {
+          if (streamError) throw streamError;
           const { done, value } = await reader.read();
           if (done) break;
           if (value && value.byteLength > 0) {
-            out.write(Buffer.from(value));
+            if (!out.write(Buffer.from(value))) {
+              await once(out, 'drain');
+            }
+            if (streamError) throw streamError;
             bytesDone += value.byteLength;
             setProgress({
               bytesDone,
@@ -424,8 +436,14 @@ export async function stageGoPdfDownloads(
         }
       } finally {
         await new Promise<void>((resolve, reject) => {
+          out.off('error', onStreamError);
+          if (streamError) {
+            out.destroy();
+            reject(streamError);
+            return;
+          }
+          out.once('error', reject);
           out.end(() => resolve());
-          out.on('error', reject);
         });
       }
 
@@ -437,6 +455,7 @@ export async function stageGoPdfDownloads(
 
       if (!verifyPdfMagicBytes(tmpPath)) {
         fs.unlinkSync(tmpPath);
+        activeTmpPath = null;
         throw new Error(`${safeName} failed PDF magic-byte verification (%PDF- missing).`);
       }
 
@@ -445,6 +464,7 @@ export async function stageGoPdfDownloads(
         const expected = asset.digest.slice('sha256:'.length).trim().toLowerCase();
         if (/^[a-f0-9]{64}$/.test(expected) && sha256.toLowerCase() !== expected) {
           fs.unlinkSync(tmpPath);
+          activeTmpPath = null;
           throw new Error(`${safeName} SHA-256 mismatch (expected ${expected.slice(0, 12)}…, got ${sha256.slice(0, 12)}…).`);
         }
       }
@@ -458,10 +478,18 @@ export async function stageGoPdfDownloads(
         sizeBytes,
         sha256,
       });
+      activeTmpPath = null;
     }
 
     return staged;
   } catch (err) {
+    if (activeTmpPath) {
+      try {
+        if (fs.existsSync(activeTmpPath)) fs.unlinkSync(activeTmpPath);
+      } catch {
+        // ignore cleanup errors
+      }
+    }
     // Clean up any partial staged files on failure
     for (const s of staged) {
       try {
@@ -508,7 +536,7 @@ export function commitStagedPdfDownloads(staged: StagedPdfDownload[]): string[] 
   const pdfsDir = getPyqPdfsDir();
   fs.mkdirSync(pdfsDir, { recursive: true });
   const newNames = new Set(staged.map((s) => s.filename));
-  const newFamilies = new Set(staged.map((s) => s.releaseTag.toLowerCase().replace(/-\d{4}$/, '')));
+  const newFamilies = new Set(staged.map((s) => getReleaseFamilyKey(s.releaseTag)));
 
   for (const s of staged) {
     renameFileDurable(s.tmpPath, s.finalPath);
@@ -519,7 +547,7 @@ export function commitStagedPdfDownloads(staged: StagedPdfDownload[]): string[] 
     if (file.startsWith('.tmp-') || !file.toLowerCase().endsWith('.pdf')) continue;
     if (newNames.has(file)) continue;
     const tagPart = file.includes('__') ? file.split('__')[0] : '';
-    const family = tagPart.toLowerCase().replace(/-\d{4}$/, '');
+    const family = tagPart ? getReleaseFamilyKey(tagPart) : '';
     if (family && newFamilies.has(family)) {
       try {
         fs.unlinkSync(path.join(pdfsDir, file));

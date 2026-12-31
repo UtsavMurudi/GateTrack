@@ -143,6 +143,8 @@ curriculumPlannedTestsRouter.delete('/subjects/:subjectId/planned-tests/:testId'
     if (idx === -1) return false;
     subj.plannedTests.splice(idx, 1);
     pruneBlocksFromUnclosedPlans(db, (b) => b.testId === req.params.testId);
+    const today = getTodayLocal(db.settings.timezoneOffset);
+    recalculateFutureOnly(db, today, 13);
     return true;
   });
   if (!deleted) {

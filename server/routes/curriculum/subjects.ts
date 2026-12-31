@@ -9,26 +9,19 @@ import {
   rebalanceSubjectDurations,
 } from '../../services/plannerImport.js';
 import {
-  pruneBlocksFromUnclosedPlans,
+  cleanupRemovedSubjectRefs,
   recalculateFutureOnly,
   syncBlocksForEntity,
 } from '../../services/scheduler.js';
 import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
-import { cleanTrimmedString, parseFiniteFloat, parseFiniteInt } from '../../services/validation.js';
-import { ACCENTS, SOURCE_KINDS, SWITCH_MODES, id, validateHttpUrl } from './shared.js';
-
-function dedupeValidChapterIds(raw: unknown, validIds: Set<string>): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const chapterId of raw) {
-    if (typeof chapterId === 'string' && validIds.has(chapterId) && !seen.has(chapterId)) {
-      seen.add(chapterId);
-      result.push(chapterId);
-    }
-  }
-  return result;
-}
+import { sanitizeHttpUrl } from '../../services/pyqShared.js';
+import {
+  cleanTrimmedString,
+  dedupeValidChapterIds,
+  parseFiniteFloat,
+  parseFiniteInt,
+} from '../../services/validation.js';
+import { ACCENTS, SOURCE_KINDS, SWITCH_MODES, id } from './shared.js';
 
 export const curriculumSubjectsRouter = Router();
 
@@ -144,12 +137,15 @@ curriculumSubjectsRouter.patch('/subjects/:subjectId/source', (req, res) => {
   }
   let validatedSourceUrl: string | undefined;
   if (body.sourceUrl !== undefined) {
-    const urlCheck = validateHttpUrl(body.sourceUrl);
-    if (!urlCheck.ok) {
-      res.status(400).json({ error: 'sourceUrl must be a valid http:// or https:// URL.' });
-      return;
+    const cleaned = cleanTrimmedString(body.sourceUrl);
+    if (cleaned) {
+      const safe = sanitizeHttpUrl(cleaned);
+      if (!safe) {
+        res.status(400).json({ error: 'sourceUrl must be a valid http:// or https:// URL.' });
+        return;
+      }
+      validatedSourceUrl = safe;
     }
-    validatedSourceUrl = urlCheck.url;
   }
   const updated = mutateDatabase((db) => {
     const subj = db.subjects.find((s) => s.id === req.params.subjectId);
@@ -307,30 +303,7 @@ curriculumSubjectsRouter.delete('/subjects/:subjectId', (req, res) => {
     const idx = db.subjects.findIndex((s) => s.id === req.params.subjectId);
     if (idx === -1) return false;
     db.subjects.splice(idx, 1);
-    const removedId = req.params.subjectId;
-    db.revisions = db.revisions.filter((r) => r.subjectId !== removedId);
-    for (const sess of db.ticktickCache.sessions) {
-      if (sess.subjectId === removedId) {
-        sess.subjectId = undefined;
-        sess.manualAssignment = false;
-        sess.autoMatchedBy = undefined;
-      }
-    }
-    for (const sess of db.studySessions ?? []) {
-      if (sess.subjectId === removedId) {
-        sess.subjectId = undefined;
-        sess.subjectCode = undefined;
-      }
-    }
-    if (Array.isArray(db.settings.activeSubjectIds)) {
-      db.settings.activeSubjectIds = db.settings.activeSubjectIds.filter(
-        (id) => id !== removedId,
-      );
-    }
-    if (db.settings.subjectTargetDates && removedId in db.settings.subjectTargetDates) {
-      delete db.settings.subjectTargetDates[removedId];
-    }
-    pruneBlocksFromUnclosedPlans(db, (b) => b.subjectId === removedId);
+    cleanupRemovedSubjectRefs(db, [req.params.subjectId]);
     const today = getTodayLocal(db.settings.timezoneOffset);
     recalculateFutureOnly(db, today, 13);
     return true;

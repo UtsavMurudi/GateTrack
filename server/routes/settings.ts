@@ -22,7 +22,12 @@ import {
   readEffectiveUpdateJobStatus,
   triggerSelfUpdate,
 } from '../services/updateCheck.js';
-import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from '../services/validation.js';
+import {
+  SETTINGS_INT_BOUNDS,
+  isValidIsoDate,
+  parseFiniteFloat,
+  parseFiniteInt,
+} from '../services/validation.js';
 
 export const settingsRouter = Router();
 
@@ -39,16 +44,7 @@ settingsRouter.get('/', (_req, res) => {
 settingsRouter.patch('/', (req, res) => {
   const body = req.body as Partial<AppSettings>;
   const numericPatch: Partial<AppSettings> = {};
-  const intFields: Array<[keyof AppSettings, number, number]> = [
-    ['weekdayCapacityMinutes', 60, 720],
-    ['weekendCapacityMinutes', 60, 840],
-    ['dppDefaultMinutes', 15, 180],
-    ['pyqBlockMinutes', 20, 180],
-    ['revisionBlockMinutes', 15, 120],
-    ['dailyEffortTargetMinutes', 30, 720],
-    ['weeklyEffortTargetMinutes', 60, 5040],
-  ];
-  for (const [key, min, max] of intFields) {
+  for (const [key, min, max] of SETTINGS_INT_BOUNDS) {
     if (body[key] !== undefined) {
       const parsed = parseFiniteInt(body[key], min, max, false);
       if (parsed === null) {

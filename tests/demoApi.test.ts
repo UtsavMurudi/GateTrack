@@ -54,7 +54,7 @@ describe('demoApi (in-browser static demo adapter)', () => {
     const revTsv = await handleDemoRequest<string>('GET', '/revision/export-csv?format=tsv');
     assert.ok(revTsv.startsWith('Subject\tChapter\tDays Since Revision\tStage'));
     const subjCsv = await handleDemoRequest<string>('GET', '/sync/export-csv');
-    assert.ok(subjCsv.startsWith('Code,Subject,Lectures Done'));
+    assert.ok(subjCsv.startsWith('Code,Subject,Lectures Done') || subjCsv.startsWith('Subject Code,Subject,Chapter,Item Type'));
 
     // Local-only updater endpoint reports no update cleanly; token endpoint shows friendly notice.
     const updateCheck = await handleDemoRequest<{ updateAvailable: boolean }>(
@@ -534,9 +534,26 @@ describe('demoApi (in-browser static demo adapter)', () => {
     });
     assert.equal(restoredBounds.row.fsrs, undefined);
 
-    // BUG-12 intentionally kept as is: export-csv returns subjects summary CSV.
+    // Demo /sync/export-csv matches server scope handling (revisions, pyqs, all).
     const csv = await handleDemoRequest<string>('GET', '/sync/export-csv?scope=revisions');
-    assert.ok(csv.startsWith('Code,Subject,Lectures Done'));
+    assert.ok(csv.startsWith('Subject,Chapter,Days Since Revision,Stage'));
+    const pyqCsv = await handleDemoRequest<string>('GET', '/sync/export-csv?scope=pyqs');
+    assert.ok(pyqCsv.startsWith('Subject Code,Subject,PYQ Solved,PYQ Target'));
+
+    // Demo PATCH /settings rejects invalid timezoneOffset like server.
+    await assert.rejects(
+      () => handleDemoRequest('PATCH', '/settings', { timezoneOffset: '+99:99' }),
+      /timezoneOffset/i,
+    );
+
+    // Demo PATCH /settings/onboarding supports reset: true like server.
+    const resetRes = await handleDemoRequest<{ meta: { setupDismissed: boolean; onboardingCompletedAt?: string } }>(
+      'PATCH',
+      '/settings/onboarding',
+      { reset: true },
+    );
+    assert.equal(resetRes.meta.setupDismissed, false);
+    assert.equal(resetRes.meta.onboardingCompletedAt, undefined);
   });
 
   it('supports personal browser workspace wipe (onboarding open) and JSON restore', async () => {

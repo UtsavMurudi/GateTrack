@@ -560,3 +560,101 @@ export function buildRevisionCsv(
   ];
   return lines.join('\n');
 }
+
+export function buildExportCsv(
+  db: AppDatabase,
+  scope: string,
+  today: string,
+): { filename: string; content: string; contentType: string } {
+  if (scope === 'revisions') {
+    return {
+      filename: `gcc-revisions-${today}.csv`,
+      content: buildRevisionCsv(db.revisions, today, db.settings.srDesiredRetention),
+      contentType: 'text/csv; charset=utf-8',
+    };
+  }
+
+  if (scope === 'pyqs') {
+    const lines = [
+      ['Subject Code', 'Subject', 'PYQ Solved', 'PYQ Target', 'Mocks Completed', 'Mocks Total']
+        .map(csvCell)
+        .join(','),
+      ...db.subjects.map((s) =>
+        [
+          s.code,
+          s.name,
+          s.pyqSolved,
+          s.pyqTarget,
+          s.mockStats?.completed ?? 0,
+          s.mockStats?.total ?? 0,
+        ]
+          .map(csvCell)
+          .join(','),
+      ),
+    ];
+    return {
+      filename: `gcc-pyqs-${today}.csv`,
+      content: lines.join('\n'),
+      contentType: 'text/csv; charset=utf-8',
+    };
+  }
+
+  const lines = [
+    [
+      'Subject Code',
+      'Subject',
+      'Chapter',
+      'Item Type',
+      'Title',
+      'Planned Min',
+      'Actual Min',
+      'Completed',
+      'Notes',
+    ]
+      .map(csvCell)
+      .join(','),
+  ];
+  for (const s of db.subjects) {
+    for (const ch of s.chapters) {
+      for (const l of ch.lectures) {
+        lines.push(
+          [
+            s.code,
+            s.name,
+            ch.title,
+            'lecture',
+            l.title,
+            l.durationMinutes,
+            l.actualMinutes ?? '',
+            l.completed ? 'yes' : 'no',
+            l.notes ?? '',
+          ]
+            .map(csvCell)
+            .join(','),
+        );
+      }
+    }
+    for (const d of s.dpps) {
+      lines.push(
+        [
+          s.code,
+          s.name,
+          d.chapterTag ?? '',
+          'dpp',
+          d.title,
+          d.estimatedMinutes,
+          d.actualMinutes ?? '',
+          d.completed ? 'yes' : 'no',
+          d.notes ?? '',
+        ]
+          .map(csvCell)
+          .join(','),
+      );
+    }
+  }
+  return {
+    filename: `gcc-curriculum-${today}.csv`,
+    content: lines.join('\n'),
+    contentType: 'text/csv; charset=utf-8',
+  };
+}

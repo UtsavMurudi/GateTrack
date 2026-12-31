@@ -135,14 +135,7 @@ export function buildStatsPoster(
     }
   }
 
-  const scopedCompletedMocks: Array<{
-    title: string;
-    score?: number;
-    maxScore?: number;
-    accuracyPercent?: number;
-    dateHint?: string;
-  }> = [];
-  const mocksCompleted = scopedCompletedMocks.length;
+  const mocksCompleted = 0;
 
   const heatmap = buildActivityHeatmap(db, today, 365, tzOffset);
   let longestStreak = 0;
@@ -182,18 +175,6 @@ export function buildStatsPoster(
     .sort((a, b) => b.masteryPct - a.masteryPct || b.hours - a.hours);
 
   const topSubj = bySubject[0];
-  const completedWithScore = scopedCompletedMocks.filter(
-    (t) => typeof t.score === 'number',
-  );
-  const withMaxScore = completedWithScore.filter((t) => typeof t.maxScore === 'number' && t.maxScore > 0);
-  const bestMockPool = withMaxScore.length > 0 ? withMaxScore : completedWithScore;
-  const bestMock = bestMockPool.sort((a, b) => {
-    if (withMaxScore.length > 0) {
-      const pctDiff = (b.score ?? 0) / (b.maxScore ?? 1) - (a.score ?? 0) / (a.maxScore ?? 1);
-      if (pctDiff !== 0) return pctDiff;
-    }
-    return (b.score ?? 0) - (a.score ?? 0);
-  })[0];
 
   const favorites: StatsPosterResponse['favorites'] = [
     {
@@ -205,16 +186,13 @@ export function buildStatsPoster(
     {
       slot: 'Biggest Win',
       title: pyqs > 0 ? `${pyqs} PYQs Solved` : lectures > 0 ? `${lectures} Lectures Done` : 'Ready to Begin',
-      meta: mocksCompleted > 0 ? `${lectures} lectures · ${mocksCompleted} mocks` : `${lectures} lectures completed`,
+      meta: `${lectures} lectures completed`,
       accent: 'sky',
     },
     {
       slot: 'Best Mock',
-      title: bestMock ? bestMock.title : mocksCompleted > 0 ? `${mocksCompleted} Mocks Logged` : 'No mock yet',
-      meta:
-        bestMock && typeof bestMock.score === 'number'
-          ? `${bestMock.score}${bestMock.maxScore ? ` / ${bestMock.maxScore}` : ' pts'}`
-          : 'Log a test attempt to pin',
+      title: 'No mock yet',
+      meta: 'Log a test attempt to pin',
       accent: 'crimson',
     },
     {

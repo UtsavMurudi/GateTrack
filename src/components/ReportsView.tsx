@@ -98,6 +98,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [compMode, setCompMode] = useState<ComparisonMode>('week');
   const [report, setReport] = useState<StudyClockResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [clockRangeLoading, setClockRangeLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
@@ -140,16 +141,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const activeDateRef = useRef(date);
   const activeRangeRef = useRef(clockRange);
+  const reportRef = useRef(report);
   activeDateRef.current = date;
   activeRangeRef.current = clockRange;
+  reportRef.current = report;
 
   const loadReport = useCallback(async (targetDate: string, targetRange: StudyClockRange): Promise<boolean> => {
     const seq = ++loadSeqRef.current;
-    setLoading(true);
+    const prev = reportRef.current;
+    const isRangeOnlySwitch = Boolean(prev && prev.date === targetDate && prev.clockRange !== targetRange);
     setError(null);
-    setReport((prev) =>
-      prev && prev.date === targetDate && prev.clockRange === targetRange ? prev : null,
-    );
+    if (isRangeOnlySwitch) {
+      setClockRangeLoading(true);
+    } else {
+      setLoading(true);
+      if (!prev || prev.date !== targetDate) {
+        setReport(null);
+      }
+    }
     try {
       const res = await api.get<StudyClockResponse>(
         `/study/clock?date=${encodeURIComponent(targetDate)}&clockRange=${encodeURIComponent(targetRange)}`,
@@ -166,6 +175,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
+        setClockRangeLoading(false);
       }
     }
   }, []);
@@ -561,7 +571,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <PeriodComparisonCard
           compMode={compMode}
           activeComparison={activeComparison}
-          loading={loading}
+          loading={loading && !report}
           date={date}
           hoveredBucket={hoveredBucket}
           onCompModeChange={setCompMode}
@@ -570,7 +580,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         />
 
         {/* Right: 24-slice Study Clock */}
-        <section className="rpt-chart-section" aria-label="Study clock">
+        <section className="rpt-chart-section" aria-label="Study clock" aria-busy={clockRangeLoading}>
           <div className="rpt-section-head">
             <h3 className="rpt-section-title">Study Clock</h3>
             <div className="flex-row gap-2" style={{ alignItems: 'center', flexShrink: 0 }}>
@@ -625,7 +635,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="rpt-skel" style={{ height: '240px' }} />
           ) : (
             <>
-              <div className="rpt-clock-body">
+              <div
+                className="rpt-clock-body"
+                style={{ opacity: clockRangeLoading ? 0.65 : 1, transition: 'opacity 140ms ease' }}
+              >
                 <div className="rpt-clock-wrap">
                   <StudyClockWheel
                     hourlyMinutes={report?.hourlyMinutes ?? Array.from({ length: 24 }, () => 0)}
@@ -757,10 +770,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </section>
 
       {/* Full 12:00 AM -> 12:00 AM Timing Tape */}
-      <FullDayTimeline date={date} report={report} loading={loading} />
+      <FullDayTimeline date={date} report={report} loading={loading && !report} />
 
       {/* Stats Poster */}
-      <StatsPosterCard refreshStamp={`${date}:${report?.clockTotalMinutes ?? 0}`} />
+      <StatsPosterCard refreshStamp={`${date}:${report?.dayStudiedMinutes ?? 0}:${report?.ridgelineYearTotalMinutes ?? 0}`} />
 
       {/* Streamlined Unified Day Session Log with Manual Add, Reassign & Edit */}
       <section className="rpt-divider-section" aria-label="Day session log">

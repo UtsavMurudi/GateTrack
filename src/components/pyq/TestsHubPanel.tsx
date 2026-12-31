@@ -307,6 +307,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               <button
                 type="button"
                 className="declutter-chip"
+                title="Include older or incomplete papers with fewer than 50 indexed questions"
                 aria-pressed={includePartial}
                 onClick={() => setIncludePartial((v) => !v)}
               >
@@ -315,6 +316,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               <button
                 type="button"
                 className="declutter-chip"
+                title="Disables pausing and stops auto-pause when switching tabs"
                 aria-pressed={strictMode}
                 onClick={() => setStrictMode((v) => !v)}
               >
@@ -451,6 +453,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
             <button
               type="button"
               className="declutter-chip"
+              title="Counts elapsed time upward with no countdown limit"
               aria-pressed={customUntimed}
               onClick={() => setCustomUntimed((v) => !v)}
             >
@@ -473,6 +476,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
             <button
               type="button"
               className="declutter-chip"
+              title="Only pull questions that have an extracted or verified answer key"
               aria-pressed={customOnlyKeyed}
               onClick={() => setCustomOnlyKeyed((v) => !v)}
             >
@@ -497,6 +501,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
             <button
               type="button"
               className="declutter-chip"
+              title="Also include older subjective/essay questions (1987–2002)"
               aria-pressed={customIncludeDescriptive}
               onClick={() => setCustomIncludeDescriptive((v) => !v)}
             >
@@ -523,6 +528,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               <button
                 type="button"
                 className="declutter-chip"
+                title="If too few questions match the chosen difficulty, top up with untagged questions"
                 aria-pressed={customFillUntagged}
                 onClick={() => setCustomFillUntagged((v) => !v)}
               >
@@ -667,6 +673,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               <button
                 type="button"
                 className="declutter-chip"
+                title="Only pull questions that have an extracted or verified answer key"
                 aria-pressed={seriesOnlyKeyed}
                 onClick={() => setSeriesOnlyKeyed((v) => !v)}
               >
@@ -691,7 +698,13 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                     </div>
                   </div>
                   <div className="flex-row gap-2">
-                    <ActionButton size="sm" variant="ghost" disabled={busy === `regen:${s.id}`} onClick={() => void handleRegenSeries(s.id)}>
+                    <ActionButton
+                      size="sm"
+                      variant="ghost"
+                      title="Build fresh non-overlapping papers while keeping completed attempts in History"
+                      disabled={busy === `regen:${s.id}`}
+                      onClick={() => void handleRegenSeries(s.id)}
+                    >
                       <RefreshCw size={11} /> Regenerate
                     </ActionButton>
                     <ActionButton size="sm" variant="ghost" aria-label={`Delete series ${s.name}`} onClick={() => void handleDeleteSeries(s.id)}>

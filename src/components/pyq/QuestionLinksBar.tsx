@@ -18,6 +18,13 @@ export const QuestionLinksBar: React.FC<{ links?: PyqQuestionLink[] }> = ({ link
           href={link.safeUrl}
           target="_blank"
           rel="noopener noreferrer"
+          title={
+            link.kind === 'answer'
+              ? 'Jump directly to the answer on gateoverflow.in'
+              : link.kind === 'gateoverflow'
+                ? "Open this question's discussion thread on gateoverflow.in"
+                : 'External link embedded in the original PDF (often a topic page)'
+          }
           className={`badge ${
             link.kind === 'answer'
               ? 'badge-olive'

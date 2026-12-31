@@ -395,6 +395,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                   <ActionButton
                     size="sm"
                     variant="ghost"
+                    title="Flag this question to revisit before submitting"
                     aria-pressed={Boolean(current.markedForReview)}
                     onClick={() => updateCurrent({ markedForReview: !current.markedForReview })}
                   >
@@ -490,6 +491,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                       <ActionButton
                         size="sm"
                         variant="ghost"
+                        title="Override the extracted answer key, question type, or marks"
                         onClick={() => {
                           setKeyDrafts((prev) => ({ ...prev, [current.questionId]: current.answerKey ?? '' }));
                           setKeyTypes((prev) => ({

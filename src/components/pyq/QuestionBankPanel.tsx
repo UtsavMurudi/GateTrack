@@ -220,7 +220,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         title={`Browse PYQs (${total})`}
         status="cobalt"
         headerRight={
-          <ActionButton size="sm" variant="ghost" onClick={() => setMappingOpen(true)}>
+          <ActionButton
+            size="sm"
+            variant="ghost"
+            title="Map PDF outline topics to your curriculum subjects and chapters"
+            onClick={() => setMappingOpen(true)}
+          >
             <Layers size={12} /> Topic Mapping
           </ActionButton>
         }
@@ -335,6 +340,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           <button
             type="button"
             className="declutter-chip"
+            title="Hide unkeyed questions that lack an extracted or verified answer key"
             aria-pressed={onlyKeyed}
             onClick={() => {
               setOnlyKeyed((v) => !v);
@@ -357,6 +363,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           <button
             type="button"
             className="declutter-chip"
+            title="Include older subjective/essay GATE questions (1987–2002) alongside objective PYQs"
             aria-pressed={includeDescriptive}
             onClick={() => {
               setIncludeDescriptive((v) => !v);
@@ -380,6 +387,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 key={lvl || 'all'}
                 type="button"
                 className="declutter-chip tabular-nums"
+                title={lvl === 'untagged' ? 'Questions with no difficulty tag in the PDF' : undefined}
                 aria-pressed={difficultyFilter === lvl}
                 onClick={() => {
                   setDifficultyFilter(lvl);
@@ -442,7 +450,14 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 }
                 headerRight={
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                    {item.isDescriptive && <span className="badge badge-amber">DESCRIPTIVE</span>}
+                    {item.isDescriptive && (
+                      <span
+                        className="badge badge-amber"
+                        title="Subjective/essay question from an older GATE paper (no MCQ/MSQ/NAT key)"
+                      >
+                        DESCRIPTIVE
+                      </span>
+                    )}
                     {item.difficulty && item.difficulty !== 'untagged' && (
                       <span
                         className={`badge ${
@@ -456,7 +471,16 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                         {item.difficulty.toUpperCase()}
                       </span>
                     )}
-                    <span className="badge badge-neutral">{item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}</span>
+                    <span
+                      className="badge badge-neutral"
+                      title={
+                        item.questionType === 'UNKNOWN'
+                          ? 'No answer key in PDF — grade yourself or add a verified key'
+                          : undefined
+                      }
+                    >
+                      {item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}
+                    </span>
                     <span className="badge badge-cobalt tabular-nums">{item.marks}M</span>
                     <ActionButton
                       size="sm"
@@ -524,7 +548,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                         </button>
                       ))
                     )}
-                    <ActionButton size="sm" variant="primary" onClick={() => void checkAnswer(item)}>
+                    <ActionButton
+                      size="sm"
+                      variant="primary"
+                      title="Grade your selection (clears afterward so revisits stay spoiler-free)"
+                      onClick={() => void checkAnswer(item)}
+                    >
                       Check
                     </ActionButton>
                     {solved && revealed ? (
@@ -540,7 +569,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                             : 'Self-Check saved'}
                       </span>
                     ) : solved ? (
-                      <span className="badge badge-neutral">Attempted</span>
+                      <span
+                        className="badge badge-neutral"
+                        title="Attempted previously — answer key stays hidden until you check again"
+                      >
+                        Attempted
+                      </span>
                     ) : null}
                   </div>
                   <QuestionLinksBar links={revealed ? item.links : item.links.filter((l) => l.kind !== 'answer')} />
@@ -643,6 +677,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     <ActionButton
                       size="sm"
                       variant="ghost"
+                      title="Override the extracted answer key, question type, or marks (regrades history)"
                       onClick={() => {
                         setOverrideDrafts((prev) => ({ ...prev, [item.id]: item.answerKey ?? '' }));
                         setOverrideTypes((prev) => ({

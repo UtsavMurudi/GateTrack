@@ -387,7 +387,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               2. Official GATE Overflow Releases (GATEOverflow/GO-PDFs)
             </strong>
             <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-              <label className="font-mono-tech text-dim flex-row gap-1" style={{ fontSize: '11px', alignItems: 'center' }}>
+              <label
+                className="font-mono-tech text-dim flex-row gap-1"
+                style={{ fontSize: '11px', alignItems: 'center' }}
+                title="Also preselect companion solutions PDFs when available for your branch"
+              >
                 <input
                   type="checkbox"
                   checked={pyqSettings.includeSolutionsPdfs}
@@ -395,10 +399,22 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 />
                 Include solutions PDFs
               </label>
-              <ActionButton size="sm" variant="primary" disabled={busy === 'releases'} onClick={() => void handleCheckReleases(false)}>
+              <ActionButton
+                size="sm"
+                variant="primary"
+                title="Load release list using the 6-hour metadata cache"
+                disabled={busy === 'releases'}
+                onClick={() => void handleCheckReleases(false)}
+              >
                 Check Releases
               </ActionButton>
-              <ActionButton size="sm" variant="ghost" disabled={busy === 'releases'} onClick={() => void handleCheckReleases(true)}>
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                title="Bypass the 6-hour cache and fetch fresh release metadata from GitHub"
+                disabled={busy === 'releases'}
+                onClick={() => void handleCheckReleases(true)}
+              >
                 <RefreshCw size={11} /> Refresh
               </ActionButton>
             </div>
@@ -503,10 +519,22 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               </span>
             </div>
             <div className="flex-row gap-2">
-              <ActionButton size="sm" variant="ghost" disabled={busy === 'index' || busy === 'fetch'} onClick={() => void handleReindex()}>
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                title="Scan downloaded PDFs (and optional local GATE_RESOURCES_DIR fallback) to rebuild the index"
+                disabled={busy === 'index' || busy === 'fetch'}
+                onClick={() => void handleReindex()}
+              >
                 <RefreshCw size={11} /> {busy === 'index' ? 'Indexing…' : 'Re-index PDFs'}
               </ActionButton>
-              <ActionButton size="sm" variant="danger" disabled={busy === 'clear' || (status?.overview.fetchedPdfCount ?? 0) === 0} onClick={() => void handleClearPdfs()}>
+              <ActionButton
+                size="sm"
+                variant="danger"
+                title="Delete downloaded PDFs to free disk space; keeps all progress, test history, and verified keys"
+                disabled={busy === 'clear' || (status?.overview.fetchedPdfCount ?? 0) === 0}
+                onClick={() => void handleClearPdfs()}
+              >
                 <Trash2 size={11} /> Clear Downloaded PDFs
               </ActionButton>
             </div>
@@ -550,7 +578,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 }
               />
             </label>
-            <label className="font-mono-tech flex-row gap-1" style={{ fontSize: '11px', alignItems: 'center' }}>
+            <label
+              className="font-mono-tech flex-row gap-1"
+              style={{ fontSize: '11px', alignItems: 'center' }}
+              title="Automatically add today's Daily 15 block to your Timetable"
+            >
               <input
                 type="checkbox"
                 checked={pyqSettings.dailyChallengeAutoPin}
@@ -574,7 +606,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               />
               Untimed Daily 15
             </label>
-            <label className="font-mono-tech flex-row gap-1" style={{ fontSize: '11px', alignItems: 'center' }}>
+            <label
+              className="font-mono-tech flex-row gap-1"
+              style={{ fontSize: '11px', alignItems: 'center' }}
+              title="Show out-of-syllabus General Aptitude topics that are hidden by default"
+            >
               <input
                 type="checkbox"
                 checked={pyqSettings.showQuarantinedGa}
@@ -587,12 +623,24 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               Show quarantined GA topics
             </label>
             {status?.dmSplitNeeded && (
-              <ActionButton size="sm" variant="primary" disabled={busy === 'dm'} onClick={() => void handleSplitDm()}>
+              <ActionButton
+                size="sm"
+                variant="primary"
+                title="Separate Discrete Mathematics chapters into their own inactive subject (creates a backup first)"
+                disabled={busy === 'dm'}
+                onClick={() => void handleSplitDm()}
+              >
                 Split DM from EM
               </ActionButton>
             )}
             {status?.legacyGateGrindDetected && (
-              <ActionButton size="sm" variant="ghost" disabled={busy === 'legacy'} onClick={() => void handleResetLegacy()}>
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                title="Remove legacy imported PYQ logs and sync targets while keeping manual logs (creates a backup first)"
+                disabled={busy === 'legacy'}
+                onClick={() => void handleResetLegacy()}
+              >
                 Reset Old Imported PYQ Counts
               </ActionButton>
             )}
@@ -604,6 +652,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
+            title="View or delete answer keys you manually saved or overrode"
             aria-expanded={showOverrides}
             onClick={() => setShowOverrides((v) => !v)}
           >
@@ -612,6 +661,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
+            title="View crop-clamp or parse warnings from the last indexing run"
             aria-expanded={showWarnings}
             onClick={() => setShowWarnings((v) => !v)}
           >

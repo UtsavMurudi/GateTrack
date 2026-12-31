@@ -137,7 +137,7 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                 <thead>
                   <tr>
                     <th>PDF Topic</th>
-                    <th>Qs</th>
+                    <th title="Number of indexed questions under this PDF topic">Qs</th>
                     <th>Subject</th>
                     <th>Chapter</th>
                   </tr>

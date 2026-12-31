@@ -840,15 +840,6 @@ export const App: React.FC = () => {
                 openWrappedSignal={openWrappedSignal}
                 onUpdateSettings={handleUpdateSettings}
                 onRefreshBootstrap={loadBootstrap}
-                onOpenStopwatch={(active) => {
-                  if (active && !active.isFreeform) {
-                    setFocusRequestBlockId(active.blockId);
-                    setActiveTab('timetable');
-                  } else {
-                    setQuickStopwatchId(active?.blockId ?? null);
-                    setQuickStopwatchOpen(true);
-                  }
-                }}
                 onNotify={notify}
               />
             )}

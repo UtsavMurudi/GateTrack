@@ -9,7 +9,12 @@ import type {
   Subject,
 } from '@shared/types';
 import { api } from '@/utils/api';
-import { STUDY_SESSION_EVENT } from '@/utils/stopwatch';
+import {
+  listActiveStopwatches,
+  STOPWATCH_EVENT,
+  STUDY_SESSION_EVENT,
+  type ActiveStopwatch,
+} from '@/utils/stopwatch';
 import { formatDateShort, formatMinutes, formatTimeInOffset } from '@/utils/format';
 import {
   ActionButton,
@@ -73,7 +78,7 @@ export interface ReportsViewProps {
   openWrappedSignal?: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<boolean | void>;
   onRefreshBootstrap: () => Promise<void>;
-  onOpenQuickStopwatch: () => void;
+  onOpenStopwatch: (active: ActiveStopwatch | null) => void;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
 
@@ -85,7 +90,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   openWrappedSignal = 0,
   onUpdateSettings,
   onRefreshBootstrap,
-  onOpenQuickStopwatch,
+  onOpenStopwatch,
   onNotify,
 }) => {
   const [date, setDate] = useState(today);
@@ -103,8 +108,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<DaySessionLogItem | null>(null);
   const [draftTargetMin, setDraftTargetMin] = useState(settings.dailyEffortTargetMinutes || 240);
+  const [activeTimer, setActiveTimer] = useState<ActiveStopwatch | null>(
+    () => listActiveStopwatches()[0] ?? null,
+  );
   const lastWrappedSignalRef = useRef(0);
   const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    const syncTimer = () => {
+      setActiveTimer(listActiveStopwatches()[0] ?? null);
+    };
+    syncTimer();
+    window.addEventListener(STOPWATCH_EVENT, syncTimer);
+    window.addEventListener('storage', syncTimer);
+    return () => {
+      window.removeEventListener(STOPWATCH_EVENT, syncTimer);
+      window.removeEventListener('storage', syncTimer);
+    };
+  }, []);
 
   useEffect(() => {
     setDraftTargetMin(settings.dailyEffortTargetMinutes || 240);
@@ -272,10 +293,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
             <ActionButton
               size="sm"
-              onClick={onOpenQuickStopwatch}
+              onClick={() => onOpenStopwatch(activeTimer)}
             >
-              <Timer size={12} aria-hidden="true" />
-              Start Stopwatch
+              {activeTimer ? (
+                <StatusDot
+                  color={activeTimer.running ? 'olive' : 'cobalt'}
+                  pulse={activeTimer.running}
+                />
+              ) : (
+                <Timer size={12} aria-hidden="true" />
+              )}
+              {activeTimer
+                ? activeTimer.running
+                  ? 'Open Stopwatch'
+                  : 'Resume Stopwatch'
+                : 'Start Stopwatch'}
             </ActionButton>
             <ActionButton
               size="sm"

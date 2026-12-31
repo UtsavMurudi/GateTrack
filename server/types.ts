@@ -659,7 +659,7 @@ export interface StudyClockResponse {
   gaps: StudyClockGap[];
   markers: StudyClockMarker[];
   dayLog: DaySessionLogItem[];
-  // Trailing 52-week Last.fm Playback ridgeline (Week 1 top -> Week 52 selected week bottom)
+  // Calendar-year study ridgeline starting Jan 1 of the selected year (Week 1 top -> Week 52 bottom)
   ridgelineWeeks: RidgelineWeekRow[];
   ridgelinePeakHour: number | null;
   ridgelineYearTotalMinutes: number;

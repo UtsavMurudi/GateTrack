@@ -15,7 +15,7 @@ export interface StudyRidgelineChartProps {
   onHoverRidge: (next: { week: RidgelineWeekRow; hour: number } | null) => void;
 }
 
-// Serene Last.fm Playback 52-week ridgeline SVG:
+// Serene calendar-year ridgeline SVG:
 // Whisper-thin muted resting strokes, calmer peaks (no wireframe pileup),
 // subtle visual smoothing (hover dot + readout stay 100% exact raw minutes).
 export const StudyRidgelineChart: React.FC<StudyRidgelineChartProps> = ({
@@ -130,7 +130,7 @@ export const StudyRidgelineChart: React.FC<StudyRidgelineChartProps> = ({
           width="100%"
           style={{ display: 'block', maxWidth: '460px', margin: '0 auto' }}
           role="img"
-          aria-label="52-week hourly study ridgeline chart"
+          aria-label="Yearly hourly study ridgeline chart"
           onMouseLeave={() => onHoverRidge(null)}
         >
           {/* Base 52 serene occluded ridgelines */}

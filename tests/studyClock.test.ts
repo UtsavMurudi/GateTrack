@@ -400,3 +400,56 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('ridgeline anchors Week 1 to Jan 1, isolates years, and excludes future days', async () => {
+  const { createEmptyDatabase } = await import('../server/store.js');
+  const db = createEmptyDatabase('+0530');
+  db.studySessions = [
+    {
+      id: 'y2026-end',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'Year-end 2026',
+      startTime: '2026-12-31T09:00:00+05:30',
+      endTime: '2026-12-31T10:00:00+05:30',
+      durationMinutes: 60,
+      date: '2026-12-31',
+    },
+    {
+      id: 'y2027-day1',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'First day 2027',
+      startTime: '2027-01-01T10:00:00+05:30',
+      endTime: '2027-01-01T11:30:00+05:30',
+      durationMinutes: 90,
+      date: '2027-01-01',
+    },
+    {
+      id: 'y2027-future',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'Future 2027',
+      startTime: '2027-01-10T10:00:00+05:30',
+      endTime: '2027-01-10T11:00:00+05:30',
+      durationMinutes: 60,
+      date: '2027-01-10',
+    },
+  ];
+
+  const r2027 = buildStudyClockResponse(db, '2027-01-03', 'week', '2027-01-03T12:00:00+05:30');
+  assert.equal(r2027.ridgelineWeeks.length, 52);
+  assert.equal(r2027.ridgelineWeeks[0].weekStart, '2027-01-01');
+  assert.equal(r2027.ridgelineWeeks[0].weekEnd, '2027-01-07');
+  assert.equal(r2027.ridgelineWeeks[0].totalMinutes, 90);
+  assert.equal(r2027.ridgelineWeeks[51].weekEnd, '2027-12-31');
+  assert.equal(r2027.ridgelineYearTotalMinutes, 90);
+  assert.equal(r2027.ridgelineActiveWeeks, 1);
+
+  const r2026 = buildStudyClockResponse(db, '2026-12-31', 'week', '2026-12-31T12:00:00+05:30');
+  assert.equal(r2026.ridgelineWeeks[0].weekStart, '2026-01-01');
+  assert.equal(r2026.ridgelineWeeks[51].weekStart, '2026-12-24');
+  assert.equal(r2026.ridgelineWeeks[51].weekEnd, '2026-12-31');
+  assert.equal(r2026.ridgelineWeeks[51].totalMinutes, 60);
+  assert.equal(r2026.ridgelineYearTotalMinutes, 60);
+});

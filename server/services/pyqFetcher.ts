@@ -119,15 +119,23 @@ export function selectBranchReleases(
 ): PyqReleaseInfo[] {
   const targetBranches = new Set<GateBranchCode>([primaryBranch]);
   if (secondaryBranch && secondaryBranch !== primaryBranch) targetBranches.add(secondaryBranch);
+  const showAllBranches = targetBranches.has('OTHER');
+
+  // Sort newest edition first so latest prerelease (e.g. gatecse-2027) beats older releases (gatecse-2026)
+  const orderedReleases = [...rawReleases].sort((a, b) =>
+    String(b?.published_at || '').localeCompare(String(a?.published_at || '')),
+  );
 
   const selected: PyqReleaseInfo[] = [];
   const seenPrimaryKey = new Set<string>();
   const nowIso = new Date().toISOString();
 
-  for (const rel of rawReleases) {
-    if (!rel || rel.draft || rel.prerelease || !rel.tag_name) continue;
+  for (const rel of orderedReleases) {
+    // Note: GATEOverflow/GO-PDFs marks active 2027 editions as prerelease=true, so only skip drafts
+    if (!rel || rel.draft || !rel.tag_name) continue;
     const tag = String(rel.tag_name);
     const relName = String(rel.name || tag);
+    const isGateRelease = /^gate/i.test(tag);
     const pdfAssets = (rel.assets ?? []).filter(
       (a) =>
         a &&
@@ -138,8 +146,8 @@ export function selectBranchReleases(
     );
     if (pdfAssets.length === 0) continue;
 
-    // Deduplicate older editions of the same release family (e.g. gatecse-2027 beats gatecse-2026)
-    const familyKey = tag.toLowerCase().replace(/-\d{4}$/, '');
+    // Deduplicate older editions of the same release family (e.g. gatecse-2027 beats gatecse-2026, gate-2027-common beats gate-2026-common)
+    const familyKey = tag.toLowerCase().replace(/[-_]?\d{4}(?=[-_]|$)/g, '');
     if (seenPrimaryKey.has(familyKey)) continue;
     seenPrimaryKey.add(familyKey);
 
@@ -150,6 +158,7 @@ export function selectBranchReleases(
       const isCommonEm = /gate-\d{4}-common|engineering\s+mathematics|\bem\.pdf$/i.test(
         `${tag} ${relName} ${assetName}`,
       );
+      const isGateGa = role === 'ga' && isGateRelease && !isCommonEm;
       const matchesTarget =
         branchTags.some((b) => targetBranches.has(b)) ||
         (isCommonEm && !targetBranches.has('CSE'));
@@ -162,9 +171,22 @@ export function selectBranchReleases(
         digest: typeof a.digest === 'string' ? a.digest : undefined,
         role,
         branchTags,
-        preselected: Boolean((matchesTarget || role === 'ga') && allowedBySolutions),
+        preselected: Boolean((matchesTarget || isGateGa) && allowedBySolutions),
       };
     });
+
+    // Only show releases matching the user's selected branch(es) (unless OTHER is selected)
+    const matchesAnyBranch = assets.some((a) => {
+      const isCommonEm = /gate-\d{4}-common|engineering\s+mathematics|\bem\.pdf$/i.test(
+        `${tag} ${relName} ${a.name}`,
+      );
+      return (
+        a.branchTags.some((b) => targetBranches.has(b)) ||
+        (a.role === 'ga' && isGateRelease && !isCommonEm) ||
+        (isCommonEm && !targetBranches.has('CSE'))
+      );
+    });
+    if (!showAllBranches && !matchesAnyBranch) continue;
 
     selected.push({
       tag,

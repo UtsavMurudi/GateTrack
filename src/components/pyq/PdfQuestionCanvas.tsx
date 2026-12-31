@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PyqCropSegment } from '@shared/types';
-import { ActionButton } from '../ui';
+import { ActionButton, InfoTip } from '../ui';
 import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 
 type PdfDocLike = {
@@ -227,20 +227,19 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
             {segments.length > 1 ? `–${segments[segments.length - 1].page}` : ''}
           </span>
           {croppedHeightWarning && (
-            <span
-              className="badge badge-amber"
-              style={{ fontSize: '11px' }}
-              title="Detected question height looked unusual, so the crop was safely clamped — open Full Page to verify"
-            >
+            <span className="badge badge-amber" style={{ fontSize: '11px' }}>
               Crop clamped — check Full Page
+              <InfoTip
+                label="About Crop clamped warning"
+                text="Detected question height looked unusual, so the crop was safely clamped — open Full Page to verify."
+              />
             </span>
           )}
         </div>
-        <div className="flex-row gap-1">
+        <div className="flex-row gap-1" style={{ alignItems: 'center' }}>
           <ActionButton
             size="sm"
             variant="ghost"
-            title="Open the previous PDF page in Full Page view"
             onClick={() => {
               setPageOffset(-1);
               setFullPageOpen(true);
@@ -251,7 +250,6 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
-            title="Open the next PDF page in Full Page view"
             onClick={() => {
               setPageOffset(1);
               setFullPageOpen(true);
@@ -262,7 +260,6 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
-            title="View the entire uncropped PDF page"
             onClick={() => {
               setPageOffset(0);
               setFullPageOpen(true);
@@ -270,6 +267,11 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           >
             <Maximize2 size={11} /> Full Page
           </ActionButton>
+          <InfoTip
+            align="end"
+            label="About PDF page controls"
+            text="Prev/Next open the adjacent PDF page in Full Page view; Full Page opens the entire uncropped page."
+          />
         </div>
       </div>
 

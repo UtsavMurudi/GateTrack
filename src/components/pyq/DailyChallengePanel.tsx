@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DailyChallengeRecord, PyqOverview } from '@shared/types';
 import { api } from '@/utils/api';
-import { ActionButton, PanelFrame, SurfaceCard } from '../ui';
+import { ActionButton, InfoTip, PanelFrame, SurfaceCard } from '../ui';
 import { Flame, Play, RefreshCw } from 'lucide-react';
 
 export interface DailyChallengePanelProps {
@@ -77,32 +77,50 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
         <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
           <span
             className="badge badge-amber tabular-nums"
-            title="Consecutive days you completed the Daily 15-MCQ Challenge"
             style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}
           >
             <Flame size={11} /> Streak: {streak}d
+            <InfoTip
+              align="end"
+              label="About Daily 15 streak"
+              text="Consecutive days you completed the Daily 15-MCQ Challenge."
+            />
           </span>
           <span className="badge badge-neutral tabular-nums">
             {daily.untimed ? 'Untimed' : `${daily.durationMinutes} min`}
           </span>
+          <InfoTip
+            align="end"
+            label="About Daily 15 mix"
+            text="Targets 5 General Aptitude, 6 from chapters you are currently studying (NOW), and 4 from completed chapters (DONE)."
+          />
         </div>
       }
     >
       <div className="grid-3" style={{ gap: '10px' }}>
-        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }} title="5 questions pulled from General Aptitude">
-          <span className="section-label-muted" style={{ fontSize: '11px' }}>GENERAL APTITUDE</span>
+        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>GENERAL APTITUDE</span>
+            <InfoTip label="About General Aptitude pool" text="5 questions pulled from General Aptitude." />
+          </span>
           <span className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.gaCount}
           </span>
         </PanelFrame>
-        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }} title="6 questions from chapters you are currently studying">
-          <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETING NOW</span>
+        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETING NOW</span>
+            <InfoTip label="About Completing Now pool" text="6 questions from chapters you are currently studying." />
+          </span>
           <span className="font-mono-tech text-cobalt tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.completingNowCount}
           </span>
         </PanelFrame>
-        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }} title="4 questions from chapters you have already completed">
-          <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETED</span>
+        <PanelFrame padding="sm" className="flex-col" style={{ gap: '2px' }}>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <span className="section-label-muted" style={{ fontSize: '11px' }}>COMPLETED</span>
+            <InfoTip align="end" label="About Completed pool" text="4 questions from chapters you have already completed." />
+          </span>
           <span className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
             {daily.completedCount}
           </span>
@@ -125,15 +143,21 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
         </div>
         <div className="flex-row gap-2">
           {!isDone && (
-            <ActionButton
-              size="sm"
-              variant="ghost"
-              title="Generate a fresh set of 15 keyed MCQs for today"
-              disabled={busy}
-              onClick={() => void handleRegenerate()}
-            >
-              <RefreshCw size={12} /> Shuffle
-            </ActionButton>
+            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void handleRegenerate()}
+              >
+                <RefreshCw size={12} /> Shuffle
+              </ActionButton>
+              <InfoTip
+                align="end"
+                label="About Shuffle"
+                text="Generate a fresh set of 15 keyed MCQs for today."
+              />
+            </span>
           )}
           <ActionButton size="sm" variant="primary" status={isDone ? 'olive' : 'cobalt'} disabled={busy} onClick={() => void handleStart()}>
             <Play size={12} />

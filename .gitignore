@@ -19,6 +19,11 @@ npm-debug.log*
 .impeccable/hook.cache.json
 .gemini/settings.json
 
+# Local agent skills & lockfile
+.agents/
+.claude/
+skills-lock.json
+
 # OS / Editor
 .DS_Store
 Thumbs.db

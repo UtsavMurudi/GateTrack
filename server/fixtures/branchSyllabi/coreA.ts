@@ -66,7 +66,7 @@ export const CSE_SYLLABUS: BranchSyllabusTemplate = {
       code: 'PDS',
       name: 'Programming and Data Structures',
       accent: 'red',
-      aliases: ['Programming in C', 'Data Structures', 'DS', 'C Programming'],
+      aliases: ['Programming in C', 'Programming and DS', 'Programming & DS', 'Data Structures', 'DS', 'C Programming', 'PDS'],
       chapters: [
         { title: 'Programming in C', topics: ['Data types, operators and control flow', 'Functions, pointers, strings and storage classes', 'Structures and unions'] },
         { title: 'Recursion', topics: ['Call stack', 'Recursive formulations'] },

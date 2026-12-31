@@ -293,7 +293,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     try {
       const res = await api.post<{ totalLogsRemoved: number; targetsSynced: number }>('/pyq/migrate/reset-legacy-pyq', {});
       await Promise.all([loadStatus(), onRefresh()]);
-      onNotify(`Reset legacy GateGrind counts (${res.totalLogsRemoved} logs cleared, ${res.targetsSynced} targets synced, backup created).`, 'olive');
+      onNotify(`Reset old imported PYQ counts (${res.totalLogsRemoved} logs cleared, ${res.targetsSynced} targets synced, backup created).`, 'olive');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Reset failed.', 'red');
     } finally {
@@ -593,7 +593,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
             )}
             {status?.legacyGateGrindDetected && (
               <ActionButton size="sm" variant="ghost" disabled={busy === 'legacy'} onClick={() => void handleResetLegacy()}>
-                Reset Legacy GateGrind Counts
+                Reset Old Imported PYQ Counts
               </ActionButton>
             )}
           </div>

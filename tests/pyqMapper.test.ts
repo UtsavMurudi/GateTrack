@@ -155,3 +155,18 @@ test('resolveQuestionTarget rescues Unassigned topics via multi-tag matching and
   db.pyqDifficultyOverrides = { 'go:untagged': 'difficult' };
   assert.deepEqual(getEffectiveQuestionDifficulty(untagged, db), { difficulty: 'difficult', overridden: true });
 });
+
+test('resolveQuestionTarget routes "Programming and DS" hints to gg-cs-pds', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+
+  const qDs = makeQuestion({
+    id: 'go:ds-bt',
+    subjectHint: 'Programming and DS',
+    topicHint: 'Binary Tree',
+    topicSlug: 'pds-binary-tree',
+  });
+  const target = resolveQuestionTarget(qDs, db);
+  assert.equal(target.subjectId, 'gg-cs-pds');
+  assert.equal(target.isUnassigned, false);
+});

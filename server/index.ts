@@ -27,6 +27,7 @@ import { revisionRouter } from './routes/revision.js';
 import { ticktickRouter } from './routes/ticktick.js';
 import { settingsRouter } from './routes/settings.js';
 import { highlightsRouter } from './routes/highlights.js';
+import { pyqRouter } from './routes/pyq.js';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 3001);
@@ -219,6 +220,7 @@ export function createApp(): express.Express {
   app.use('/api/ticktick', ticktickRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/highlights', highlightsRouter);
+  app.use('/api/pyq', pyqRouter);
 
   // Unknown API route handler
   app.use('/api', (_req, res) => {

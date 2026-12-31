@@ -1,0 +1,1006 @@
+import crypto from 'node:crypto';
+import type {
+  AppDatabase,
+  PyqAttemptEntry,
+  PyqIndex,
+  PyqQuestion,
+  PyqQuestionLink,
+  PyqQuestionRecord,
+  PyqQuestionType,
+  PyqSeriesCollection,
+  PyqSeriesPaperSlot,
+  PyqTestItem,
+  PyqTestSession,
+} from '../types.js';
+import { getBranchTopicSynonyms } from './branchSyllabus.js';
+import { toLocalDateString } from './dateUtils.js';
+import { getEffectiveQuestionKey, resolveQuestionTarget } from './pyqMapper.js';
+
+export interface GradeResult {
+  correct: boolean | null;
+  scoreDelta: number;
+  skipped: boolean;
+  selfChecked: boolean;
+}
+
+export function hasNonEmptyResponse(response: string | string[] | undefined): boolean {
+  if (response === undefined) return false;
+  if (Array.isArray(response)) return response.some((x) => x.trim().length > 0);
+  return response.trim().length > 0;
+}
+
+function parseNumericRange(key: string): { low: number; high: number } | null {
+  const cleaned = key.trim().replace(/\s+/g, ' ');
+  const rangeMatch = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*(?::|to|-|–)\s*(-?\d+(?:\.\d+)?)$/i);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      return { low: Math.min(a, b), high: Math.max(a, b) };
+    }
+  }
+  const single = Number(cleaned);
+  if (Number.isFinite(single)) {
+    return { low: single - 0.01, high: single + 0.01 };
+  }
+  return null;
+}
+
+/**
+ * Exact GATE scoring:
+ * - MCQ: +marks correct, -marks/3 wrong
+ * - MSQ: all-or-nothing exact option set, 0 negative marking
+ * - NAT: numeric / inclusive range match, 0 negative marking
+ * - Unkeyed: `correct: null, selfChecked: true, scoreDelta: 0`
+ * - Skipped: `skipped: true, correct: null, scoreDelta: 0` (stays unsolved!)
+ */
+export function gradeQuestionResponse(
+  response: string | string[] | undefined,
+  answerKey: string | undefined,
+  questionType: PyqQuestionType,
+  marks: 1 | 2,
+): GradeResult {
+  if (!hasNonEmptyResponse(response)) {
+    return { correct: null, scoreDelta: 0, skipped: true, selfChecked: false };
+  }
+  if (!answerKey || !answerKey.trim()) {
+    return { correct: null, scoreDelta: 0, skipped: false, selfChecked: true };
+  }
+
+  const keyUpper = answerKey.trim().toUpperCase();
+  if (questionType === 'MSQ') {
+    const expected = [...new Set(keyUpper.split(/[;,/\s]+/).filter((x) => /^[A-D]$/.test(x)))].sort();
+    const got = [
+      ...new Set(
+        (Array.isArray(response) ? response : response!.split(/[;,/\s]+/))
+          .map((x) => x.trim().toUpperCase())
+          .filter((x) => /^[A-D]$/.test(x)),
+      ),
+    ].sort();
+    const correct =
+      expected.length > 0 &&
+      expected.length === got.length &&
+      expected.every((val, idx) => val === got[idx]);
+    return { correct, scoreDelta: correct ? marks : 0, skipped: false, selfChecked: false };
+  }
+
+  if (questionType === 'NAT') {
+    const rawStr = Array.isArray(response) ? response[0] ?? '' : response ?? '';
+    const gotNum = Number(rawStr.trim());
+    const range = parseNumericRange(answerKey);
+    if (!Number.isFinite(gotNum) || !range) {
+      return { correct: false, scoreDelta: 0, skipped: false, selfChecked: false };
+    }
+    const correct = gotNum >= range.low - 1e-6 && gotNum <= range.high + 1e-6;
+    return { correct, scoreDelta: correct ? marks : 0, skipped: false, selfChecked: false };
+  }
+
+  // MCQ (default)
+  const gotStr = (Array.isArray(response) ? response[0] ?? '' : response ?? '').trim().toUpperCase();
+  const correct = gotStr === keyUpper;
+  const penalty = marks === 2 ? -2 / 3 : -1 / 3;
+  return { correct, scoreDelta: correct ? marks : penalty, skipped: false, selfChecked: false };
+}
+
+function makeRecord(questionId: string, subjectId?: string, chapterId?: string): PyqQuestionRecord {
+  return {
+    questionId,
+    ...(subjectId ? { subjectId } : {}),
+    ...(chapterId ? { chapterId } : {}),
+    attempts: [],
+    solved: false,
+    totalTimeSeconds: 0,
+  };
+}
+
+function syncSubjectPyqRollups(db: AppDatabase, index: PyqIndex | null, subjectIds: Set<string>): void {
+  if (!index || subjectIds.size === 0) return;
+  const attempts = db.pyqAttempts ?? {};
+  const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
+
+  const uniqueSolvedBySubj = new Map<string, number>();
+  const gradedTotalBySubj = new Map<string, number>();
+  const gradedCorrectBySubj = new Map<string, number>();
+
+  for (const q of index.questions) {
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (!target.subjectId || !subjectIds.has(target.subjectId)) continue;
+    const rec = attempts[q.id];
+    if (!rec || !rec.solved) continue;
+    uniqueSolvedBySubj.set(target.subjectId, (uniqueSolvedBySubj.get(target.subjectId) ?? 0) + 1);
+    if (rec.latestCorrect === true) {
+      gradedTotalBySubj.set(target.subjectId, (gradedTotalBySubj.get(target.subjectId) ?? 0) + 1);
+      gradedCorrectBySubj.set(target.subjectId, (gradedCorrectBySubj.get(target.subjectId) ?? 0) + 1);
+    } else if (rec.latestCorrect === false) {
+      gradedTotalBySubj.set(target.subjectId, (gradedTotalBySubj.get(target.subjectId) ?? 0) + 1);
+    }
+  }
+
+  for (const subj of db.subjects) {
+    if (!subjectIds.has(subj.id)) continue;
+    const solved = uniqueSolvedBySubj.get(subj.id) ?? 0;
+    const gTotal = gradedTotalBySubj.get(subj.id) ?? 0;
+    const gCorrect = gradedCorrectBySubj.get(subj.id) ?? 0;
+    subj.pyqSolved = solved;
+    if (gTotal > 0) {
+      subj.pyqAccuracyPct = Math.round((gCorrect / gTotal) * 100);
+    } else {
+      delete subj.pyqAccuracyPct;
+    }
+  }
+}
+
+function appendPyqLogDelta(
+  db: AppDatabase,
+  opts: {
+    subjectId: string;
+    chapterId?: string;
+    date: string;
+    count: number;
+    correctCount?: number;
+    minutesSpent?: number;
+    source: 'gateoverflow' | 'gateoverflow_daily';
+    note?: string;
+    externalId?: string;
+  },
+): void {
+  if (opts.count <= 0) return;
+  const subj = db.subjects.find((s) => s.id === opts.subjectId);
+  if (!subj) return;
+  subj.pyqLogs.push({
+    id: `pyqlog-${crypto.randomUUID().slice(0, 8)}`,
+    subjectId: opts.subjectId,
+    ...(opts.chapterId ? { chapterId: opts.chapterId } : {}),
+    date: opts.date,
+    count: opts.count,
+    ...(opts.correctCount !== undefined ? { correctCount: opts.correctCount } : {}),
+    ...(opts.minutesSpent !== undefined ? { minutesSpent: opts.minutesSpent } : {}),
+    source: opts.source,
+    ...(opts.note ? { note: opts.note } : {}),
+    ...(opts.externalId ? { externalId: opts.externalId } : {}),
+  });
+}
+
+export function recordSingleQuestionAttempt(
+  db: AppDatabase,
+  index: PyqIndex,
+  questionId: string,
+  input: {
+    response: string | string[];
+    timeSeconds?: number;
+    mode?: PyqAttemptEntry['mode'];
+  },
+): {
+  record: PyqQuestionRecord;
+  grade: GradeResult;
+  answerKey?: string;
+  overridden: boolean;
+} {
+  const q = index.questions.find((x) => x.id === questionId);
+  if (!q) throw new Error('Question not found.');
+  const eff = getEffectiveQuestionKey(q, db);
+  const grade = gradeQuestionResponse(input.response, eff.answerKey, eff.questionType, eff.marks);
+  const target = resolveQuestionTarget(q, db);
+  const nowIso = new Date().toISOString();
+  const today = toLocalDateString(nowIso, db.settings.timezoneOffset);
+
+  if (!db.pyqAttempts) db.pyqAttempts = {};
+  const existing = db.pyqAttempts[questionId] ?? makeRecord(questionId, target.subjectId, target.chapterId);
+  const wasSolved = existing.solved;
+  const entry: PyqAttemptEntry = {
+    id: `att-${crypto.randomUUID().slice(0, 8)}`,
+    at: nowIso,
+    mode: input.mode ?? 'bank',
+    response: input.response,
+    correct: grade.correct,
+    skipped: grade.skipped,
+    selfChecked: grade.selfChecked,
+    ...(input.timeSeconds ? { timeSeconds: Math.max(0, Math.round(input.timeSeconds)) } : {}),
+  };
+  existing.attempts.push(entry);
+  existing.latestAttemptAt = nowIso;
+  existing.latestResponse = input.response;
+  existing.latestSkipped = grade.skipped;
+  if (!grade.skipped) {
+    existing.solved = true;
+    existing.latestCorrect = grade.correct;
+  }
+  existing.totalTimeSeconds += entry.timeSeconds ?? 0;
+  existing.subjectId = target.subjectId;
+  existing.chapterId = target.chapterId;
+  db.pyqAttempts[questionId] = existing;
+
+  if (target.subjectId) {
+    syncSubjectPyqRollups(db, index, new Set([target.subjectId]));
+    if (!grade.skipped && !wasSolved) {
+      appendPyqLogDelta(db, {
+        subjectId: target.subjectId,
+        chapterId: target.chapterId,
+        date: today,
+        count: 1,
+        correctCount: grade.correct === true ? 1 : 0,
+        minutesSpent: entry.timeSeconds ? Math.max(1, Math.round(entry.timeSeconds / 60)) : undefined,
+        source: 'gateoverflow',
+        note: `Solved ${questionId}`,
+      });
+    }
+  }
+
+  return { record: existing, grade, answerKey: eff.answerKey, overridden: eff.overridden };
+}
+
+export interface HydratedTestItem {
+  questionId: string;
+  order: number;
+  response?: string | string[];
+  markedForReview?: boolean;
+  skipped?: boolean;
+  timeSeconds?: number;
+  marks: 1 | 2;
+  questionType: PyqQuestionType;
+  examYear?: number;
+  segments: PyqQuestion['segments'];
+  croppedHeightWarning?: boolean;
+  // Post-submission review fields ONLY (strictly stripped during active tests!)
+  correct?: boolean | null;
+  selfChecked?: boolean;
+  answerKey?: string;
+  hasKey?: boolean;
+  overridden?: boolean;
+  exam?: string;
+  examSet?: string;
+  subjectHint?: string;
+  topicHint?: string;
+  subjectId?: string;
+  chapterId?: string;
+  links?: PyqQuestionLink[];
+}
+
+export interface HydratedTestSession extends Omit<PyqTestSession, 'items'> {
+  items: HydratedTestItem[];
+}
+
+/**
+ * Hydrates a test session for the client.
+ * STRICT ANTI-SPOILER: while `status === 'in_progress'`, ONLY `examYear`, `questionType`, `marks`,
+ * and crop `segments` are exposed. Branch/set, subject/topic, answer key, and ALL links are hidden!
+ */
+export function hydrateTestSession(
+  test: PyqTestSession,
+  index: PyqIndex | null,
+  db: AppDatabase,
+): HydratedTestSession {
+  const qMap = new Map((index?.questions ?? []).map((q) => [q.id, q]));
+  const isReview = test.status === 'completed';
+  const synonyms = isReview
+    ? getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch)
+    : undefined;
+
+  const items: HydratedTestItem[] = test.items.map((item) => {
+    const q = qMap.get(item.questionId);
+    const eff = q ? getEffectiveQuestionKey(q, db) : undefined;
+    const base: HydratedTestItem = {
+      questionId: item.questionId,
+      order: item.order,
+      response: item.response,
+      markedForReview: item.markedForReview,
+      skipped: item.skipped,
+      timeSeconds: item.timeSeconds,
+      marks: eff?.marks ?? item.marks,
+      questionType: eff?.questionType ?? item.questionType,
+      examYear: q?.examYear ?? item.examYear,
+      segments: q?.segments ?? [],
+      ...(q?.croppedHeightWarning ? { croppedHeightWarning: true } : {}),
+    };
+    if (!isReview) {
+      return base;
+    }
+    const target = q ? resolveQuestionTarget(q, db, synonyms) : undefined;
+    return {
+      ...base,
+      correct: item.correct,
+      selfChecked: item.selfChecked,
+      answerKey: eff?.answerKey ?? item.answerKeySnapshot,
+      hasKey: Boolean(eff?.hasKey || item.answerKeySnapshot),
+      overridden: eff?.overridden ?? false,
+      exam: q?.exam,
+      examSet: q?.examSet,
+      subjectHint: q?.subjectHint,
+      topicHint: q?.topicHint,
+      subjectId: target?.subjectId,
+      chapterId: target?.chapterId,
+      links: q?.links ?? [],
+    };
+  });
+
+  return {
+    ...test,
+    items,
+  };
+}
+
+function buildTestItems(questions: PyqQuestion[], db: AppDatabase): { items: PyqTestItem[]; totalMarks: number } {
+  let totalMarks = 0;
+  const items: PyqTestItem[] = questions.map((q, idx) => {
+    const eff = getEffectiveQuestionKey(q, db);
+    totalMarks += eff.marks;
+    return {
+      questionId: q.id,
+      order: idx + 1,
+      marks: eff.marks,
+      questionType: eff.questionType,
+      examYear: q.examYear,
+    };
+  });
+  return { items, totalMarks };
+}
+
+export function createRegularMockTest(
+  db: AppDatabase,
+  index: PyqIndex,
+  paperId: string,
+  opts?: { strictMode?: boolean; scheduledBlockId?: string },
+): PyqTestSession {
+  const paper = index.papers.find((p) => p.id === paperId);
+  if (!paper) throw new Error('Paper not found in index.');
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  const qs = paper.questionIds.map((id) => qMap.get(id)).filter((q): q is PyqQuestion => Boolean(q));
+  if (qs.length === 0) throw new Error('Paper has no indexed questions.');
+
+  const nowIso = new Date().toISOString();
+  const { items, totalMarks } = buildTestItems(qs, db);
+  const session: PyqTestSession = {
+    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    title: paper.title,
+    mode: 'regular_mock',
+    status: 'in_progress',
+    strictMode: Boolean(opts?.strictMode),
+    paperId: paper.id,
+    durationMinutes: paper.recommendedMinutes,
+    elapsedSeconds: 0,
+    totalMarks,
+    startedAt: nowIso,
+    updatedAt: nowIso,
+    ...(opts?.scheduledBlockId ? { scheduledBlockId: opts.scheduledBlockId } : {}),
+    items,
+  };
+
+  if (!db.pyqTests) db.pyqTests = [];
+  db.pyqTests.unshift(session);
+  return session;
+}
+
+export interface CustomMockFilterInput {
+  title?: string;
+  count: number;
+  subjectIds?: string[];
+  chapterIds?: string[];
+  questionTypes?: PyqQuestionType[];
+  years?: number[];
+  marks?: Array<1 | 2>;
+  onlyUnattempted?: boolean;
+  onlyWrong?: boolean;
+  onlyKeyed?: boolean;
+  untimed?: boolean;
+  seed?: string;
+}
+
+function seededShuffle<T>(arr: T[], seed: string): T[] {
+  const out = [...arr];
+  let state = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    state = (Math.imul(31, state) + seed.charCodeAt(i)) >>> 0;
+  }
+  const nextRand = () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 0xffffffff;
+  };
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export function createCustomMockTest(
+  db: AppDatabase,
+  index: PyqIndex,
+  input: CustomMockFilterInput,
+): PyqTestSession {
+  const count = Math.max(1, Math.min(100, Math.round(input.count)));
+  const subjectSet = input.subjectIds?.length ? new Set(input.subjectIds) : null;
+  const chapterSet = input.chapterIds?.length ? new Set(input.chapterIds) : null;
+  const typeSet = input.questionTypes?.length ? new Set(input.questionTypes) : null;
+  const yearSet = input.years?.length ? new Set(input.years) : null;
+  const markSet = input.marks?.length ? new Set(input.marks) : null;
+  const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
+  const attempts = db.pyqAttempts ?? {};
+
+  const pool = index.questions.filter((q) => {
+    if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    const eff = getEffectiveQuestionKey(q, db);
+    if (input.onlyKeyed && !eff.hasKey) return false;
+    if (typeSet && !typeSet.has(eff.questionType)) return false;
+    if (yearSet && (!q.examYear || !yearSet.has(q.examYear))) return false;
+    if (markSet && !markSet.has(eff.marks)) return false;
+    if (subjectSet || chapterSet) {
+      const target = resolveQuestionTarget(q, db, synonyms);
+      if (subjectSet && (!target.subjectId || !subjectSet.has(target.subjectId))) return false;
+      if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
+    }
+    const rec = attempts[q.id];
+    if (input.onlyUnattempted && rec?.solved) return false;
+    if (input.onlyWrong && rec?.latestCorrect !== false) return false;
+    return true;
+  });
+
+  if (pool.length === 0) {
+    throw new Error('No indexed questions match those filters.');
+  }
+
+  const picked = seededShuffle(pool, input.seed || crypto.randomUUID()).slice(0, count);
+  const { items, totalMarks } = buildTestItems(picked, db);
+  const durationMinutes = Math.max(10, Math.round(totalMarks * 1.8));
+  const nowIso = new Date().toISOString();
+
+  const session: PyqTestSession = {
+    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    title: input.title?.trim() || `Custom Mock · ${picked.length} Qs`,
+    mode: 'custom_mock',
+    status: 'in_progress',
+    untimed: Boolean(input.untimed),
+    durationMinutes,
+    elapsedSeconds: 0,
+    totalMarks,
+    startedAt: nowIso,
+    updatedAt: nowIso,
+    items,
+  };
+
+  if (!db.pyqTests) db.pyqTests = [];
+  db.pyqTests.unshift(session);
+  return session;
+}
+
+function buildSeriesPaperSlots(
+  pool: PyqQuestion[],
+  questionsPerPaper: number,
+  paperCount: number,
+  seed: string,
+): PyqSeriesPaperSlot[] {
+  const shuffled = seededShuffle(pool, seed);
+  const slots: PyqSeriesPaperSlot[] = [];
+  let cursor = 0;
+  for (let i = 0; i < paperCount; i += 1) {
+    const slice = shuffled.slice(cursor, cursor + questionsPerPaper);
+    if (slice.length === 0) break;
+    cursor += slice.length;
+    slots.push({
+      index: i + 1,
+      label: `Paper ${i + 1}`,
+      questionIds: slice.map((q) => q.id),
+      status: 'ready',
+    });
+  }
+  return slots;
+}
+
+export function createSeriesCollection(
+  db: AppDatabase,
+  index: PyqIndex,
+  input: {
+    name: string;
+    subjectIds: string[];
+    chapterIds?: string[];
+    questionsPerPaper: number;
+    paperCount: number;
+    onlyKeyed?: boolean;
+    questionTypes?: PyqQuestionType[];
+  },
+): PyqSeriesCollection {
+  if (!input.subjectIds.length) {
+    throw new Error('Select at least one subject for the test series.');
+  }
+  const questionsPerPaper = Math.max(5, Math.min(100, Math.round(input.questionsPerPaper)));
+  const paperCount = Math.max(1, Math.min(10, Math.round(input.paperCount)));
+  const subjectSet = new Set(input.subjectIds);
+  const chapterSet = input.chapterIds?.length ? new Set(input.chapterIds) : null;
+  const typeSet = input.questionTypes?.length ? new Set(input.questionTypes) : null;
+  const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
+
+  const pool = index.questions.filter((q) => {
+    if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    const eff = getEffectiveQuestionKey(q, db);
+    if (input.onlyKeyed && !eff.hasKey) return false;
+    if (typeSet && !typeSet.has(eff.questionType)) return false;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (!target.subjectId || !subjectSet.has(target.subjectId)) return false;
+    if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
+    return true;
+  });
+
+  if (pool.length === 0) {
+    throw new Error('No questions found for the selected subjects.');
+  }
+
+  const slots = buildSeriesPaperSlots(pool, questionsPerPaper, paperCount, crypto.randomUUID());
+  const series: PyqSeriesCollection = {
+    id: `series-${crypto.randomUUID().slice(0, 8)}`,
+    name: input.name.trim() || 'Subject Test Series',
+    subjectIds: [...subjectSet],
+    ...(chapterSet ? { chapterIds: [...chapterSet] } : {}),
+    questionsPerPaper,
+    paperCount: slots.length,
+    onlyKeyed: Boolean(input.onlyKeyed),
+    ...(typeSet ? { questionTypes: [...typeSet] } : {}),
+    createdAt: new Date().toISOString(),
+    papers: slots,
+  };
+
+  if (!db.pyqSeriesCollections) db.pyqSeriesCollections = [];
+  db.pyqSeriesCollections.unshift(series);
+  return series;
+}
+
+export function startSeriesPaper(
+  db: AppDatabase,
+  index: PyqIndex,
+  seriesId: string,
+  paperIndex: number,
+): PyqTestSession {
+  const series = db.pyqSeriesCollections?.find((s) => s.id === seriesId);
+  if (!series) throw new Error('Series collection not found.');
+  const slot = series.papers.find((p) => p.index === paperIndex);
+  if (!slot) throw new Error('Series paper not found.');
+
+  if (slot.testId) {
+    const existing = db.pyqTests?.find((t) => t.id === slot.testId);
+    if (existing) return existing;
+  }
+
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  const qs = slot.questionIds.map((id) => qMap.get(id)).filter((q): q is PyqQuestion => Boolean(q));
+  const { items, totalMarks } = buildTestItems(qs, db);
+  const nowIso = new Date().toISOString();
+
+  const session: PyqTestSession = {
+    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    title: `${series.name} · ${slot.label}`,
+    mode: 'subject_series',
+    status: 'in_progress',
+    seriesId: series.id,
+    seriesPaperIndex: slot.index,
+    durationMinutes: Math.max(15, Math.round(totalMarks * 1.8)),
+    elapsedSeconds: 0,
+    totalMarks,
+    startedAt: nowIso,
+    updatedAt: nowIso,
+    items,
+  };
+
+  if (!db.pyqTests) db.pyqTests = [];
+  db.pyqTests.unshift(session);
+  slot.testId = session.id;
+  slot.status = 'in_progress';
+  return session;
+}
+
+/**
+ * Regenerates papers for a series NON-DESTRUCTIVELY:
+ * completed tests remain permanently in `db.pyqTests` History and `pyqSolved` never drops.
+ */
+export function regenerateSeriesCollection(
+  db: AppDatabase,
+  index: PyqIndex,
+  seriesId: string,
+): PyqSeriesCollection {
+  const series = db.pyqSeriesCollections?.find((s) => s.id === seriesId);
+  if (!series) throw new Error('Series collection not found.');
+  const subjectSet = new Set(series.subjectIds);
+  const chapterSet = series.chapterIds?.length ? new Set(series.chapterIds) : null;
+  const typeSet = series.questionTypes?.length ? new Set(series.questionTypes) : null;
+  const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
+
+  const pool = index.questions.filter((q) => {
+    if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    const eff = getEffectiveQuestionKey(q, db);
+    if (series.onlyKeyed && !eff.hasKey) return false;
+    if (typeSet && !typeSet.has(eff.questionType)) return false;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (!target.subjectId || !subjectSet.has(target.subjectId)) return false;
+    if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
+    return true;
+  });
+
+  if (pool.length === 0) throw new Error('No matching questions available to regenerate.');
+  series.papers = buildSeriesPaperSlots(
+    pool,
+    series.questionsPerPaper,
+    series.paperCount,
+    crypto.randomUUID(),
+  );
+  series.regeneratedAt = new Date().toISOString();
+  return series;
+}
+
+export class TestConflictError extends Error {
+  readonly status = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'TestConflictError';
+  }
+}
+
+export function autosaveTestSession(
+  db: AppDatabase,
+  testId: string,
+  patch: {
+    elapsedSeconds?: number;
+    items?: Array<{
+      questionId: string;
+      response?: string | string[];
+      markedForReview?: boolean;
+      skipped?: boolean;
+      timeSeconds?: number;
+    }>;
+  },
+): PyqTestSession {
+  const session = db.pyqTests?.find((t) => t.id === testId);
+  if (!session) throw new Error('Test session not found.');
+  if (session.status === 'completed') {
+    throw new TestConflictError('Test is already completed and cannot be autosaved.');
+  }
+
+  const nowIso = new Date().toISOString();
+  if (typeof patch.elapsedSeconds === 'number' && Number.isFinite(patch.elapsedSeconds)) {
+    session.elapsedSeconds = Math.max(0, Math.round(patch.elapsedSeconds));
+  }
+  if (Array.isArray(patch.items)) {
+    const byId = new Map(session.items.map((it) => [it.questionId, it]));
+    for (const upd of patch.items) {
+      const target = byId.get(upd.questionId);
+      if (!target) continue;
+      if (upd.response !== undefined) target.response = upd.response;
+      if (upd.markedForReview !== undefined) target.markedForReview = Boolean(upd.markedForReview);
+      if (upd.skipped !== undefined) target.skipped = Boolean(upd.skipped);
+      if (typeof upd.timeSeconds === 'number' && Number.isFinite(upd.timeSeconds)) {
+        target.timeSeconds = Math.max(0, Math.round(upd.timeSeconds));
+      }
+    }
+  }
+  session.updatedAt = nowIso;
+  session.lastAutosavedAt = nowIso;
+  return session;
+}
+
+/**
+ * Strictly idempotent submit:
+ * - Calling submit on an already completed test returns the existing graded session without
+ *   duplicating `pyqLogs`, `attempts`, or `studySessions`.
+ * - Logs ONE valid-ISO `studySession` (`kind: 'test'`) unless already tracked by a Focus Drawer stopwatch.
+ */
+export function submitTestSession(
+  db: AppDatabase,
+  index: PyqIndex,
+  testId: string,
+  opts?: { elapsedSeconds?: number },
+): PyqTestSession {
+  const session = db.pyqTests?.find((t) => t.id === testId);
+  if (!session) throw new Error('Test session not found.');
+  if (session.status === 'completed') {
+    return session;
+  }
+
+  if (typeof opts?.elapsedSeconds === 'number' && Number.isFinite(opts.elapsedSeconds)) {
+    session.elapsedSeconds = Math.max(session.elapsedSeconds, Math.round(opts.elapsedSeconds));
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const today = toLocalDateString(nowIso, db.settings.timezoneOffset);
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
+
+  if (!db.pyqAttempts) db.pyqAttempts = {};
+  let score = 0;
+  let maxScore = 0;
+  let correctCount = 0;
+  let wrongCount = 0;
+  let skippedCount = 0;
+  let pendingSelfCheckCount = 0;
+  const touchedSubjects = new Set<string>();
+  const deltaBySubject = new Map<string, { count: number; correct: number; seconds: number }>();
+
+  for (const item of session.items) {
+    const q = qMap.get(item.questionId);
+    const eff = q
+      ? getEffectiveQuestionKey(q, db)
+      : { answerKey: item.answerKeySnapshot, hasKey: Boolean(item.answerKeySnapshot), questionType: item.questionType, marks: item.marks, overridden: false };
+
+    const grade = gradeQuestionResponse(item.response, eff.answerKey, eff.questionType, eff.marks);
+    item.marks = eff.marks;
+    item.questionType = eff.questionType;
+    item.answerKeySnapshot = eff.answerKey;
+    item.correct = grade.correct;
+    item.skipped = grade.skipped;
+    item.selfChecked = grade.selfChecked;
+
+    maxScore += eff.marks;
+    score += grade.scoreDelta;
+    if (grade.skipped) skippedCount += 1;
+    else if (grade.selfChecked) pendingSelfCheckCount += 1;
+    else if (grade.correct) correctCount += 1;
+    else wrongCount += 1;
+
+    if (!q) continue;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    const existing = db.pyqAttempts[q.id] ?? makeRecord(q.id, target.subjectId, target.chapterId);
+    const wasSolved = existing.solved;
+
+    const entry: PyqAttemptEntry = {
+      id: `att-${crypto.randomUUID().slice(0, 8)}`,
+      at: nowIso,
+      mode: session.mode,
+      testId: session.id,
+      response: item.response ?? '',
+      correct: grade.correct,
+      skipped: grade.skipped,
+      selfChecked: grade.selfChecked,
+      ...(item.timeSeconds ? { timeSeconds: item.timeSeconds } : {}),
+    };
+    existing.attempts.push(entry);
+    existing.latestAttemptAt = nowIso;
+    existing.latestResponse = entry.response;
+    existing.latestSkipped = grade.skipped;
+    if (!grade.skipped) {
+      existing.solved = true;
+      existing.latestCorrect = grade.correct;
+    }
+    existing.totalTimeSeconds += item.timeSeconds ?? 0;
+    existing.subjectId = target.subjectId;
+    existing.chapterId = target.chapterId;
+    db.pyqAttempts[q.id] = existing;
+
+    if (target.subjectId) {
+      touchedSubjects.add(target.subjectId);
+      if (!grade.skipped && !wasSolved) {
+        const d = deltaBySubject.get(target.subjectId) ?? { count: 0, correct: 0, seconds: 0 };
+        d.count += 1;
+        if (grade.correct === true) d.correct += 1;
+        d.seconds += item.timeSeconds ?? 0;
+        deltaBySubject.set(target.subjectId, d);
+      }
+    }
+  }
+
+  const gradedTotal = correctCount + wrongCount;
+  session.status = 'completed';
+  session.completedAt = nowIso;
+  session.updatedAt = nowIso;
+  session.score = Math.round(score * 100) / 100;
+  session.maxScore = maxScore;
+  session.correctCount = correctCount;
+  session.wrongCount = wrongCount;
+  session.skippedCount = skippedCount;
+  session.pendingSelfCheckCount = pendingSelfCheckCount;
+  session.accuracyPct = gradedTotal > 0 ? Math.round((correctCount / gradedTotal) * 100) : undefined;
+
+  // Roll up subject pyqSolved + pyqAccuracyPct and log exact deltas
+  syncSubjectPyqRollups(db, index, touchedSubjects);
+  for (const [subjectId, delta] of deltaBySubject.entries()) {
+    appendPyqLogDelta(db, {
+      subjectId,
+      date: today,
+      count: delta.count,
+      correctCount: delta.correct,
+      minutesSpent: delta.seconds > 0 ? Math.max(1, Math.round(delta.seconds / 60)) : undefined,
+      source: session.mode === 'daily_15' ? 'gateoverflow_daily' : 'gateoverflow',
+      note: session.title,
+      externalId: session.id,
+    });
+  }
+
+  // Update series slot status if part of a series
+  if (session.seriesId && session.seriesPaperIndex !== undefined) {
+    const slot = db.pyqSeriesCollections
+      ?.find((s) => s.id === session.seriesId)
+      ?.papers.find((p) => p.index === session.seriesPaperIndex);
+    if (slot) {
+      slot.status = 'completed';
+      slot.score = session.score;
+      slot.maxScore = session.maxScore;
+    }
+  }
+
+  // Update Daily Challenge completion record
+  if (session.mode === 'daily_15') {
+    const daily = Object.values(db.pyqDailyChallenges ?? {}).find((d) => d.testId === session.id);
+    if (daily) {
+      daily.completedAt = nowIso;
+      daily.score = session.score;
+      daily.maxScore = session.maxScore;
+      daily.accuracyPct = session.accuracyPct;
+    }
+  }
+
+  // Log ONE valid-ISO studySession (skipped if Focus Drawer stopwatch already tracked that block)
+  const durationMinutes = Math.max(1, Math.round((session.elapsedSeconds || 60) / 60));
+  const alreadyStopwatchTracked = Boolean(
+    session.scheduledBlockId &&
+      (db.studySessions ?? []).some((s) => s.blockId === session.scheduledBlockId),
+  );
+  if (!session.studySessionLogged && !alreadyStopwatchTracked) {
+    if (!db.studySessions) db.studySessions = [];
+    const endIso = nowIso;
+    const startIso = new Date(Math.max(0, nowMs - durationMinutes * 60 * 1000)).toISOString();
+    db.studySessions.push({
+      id: `ss-pyq-${session.id}`,
+      source: 'stopwatch',
+      ...(session.scheduledBlockId ? { blockId: session.scheduledBlockId } : {}),
+      kind: 'test',
+      title: session.title,
+      startTime: startIso,
+      endTime: endIso,
+      durationMinutes,
+      date: today,
+    });
+    session.studySessionLogged = true;
+  }
+
+  return session;
+}
+
+/**
+ * Saves a verified answer key permanently in `db.pyqAnswerOverrides[questionId]`
+ * and auto-regrades any completed tests + question attempts referencing it.
+ */
+export function saveAnswerOverrideAndRegrade(
+  db: AppDatabase,
+  index: PyqIndex,
+  questionId: string,
+  override: { answerKey: string; questionType?: PyqQuestionType; marks?: 1 | 2; note?: string },
+): { regradedTests: number; regradedAttempts: number } {
+  const cleaned = override.answerKey.trim();
+  if (!cleaned) throw new Error('Answer key is required.');
+  const nowIso = new Date().toISOString();
+  if (!db.pyqAnswerOverrides) db.pyqAnswerOverrides = {};
+  db.pyqAnswerOverrides[questionId] = {
+    answerKey: cleaned,
+    ...(override.questionType ? { questionType: override.questionType } : {}),
+    ...(override.marks ? { marks: override.marks } : {}),
+    ...(override.note ? { note: override.note } : {}),
+    updatedAt: nowIso,
+  };
+
+  let regradedAttempts = 0;
+  const touchedSubjects = new Set<string>();
+  const rec = db.pyqAttempts?.[questionId];
+  if (rec) {
+    const q = index.questions.find((x) => x.id === questionId);
+    const qType = override.questionType ?? q?.questionType ?? 'MCQ';
+    const marks = override.marks ?? q?.marks ?? 1;
+    for (const att of rec.attempts) {
+      if (att.skipped) continue;
+      const grade = gradeQuestionResponse(att.response, cleaned, qType, marks);
+      att.correct = grade.correct;
+      att.selfChecked = false;
+      regradedAttempts += 1;
+    }
+    if (rec.solved && rec.attempts.length > 0) {
+      const lastNonSkipped = [...rec.attempts].reverse().find((a) => !a.skipped);
+      if (lastNonSkipped) rec.latestCorrect = lastNonSkipped.correct;
+    }
+    if (rec.subjectId) touchedSubjects.add(rec.subjectId);
+  }
+
+  let regradedTests = 0;
+  for (const session of db.pyqTests ?? []) {
+    if (session.status !== 'completed') continue;
+    const hasItem = session.items.some((it) => it.questionId === questionId);
+    if (!hasItem) continue;
+
+    let score = 0;
+    let maxScore = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+    let skippedCount = 0;
+    let pendingSelfCheckCount = 0;
+    for (const it of session.items) {
+      const q = index.questions.find((x) => x.id === it.questionId);
+      const eff = q
+        ? getEffectiveQuestionKey(q, db)
+        : { answerKey: it.answerKeySnapshot, questionType: it.questionType, marks: it.marks };
+      const grade = gradeQuestionResponse(it.response, eff.answerKey, eff.questionType, eff.marks);
+      it.marks = eff.marks;
+      it.questionType = eff.questionType;
+      it.answerKeySnapshot = eff.answerKey;
+      it.correct = grade.correct;
+      it.skipped = grade.skipped;
+      it.selfChecked = grade.selfChecked;
+      maxScore += eff.marks;
+      score += grade.scoreDelta;
+      if (grade.skipped) skippedCount += 1;
+      else if (grade.selfChecked) pendingSelfCheckCount += 1;
+      else if (grade.correct) correctCount += 1;
+      else wrongCount += 1;
+    }
+    const gradedTotal = correctCount + wrongCount;
+    session.score = Math.round(score * 100) / 100;
+    session.maxScore = maxScore;
+    session.correctCount = correctCount;
+    session.wrongCount = wrongCount;
+    session.skippedCount = skippedCount;
+    session.pendingSelfCheckCount = pendingSelfCheckCount;
+    session.accuracyPct = gradedTotal > 0 ? Math.round((correctCount / gradedTotal) * 100) : undefined;
+    session.updatedAt = nowIso;
+    regradedTests += 1;
+
+    if (session.seriesId && session.seriesPaperIndex !== undefined) {
+      const slot = db.pyqSeriesCollections
+        ?.find((s) => s.id === session.seriesId)
+        ?.papers.find((p) => p.index === session.seriesPaperIndex);
+      if (slot) {
+        slot.score = session.score;
+        slot.maxScore = session.maxScore;
+      }
+    }
+  }
+
+  syncSubjectPyqRollups(db, index, touchedSubjects);
+  return { regradedTests, regradedAttempts };
+}
+
+export function createRetakeWrongTest(
+  db: AppDatabase,
+  index: PyqIndex,
+  sourceTestId: string,
+): PyqTestSession {
+  const source = db.pyqTests?.find((t) => t.id === sourceTestId);
+  if (!source) throw new Error('Source test not found.');
+  const targetIds = source.items
+    .filter((it) => it.skipped || it.correct === false)
+    .map((it) => it.questionId);
+  if (targetIds.length === 0) {
+    throw new Error('No wrong or skipped questions to retake.');
+  }
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  const qs = targetIds.map((id) => qMap.get(id)).filter((q): q is PyqQuestion => Boolean(q));
+  const { items, totalMarks } = buildTestItems(qs, db);
+  const nowIso = new Date().toISOString();
+
+  const session: PyqTestSession = {
+    id: `test-${crypto.randomUUID().slice(0, 8)}`,
+    title: `Retake Wrong/Skipped · ${source.title}`,
+    mode: 'custom_mock',
+    status: 'in_progress',
+    durationMinutes: Math.max(10, Math.round(totalMarks * 1.8)),
+    elapsedSeconds: 0,
+    totalMarks,
+    startedAt: nowIso,
+    updatedAt: nowIso,
+    items,
+  };
+  if (!db.pyqTests) db.pyqTests = [];
+  db.pyqTests.unshift(session);
+  return session;
+}

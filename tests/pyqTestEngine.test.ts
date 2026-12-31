@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createEmptyDatabase } from '../server/services/dbDefaults.js';
+import { applyBranchSyllabus } from '../server/services/branchSyllabus.js';
+import {
+  autosaveTestSession,
+  createCustomMockTest,
+  createRegularMockTest,
+  createRetakeWrongTest,
+  createSeriesCollection,
+  gradeQuestionResponse,
+  hydrateTestSession,
+  regenerateSeriesCollection,
+  saveAnswerOverrideAndRegrade,
+  startSeriesPaper,
+  submitTestSession,
+  TestConflictError,
+} from '../server/services/pyqTestEngine.js';
+import type { PyqIndex, PyqQuestion } from '../server/types.js';
+
+function makeIndex(): PyqIndex {
+  const mk = (id: string, subjectHint: string, topicHint: string, overrides: Partial<PyqQuestion> = {}): PyqQuestion => ({
+    id,
+    sourcePdfId: 'p1',
+    sourcePriority: 'fetched',
+    subjectHint,
+    topicHint,
+    topicSlug: `${subjectHint}-${topicHint}`.toLowerCase().replace(/\s+/g, '-'),
+    exam: 'GATE CSE',
+    examYear: 2024,
+    examSet: 'Set 1',
+    questionType: 'MCQ',
+    marks: 2,
+    answerKey: 'A',
+    hasKey: true,
+    segments: [{ pdfId: 'p1', page: 1, yStart: 0.1, yEnd: 0.3, pageWidth: 595, pageHeight: 842 }],
+    links: [
+      { label: 'GATE Overflow', url: `https://gateoverflow.in/${id.slice(3)}`, kind: 'gateoverflow' },
+      { label: 'Answer', url: `https://gateoverflow.in/${id.slice(3)}#999`, kind: 'answer' },
+    ],
+    ...overrides,
+  });
+
+  const questions: PyqQuestion[] = [];
+  for (let i = 1; i <= 25; i += 1) {
+    questions.push(mk(`go:${i}`, 'Operating System', 'CPU Scheduling', { questionNumber: i }));
+  }
+  for (let i = 26; i <= 50; i += 1) {
+    questions.push(mk(`go:${i}`, 'Algorithms', 'Dynamic Programming', { questionNumber: i, marks: 1 }));
+  }
+  questions.push(
+    mk('go:51', 'Operating System', 'Paging', { questionType: 'MSQ', answerKey: 'A;C', marks: 2 }),
+    mk('go:52', 'Operating System', 'Paging', { questionType: 'NAT', answerKey: '10 : 12', marks: 2 }),
+    mk('go:53', 'Operating System', 'Paging', { questionType: 'UNKNOWN', answerKey: undefined, hasKey: false, marks: 1 }),
+  );
+
+  return {
+    schemaVersion: 1,
+    indexedAt: '2026-12-31T00:00:00Z',
+    pdfs: [],
+    questions,
+    papers: [
+      {
+        id: 'gate-cse-2024-set-1',
+        title: 'GATE CSE 2024 Set 1',
+        exam: 'GATE CSE',
+        examYear: 2024,
+        examSet: 'Set 1',
+        questionIds: questions.map((q) => q.id),
+        totalQuestions: questions.length,
+        totalMarks: questions.reduce((s, q) => s + q.marks, 0),
+        keyedCount: 52,
+        recommendedMinutes: 180,
+        isPartial: false,
+      },
+    ],
+    topics: [],
+    warnings: [],
+  };
+}
+
+test('gradeQuestionResponse scores MCQ, MSQ, NAT, skipped, and unkeyed items accurately', () => {
+  assert.deepEqual(gradeQuestionResponse('A', 'A', 'MCQ', 2), { correct: true, scoreDelta: 2, skipped: false, selfChecked: false });
+  assert.equal(gradeQuestionResponse('B', 'A', 'MCQ', 1).scoreDelta, -1 / 3);
+  assert.equal(gradeQuestionResponse(['C', 'A'], 'A;C', 'MSQ', 2).scoreDelta, 2);
+  assert.equal(gradeQuestionResponse(['A'], 'A;C', 'MSQ', 2).scoreDelta, 0);
+  assert.equal(gradeQuestionResponse('11.5', '10 : 12', 'NAT', 2).correct, true);
+  assert.equal(gradeQuestionResponse('15', '10 : 12', 'NAT', 2).scoreDelta, 0);
+  assert.equal(gradeQuestionResponse('', 'A', 'MCQ', 2).skipped, true);
+  assert.equal(gradeQuestionResponse('B', undefined, 'UNKNOWN', 1).selfChecked, true);
+});
+
+test('hydrateTestSession strips spoilers and links during active tests and reveals on review', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const index = makeIndex();
+  const testSession = createRegularMockTest(db, index, 'gate-cse-2024-set-1');
+
+  const active = hydrateTestSession(testSession, index, db);
+  assert.equal(active.items[0].examYear, 2024);
+  assert.equal(active.items[0].marks, 2);
+  assert.equal(active.items[0].questionType, 'MCQ');
+  assert.equal(active.items[0].links, undefined);
+  assert.equal(active.items[0].subjectHint, undefined);
+  assert.equal(active.items[0].topicHint, undefined);
+  assert.equal(active.items[0].examSet, undefined);
+  assert.equal(active.items[0].answerKey, undefined);
+
+  submitTestSession(db, index, testSession.id);
+  const review = hydrateTestSession(testSession, index, db);
+  assert.ok(review.items[0].links && review.items[0].links.length === 2);
+  assert.equal(review.items[0].subjectHint, 'Operating System');
+  assert.equal(review.items[0].answerKey, 'A');
+});
+
+test('submitTestSession is idempotent, blocks post-submit autosave with 409, and logs 1 studySession', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const index = makeIndex();
+  const custom = createCustomMockTest(db, index, {
+    count: 5,
+    subjectIds: ['gg-cs-os'],
+    onlyKeyed: true,
+    seed: 'fixed',
+  });
+  autosaveTestSession(db, custom.id, {
+    elapsedSeconds: 300,
+    items: [{ questionId: custom.items[0].questionId, response: 'A' }],
+  });
+
+  const first = submitTestSession(db, index, custom.id);
+  const logsAfterFirst = db.subjects.flatMap((s) => s.pyqLogs).length;
+  const sessionsAfterFirst = (db.studySessions ?? []).length;
+  assert.equal(first.status, 'completed');
+  assert.equal(sessionsAfterFirst, 1);
+  assert.ok(Number.isFinite(Date.parse(db.studySessions![0].startTime)));
+  assert.ok(Number.isFinite(Date.parse(db.studySessions![0].endTime)));
+  assert.equal(db.studySessions![0].kind, 'test');
+
+  // Double-submit is idempotent
+  const second = submitTestSession(db, index, custom.id);
+  assert.equal(second.id, first.id);
+  assert.equal(db.subjects.flatMap((s) => s.pyqLogs).length, logsAfterFirst);
+  assert.equal((db.studySessions ?? []).length, sessionsAfterFirst);
+
+  // Autosave after submit throws TestConflictError (409)
+  assert.throws(
+    () => autosaveTestSession(db, custom.id, { elapsedSeconds: 999 }),
+    TestConflictError,
+  );
+});
+
+test('saveAnswerOverrideAndRegrade updates completed test score and supports retake wrong', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const index = makeIndex();
+  const custom = createCustomMockTest(db, index, {
+    count: 1,
+    subjectIds: ['gg-cs-os'],
+    questionTypes: ['UNKNOWN'],
+  });
+  assert.equal(custom.items[0].questionId, 'go:53');
+  autosaveTestSession(db, custom.id, {
+    items: [{ questionId: 'go:53', response: 'C' }],
+  });
+  const done = submitTestSession(db, index, custom.id);
+  assert.equal(done.pendingSelfCheckCount, 1);
+  assert.equal(done.score, 0);
+
+  const regraded = saveAnswerOverrideAndRegrade(db, index, 'go:53', {
+    answerKey: 'C',
+    questionType: 'MCQ',
+    marks: 1,
+  });
+  assert.equal(regraded.regradedTests, 1);
+  assert.equal(done.pendingSelfCheckCount, 0);
+  assert.equal(done.correctCount, 1);
+  assert.equal(done.score, 1);
+
+  // Now retake wrong/skipped on a test with a wrong answer
+  const wrongTest = createCustomMockTest(db, index, {
+    count: 2,
+    subjectIds: ['gg-cs-os'],
+    onlyKeyed: true,
+    questionTypes: ['MCQ'],
+    seed: 'w',
+  });
+  autosaveTestSession(db, wrongTest.id, {
+    items: [{ questionId: wrongTest.items[0].questionId, response: 'D' }],
+  });
+  submitTestSession(db, index, wrongTest.id);
+  const retake = createRetakeWrongTest(db, index, wrongTest.id);
+  assert.equal(retake.items.length, 2); // 1 wrong + 1 skipped
+});
+
+test('Multi-subject series builds non-overlapping papers and non-destructive regenerate keeps history', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const index = makeIndex();
+  const series = createSeriesCollection(db, index, {
+    name: 'OS + Algo Series',
+    subjectIds: ['gg-cs-os', 'gg-cs-algo'],
+    questionsPerPaper: 15,
+    paperCount: 3,
+    onlyKeyed: true,
+  });
+  assert.equal(series.papers.length, 3);
+  const allIds = series.papers.flatMap((p) => p.questionIds);
+  assert.equal(new Set(allIds).size, allIds.length); // strictly non-overlapping
+
+  const started = startSeriesPaper(db, index, series.id, 1);
+  submitTestSession(db, index, started.id);
+  assert.equal(series.papers[0].status, 'completed');
+
+  const testsBefore = (db.pyqTests ?? []).length;
+  regenerateSeriesCollection(db, index, series.id);
+  assert.equal((db.pyqTests ?? []).length, testsBefore); // history preserved!
+  assert.equal(series.papers[0].status, 'ready');
+});

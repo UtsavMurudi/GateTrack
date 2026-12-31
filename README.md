@@ -168,16 +168,16 @@ Adaptive DSR scheduler with configurable desired retention (`85%–94%`, default
 
 ### PYQ Grind Tracker
 
-Subject Tracker with real indexed per-subject PYQ counts, quick `+1` / `+5` / `+10` logging and custom solved count entry, **Daily 15 MCQ Challenge**, **3-mode test engine** (Regular Mock, Custom Mock with presets & multi-year/difficulty/tag filters, non-overlapping Test Series), and local-first PDF **Question Bank** with spoiler-free revisiting and verified answer key overrides.
+Subject Tracker with real indexed per-subject PYQ counts, quick `+1` / `+5` / `+10` logging, custom solved count entry (`SOLVED:` + `Set`), **Tests & Daily 15** (Daily 15 MCQ Challenge, Regular Mock, Custom Mock with presets & multi-year/difficulty/tag filters, non-overlapping Test Series), and a local-first PDF **Question Bank** (multi-year, exam, chapter, type, status, difficulty, bookmark & Descriptive filters, spoiler-free answer clearing on revisit, and verified answer key overrides). Supports downloading official `GATEOverflow/GO-PDFs` releases (including 2027 prereleases filtered to your active branch) or indexing a local read-only PDF folder (`GATE_RESOURCES_DIR`).
 
 ![PYQ Grind Tracker](docs/screenshots/pyq.png)
 
 ### Onboarding, Effort Telemetry & Local Durability
 
 - **First-Time Onboarding & Guided Walkthroughs:** Setup wizard with selective syllabus template seeding, smart setup checklist, and sequential interactive tours across all primary views.
-- **TickTick Effort Telemetry & One-Way Task Sync:** Stopwatch-only (`type=1`) session syncing inside **Reports & Effort** with automatic subject mapping, editable alias rules, unassigned effort totals, and optional one-way **Timetable block → TickTick task sync**.
+- **TickTick Effort Telemetry & One-Way Task Sync:** Stopwatch-only (`type=1`) session syncing inside **Reports & Effort** with automatic subject mapping, unassigned effort totals, and optional one-way **Timetable block → TickTick task sync**.
 - **Keyboard Shortcuts & Mobile Polish:** `j`/`k` navigation, keyboard-accessible `InfoTip`/menus, batch actions, and zero horizontal overflow across all 8 views down to `390px`.
-- **Local Durability & Diagnostics:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, diagnostics panel (including collapsible log tails and running build version, stamped git SHA, and build time), and sync audit history.
+- **Local Durability & Diagnostics:** `fsync` Grandfather-Father-Son (7d / 4w / 12m) backup rotation, one-click backup integrity verification, and a diagnostics panel (including collapsible log tails and running build version, stamped git SHA, and build time).
 - **Sanitized Subject Catalog Included:** Ships with a clean 11-subject GATE CS/IT syllabus template (`server/fixtures/subjectsTemplate.json` — 82 chapters, 464 lectures, durations, 90 DPPs, 63 planned tests) containing **zero personal progress, completion flags, notes, or logs**.
 
 ---
@@ -188,7 +188,8 @@ Subject Tracker with real indexed per-subject PYQ counts, quick `+1` / `+5` / `+
 | :--- | :--- | :--- |
 | `server/data/db.json` | Your personal progress, completions, timetable, logs | **No** (`.gitignore`) |
 | `server/data/backups/` | Automatic JSON backups created on major actions | **No** (`.gitignore`) |
-| `server/.env` | Your optional TickTick API token | **No** (`.gitignore`) |
+| `server/data/pyq-index.json` & `server/data/pdfs/` | Local GATE Overflow PDF index manifest & optional downloaded PDFs | **No** (`.gitignore`) |
+| `server/.env` | Your optional TickTick API token & `GATE_RESOURCES_DIR` path | **No** (`.gitignore`) |
 | `server/fixtures/subjectsTemplate.json` | Public syllabus structure only (zero progress) | Yes |
 
 Use **Settings → Export JSON** anytime to back up your personal `db.json` to your own drive.

@@ -577,6 +577,33 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     pyqBookmarks: Array.isArray(raw.pyqBookmarks)
       ? [...new Set(raw.pyqBookmarks.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))]
       : [],
+    pyqLists: Array.isArray(raw.pyqLists)
+      ? (() => {
+          const seenIds = new Set<string>();
+          const nowIso = new Date().toISOString();
+          const out: NonNullable<AppDatabase['pyqLists']> = [];
+          for (const entry of raw.pyqLists) {
+            if (!entry || typeof entry !== 'object') continue;
+            const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+            const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+            if (!id || !name || seenIds.has(id)) continue;
+            seenIds.add(id);
+            const questionIds = Array.isArray(entry.questionIds)
+              ? [...new Set(entry.questionIds.filter((q): q is string => typeof q === 'string' && q.trim().length > 0))]
+              : [];
+            const createdAt =
+              typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
+                ? entry.createdAt
+                : nowIso;
+            const updatedAt =
+              typeof entry.updatedAt === 'string' && Number.isFinite(Date.parse(entry.updatedAt))
+                ? entry.updatedAt
+                : createdAt;
+            out.push({ id, name, questionIds, createdAt, updatedAt });
+          }
+          return out;
+        })()
+      : [],
     pyqTopicMappings:
       raw.pyqTopicMappings && typeof raw.pyqTopicMappings === 'object' && !Array.isArray(raw.pyqTopicMappings)
         ? raw.pyqTopicMappings

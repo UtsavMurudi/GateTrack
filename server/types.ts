@@ -347,6 +347,24 @@ export interface AppMeta {
   lastBackupAt?: string;
 }
 
+export interface PyqQuestionList {
+  id: string;
+  name: string;
+  /** Stored newest-added first (deduplicated). */
+  questionIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PyqListSummary {
+  id: string;
+  name: string;
+  questionCount: number;
+  solvedCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppDatabase {
   meta: AppMeta;
   settings: AppSettings;
@@ -358,6 +376,7 @@ export interface AppDatabase {
   pyqAnswerOverrides?: Record<string, PyqAnswerOverride>;
   pyqDifficultyOverrides?: Record<string, PyqDifficulty>;
   pyqBookmarks?: string[];
+  pyqLists?: PyqQuestionList[];
   pyqTopicMappings?: Record<string, PyqTopicMapping>;
   pyqTests?: PyqTestSession[];
   pyqSeriesCollections?: PyqSeriesCollection[];
@@ -1309,6 +1328,7 @@ export interface PyqStatusResponse {
   fetchProgress: PyqFetchProgress;
   answerOverrideCount: number;
   bookmarkCount: number;
+  customListCount?: number;
   activeTests: number;
   completedTests: number;
   seriesCount: number;

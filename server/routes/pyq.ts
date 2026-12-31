@@ -40,6 +40,16 @@ import {
   parseYearsParam,
   queryPyqQuestions,
 } from '../services/pyqQuery.js';
+import {
+  addQuestionsToListBulk,
+  createPyqList,
+  deletePyqList,
+  getQuestionListIdsMap,
+  listPyqLists,
+  PyqListError,
+  renamePyqList,
+  setQuestionInList,
+} from '../services/pyqLists.js';
 import { isValidDifficulty, isValidQuestionType } from '../services/pyqShared.js';
 import {
   needsDiscreteMathSplit,
@@ -87,6 +97,7 @@ pyqRouter.get('/status', (_req, res) => {
     fetchProgress: getPyqFetchProgress(),
     answerOverrideCount: Object.keys(db.pyqAnswerOverrides ?? {}).length,
     bookmarkCount: (db.pyqBookmarks ?? []).length,
+    customListCount: (db.pyqLists ?? []).length,
     activeTests: tests.filter((t) => t.status === 'in_progress').length,
     completedTests: tests.filter((t) => t.status === 'completed').length,
     seriesCount: (db.pyqSeriesCollections ?? []).length,
@@ -314,6 +325,7 @@ pyqRouter.get('/questions', (req, res) => {
     status: typeof req.query.status === 'string' ? req.query.status : undefined,
     onlyKeyed: req.query.onlyKeyed === '1' || req.query.onlyKeyed === 'true',
     bookmarked: req.query.bookmarked === '1' || req.query.bookmarked === 'true',
+    listId: typeof req.query.listId === 'string' && req.query.listId.trim() ? req.query.listId.trim() : undefined,
     includeDescriptive: req.query.includeDescriptive === '1' || req.query.includeDescriptive === 'true',
     includeQuarantined: req.query.includeQuarantined === '1' || req.query.includeQuarantined === 'true',
     search: typeof req.query.search === 'string' ? req.query.search : undefined,
@@ -343,6 +355,7 @@ pyqRouter.get('/questions/:id', (req, res) => {
     subjectId: target.subjectId,
     chapterId: target.chapterId,
     bookmarked: (db.pyqBookmarks ?? []).includes(q.id),
+    listIds: getQuestionListIdsMap(db).get(q.id) ?? [],
     record: db.pyqAttempts?.[q.id] ?? null,
   });
 });
@@ -378,6 +391,102 @@ pyqRouter.post('/questions/:id/bookmark', (req, res) => {
     return set.has(id);
   });
   res.json({ questionId: id, bookmarked });
+});
+
+pyqRouter.get('/lists', (_req, res) => {
+  res.json({ lists: listPyqLists(getDatabase()) });
+});
+
+pyqRouter.post('/lists', (req, res) => {
+  try {
+    const result = mutateDatabase((db) => {
+      const list = createPyqList(db, req.body?.name);
+      return { list, lists: listPyqLists(db) };
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    const status = err instanceof PyqListError ? err.status : 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed creating list.' });
+  }
+});
+
+pyqRouter.patch('/lists/:id', (req, res) => {
+  try {
+    const result = mutateDatabase((db) => {
+      const list = renamePyqList(db, req.params.id, req.body?.name);
+      if (!list) return null;
+      return { list, lists: listPyqLists(db) };
+    });
+    if (!result) {
+      res.status(404).json({ error: 'List not found.' });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    const status = err instanceof PyqListError ? err.status : 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed renaming list.' });
+  }
+});
+
+pyqRouter.delete('/lists/:id', (req, res) => {
+  const result = mutateDatabase((db) => {
+    const deleted = deletePyqList(db, req.params.id);
+    if (!deleted) return null;
+    return { ok: true, lists: listPyqLists(db) };
+  });
+  if (!result) {
+    res.status(404).json({ error: 'List not found.' });
+    return;
+  }
+  res.json(result);
+});
+
+pyqRouter.post('/lists/:id/questions/bulk', (req, res) => {
+  try {
+    const result = mutateDatabase((db) => {
+      const out = addQuestionsToListBulk(db, req.params.id, req.body?.questionIds);
+      if (!out) return null;
+      return {
+        listId: out.list.id,
+        addedCount: out.addedCount,
+        questionCount: out.list.questionIds.length,
+        lists: listPyqLists(db),
+      };
+    });
+    if (!result) {
+      res.status(404).json({ error: 'List not found.' });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    const status = err instanceof PyqListError ? err.status : 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed updating list.' });
+  }
+});
+
+pyqRouter.post('/lists/:id/questions/:questionId', (req, res) => {
+  try {
+    const member = typeof req.body?.member === 'boolean' ? req.body.member : undefined;
+    const result = mutateDatabase((db) => {
+      const out = setQuestionInList(db, req.params.id, req.params.questionId, member);
+      if (!out) return null;
+      return {
+        listId: out.list.id,
+        questionId: req.params.questionId,
+        inList: out.inList,
+        questionCount: out.list.questionIds.length,
+        lists: listPyqLists(db),
+      };
+    });
+    if (!result) {
+      res.status(404).json({ error: 'List not found.' });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    const status = err instanceof PyqListError ? err.status : 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed updating list.' });
+  }
 });
 
 pyqRouter.get('/answer-overrides', (_req, res) => {

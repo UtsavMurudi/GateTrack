@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
   PyqDifficulty,
+  PyqListSummary,
   PyqQuestion,
   PyqQuestionRecord,
   PyqQuestionType,
+  PyqStatusResponse,
   Subject,
 } from '@shared/types';
 import { getAnswerKeyInputHint, inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
@@ -13,7 +15,11 @@ import { PdfQuestionCanvas } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
 import { TopicMappingModal } from './TopicMappingModal';
 import { YearMultiSelect } from './YearMultiSelect';
-import { Bookmark, Check, Edit3, Layers, Search } from 'lucide-react';
+import { QuestionListsPopover } from './QuestionListsPopover';
+import { SavedListsDropdown } from './SavedListsDropdown';
+import { ManageListsModal } from './ManageListsModal';
+import { PracticeListModal, type PracticeListTarget } from './PracticeListModal';
+import { Bookmark, Check, Edit3, Layers, Play, Search, Settings2, X } from 'lucide-react';
 
 interface BankItem extends PyqQuestion {
   overridden?: boolean;
@@ -21,6 +27,7 @@ interface BankItem extends PyqQuestion {
   subjectId?: string;
   chapterId?: string;
   bookmarked?: boolean;
+  listIds?: string[];
   record: PyqQuestionRecord | null;
 }
 
@@ -35,6 +42,7 @@ export interface QuestionBankPanelProps {
   initialSubjectId?: string;
   initialChapterId?: string;
   initialSearch?: string;
+  onLaunchTest?: (testId: string) => void;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'olive' | 'amber' | 'cobalt' | 'red') => void;
 }
@@ -44,6 +52,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   initialSubjectId,
   initialChapterId,
   initialSearch,
+  onLaunchTest,
   onRefresh,
   onNotify,
 }) => {
@@ -59,7 +68,11 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [tagMeta, setTagMeta] = useState<TagMetaSummary | null>(null);
   const [search, setSearch] = useState(initialSearch ?? '');
   const [onlyKeyed, setOnlyKeyed] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
+  const [activeListFilter, setActiveListFilter] = useState('');
+  const [lists, setLists] = useState<PyqListSummary[]>([]);
+  const [bookmarkCount, setBookmarkCount] = useState(0);
+  const [manageListsOpen, setManageListsOpen] = useState(false);
+  const [practiceTarget, setPracticeTarget] = useState<PracticeListTarget | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [items, setItems] = useState<BankItem[]>([]);
@@ -74,7 +87,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
 
   useEffect(() => {
     setRevealedIds(new Set());
-  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page]);
+  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, activeListFilter, page]);
 
   useEffect(() => {
     if (initialSubjectId !== undefined) setSubjectId(initialSubjectId);
@@ -98,7 +111,8 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       if (includeDescriptive) params.set('includeDescriptive', '1');
       if (search.trim()) params.set('search', search.trim());
       if (onlyKeyed) params.set('onlyKeyed', '1');
-      if (bookmarked) params.set('bookmarked', '1');
+      if (activeListFilter === 'bookmarked') params.set('bookmarked', '1');
+      else if (activeListFilter) params.set('listId', activeListFilter);
       params.set('page', String(page));
       params.set('pageSize', '15');
 
@@ -110,11 +124,28 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, bookmarked, page, onNotify]);
+  }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, activeListFilter, page, onNotify]);
+
+  const loadListMeta = useCallback(async () => {
+    try {
+      const [listRes, statusRes] = await Promise.all([
+        api.get<{ lists: PyqListSummary[] }>('/pyq/lists'),
+        api.get<PyqStatusResponse>('/pyq/status'),
+      ]);
+      setLists(listRes.lists ?? []);
+      setBookmarkCount(statusRes.bookmarkCount ?? 0);
+    } catch {
+      // ignore if index missing
+    }
+  }, []);
 
   useEffect(() => {
     void loadQuestions();
   }, [loadQuestions]);
+
+  useEffect(() => {
+    void loadListMeta();
+  }, [loadListMeta]);
 
   useEffect(() => {
     void api
@@ -124,13 +155,111 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   }, []);
 
   const selectedSubj = subjects.find((s) => s.id === subjectId);
+  const activeCustomList =
+    activeListFilter && activeListFilter !== 'bookmarked'
+      ? lists.find((l) => l.id === activeListFilter) ?? null
+      : null;
 
   const toggleBookmark = async (id: string) => {
     try {
       const res = await api.post<{ bookmarked: boolean }>(`/pyq/questions/${encodeURIComponent(id)}/bookmark`, {});
-      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, bookmarked: res.bookmarked } : it)));
+      setBookmarkCount((prev) => Math.max(0, prev + (res.bookmarked ? 1 : -1)));
+      if (activeListFilter === 'bookmarked' && !res.bookmarked) {
+        setItems((prev) => prev.filter((it) => it.id !== id));
+        setTotal((prev) => Math.max(0, prev - 1));
+      } else {
+        setItems((prev) => prev.map((it) => (it.id === id ? { ...it, bookmarked: res.bookmarked } : it)));
+      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Bookmark update failed.', 'red');
+    }
+  };
+
+  const toggleQuestionInList = async (questionId: string, listId: string) => {
+    try {
+      const res = await api.post<{
+        listId: string;
+        questionId: string;
+        inList: boolean;
+        lists: PyqListSummary[];
+      }>(`/pyq/lists/${encodeURIComponent(listId)}/questions/${encodeURIComponent(questionId)}`, {});
+      setLists(res.lists);
+      if (activeListFilter === listId && !res.inList) {
+        setItems((prev) => prev.filter((it) => it.id !== questionId));
+        setTotal((prev) => Math.max(0, prev - 1));
+      } else {
+        setItems((prev) =>
+          prev.map((it) => {
+            if (it.id !== questionId) return it;
+            const cur = it.listIds ?? [];
+            const next = res.inList
+              ? [...new Set([...cur, listId])]
+              : cur.filter((x) => x !== listId);
+            return { ...it, listIds: next };
+          }),
+        );
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed updating list.', 'red');
+    }
+  };
+
+  const handleCreateList = async (name: string): Promise<boolean> => {
+    const res = await api.post<{ list: { id: string; name: string }; lists: PyqListSummary[] }>('/pyq/lists', { name });
+    setLists(res.lists);
+    onNotify(`Created list "${res.list.name}".`, 'olive');
+    return true;
+  };
+
+  const handleCreateListWithQuestion = async (questionId: string, name: string): Promise<boolean> => {
+    const created = await api.post<{ list: { id: string; name: string }; lists: PyqListSummary[] }>('/pyq/lists', { name });
+    const added = await api.post<{ lists: PyqListSummary[] }>(
+      `/pyq/lists/${encodeURIComponent(created.list.id)}/questions/${encodeURIComponent(questionId)}`,
+      { member: true },
+    );
+    setLists(added.lists);
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === questionId
+          ? { ...it, listIds: [...new Set([...(it.listIds ?? []), created.list.id])] }
+          : it,
+      ),
+    );
+    onNotify(`Saved to new list "${created.list.name}".`, 'olive');
+    return true;
+  };
+
+  const handleRenameList = async (listId: string, name: string): Promise<boolean> => {
+    const res = await api.patch<{ list: { id: string; name: string }; lists: PyqListSummary[] }>(
+      `/pyq/lists/${encodeURIComponent(listId)}`,
+      { name },
+    );
+    setLists(res.lists);
+    onNotify(`Renamed list to "${res.list.name}".`, 'olive');
+    return true;
+  };
+
+  const handleDeleteList = async (listId: string): Promise<boolean> => {
+    try {
+      const res = await api.delete<{ ok: boolean; lists: PyqListSummary[] }>(
+        `/pyq/lists/${encodeURIComponent(listId)}`,
+      );
+      setLists(res.lists);
+      setItems((prev) =>
+        prev.map((it) => ({
+          ...it,
+          listIds: (it.listIds ?? []).filter((id) => id !== listId),
+        })),
+      );
+      if (activeListFilter === listId) {
+        setActiveListFilter('');
+        setPage(1);
+      }
+      onNotify('Deleted custom list.', 'cobalt');
+      return true;
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed deleting list.', 'red');
+      return false;
     }
   };
 
@@ -360,17 +489,16 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
               text="Hide unkeyed questions that lack an extracted or verified answer key."
             />
           </span>
-          <button
-            type="button"
-            className="declutter-chip"
-            aria-pressed={bookmarked}
-            onClick={() => {
-              setBookmarked((v) => !v);
+          <SavedListsDropdown
+            value={activeListFilter}
+            bookmarkCount={bookmarkCount}
+            lists={lists}
+            onChange={(next) => {
+              setActiveListFilter(next);
               setPage(1);
             }}
-          >
-            {bookmarked && <Check size={11} />} Bookmarked
-          </button>
+            onOpenManage={() => setManageListsOpen(true)}
+          />
           <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
             <button
               type="button"
@@ -446,6 +574,74 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           )}
         </div>
       </SurfaceCard>
+
+      {activeListFilter && (
+        <PanelFrame padding="sm">
+          <div className="flex-between flex-wrap gap-2" style={{ alignItems: 'center' }}>
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <span className="font-mono-tech text-bright" style={{ fontSize: '12.5px', fontWeight: 700 }}>
+                {activeListFilter === 'bookmarked'
+                  ? 'Bookmarked'
+                  : activeCustomList?.name ?? 'Custom List'}
+              </span>
+              <span className="badge badge-neutral tabular-nums">
+                {activeListFilter === 'bookmarked'
+                  ? `${bookmarkCount} saved`
+                  : activeCustomList
+                    ? `${activeCustomList.solvedCount} / ${activeCustomList.questionCount} solved`
+                    : `${total} shown`}
+              </span>
+              {activeCustomList && (
+                <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
+                  Newest-added first
+                </span>
+              )}
+            </div>
+            <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
+              {onLaunchTest &&
+                (activeListFilter === 'bookmarked' ? bookmarkCount > 0 : (activeCustomList?.questionCount ?? 0) > 0) && (
+                  <ActionButton
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      setPracticeTarget(
+                        activeListFilter === 'bookmarked'
+                          ? { kind: 'bookmarked', name: 'Bookmarked', totalCount: bookmarkCount }
+                          : {
+                              kind: 'list',
+                              id: activeCustomList!.id,
+                              name: activeCustomList!.name,
+                              totalCount: activeCustomList!.questionCount,
+                            },
+                      )
+                    }
+                  >
+                    <Play size={11} aria-hidden="true" /> Practice as Test
+                  </ActionButton>
+                )}
+              {activeCustomList && (
+                <ActionButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setManageListsOpen(true)}
+                >
+                  <Settings2 size={11} aria-hidden="true" /> Manage
+                </ActionButton>
+              )}
+              <ActionButton
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setActiveListFilter('');
+                  setPage(1);
+                }}
+              >
+                <X size={11} aria-hidden="true" /> Clear
+              </ActionButton>
+            </div>
+          </div>
+        </PanelFrame>
+      )}
 
       {loading ? (
         <PanelFrame padding="md">
@@ -529,6 +725,15 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     >
                       <Bookmark size={13} fill={item.bookmarked ? 'currentColor' : 'none'} />
                     </ActionButton>
+                    <QuestionListsPopover
+                      questionId={item.id}
+                      bookmarked={Boolean(item.bookmarked)}
+                      listIds={item.listIds ?? []}
+                      lists={lists}
+                      onToggleBookmark={() => toggleBookmark(item.id)}
+                      onToggleList={(listId) => toggleQuestionInList(item.id, listId)}
+                      onCreateListWithQuestion={(name) => handleCreateListWithQuestion(item.id, name)}
+                    />
                   </div>
                 }
               >
@@ -775,6 +980,39 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         }}
         onNotify={onNotify}
       />
+
+      <ManageListsModal
+        open={manageListsOpen}
+        lists={lists}
+        onClose={() => setManageListsOpen(false)}
+        onCreate={handleCreateList}
+        onRename={handleRenameList}
+        onDelete={handleDeleteList}
+        onViewList={(listId) => {
+          setActiveListFilter(listId);
+          setPage(1);
+        }}
+        onPracticeList={
+          onLaunchTest
+            ? (list) =>
+                setPracticeTarget({
+                  kind: 'list',
+                  id: list.id,
+                  name: list.name,
+                  totalCount: list.questionCount,
+                })
+            : undefined
+        }
+      />
+
+      {onLaunchTest && (
+        <PracticeListModal
+          target={practiceTarget}
+          onClose={() => setPracticeTarget(null)}
+          onLaunchTest={onLaunchTest}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 };

@@ -596,4 +596,63 @@ describe('demoApi (in-browser static demo adapter)', () => {
     assert.equal(restored.restored, true);
     assert.ok(restored.subjectsCount > 0);
   });
+
+  it('supports custom PYQ list CRUD, membership, bulk add, and list-scoped tests', async () => {
+    await handleDemoRequest('POST', '/sync/demo/load');
+    const qRes = await handleDemoRequest<{ items: Array<{ id: string }> }>('GET', '/pyq/questions?pageSize=3');
+    const ids = qRes.items.map((x) => x.id);
+    assert.ok(ids.length >= 2);
+
+    const created = await handleDemoRequest<{ list: { id: string; name: string }; lists: Array<{ id: string }> }>(
+      'POST',
+      '/pyq/lists',
+      { name: 'Demo Must Revise' },
+    );
+    const listId = created.list.id;
+
+    const added = await handleDemoRequest<{ inList: boolean; questionCount: number }>(
+      'POST',
+      `/pyq/lists/${listId}/questions/${encodeURIComponent(ids[0])}`,
+      { member: true },
+    );
+    assert.equal(added.inList, true);
+    assert.equal(added.questionCount, 1);
+
+    const bulk = await handleDemoRequest<{ addedCount: number; questionCount: number }>(
+      'POST',
+      `/pyq/lists/${listId}/questions/bulk`,
+      { questionIds: [ids[0], ids[1]] },
+    );
+    assert.equal(bulk.addedCount, 1);
+    assert.equal(bulk.questionCount, 2);
+
+    const filtered = await handleDemoRequest<{ total: number; items: Array<{ id: string; listIds?: string[] }> }>(
+      'GET',
+      `/pyq/questions?listId=${encodeURIComponent(listId)}`,
+    );
+    assert.equal(filtered.total, 2);
+    assert.ok(filtered.items[0].listIds?.includes(listId));
+
+    const testSession = await handleDemoRequest<{ id: string; items: Array<{ questionId: string; listIds?: string[] }> }>(
+      'POST',
+      '/pyq/tests',
+      { mode: 'custom_mock', count: 5, listId, preserveOrder: true, untimed: true },
+    );
+    assert.equal(testSession.items.length, 2);
+    assert.ok(testSession.items[0].listIds?.includes(listId));
+
+    const renamed = await handleDemoRequest<{ list: { name: string } }>(
+      'PATCH',
+      `/pyq/lists/${listId}`,
+      { name: 'Renamed Demo List' },
+    );
+    assert.equal(renamed.list.name, 'Renamed Demo List');
+
+    const deleted = await handleDemoRequest<{ ok: boolean; lists: Array<{ id: string }> }>(
+      'DELETE',
+      `/pyq/lists/${listId}`,
+    );
+    assert.equal(deleted.ok, true);
+    assert.equal(deleted.lists.some((l) => l.id === listId), false);
+  });
 });

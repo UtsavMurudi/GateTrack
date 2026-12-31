@@ -12,6 +12,7 @@ import {
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from './pyqMapper.js';
+import { getQuestionListIdsMap } from './pyqLists.js';
 import {
   countAnsweredItems,
   EXAM_FILTER_OTHER_GA,
@@ -77,6 +78,7 @@ export interface PyqQuestionQueryParams {
   status?: string;
   onlyKeyed?: boolean;
   bookmarked?: boolean;
+  listId?: string;
   includeDescriptive?: boolean;
   includeQuarantined?: boolean;
   search?: string;
@@ -113,6 +115,15 @@ export function queryPyqQuestions(
     Boolean(params.includeQuarantined) || Boolean(db.settings.pyqSettings?.showQuarantinedGa);
 
   const bookmarkSet = new Set(db.pyqBookmarks ?? []);
+  const questionListMap = getQuestionListIdsMap(db);
+  let activeListOrder: Map<string, number> | null = null;
+  if (params.listId) {
+    const matchedList = (db.pyqLists ?? []).find((l) => l.id === params.listId);
+    if (!matchedList) {
+      return { total: 0, page, pageSize, items: [] };
+    }
+    activeListOrder = new Map(matchedList.questionIds.map((id, i) => [id, i]));
+  }
   const attempts = db.pyqAttempts ?? {};
   const synonyms = getBranchTopicSynonyms(
     db.settings.examBranch ?? 'CSE',
@@ -138,6 +149,7 @@ export function queryPyqQuestions(
     }
     if (hasYearFilter && (!q.examYear || !yearSet.has(q.examYear))) return false;
     if (params.bookmarked && !bookmarkSet.has(q.id)) return false;
+    if (activeListOrder && !activeListOrder.has(q.id)) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (params.onlyKeyed && !eff.hasKey) return false;
     if (qType && eff.questionType !== qType) return false;
@@ -152,6 +164,12 @@ export function queryPyqQuestions(
     }
     return true;
   });
+
+  if (activeListOrder) {
+    filtered.sort(
+      (a, b) => (activeListOrder.get(a.id) ?? Infinity) - (activeListOrder.get(b.id) ?? Infinity),
+    );
+  }
 
   const start = (page - 1) * pageSize;
   const items = filtered.slice(start, start + pageSize).map((q) => {
@@ -170,6 +188,7 @@ export function queryPyqQuestions(
       subjectId: target.subjectId,
       chapterId: target.chapterId,
       bookmarked: bookmarkSet.has(q.id),
+      listIds: questionListMap.get(q.id) ?? [],
       record: attempts[q.id] ?? null,
     };
   });

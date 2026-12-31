@@ -8,7 +8,7 @@ import type {
 } from '@shared/types';
 import { inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
-import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
+import { ActionButton, FieldInput, InfoTip, PanelFrame, SurfaceCard } from '../ui';
 import { PdfQuestionCanvas } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
 import { TopicMappingModal } from './TopicMappingModal';
@@ -220,14 +220,20 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         title={`Browse PYQs (${total})`}
         status="cobalt"
         headerRight={
-          <ActionButton
-            size="sm"
-            variant="ghost"
-            title="Map PDF outline topics to your curriculum subjects and chapters"
-            onClick={() => setMappingOpen(true)}
-          >
-            <Layers size={12} /> Topic Mapping
-          </ActionButton>
+          <div className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <ActionButton
+              size="sm"
+              variant="ghost"
+              onClick={() => setMappingOpen(true)}
+            >
+              <Layers size={12} /> Topic Mapping
+            </ActionButton>
+            <InfoTip
+              align="end"
+              label="About Topic Mapping"
+              text="Map PDF outline topics to your curriculum subjects and chapters."
+            />
+          </div>
         }
       >
         <div className="grid-3" style={{ gap: '10px' }}>
@@ -337,18 +343,23 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
             <option value="wrong">Wrong</option>
             <option value="self_check">Self-Check</option>
           </select>
-          <button
-            type="button"
-            className="declutter-chip"
-            title="Hide unkeyed questions that lack an extracted or verified answer key"
-            aria-pressed={onlyKeyed}
-            onClick={() => {
-              setOnlyKeyed((v) => !v);
-              setPage(1);
-            }}
-          >
-            {onlyKeyed && <Check size={11} />} Keyed only
-          </button>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <button
+              type="button"
+              className="declutter-chip"
+              aria-pressed={onlyKeyed}
+              onClick={() => {
+                setOnlyKeyed((v) => !v);
+                setPage(1);
+              }}
+            >
+              {onlyKeyed && <Check size={11} />} Keyed only
+            </button>
+            <InfoTip
+              label="About Keyed only"
+              text="Hide unkeyed questions that lack an extracted or verified answer key."
+            />
+          </span>
           <button
             type="button"
             className="declutter-chip"
@@ -360,19 +371,24 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           >
             {bookmarked && <Check size={11} />} Bookmarked
           </button>
-          <button
-            type="button"
-            className="declutter-chip"
-            title="Include older subjective/essay GATE questions (1987–2002) alongside objective PYQs"
-            aria-pressed={includeDescriptive}
-            onClick={() => {
-              setIncludeDescriptive((v) => !v);
-              setPage(1);
-            }}
-          >
-            {includeDescriptive && <Check size={11} />} Descriptive
-            {tagMeta ? ` (${tagMeta.descriptiveCount})` : ''}
-          </button>
+          <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+            <button
+              type="button"
+              className="declutter-chip"
+              aria-pressed={includeDescriptive}
+              onClick={() => {
+                setIncludeDescriptive((v) => !v);
+                setPage(1);
+              }}
+            >
+              {includeDescriptive && <Check size={11} />} Descriptive
+              {tagMeta ? ` (${tagMeta.descriptiveCount})` : ''}
+            </button>
+            <InfoTip
+              label="About Descriptive filter"
+              text="Include older subjective/essay GATE questions (1987–2002) alongside objective PYQs."
+            />
+          </span>
         </div>
 
         <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
@@ -382,12 +398,29 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           {(['', 'easy', 'normal', 'difficult', 'untagged'] as const).map((lvl) => {
             const label = lvl === '' ? 'All' : lvl[0].toUpperCase() + lvl.slice(1);
             const cnt = lvl && tagMeta ? ` (${tagMeta.difficulties[lvl]})` : '';
-            return (
+            return lvl === 'untagged' ? (
+              <span key={lvl} className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip tabular-nums"
+                  aria-pressed={difficultyFilter === lvl}
+                  onClick={() => {
+                    setDifficultyFilter(lvl);
+                    setPage(1);
+                  }}
+                >
+                  {label}{cnt}
+                </button>
+                <InfoTip
+                  label="About Untagged difficulty"
+                  text="Questions with no difficulty tag in the source PDF."
+                />
+              </span>
+            ) : (
               <button
                 key={lvl || 'all'}
                 type="button"
                 className="declutter-chip tabular-nums"
-                title={lvl === 'untagged' ? 'Questions with no difficulty tag in the PDF' : undefined}
                 aria-pressed={difficultyFilter === lvl}
                 onClick={() => {
                   setDifficultyFilter(lvl);
@@ -451,11 +484,13 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 headerRight={
                   <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
                     {item.isDescriptive && (
-                      <span
-                        className="badge badge-amber"
-                        title="Subjective/essay question from an older GATE paper (no MCQ/MSQ/NAT key)"
-                      >
+                      <span className="badge badge-amber">
                         DESCRIPTIVE
+                        <InfoTip
+                          align="end"
+                          label="About Descriptive badge"
+                          text="Subjective/essay question from an older GATE paper (no MCQ/MSQ/NAT key)."
+                        />
                       </span>
                     )}
                     {item.difficulty && item.difficulty !== 'untagged' && (
@@ -471,15 +506,19 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                         {item.difficulty.toUpperCase()}
                       </span>
                     )}
-                    <span
-                      className="badge badge-neutral"
-                      title={
-                        item.questionType === 'UNKNOWN'
-                          ? 'No answer key in PDF — grade yourself or add a verified key'
-                          : undefined
-                      }
-                    >
-                      {item.questionType === 'UNKNOWN' ? 'SELF-CHECK' : item.questionType}
+                    <span className="badge badge-neutral">
+                      {item.questionType === 'UNKNOWN' ? (
+                        <>
+                          SELF-CHECK
+                          <InfoTip
+                            align="end"
+                            label="About Self-Check"
+                            text="No answer key in PDF — grade yourself or save a verified key below."
+                          />
+                        </>
+                      ) : (
+                        item.questionType
+                      )}
                     </span>
                     <span className="badge badge-cobalt tabular-nums">{item.marks}M</span>
                     <ActionButton
@@ -548,14 +587,19 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                         </button>
                       ))
                     )}
-                    <ActionButton
-                      size="sm"
-                      variant="primary"
-                      title="Grade your selection (clears afterward so revisits stay spoiler-free)"
-                      onClick={() => void checkAnswer(item)}
-                    >
-                      Check
-                    </ActionButton>
+                    <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                      <ActionButton
+                        size="sm"
+                        variant="primary"
+                        onClick={() => void checkAnswer(item)}
+                      >
+                        Check
+                      </ActionButton>
+                      <InfoTip
+                        label="About Check"
+                        text="Grades your selection, then clears it so revisits stay spoiler-free."
+                      />
+                    </span>
                     {solved && revealed ? (
                       <span
                         className={`badge ${
@@ -569,11 +613,12 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                             : 'Self-Check saved'}
                       </span>
                     ) : solved ? (
-                      <span
-                        className="badge badge-neutral"
-                        title="Attempted previously — answer key stays hidden until you check again"
-                      >
+                      <span className="badge badge-neutral">
                         Attempted
+                        <InfoTip
+                          label="About Attempted"
+                          text="Attempted previously — the answer key stays hidden until you check again."
+                        />
                       </span>
                     ) : null}
                   </div>
@@ -673,11 +718,10 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="flex-row gap-2" style={{ justifyContent: 'flex-end', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
+                  <div className="flex-row gap-1" style={{ justifyContent: 'flex-end', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
                     <ActionButton
                       size="sm"
                       variant="ghost"
-                      title="Override the extracted answer key, question type, or marks (regrades history)"
                       onClick={() => {
                         setOverrideDrafts((prev) => ({ ...prev, [item.id]: item.answerKey ?? '' }));
                         setOverrideTypes((prev) => ({
@@ -694,6 +738,11 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     >
                       <Edit3 size={11} /> Edit Key
                     </ActionButton>
+                    <InfoTip
+                      align="end"
+                      label="About Edit Key"
+                      text="Override the extracted answer key, question type, or marks — regrades attempt history."
+                    />
                   </div>
                 )}
               </SurfaceCard>

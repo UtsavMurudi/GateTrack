@@ -12,7 +12,7 @@ import type {
 import { createDefaultPyqSettingsValue } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
-import { ActionButton, FieldInput, PanelFrame, SurfaceCard } from '../ui';
+import { ActionButton, FieldInput, InfoTip, PanelFrame, SurfaceCard } from '../ui';
 import { YearMultiSelect } from './YearMultiSelect';
 import { Check, Play, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 
@@ -303,25 +303,37 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
           title="Regular Mock Test"
           status="cobalt"
           headerRight={
-            <div className="flex-row gap-2 flex-wrap">
-              <button
-                type="button"
-                className="declutter-chip"
-                title="Include older or incomplete papers with fewer than 50 indexed questions"
-                aria-pressed={includePartial}
-                onClick={() => setIncludePartial((v) => !v)}
-              >
-                {includePartial && <Check size={11} />} Older/partial
-              </button>
-              <button
-                type="button"
-                className="declutter-chip"
-                title="Disables pausing and stops auto-pause when switching tabs"
-                aria-pressed={strictMode}
-                onClick={() => setStrictMode((v) => !v)}
-              >
-                {strictMode && <Check size={11} />} Strict (no pause)
-              </button>
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={includePartial}
+                  onClick={() => setIncludePartial((v) => !v)}
+                >
+                  {includePartial && <Check size={11} />} Older/partial
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Older/partial papers"
+                  text="Include older or incomplete papers with fewer than 50 indexed questions."
+                />
+              </span>
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={strictMode}
+                  onClick={() => setStrictMode((v) => !v)}
+                >
+                  {strictMode && <Check size={11} />} Strict (no pause)
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Strict mode"
+                  text="Disables pausing and stops auto-pause when switching tabs."
+                />
+              </span>
             </div>
           }
         >
@@ -450,15 +462,21 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 {m}M
               </button>
             ))}
-            <button
-              type="button"
-              className="declutter-chip"
-              title="Counts elapsed time upward with no countdown limit"
-              aria-pressed={customUntimed}
-              onClick={() => setCustomUntimed((v) => !v)}
-            >
-              {customUntimed && <Check size={11} />} Untimed
-            </button>
+            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={customUntimed}
+                onClick={() => setCustomUntimed((v) => !v)}
+              >
+                {customUntimed && <Check size={11} />} Untimed
+              </button>
+              <InfoTip
+                align="end"
+                label="About Untimed mode"
+                text="Counts elapsed time upward with no countdown limit."
+              />
+            </span>
           </div>
 
           <div className="flex-row gap-1 flex-wrap">
@@ -473,15 +491,20 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 {qt}
               </button>
             ))}
-            <button
-              type="button"
-              className="declutter-chip"
-              title="Only pull questions that have an extracted or verified answer key"
-              aria-pressed={customOnlyKeyed}
-              onClick={() => setCustomOnlyKeyed((v) => !v)}
-            >
-              Keyed only
-            </button>
+            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={customOnlyKeyed}
+                onClick={() => setCustomOnlyKeyed((v) => !v)}
+              >
+                Keyed only
+              </button>
+              <InfoTip
+                label="About Keyed only"
+                text="Only pull questions that have an extracted or verified answer key."
+              />
+            </span>
             <button
               type="button"
               className="declutter-chip"
@@ -498,15 +521,21 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
             >
               Wrong only
             </button>
-            <button
-              type="button"
-              className="declutter-chip"
-              title="Also include older subjective/essay questions (1987–2002)"
-              aria-pressed={customIncludeDescriptive}
-              onClick={() => setCustomIncludeDescriptive((v) => !v)}
-            >
-              Include descriptive
-            </button>
+            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="declutter-chip"
+                aria-pressed={customIncludeDescriptive}
+                onClick={() => setCustomIncludeDescriptive((v) => !v)}
+              >
+                Include descriptive
+              </button>
+              <InfoTip
+                align="end"
+                label="About Include descriptive"
+                text="Also include older subjective/essay GATE questions (1987–2002)."
+              />
+            </span>
           </div>
 
           <div className="flex-row gap-1 flex-wrap" style={{ alignItems: 'center' }}>
@@ -525,15 +554,21 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               </button>
             ))}
             {customDifficulties.length > 0 && !customDifficulties.includes('untagged') && (
-              <button
-                type="button"
-                className="declutter-chip"
-                title="If too few questions match the chosen difficulty, top up with untagged questions"
-                aria-pressed={customFillUntagged}
-                onClick={() => setCustomFillUntagged((v) => !v)}
-              >
-                {customFillUntagged && <Check size={11} />} Fill w/ untagged if short
-              </button>
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={customFillUntagged}
+                  onClick={() => setCustomFillUntagged((v) => !v)}
+                >
+                  {customFillUntagged && <Check size={11} />} Fill w/ untagged if short
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Fill w/ untagged"
+                  text="If too few questions match the chosen difficulty, top up with untagged questions."
+                />
+              </span>
             )}
           </div>
 
@@ -669,16 +704,22 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 </button>
               ))}
             </div>
-            <div className="flex-row gap-2">
-              <button
-                type="button"
-                className="declutter-chip"
-                title="Only pull questions that have an extracted or verified answer key"
-                aria-pressed={seriesOnlyKeyed}
-                onClick={() => setSeriesOnlyKeyed((v) => !v)}
-              >
-                {seriesOnlyKeyed && <Check size={11} />} Keyed
-              </button>
+            <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={seriesOnlyKeyed}
+                  onClick={() => setSeriesOnlyKeyed((v) => !v)}
+                >
+                  {seriesOnlyKeyed && <Check size={11} />} Keyed
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Keyed filter"
+                  text="Only pull questions that have an extracted or verified answer key."
+                />
+              </span>
               <ActionButton type="submit" size="sm" variant="primary" status="olive" disabled={busy === 'series-create'}>
                 Create Series
               </ActionButton>
@@ -697,16 +738,22 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                       {s.questionsPerPaper} Qs/paper · {s.papers.length} papers · {s.subjectIds.length} subject(s)
                     </div>
                   </div>
-                  <div className="flex-row gap-2">
-                    <ActionButton
-                      size="sm"
-                      variant="ghost"
-                      title="Build fresh non-overlapping papers while keeping completed attempts in History"
-                      disabled={busy === `regen:${s.id}`}
-                      onClick={() => void handleRegenSeries(s.id)}
-                    >
-                      <RefreshCw size={11} /> Regenerate
-                    </ActionButton>
+                  <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+                    <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                      <ActionButton
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy === `regen:${s.id}`}
+                        onClick={() => void handleRegenSeries(s.id)}
+                      >
+                        <RefreshCw size={11} /> Regenerate
+                      </ActionButton>
+                      <InfoTip
+                        align="end"
+                        label="About Regenerate series"
+                        text="Builds fresh non-overlapping papers while keeping completed attempts in History."
+                      />
+                    </span>
                     <ActionButton size="sm" variant="ghost" aria-label={`Delete series ${s.name}`} onClick={() => void handleDeleteSeries(s.id)}>
                       <Trash2 size={11} />
                     </ActionButton>

@@ -16,6 +16,7 @@ import {
   PanelFrame,
   StatusDot,
   ActionButton,
+  InfoTip,
   ProgressRing,
 } from './ui';
 import { QuestionBankPanel } from './pyq/QuestionBankPanel';
@@ -363,18 +364,24 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
         <span className="section-label-muted">SUBJECT COUNTERS &amp; TARGETS</span>
         <div className="flex-row gap-2 flex-wrap" data-tour="pyq-header-controls" style={{ alignItems: 'center' }}>
           {hasIndex && mismatchedSubjects.length > 0 && (
-            <ActionButton
-              size="sm"
-              variant="primary"
-              title="Update saved per-subject PYQ targets to match the indexed PDF question counts"
-              disabled={syncingTargets}
-              onClick={() => void handleSyncTargetsToIndex()}
-            >
-              <RefreshCw size={12} />
-              {syncingTargets
-                ? 'Syncing…'
-                : `Sync Targets to Index (${mismatchedSubjects.length})`}
-            </ActionButton>
+            <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+              <ActionButton
+                size="sm"
+                variant="primary"
+                disabled={syncingTargets}
+                onClick={() => void handleSyncTargetsToIndex()}
+              >
+                <RefreshCw size={12} />
+                {syncingTargets
+                  ? 'Syncing…'
+                  : `Sync Targets to Index (${mismatchedSubjects.length})`}
+              </ActionButton>
+              <InfoTip
+                align="end"
+                label="About Sync Targets to Index"
+                text="Updates saved per-subject PYQ targets to match the indexed PDF question counts."
+              />
+            </span>
           )}
         </div>
       </div>
@@ -511,26 +518,38 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
           <div className="flex-between flex-wrap gap-2" style={{ marginBottom: '10px', alignItems: 'center' }}>
             <span className="section-label-muted">SUBJECTS ({visibleSubjects.length})</span>
             <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-              <button
-                type="button"
-                className="declutter-chip"
-                title="Show or hide horizontal completion bars on each card"
-                aria-pressed={showProgress}
-                onClick={toggleShowProgress}
-              >
-                {showProgress && <Check size={11} />}
-                Show progress
-              </button>
-              <button
-                type="button"
-                className="declutter-chip"
-                title="Hide subjects that have already reached their target"
-                aria-pressed={incompleteOnly}
-                onClick={toggleIncompleteOnly}
-              >
-                {incompleteOnly && <Check size={11} />}
-                Incomplete only
-              </button>
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={showProgress}
+                  onClick={toggleShowProgress}
+                >
+                  {showProgress && <Check size={11} />}
+                  Show progress
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Show progress"
+                  text="Shows or hides horizontal completion bars on each card."
+                />
+              </span>
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={incompleteOnly}
+                  onClick={toggleIncompleteOnly}
+                >
+                  {incompleteOnly && <Check size={11} />}
+                  Incomplete only
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Incomplete only"
+                  text="Hides subjects that have already reached their target."
+                />
+              </span>
             </div>
           </div>
           <div className="grid-2" data-tour="pyq-subjects-grid" style={{ gap: '14px' }}>
@@ -554,27 +573,33 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                     headerRight={
                       <div className="flex-row gap-1 flex-wrap" style={{ justifyContent: 'flex-end' }}>
                         {accuracyPct !== null && accuracyPct !== undefined && (
-                          <span
-                            className="badge badge-olive tabular-nums"
-                            title="Accuracy across graded PYQ attempts"
-                          >
+                          <span className="badge badge-olive tabular-nums">
                             ACC {Math.round(accuracyPct)}%
+                            <InfoTip
+                              align="end"
+                              label="About ACC badge"
+                              text="Accuracy across graded PYQ attempts."
+                            />
                           </span>
                         )}
                         {idxStat && (
-                          <span
-                            className="badge badge-neutral tabular-nums"
-                            title="Questions in this subject that have an extracted or verified answer key"
-                          >
+                          <span className="badge badge-neutral tabular-nums">
                             {idxStat.keyed} keyed
+                            <InfoTip
+                              align="end"
+                              label="About keyed badge"
+                              text="Questions in this subject that have an extracted or verified answer key."
+                            />
                           </span>
                         )}
                         {subject.syllabusCheckpoints && (
-                          <span
-                            className="badge badge-cobalt tabular-nums"
-                            title="Imported syllabus checkpoints completed"
-                          >
+                          <span className="badge badge-cobalt tabular-nums">
                             CP {subject.syllabusCheckpoints.done}/{subject.syllabusCheckpoints.total}
+                            <InfoTip
+                              align="end"
+                              label="About CP badge"
+                              text="Imported syllabus checkpoints completed."
+                            />
                           </span>
                         )}
                         {subject.mockStats && (
@@ -632,8 +657,14 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                     </PanelFrame>
 
                     <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
-                      <span className="section-label-muted" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
-                        SOLVED:
+                      <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                        <span className="section-label-muted" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+                          SOLVED:
+                        </span>
+                        <InfoTip
+                          label="About custom solved count"
+                          text="Set your exact solved PYQ count directly and press Set or Enter."
+                        />
                       </span>
                       <input
                         type="number"
@@ -641,7 +672,6 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                         max={5000}
                         className="field-input tabular-nums"
                         style={{ width: '84px', padding: '5px 8px' }}
-                        title="Set exact solved PYQ count directly"
                         value={solvedDrafts[subject.id] ?? String(subject.pyqSolved)}
                         onChange={(e) =>
                           setSolvedDrafts((prev) => ({
@@ -658,14 +688,19 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
                         size="sm"
                         variant="ghost"
                         className="hit-expand"
-                        title="Set exact solved PYQ count directly"
                         disabled={busyIds.has(subject.id)}
                         onClick={() => void handleSaveSolved(subject)}
                       >
                         Set
                       </ActionButton>
-                      <span className="section-label-muted" style={{ fontSize: '11px', whiteSpace: 'nowrap', marginLeft: '4px' }}>
-                        TARGET:
+                      <span className="flex-row gap-1" style={{ alignItems: 'center', marginLeft: '4px' }}>
+                        <span className="section-label-muted" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+                          TARGET:
+                        </span>
+                        <InfoTip
+                          label="About PYQ target"
+                          text="Total PYQ goal for this subject. Defaults to indexed PDF count when synced."
+                        />
                       </span>
                       <input
                         type="number"

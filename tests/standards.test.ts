@@ -44,6 +44,13 @@ test('mechanical coding standards: no removed themes, Pomodoro UI labels, pw.liv
     if (/pw\.live|playwright/i.test(content)) {
       violations.push(`${rel}: references pw.live or Playwright launcher`);
     }
+    if (
+      rel !== 'server/store.ts' && // Exempted only to strip/remap legacy db.json fields on load
+      (/gategrind|gate grind|thegategrind/i.test(content) ||
+        /gategrind|gate grind|thegategrind/i.test(rel))
+    ) {
+      violations.push(`${rel}: references removed Gate Grind integration`);
+    }
   }
 
   for (const file of serverFiles) {

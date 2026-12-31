@@ -269,10 +269,6 @@ export function handleSyncAndSettingsRoute({ method, pathname, b }: DemoRouteCon
       };
     });
   }
-  if (method === 'GET' && pathname === '/sync/audit') {
-    const db = getDemoDatabase();
-    return { entries: db.syncAuditLog ?? [] };
-  }
 
   if (method === 'GET' && pathname === '/sync/backups') {
     return { backups: [] };

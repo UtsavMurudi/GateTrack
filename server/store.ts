@@ -364,9 +364,17 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
   const rawSubjects: Subject[] = Array.isArray(raw.subjects)
     ? raw.subjects.map((s) => ({
         ...s,
+        source:
+          (s.source as string | undefined) === 'gategrind' ? 'import' : s.source,
         chapters: Array.isArray(s.chapters) ? s.chapters : [],
         dpps: Array.isArray(s.dpps) ? s.dpps : [],
-        pyqLogs: Array.isArray(s.pyqLogs) ? s.pyqLogs : [],
+        pyqLogs: Array.isArray(s.pyqLogs)
+          ? s.pyqLogs.map((l) =>
+              (l.source as string) === 'gategrind'
+                ? { ...l, source: 'import' as const }
+                : l,
+            )
+          : [],
         pyqTarget: typeof s.pyqTarget === 'number' && Number.isFinite(s.pyqTarget) ? s.pyqTarget : 0,
         pyqSolved: typeof s.pyqSolved === 'number' && Number.isFinite(s.pyqSolved) ? s.pyqSolved : 0,
         order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : 0,
@@ -466,8 +474,11 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       : [],
   };
 
+  const normalizedMeta = { ...base.meta, ...(raw.meta ?? {}) } as Record<string, unknown>;
+  delete normalizedMeta.lastGateGrindSyncAt;
+
   return {
-    meta: { ...base.meta, ...(raw.meta ?? {}) },
+    meta: normalizedMeta as unknown as AppDatabase['meta'],
     settings: {
       ...base.settings,
       ...(restSettings as Partial<AppSettings>),
@@ -544,11 +555,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
           ? raw.ticktickCache.lastTaskSyncAt
           : undefined,
     },
-    gateGrindSnapshot:
-      raw.gateGrindSnapshot && typeof raw.gateGrindSnapshot === 'object'
-        ? raw.gateGrindSnapshot
-        : undefined,
-    syncAuditLog: Array.isArray(raw.syncAuditLog) ? raw.syncAuditLog : [],
     studySessions: Array.isArray(raw.studySessions) ? raw.studySessions : [],
     pyqAttempts:
       raw.pyqAttempts && typeof raw.pyqAttempts === 'object' && !Array.isArray(raw.pyqAttempts)

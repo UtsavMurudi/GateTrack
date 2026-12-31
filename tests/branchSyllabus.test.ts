@@ -19,7 +19,6 @@ import {
   DM_SUBJECT_ID,
   EM_SUBJECT_ID,
   needsDiscreteMathSplit,
-  resetLegacyGateGrindPyqCounts,
   splitDiscreteMathFromEm,
 } from '../server/services/pyqMigrations.js';
 import type { GateBranchCode, Subject } from '../server/types.js';
@@ -197,32 +196,56 @@ test('splitDiscreteMathFromEm is idempotent, keeps DM inactive, and preserves EM
   assert.equal(second.applied, false);
 });
 
-test('resetLegacyGateGrindPyqCounts clears gategrind logs and keeps manual/gateoverflow logs', () => {
-  const db = createEmptyDatabase();
-  db.subjects = [
-    {
-      id: 'gg-cs-os',
-      code: 'OS',
-      name: 'Operating System',
-      order: 1,
-      chapters: [],
-      dpps: [],
-      pyqTarget: 157,
-      pyqSolved: 15,
-      pyqAccuracyPct: 80,
-      pyqLogs: [
-        { id: 'l1', subjectId: 'gg-cs-os', date: '2026-10-01', count: 5, source: 'gategrind' },
-        { id: 'l2', subjectId: 'gg-cs-os', date: '2026-11-01', count: 10, source: 'gateoverflow' },
-      ],
-    },
-  ];
-  const res = resetLegacyGateGrindPyqCounts(db, { 'gg-cs-os': 420 });
-  assert.equal(res.totalLogsRemoved, 1);
-  assert.equal(res.targetsSynced, 1);
-  assert.equal(db.subjects[0].pyqSolved, 10);
-  assert.equal(db.subjects[0].pyqTarget, 420);
-  assert.equal(db.subjects[0].pyqLogs.length, 1);
-  assert.equal(db.subjects[0].pyqLogs[0].source, 'gateoverflow');
+test('store normalizeLoadedDb strips legacy Gate Grind fields and remaps source to import', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-legacy-strip-'));
+  const prevDir = process.env.GCC_DATA_DIR;
+  process.env.GCC_DATA_DIR = tmpDir;
+  try {
+    const db = createEmptyDatabase();
+    db.subjects = [
+      {
+        id: 'gg-cs-os',
+        code: 'OS',
+        name: 'Operating System',
+        order: 1,
+        chapters: [],
+        dpps: [],
+        pyqTarget: 157,
+        pyqSolved: 15,
+        pyqAccuracyPct: 80,
+        source: 'import',
+        pyqLogs: [
+          { id: 'l1', subjectId: 'gg-cs-os', date: '2026-10-01', count: 5, source: 'import' },
+          { id: 'l2', subjectId: 'gg-cs-os', date: '2026-11-01', count: 10, source: 'gateoverflow' },
+        ],
+      },
+    ];
+    const raw = JSON.parse(JSON.stringify(db)) as Record<string, unknown>;
+    raw.gateGrindSnapshot = { capturedAt: '2026-10-01T00:00:00Z', routesScanned: [], aptitude: { topics: [] }, lists: [], tests: [] };
+    raw.syncAuditLog = [{ id: 'a1', at: '2026-10-01T00:00:00Z', source: 'gategrind', added: 1, updated: 0, kept: 0, warnings: [] }];
+    (raw.meta as Record<string, unknown>).lastGateGrindSyncAt = '2026-10-01T00:00:00Z';
+    const rawSubj = (raw.subjects as Array<Record<string, unknown>>)[0];
+    rawSubj.source = 'gategrind';
+    ((rawSubj.pyqLogs as Array<Record<string, unknown>>)[0]).source = 'gategrind';
+
+    fs.writeFileSync(path.join(tmpDir, 'db.json'), JSON.stringify(raw));
+    const store = await import(`../server/store.ts?t=${Date.now()}-legacy`);
+    const loaded = store.loadDatabase() as unknown as Record<string, unknown>;
+    assert.equal('gateGrindSnapshot' in loaded, false);
+    assert.equal('syncAuditLog' in loaded, false);
+    assert.equal('lastGateGrindSyncAt' in (loaded.meta as Record<string, unknown>), false);
+
+    const subj = (loaded.subjects as Subject[])[0];
+    assert.equal(subj.source, 'import');
+    assert.equal(subj.pyqSolved, 15);
+    assert.equal(subj.pyqLogs.length, 2);
+    assert.equal(subj.pyqLogs[0].source, 'import');
+    assert.equal(subj.pyqLogs[1].source, 'gateoverflow');
+  } finally {
+    if (prevDir === undefined) delete process.env.GCC_DATA_DIR;
+    else process.env.GCC_DATA_DIR = prevDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('store normalizeLoadedDb preserves all pyq* and examBranch fields across save/load', async () => {

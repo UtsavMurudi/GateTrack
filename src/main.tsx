@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './styles/themes/gategrind.css';
+import './styles/themes/workbench.css';
 import './styles/primitives.css';
 import './styles/layout.css';
 import { AppErrorBoundary } from './components/AppErrorBoundary';

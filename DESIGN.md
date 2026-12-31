@@ -1,5 +1,5 @@
 ---
-name: GATE Command Center (GateGrind Theme)
+name: GateTrack — GATE Command Center
 description: Dark-first engineer's workbench for GATE CS/DA preparation — obsidian canvas, cool steel-blue hairlines, JetBrains Mono precision, pill-vs-sharp geometry, and tactile stationery accents.
 colors:
   canvas: "#090909"
@@ -193,10 +193,10 @@ components:
     padding: "10px 12px"
 ---
 
-# Design System: GATE Command Center (GateGrind Theme)
+# Design System: GateTrack — GATE Command Center
 
 <!-- impeccable:design-map -->
-Name: GATE Command Center (GateGrind Theme)
+Name: GateTrack — GATE Command Center
 Colors: primary: ink-heading #ffffff; secondary: surface-line #536477; tertiary: pop-yellow #ffe066; neutral: canvas #090909; primary: steel-action #21569f; primary: blue-action-line #a2c8fa (+34 more in the sidecar)
 Fonts: JetBrains Mono (page-title, metric, title, body, nav, meta, label); Inter Tight (display); Caveat (hand); Jersey 10 (pixel)
 Type sizes: page-title clamp(1.5rem, 2.6vw, 2.125rem), metric 20px, title 16px, body 14px, nav 12.5px, meta 11.5px, label 11px, display 48px, hand 28px, pixel 44px

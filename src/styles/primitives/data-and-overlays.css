@@ -58,7 +58,7 @@
 .badge-red { background: var(--status-negative-soft); color: var(--status-negative-ink, var(--status-negative)); border-color: var(--status-negative-border); }
 .badge-neutral { background: var(--control-fill, var(--bg-subtle)); color: var(--text-secondary); border-color: var(--surface-line, var(--border-primary)); }
 
-/* Timetable block-type badges & subtle left accent borders (semantic tokens from gategrind.css) */
+/* Timetable block-type badges & subtle left accent borders (semantic tokens from workbench.css) */
 .badge-kind-lecture { background: var(--kind-lecture-bg); color: var(--kind-lecture-fg); border-color: var(--kind-lecture-border); }
 .badge-kind-dpp { background: var(--kind-dpp-bg); color: var(--kind-dpp-fg); border-color: var(--kind-dpp-border); }
 .badge-kind-pyq { background: var(--kind-pyq-bg); color: var(--kind-pyq-fg); border-color: var(--kind-pyq-border); }

@@ -42,9 +42,7 @@ import {
 } from '../services/pyqQuery.js';
 import { isValidDifficulty, isValidQuestionType } from '../services/pyqShared.js';
 import {
-  hasLegacyGateGrindPyqData,
   needsDiscreteMathSplit,
-  resetLegacyGateGrindPyqCounts,
   splitDiscreteMathFromEm,
 } from '../services/pyqMigrations.js';
 import {
@@ -88,7 +86,6 @@ pyqRouter.get('/status', (_req, res) => {
     activeTests: tests.filter((t) => t.status === 'in_progress').length,
     completedTests: tests.filter((t) => t.status === 'completed').length,
     seriesCount: (db.pyqSeriesCollections ?? []).length,
-    legacyGateGrindDetected: hasLegacyGateGrindPyqData(db),
     dmSplitNeeded: needsDiscreteMathSplit(db),
   };
   res.json(payload);
@@ -672,19 +669,5 @@ pyqRouter.post('/subjects/:id/sync-target', (req, res) => {
 pyqRouter.post('/migrate/split-dm', (_req, res) => {
   const backup = createBackup('pre-split-dm', false);
   const result = mutateDatabase((db) => splitDiscreteMathFromEm(db));
-  res.json({ ...result, backupFilename: backup.filename });
-});
-
-pyqRouter.post('/migrate/reset-legacy-pyq', (_req, res) => {
-  const backup = createBackup('pre-reset-legacy-pyq', false);
-  const index = loadPyqIndex();
-  const result = mutateDatabase((db) => {
-    const stats = computeCurriculumPyqStats(index, db);
-    const targets: Record<string, number> = {};
-    if (index) {
-      for (const [sid, st] of Object.entries(stats)) targets[sid] = st.total;
-    }
-    return resetLegacyGateGrindPyqCounts(db, index ? targets : undefined);
-  });
   res.json({ ...result, backupFilename: backup.filename });
 });

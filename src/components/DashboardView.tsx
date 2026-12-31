@@ -48,6 +48,7 @@ export interface DashboardViewProps {
   onOpenWalkthroughs: () => void;
   onOpenWrapped?: () => void;
   onDismissChecklist: () => Promise<void>;
+  onRefreshBootstrap?: () => Promise<void>;
   busyAction?: string | null;
 }
 
@@ -63,6 +64,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenWalkthroughs,
   onOpenWrapped,
   onDismissChecklist,
+  onRefreshBootstrap,
   busyAction,
 }) => {
   const { countdown, mastery, settings, todayPlan, revisions, effortSummary, setupChecklist, meta } =
@@ -95,7 +97,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setDayClockError(null);
     try {
       const res = await api.get<StudyClockResponse>(
-        `/ticktick/clock?date=${encodeURIComponent(targetDate)}&clockRange=week`,
+        `/study/clock?date=${encodeURIComponent(targetDate)}&clockRange=week`,
         { snapshotKey: `reports:${targetDate}:week`, useSnapshotOnOffline: true },
       );
       if (seq !== dayClockSeqRef.current) return;
@@ -117,6 +119,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   useEffect(() => {
     const onSession = () => {
       void loadDayClock(data.today);
+      if (onRefreshBootstrap) void onRefreshBootstrap();
     };
     window.addEventListener(STUDY_SESSION_EVENT, onSession);
     const timer = window.setInterval(() => {
@@ -128,7 +131,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       window.removeEventListener(STUDY_SESSION_EVENT, onSession);
       window.clearInterval(timer);
     };
-  }, [data.today, loadDayClock]);
+  }, [data.today, loadDayClock, onRefreshBootstrap]);
 
   const toggleRevExpanded = (id: string) => {
     setExpandedRevIds((prev) => {
@@ -211,14 +214,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       desc: 'Fetch official GATE Overflow PDFs in Settings → PYQ Library or log solved questions per subject.',
       actionLabel: 'Open PYQ Grind',
       onClick: () => onNavigate('pyq'),
-    },
-    {
-      done: setupChecklist.hasTickTickToken,
-      title: 'Optional: TickTick Effort Ring',
-      desc: 'Save your Personal API Token in server/.env for Stopwatch effort telemetry.',
-      actionLabel: 'Open Settings',
-      onClick: () => onNavigate('settings'),
-      optional: true,
     },
     {
       done: setupChecklist.examDateSet,

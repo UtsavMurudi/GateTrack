@@ -141,7 +141,7 @@ test('classifyChronotype identifies dawn, morning, midday, evening, night, midni
   assert.equal(classifyChronotype(afternoon), 'Afternoon Sprinter');
 });
 
-test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges overlaps, preserves 1440m total, and skips date-only markers', async () => {
+test('buildStudyClockResponse tracks studySessions, computes bySubject, merges overlaps, preserves 1440m total, and skips date-only markers', async () => {
   const { createEmptyDatabase } = await import('../server/store.js');
   const db = createEmptyDatabase('+0530');
   db.subjects = [
@@ -180,20 +180,6 @@ test('buildStudyClockResponse tracks GateTrack only, ignores TickTick, merges ov
       pyqSolved: 0,
       pyqTarget: 50,
       pyqLogs: [],
-    },
-  ];
-  db.ticktickCache.sessions = [
-    {
-      id: 'tt-ignored',
-      type: 1,
-      title: 'Ignored TickTick Session',
-      tags: [],
-      startTime: '2026-12-26T06:00:00+05:30',
-      endTime: '2026-12-26T08:00:00+05:30',
-      durationMinutes: 120,
-      date: '2026-12-26',
-      subjectId: 'sub-os',
-      cachedAt: '2026-12-26T08:00:00+05:30',
     },
   ];
   db.studySessions = [
@@ -310,7 +296,7 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
 
   try {
     // Under 60s rejected
-    const tooShort = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+    const tooShort = await fetch(`${baseUrl}/api/study/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -325,13 +311,12 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
     // Valid 7h run saves as-is and flags exceedsSixHours
     const payload = {
       blockId: 'blk-long',
-      subjectCode: 'OS',
       kind: 'lecture',
       title: 'Overnight Timer',
       startTime: '2026-12-26T02:00:00.000Z',
       endTime: '2026-12-26T09:00:00.000Z',
     };
-    const created1 = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+    const created1 = await fetch(`${baseUrl}/api/study/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -345,7 +330,7 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
     assert.equal(body1.session.durationMinutes, 420);
 
     // Retry deduplicates
-    const created2 = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+    const created2 = await fetch(`${baseUrl}/api/study/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -353,39 +338,61 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
     const body2 = (await created2.json()) as { session: { id: string } };
     assert.equal(body2.session.id, body1.session.id);
 
+    // PATCH trims title and duration
+    const patched = await fetch(`${baseUrl}/api/study/sessions/${body1.session.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Trimmed Run',
+        endTime: '2026-12-26T04:00:00.000Z',
+      }),
+    });
+    assert.equal(patched.status, 200);
+    const patchedBody = (await patched.json()) as {
+      session: { title: string; durationMinutes: number };
+      exceedsSixHours: boolean;
+    };
+    assert.equal(patchedBody.session.title, 'Trimmed Run');
+    assert.equal(patchedBody.session.durationMinutes, 120);
+    assert.equal(patchedBody.exceedsSixHours, false);
+
     // Clock endpoint returns the recorded session
-    const clockRes = await fetch(`${baseUrl}/api/ticktick/clock?date=2026-12-26&clockRange=all`);
+    const clockRes = await fetch(`${baseUrl}/api/study/clock?date=2026-12-26&clockRange=all`);
     assert.equal(clockRes.status, 200);
-    const clockBody = (await clockRes.json()) as { dayLog: Array<{ id: string }> };
+    const clockBody = (await clockRes.json()) as {
+      dayLog: Array<{ id: string }>;
+      dailyTotalMinutes: number;
+      unassignedCount: number;
+    };
     assert.equal(clockBody.dayLog.length, 1);
+    assert.equal(clockBody.dailyTotalMinutes, 120);
+    assert.equal(clockBody.unassignedCount, 1);
 
     // Delete removes it cleanly
-    const delRes = await fetch(`${baseUrl}/api/ticktick/study-sessions/${body1.session.id}`, {
+    const delRes = await fetch(`${baseUrl}/api/study/sessions/${body1.session.id}`, {
       method: 'DELETE',
     });
     assert.equal(delRes.status, 200);
 
-    const clockAfter = await fetch(`${baseUrl}/api/ticktick/clock?date=2026-12-26&clockRange=week`);
+    const clockAfter = await fetch(`${baseUrl}/api/study/clock?date=2026-12-26&clockRange=week`);
     const clockAfterBody = (await clockAfter.json()) as { dayLog: Array<{ id: string }> };
     assert.equal(clockAfterBody.dayLog.length, 0);
 
     // Distinct unlinked sessions (no blockId) starting at the same second must not collapse.
-    const unlinkedA = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+    const unlinkedA = await fetch(`${baseUrl}/api/study/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: 'OS Notes',
-        subjectId: 'sub-os',
         startTime: '2026-12-26T11:00:00.000Z',
         endTime: '2026-12-26T11:05:00.000Z',
       }),
     });
-    const unlinkedB = await fetch(`${baseUrl}/api/ticktick/study-sessions`, {
+    const unlinkedB = await fetch(`${baseUrl}/api/study/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: 'DBMS Notes',
-        subjectId: 'sub-dbms',
         startTime: '2026-12-26T11:00:00.000Z',
         endTime: '2026-12-26T11:05:00.000Z',
       }),
@@ -394,8 +401,8 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
     const bBody = (await unlinkedB.json()) as { session: { id: string } };
     assert.notEqual(aBody.session.id, bBody.session.id);
 
-    await fetch(`${baseUrl}/api/ticktick/study-sessions/${aBody.session.id}`, { method: 'DELETE' });
-    await fetch(`${baseUrl}/api/ticktick/study-sessions/${bBody.session.id}`, { method: 'DELETE' });
+    await fetch(`${baseUrl}/api/study/sessions/${aBody.session.id}`, { method: 'DELETE' });
+    await fetch(`${baseUrl}/api/study/sessions/${bBody.session.id}`, { method: 'DELETE' });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

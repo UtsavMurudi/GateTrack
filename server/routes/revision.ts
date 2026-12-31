@@ -21,7 +21,6 @@ import {
   recomputeDayTotals,
 } from '../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../services/validation.js';
-import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 
 export const revisionRouter = Router();
 
@@ -206,7 +205,6 @@ revisionRouter.post('/:id/review', (req, res) => {
     res.status(404).json({ error: 'Revision row not found.' });
     return;
   }
-  scheduleTickTickTaskSync('revision_review');
   res.json(result);
 });
 
@@ -408,7 +406,6 @@ revisionRouter.delete('/:id', (req, res) => {
     res.status(404).json({ error: 'Revision row not found.' });
     return;
   }
-  scheduleTickTickTaskSync('revision_delete');
   res.json({ deleted: true });
 });
 

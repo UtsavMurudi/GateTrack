@@ -13,17 +13,12 @@ import {
   computeNextNearestWins,
 } from './services/activity.js';
 import { sortRevisionsByUrgency } from './services/spacedRepetition.js';
-import {
-  buildTickTickFocusResponse,
-  buildTickTickStatus,
-  readTickTickToken,
-} from './services/ticktick.js';
-import { getLastTaskSyncError, scheduleTickTickTaskSync } from './services/ticktickTaskSync.js';
+import { buildEffortSummary } from './services/dbDefaults.js';
 import { syncRouter } from './routes/sync.js';
 import { curriculumRouter } from './routes/curriculum.js';
 import { timetableRouter } from './routes/timetable.js';
 import { revisionRouter } from './routes/revision.js';
-import { ticktickRouter } from './routes/ticktick.js';
+import { studyRouter } from './routes/study.js';
 import { settingsRouter } from './routes/settings.js';
 import { highlightsRouter } from './routes/highlights.js';
 import { pyqRouter } from './routes/pyq.js';
@@ -158,15 +153,13 @@ export function createApp(): express.Express {
     const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(db, today, 14);
     if (changed) {
       saveDatabase(db);
-      scheduleTickTickTaskSync('rollover');
     }
     const subjects = [...db.subjects].sort((a, b) => a.order - b.order);
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
     const goalSummary = computeGoalSummary(db, today);
     const revisions = sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention);
-    const focus = buildTickTickFocusResponse(db, today, 'cache');
-    const hasToken = Boolean(readTickTickToken());
+    const effortSummary = buildEffortSummary(db, today);
     const hasCompletedBlock = Object.values(db.timetable).some((plan) =>
       plan.blocks.some((b) => b.status === 'completed'),
     );
@@ -189,21 +182,11 @@ export function createApp(): express.Express {
       activityHeatmap,
       doneListToday,
       nextNearestWins,
-      ticktickStatus: buildTickTickStatus(db, {
-        lastTaskSyncError: getLastTaskSyncError(),
-      }),
-      effortSummary: {
-        dailyTotalMinutes: focus.dailyTotalMinutes,
-        weeklyTotalMinutes: focus.weeklyTotalMinutes,
-        stopwatchMinutes: focus.stopwatchMinutes,
-        unassignedMinutes: focus.unassignedMinutes,
-        unassignedCount: focus.unassignedCount,
-      },
+      effortSummary,
       setupChecklist: {
         hasSubjects: db.subjects.length > 0,
         hasActiveSubjects: (db.settings.activeSubjectIds?.length ?? 0) > 0,
         hasPyqData: db.subjects.some((s) => s.pyqSolved > 0),
-        hasTickTickToken: hasToken,
         hasCompletedBlock,
         examDateSet: Boolean(db.settings.examDate),
         hasRevisions: db.revisions.length > 0,
@@ -216,7 +199,7 @@ export function createApp(): express.Express {
   app.use('/api/curriculum', curriculumRouter);
   app.use('/api/timetable', timetableRouter);
   app.use('/api/revision', revisionRouter);
-  app.use('/api/ticktick', ticktickRouter);
+  app.use('/api/study', studyRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/highlights', highlightsRouter);
   app.use('/api/pyq', pyqRouter);

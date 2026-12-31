@@ -145,7 +145,7 @@ export function pruneBlocksFromUnclosedPlans(
 
 /**
  * Removes dangling references to deleted subject IDs across revisions,
- * TickTick/stopwatch sessions, active subject settings, and unclosed plans.
+ * stopwatch sessions, active subject settings, and unclosed plans.
  */
 export function cleanupRemovedSubjectRefs(
   db: AppDatabase,
@@ -155,13 +155,6 @@ export function cleanupRemovedSubjectRefs(
   if (removed.size === 0) return;
 
   db.revisions = db.revisions.filter((r) => !removed.has(r.subjectId));
-  for (const sess of db.ticktickCache.sessions) {
-    if (sess.subjectId && removed.has(sess.subjectId)) {
-      sess.subjectId = undefined;
-      sess.manualAssignment = false;
-      sess.autoMatchedBy = undefined;
-    }
-  }
   for (const sess of db.studySessions ?? []) {
     if (sess.subjectId && removed.has(sess.subjectId)) {
       sess.subjectId = undefined;

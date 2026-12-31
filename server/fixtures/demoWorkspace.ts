@@ -9,7 +9,6 @@ import type {
   ScheduledBlock,
   StudySession,
   Subject,
-  TickTickSession,
 } from '../types.js';
 import { addDays, createRevisionRow } from '../services/spacedRepetition.js';
 import { ensureTimetableInitialized } from '../services/scheduler.js';
@@ -54,13 +53,6 @@ function istMinutesToUtcIso(ymd: string, minuteOfDay: number): string {
   const offsetMin = 330; // +0530
   const ms = Date.UTC(y, (m || 1) - 1, d || 1, 0, minuteOfDay - offsetMin, 0);
   return new Date(ms).toISOString();
-}
-
-function istMinutesToIsoWithOffset(ymd: string, minuteOfDay: number): string {
-  const clamped = Math.max(0, Math.min(1439, Math.round(minuteOfDay)));
-  const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
-  const mm = String(clamped % 60).padStart(2, '0');
-  return `${ymd}T${hh}:${mm}:00+0530`;
 }
 
 function distributeDate(startDaysAgo: number, endDaysAgo: number, index: number, total: number, today: string): string {
@@ -473,60 +465,6 @@ function buildYearStudySessions(subjects: Subject[], today: string, nowIstMin: n
   return sessions;
 }
 
-function buildRecentTickTickSessions(subjects: Subject[], today: string, nowIso: string, nowIstMin: number): TickTickSession[] {
-  const findByCode = (code: string) => subjects.find((s) => s.code === code) ?? subjects[0];
-  const os = findByCode('OS');
-  const dbms = findByCode('DBMS');
-  const coa = findByCode('COA');
-  const cn = findByCode('CN');
-  const algo = findByCode('ALGO');
-
-  const rows: Array<{
-    id: string;
-    daysAgo: number;
-    startMin: number;
-    endMin: number;
-    title: string;
-    tags: string[];
-    subject?: Subject;
-  }> = [
-    { id: 'tt-demo-1', daysAgo: 0, startMin: 420, endMin: 515, title: 'OS Paging & TLB Notes', tags: ['OS'], subject: os },
-    { id: 'tt-demo-2', daysAgo: 0, startMin: 525, endMin: 585, title: 'DBMS Indexing PYQ Sprint', tags: ['#DBMS'], subject: dbms },
-    { id: 'tt-demo-3', daysAgo: 1, startMin: 900, endMin: 935, title: 'Unassigned Formula Flashcards', tags: [] },
-    { id: 'tt-demo-4', daysAgo: 1, startMin: 450, endMin: 560, title: 'COA Pipeline Hazards', tags: ['COA'], subject: coa },
-    { id: 'tt-demo-5', daysAgo: 1, startMin: 1140, endMin: 1215, title: 'CN Subnetting Practice', tags: ['CN'], subject: cn },
-    { id: 'tt-demo-6', daysAgo: 2, startMin: 435, endMin: 550, title: 'ALGO Graph Algorithms', tags: ['ALGO'], subject: algo },
-    { id: 'tt-demo-7', daysAgo: 3, startMin: 480, endMin: 575, title: 'OS Synchronization DPPs', tags: ['OS'], subject: os },
-    { id: 'tt-demo-8', daysAgo: 4, startMin: 1110, endMin: 1190, title: 'DBMS Transactions Deep Dive', tags: ['DBMS'], subject: dbms },
-  ];
-
-  return rows
-    .filter((r) => {
-      if (r.daysAgo !== 0) return true;
-      return r.startMin < nowIstMin - 5;
-    })
-    .map((r) => {
-      const date = addDays(today, -r.daysAgo);
-      const endMin = r.daysAgo === 0 ? Math.min(r.endMin, Math.max(r.startMin + 1, nowIstMin - 5)) : r.endMin;
-      return {
-        id: r.id,
-        type: 1,
-        title: r.title,
-        taskId: `tt-task-${r.id}`,
-        taskTitle: r.title,
-        tags: r.tags,
-        startTime: istMinutesToIsoWithOffset(date, r.startMin),
-        endTime: istMinutesToIsoWithOffset(date, endMin),
-        durationMinutes: endMin - r.startMin,
-        date,
-        subjectId: r.subject?.id,
-        autoMatchedBy: r.subject ? 'subject_code' : undefined,
-        manualAssignment: false,
-        cachedAt: nowIso,
-      };
-    });
-}
-
 function buildRecentClosedPlans(subjects: Subject[], today: string): Record<string, DayPlan> {
   const activePool = subjects.filter((s) => s.chapters.length > 0);
   const plans: Record<string, DayPlan> = {};
@@ -625,7 +563,6 @@ export function buildDemoWorkspace(
   db.meta.setupDismissed = true;
   db.meta.currentPaceFactor = 1.08;
   db.meta.lastPwSyncAt = nowIso;
-  db.meta.lastTickTickSyncAt = nowIso;
   db.meta.paceHistory = [
     {
       date: addDays(today, -6),
@@ -693,16 +630,6 @@ export function buildDemoWorkspace(
   db.revisions = buildRevisionsForDemo(subjects, today);
   db.studySessions = buildYearStudySessions(subjects, today, nowIstMin);
   db.timetable = buildRecentClosedPlans(subjects, today);
-
-  db.ticktickCache = {
-    lastSyncedAt: nowIso,
-    taskTitles: {
-      'tt-task-tt-demo-1': 'OS Paging & TLB Notes',
-      'tt-task-tt-demo-2': 'DBMS Indexing PYQ Sprint',
-      'tt-task-tt-demo-4': 'COA Pipeline Hazards',
-    },
-    sessions: buildRecentTickTickSessions(subjects, today, nowIso, nowIstMin),
-  };
 
   const preferredActive = ['gg-cs-os', 'gg-cs-dbms', 'gg-cs-coa', 'gg-cs-cn'];
   const activeIds = subjects

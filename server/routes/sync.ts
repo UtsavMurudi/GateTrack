@@ -19,7 +19,6 @@ import {
   summarizeSubjectsTemplate,
 } from '../services/subjectSeed.js';
 import { ensureTimetableInitialized, recalculateFutureOnly } from '../services/scheduler.js';
-import { scheduleTickTickTaskSync } from '../services/ticktickTaskSync.js';
 import { buildExportCsv } from '../services/spacedRepetition.js';
 
 export const syncRouter = Router();
@@ -74,12 +73,10 @@ syncRouter.post('/seed-subjects', (req, res) => {
     if (pendingAdditions > 0) {
       createBackup('pre-subject-seed', false);
     }
-    let rolledOver = false;
     const outcome = mutateDatabase((db) => {
       const merged = mergeSubjectTemplate(db.subjects, template.subjects, subjectIds);
       const today = getTodayLocal(db.settings.timezoneOffset);
-      const { changed } = ensureTimetableInitialized(db, today, 14);
-      rolledOver = changed;
+      ensureTimetableInitialized(db, today, 14);
       recalculateFutureOnly(db, today, 13);
       return {
         ...merged,
@@ -87,9 +84,6 @@ syncRouter.post('/seed-subjects', (req, res) => {
         subjects: [...db.subjects].sort((a, b) => a.order - b.order),
       };
     });
-    if (rolledOver) {
-      scheduleTickTickTaskSync('rollover');
-    }
     res.json(outcome);
   } catch (err) {
     res.status(500).json({

@@ -62,10 +62,6 @@ describe('demoApi (in-browser static demo adapter)', () => {
       '/settings/update-check',
     );
     assert.equal(updateCheck.updateAvailable, false);
-    await assert.rejects(
-      () => handleDemoRequest('POST', '/ticktick/token', { token: 'fake-token-12345' }),
-      /Demo Mode/i,
-    );
   });
 
   it('matches server contracts for audit-fixed demo routes', async () => {
@@ -101,7 +97,7 @@ describe('demoApi (in-browser static demo adapter)', () => {
     // 3. Stopwatch rejects <60s, deduplicates retries, and reports exceedsSixHours.
     await assert.rejects(
       () =>
-        handleDemoRequest('POST', '/ticktick/study-sessions', {
+        handleDemoRequest('POST', '/study/sessions', {
           startTime: '2026-12-20T10:00:00.000Z',
           endTime: '2026-12-20T10:00:30.000Z',
           title: 'Too short',
@@ -115,16 +111,28 @@ describe('demoApi (in-browser static demo adapter)', () => {
     };
     const sw1 = await handleDemoRequest<{ session: { id: string }; exceedsSixHours: boolean }>(
       'POST',
-      '/ticktick/study-sessions',
+      '/study/sessions',
       swPayload,
     );
     const sw2 = await handleDemoRequest<{ session: { id: string }; exceedsSixHours: boolean }>(
       'POST',
-      '/ticktick/study-sessions',
+      '/study/sessions',
       swPayload,
     );
     assert.equal(sw1.exceedsSixHours, true);
     assert.equal(sw2.session.id, sw1.session.id);
+
+    // PATCH updates title & duration
+    const swEdited = await handleDemoRequest<{ session: { id: string; title: string; durationMinutes: number } }>(
+      'PATCH',
+      `/study/sessions/${sw1.session.id}`,
+      {
+        title: 'Trimmed Marathon',
+        endTime: '2026-12-20T06:00:00.000Z',
+      },
+    );
+    assert.equal(swEdited.session.title, 'Trimmed Marathon');
+    assert.equal(swEdited.session.durationMinutes, 120);
 
     // 5. Settings validates numeric bounds and keeps 13 future days (14 total).
     await assert.rejects(
@@ -315,15 +323,9 @@ describe('demoApi (in-browser static demo adapter)', () => {
       /Malformed URL path segment/i,
     );
 
-    // BUG-18: Invalid dates on ticktick focus/clock fall back cleanly; assign rejects invalid date.
-    const focusRes = await handleDemoRequest<{ date: string }>('GET', '/ticktick/focus?date=not-a-date');
-    assert.match(focusRes.date, /^\d{4}-\d{2}-\d{2}$/);
-    const clockRes = await handleDemoRequest<{ date: string }>('GET', '/ticktick/clock?date=not-a-date');
+    // BUG-18: Invalid dates on study clock fall back cleanly.
+    const clockRes = await handleDemoRequest<{ date: string }>('GET', '/study/clock?date=not-a-date');
     assert.match(clockRes.date, /^\d{4}-\d{2}-\d{2}$/);
-    await assert.rejects(
-      () => handleDemoRequest('POST', '/ticktick/assign', { sessionId: 'x', date: 'bad-date' }),
-      /YYYY-MM-DD/i,
-    );
   });
 
   it('matches server timetable horizon, reopen freeze, manual pin dedupe, and seed-subjects code dedupe', async () => {

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API_ONLY = process.argv.includes('--api-only');
-const NAV_KEYS = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'reports', 'ticktick', 'settings'];
+const NAV_KEYS = ['dashboard', 'curriculum', 'timetable', 'pyq', 'revision', 'reports', 'settings'];
 
 function findBrowser() {
   const candidates = [
@@ -239,13 +239,6 @@ async function main() {
             expression: `(async () => {
               const key = ${JSON.stringify(navKey)};
               let btn = document.querySelector('nav button[data-nav-key=' + key + ']');
-              if (!btn && key === 'ticktick') {
-                const reportsBtn = document.querySelector('nav button[data-nav-key="reports"]');
-                if (reportsBtn) reportsBtn.click();
-                await new Promise(r => setTimeout(r, 150));
-                btn = [...document.querySelectorAll('[aria-label="Reports data source"] button')]
-                  .find((el) => /ticktick/i.test(el.textContent || ''));
-              }
               if (btn) btn.click();
               await new Promise(r => setTimeout(r, 250));
               return {

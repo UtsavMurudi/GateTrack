@@ -11,6 +11,7 @@ import type {
   StudyClockRange,
   StudyClockResponse,
   StudyChronotype,
+  StudySubjectBreakdown,
 } from '../types.js';
 import { addDays } from './spacedRepetition.js';
 import { daysInMonth, normalizeOffset, offsetToMinutes, toLocalDateString } from './dateUtils.js';
@@ -471,6 +472,7 @@ export function buildMonthComparison(
 interface UnifiedRawSession {
   id: string;
   source: 'stopwatch';
+  blockId?: string;
   title: string;
   subjectId?: string;
   subjectCode?: string;
@@ -563,7 +565,7 @@ export function buildStudyClockResponse(
   const today = toLocalDateString(nowIso, tzOffset);
   const subjCodeById = new Map(db.subjects.map((s) => [s.id, s.code]));
 
-  // Track GateTrack stopwatch sessions only (TickTick stays isolated in TickTick Effort).
+  // Track built-in GateTrack stopwatch & manual study sessions.
   const rawSessions: UnifiedRawSession[] = [];
   for (const s of db.studySessions ?? []) {
     const startMs = Date.parse(s.startTime);
@@ -572,6 +574,7 @@ export function buildStudyClockResponse(
     rawSessions.push({
       id: s.id,
       source: 'stopwatch',
+      blockId: s.blockId,
       title: s.title,
       subjectId: s.subjectId,
       subjectCode: s.subjectCode ?? (s.subjectId ? subjCodeById.get(s.subjectId) : undefined),
@@ -619,6 +622,7 @@ export function buildStudyClockResponse(
         dayLog.push({
           id: s.id,
           source: s.source,
+          blockId: s.blockId,
           title: s.title,
           subjectId: s.subjectId,
           subjectCode: s.subjectCode,
@@ -629,6 +633,7 @@ export function buildStudyClockResponse(
           endMinute: endMin,
           durationMinutes: s.durationMinutes,
           deletable: true,
+          editable: true,
         });
       }
     }
@@ -644,6 +649,43 @@ export function buildStudyClockResponse(
     const merged = mergeRanges(ranges);
     mergedByDay.set(d, merged);
     dailyMinutes.set(d, Math.round(sumMinutes(merged)));
+  }
+
+  // Per-subject & effort totals for selected `date` (and 7-day rolling total).
+  const subjById = new Map(db.subjects.map((s) => [s.id, s]));
+  const subjectTotals = new Map<string, { minutes: number; sessionIds: Set<string> }>();
+  let unassignedMinutes = 0;
+  let unassignedCount = 0;
+  let dailyTotalMinutes = 0;
+  for (const item of dayIntervals) {
+    dailyTotalMinutes += item.durationMinutes;
+    const rawId = item.id.slice(0, item.id.lastIndexOf(':'));
+    if (!item.subjectId || !subjById.has(item.subjectId)) {
+      unassignedMinutes += item.durationMinutes;
+      unassignedCount += 1;
+    } else {
+      const cur = subjectTotals.get(item.subjectId) ?? { minutes: 0, sessionIds: new Set<string>() };
+      cur.minutes += item.durationMinutes;
+      cur.sessionIds.add(rawId);
+      subjectTotals.set(item.subjectId, cur);
+    }
+  }
+  const bySubject: StudySubjectBreakdown[] = [...subjectTotals.entries()]
+    .map(([subjectId, t]) => {
+      const subj = subjById.get(subjectId);
+      return {
+        subjectId,
+        subjectCode: subj?.code ?? 'SUB',
+        subjectName: subj?.name ?? 'Unknown Subject',
+        minutes: Math.round(t.minutes),
+        sessionCount: t.sessionIds.size,
+      };
+    })
+    .sort((a, b) => b.minutes - a.minutes || a.subjectCode.localeCompare(b.subjectCode));
+  const sevenDayStart = addDays(date, -6);
+  let weeklyTotalMinutes = 0;
+  for (const [d, mins] of dailyMinutes.entries()) {
+    if (d >= sevenDayStart && d <= date) weeklyTotalMinutes += mins;
   }
 
   // Week & Month comparisons anchored to `date`.
@@ -777,6 +819,11 @@ export function buildStudyClockResponse(
     chronotype: classifyChronotype(hourlyMinutes),
     chronotypeNote: describeChronotype(classifyChronotype(hourlyMinutes)),
     clockTotalMinutes,
+    dailyTotalMinutes: Math.round(dailyTotalMinutes),
+    weeklyTotalMinutes: Math.round(weeklyTotalMinutes),
+    unassignedMinutes: Math.round(unassignedMinutes),
+    unassignedCount,
+    bySubject,
     dayTotalMinutes: DAY_MINUTES,
     nowMinute,
     dayStudiedMinutes,

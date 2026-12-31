@@ -42,11 +42,10 @@ describe('buildDemoWorkspace (rich full-year showcase)', () => {
     assert.ok(db.subjects.some((s) => s.pyqSolved > 0));
     assert.ok(db.subjects.some((s) => (s.plannedTests ?? []).some((t) => t.completed)));
 
-    // FSRS revisions, closed days, and TickTick cache populated.
+    // FSRS revisions and closed days populated.
     assert.ok(db.revisions.length >= 8);
     assert.ok(db.revisions.some((r) => r.lastStepBack));
     assert.ok(db.revisions.some((r) => r.history.length >= 2));
-    assert.ok(db.ticktickCache.sessions.some((s) => !s.subjectId));
 
     // Full-year Study Clock, 52-week ridgeline, Heatmap, and On This Day echoes.
     const today = getTodayLocal('+0530');

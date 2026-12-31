@@ -9,7 +9,6 @@ import {
   syncBlocksForEntity,
 } from '../../services/scheduler.js';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '../../services/validation.js';
-import { scheduleTickTickTaskSync } from '../../services/ticktickTaskSync.js';
 import { id } from './shared.js';
 
 export const curriculumChaptersLecturesRouter = Router();
@@ -93,7 +92,6 @@ curriculumChaptersLecturesRouter.delete('/subjects/:subjectId/chapters/:chapterI
     res.status(404).json({ error: 'Chapter not found.' });
     return;
   }
-  scheduleTickTickTaskSync('curriculum_chapter_delete');
   res.json({ deleted: true });
 });
 
@@ -144,7 +142,6 @@ curriculumChaptersLecturesRouter.post('/subjects/:subjectId/chapters/:chapterId/
     res.status(404).json({ error: 'Subject or chapter not found.' });
     return;
   }
-  scheduleTickTickTaskSync('curriculum_lecture_create');
   res.status(201).json({ lecture });
 });
 
@@ -251,7 +248,6 @@ curriculumChaptersLecturesRouter.patch('/subjects/:subjectId/chapters/:chapterId
     res.status(404).json({ error: 'Lecture not found.' });
     return;
   }
-  scheduleTickTickTaskSync('curriculum_lecture');
   res.json(result);
 });
 
@@ -272,6 +268,5 @@ curriculumChaptersLecturesRouter.delete('/subjects/:subjectId/chapters/:chapterI
     res.status(404).json({ error: 'Lecture not found.' });
     return;
   }
-  scheduleTickTickTaskSync('curriculum_lecture_delete');
   res.json({ deleted: true });
 });

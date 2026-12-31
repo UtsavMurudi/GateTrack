@@ -103,7 +103,7 @@ test('recordStudySegment queues offline segments and flushes them on reconnect',
     if (!online) {
       throw new TypeError('fetch failed');
     }
-    if (url.endsWith('/ticktick/study-sessions')) {
+    if (url.endsWith('/study/sessions')) {
       posted.push(JSON.parse(String(init?.body ?? '{}')));
       return new Response(
         JSON.stringify({
@@ -146,4 +146,36 @@ test('recordStudySegment queues offline segments and flushes them on reconnect',
     (globalThis.window as unknown as Record<string, unknown>).setTimeout = prevSetTimeout;
     (globalThis.window as unknown as Record<string, unknown>).clearTimeout = prevClearTimeout;
   }
+});
+
+test('startStopwatch enforces single active timer and preserves StopwatchMeta', async () => {
+  const { createFreeformStopwatchId, isFreeformStopwatchId } = await import('../src/utils/stopwatch.js');
+  installMockLocalStorage();
+
+  const freeId = createFreeformStopwatchId();
+  assert.equal(isFreeformStopwatchId(freeId), true);
+  const first = startStopwatch(freeId, 0, {
+    title: 'OS Notes',
+    subjectId: 'sub-os',
+    subjectCode: 'OS',
+    kind: 'revision',
+    isFreeform: true,
+  });
+  assert.equal(first.autoPaused.length, 0);
+
+  const second = startStopwatch('blk-2', 0, {
+    title: 'DBMS Lec 1',
+    subjectId: 'sub-dbms',
+    subjectCode: 'DBMS',
+    kind: 'lecture',
+  });
+  assert.equal(second.autoPaused.length, 1);
+  assert.equal(second.autoPaused[0].blockId, freeId);
+  assert.equal(second.autoPaused[0].meta?.title, 'OS Notes');
+  assert.equal(second.autoPaused[0].meta?.subjectCode, 'OS');
+  assert.equal(second.autoPaused[0].meta?.kind, 'revision');
+
+  const active = listActiveStopwatches().filter((s) => s.running);
+  assert.equal(active.length, 1);
+  assert.equal(active[0].blockId, 'blk-2');
 });

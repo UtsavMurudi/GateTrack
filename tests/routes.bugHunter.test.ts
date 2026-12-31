@@ -7,14 +7,12 @@ import { after, before, describe, it } from 'node:test';
 
 const ORIGINAL_DATA_DIR = process.env.GCC_DATA_DIR;
 const ORIGINAL_ENV_FILE = process.env.GCC_ENV_FILE;
-const ORIGINAL_TT_TOKEN = process.env.TICKTICK_TOKEN;
 const ORIGINAL_FETCH = globalThis.fetch;
 
 let tempDir = '';
 let server: http.Server;
 let baseUrl = '';
 let store: typeof import('../server/store.js');
-let taskSync: typeof import('../server/services/ticktickTaskSync.js');
 let dateUtils: typeof import('../server/services/dateUtils.js');
 
 async function req(
@@ -42,11 +40,9 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-routes-bh-'));
     process.env.GCC_DATA_DIR = tempDir;
     process.env.GCC_ENV_FILE = path.join(tempDir, '.env');
-    delete process.env.TICKTICK_TOKEN;
 
     const { createApp } = await import('../server/index.js');
     store = await import('../server/store.js');
-    taskSync = await import('../server/services/ticktickTaskSync.js');
     dateUtils = await import('../server/services/dateUtils.js');
 
     const app = createApp();
@@ -59,7 +55,6 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
   });
 
   after(async () => {
-    taskSync.resetTickTickTaskSyncState();
     server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     globalThis.fetch = ORIGINAL_FETCH;
@@ -67,36 +62,9 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     else process.env.GCC_DATA_DIR = ORIGINAL_DATA_DIR;
     if (ORIGINAL_ENV_FILE === undefined) delete process.env.GCC_ENV_FILE;
     else process.env.GCC_ENV_FILE = ORIGINAL_ENV_FILE;
-    if (ORIGINAL_TT_TOKEN === undefined) delete process.env.TICKTICK_TOKEN;
-    else process.env.TICKTICK_TOKEN = ORIGINAL_TT_TOKEN;
     if (tempDir && fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
-  });
-
-  it('BUG-1: POST /api/ticktick/sync-tasks/clear refuses missing token and preserves pending links', async () => {
-    delete process.env.TICKTICK_TOKEN;
-    store.mutateDatabase((db) => {
-      db.ticktickCache.taskLinks = {
-        'lecture:lec-keep': {
-          identityKey: 'lecture:lec-keep',
-          taskId: 'tt-keep',
-          projectId: 'proj-1',
-          date: '2026-12-30',
-          status: 'pending',
-          fingerprint: 'abc',
-          lastPushedAt: '2026-12-30T00:00:00.000Z',
-        },
-      };
-    });
-
-    const res = await req('/api/ticktick/sync-tasks/clear', { method: 'POST' });
-    assert.equal(res.status, 400);
-    assert.ok(store.getDatabase().ticktickCache.taskLinks?.['lecture:lec-keep']);
-
-    const direct = await taskSync.clearManagedTickTickTasks();
-    assert.equal(direct.failed, 1);
-    assert.ok(store.getDatabase().ticktickCache.taskLinks?.['lecture:lec-keep']);
   });
 
   it('BUG-2 (intentional contract): POST /api/timetable/days/:date/blocks keeps closed-day manual add intact', async () => {
@@ -300,58 +268,15 @@ describe('server/routes bug-hunter regression suite (BUG-1, BUG-3..BUG-19)', () 
     assert.ok(futureTestBlocks.length > 0);
   });
 
-  it('BUG-10 & BUG-11: timezoneOffset rejects invalid values and focus cache invalidates on token/offset change', async () => {
+  it('BUG-10 & BUG-11: timezoneOffset rejects invalid values and normalizes valid offsets', async () => {
     store.wipeDemoWorkspace();
     assert.equal((await req('/api/settings', jsonInit('PATCH', { timezoneOffset: '+99:00' }))).status, 400);
     assert.equal((await req('/api/settings', jsonInit('PATCH', { timezoneOffset: '-05:00' }))).status, 200);
     assert.equal(store.getDatabase().settings.timezoneOffset, '-0500');
-
-    const today = store.getTodayLocal(store.getDatabase().settings.timezoneOffset);
-    let calls = 0;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith('https://api.ticktick.com/')) {
-        calls += 1;
-        return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
-      return ORIGINAL_FETCH(input, init);
-    }) as typeof globalThis.fetch;
-
-    assert.equal((await req('/api/ticktick/token', jsonInit('POST', { token: 'token-alpha-12345' }))).status, 200);
-    assert.equal((await req(`/api/ticktick/focus?date=${today}`)).status, 200);
-    assert.equal(calls, 1);
-
-    // Changing token invalidates syncedWindowAt
-    assert.equal((await req('/api/ticktick/token', jsonInit('POST', { token: 'token-beta-67890' }))).status, 200);
-    assert.equal((await req(`/api/ticktick/focus?date=${today}`)).status, 200);
-    assert.equal(calls, 2);
-
-    // Changing timezoneOffset changes windowKey and refetches
-    assert.equal((await req('/api/settings', jsonInit('PATCH', { timezoneOffset: '+05:30' }))).status, 200);
-    assert.equal((await req(`/api/ticktick/focus?date=${today}`)).status, 200);
-    assert.equal(calls, 3);
   });
 
-  it('BUG-16: async ticktick project create aborts on mid-flight workspace switch', async () => {
-    store.wipeDemoWorkspace();
-    assert.equal((await req('/api/ticktick/token', jsonInit('POST', { token: 'token-race-12345' }))).status, 200);
-
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith('https://api.ticktick.com/open/v1/project') && init?.method === 'POST') {
-        store.wipeDemoWorkspace();
-        return new Response(JSON.stringify({ id: 'proj-stale', name: 'Stale' }), { status: 200 });
-      }
-      return ORIGINAL_FETCH(input, init);
-    }) as typeof globalThis.fetch;
-
-    const projRes = await req('/api/ticktick/projects', jsonInit('POST', { name: 'Race' }));
-    assert.equal(projRes.status, 409);
-    assert.equal(store.getDatabase().settings.ticktickTaskSync?.projectId, undefined);
-
-    // Also verify BUG-6, BUG-15, BUG-18 source hooks exist
-    const chaptersSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'routes', 'curriculum', 'chaptersLectures.ts'), 'utf8');
-    assert.match(chaptersSrc, /scheduleTickTickTaskSync\('curriculum_chapter_delete'\)/);
-    assert.match(chaptersSrc, /scheduleTickTickTaskSync\('curriculum_lecture_create'\)/);
+  it('BUG-15: updating timezoneOffset persists normalized value', async () => {
+    assert.equal((await req('/api/settings', jsonInit('PATCH', { timezoneOffset: '+05:30' }))).status, 200);
+    assert.equal(store.getDatabase().settings.timezoneOffset, '+0530');
   });
 });

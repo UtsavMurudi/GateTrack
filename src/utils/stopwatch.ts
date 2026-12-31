@@ -1,13 +1,21 @@
 import type { BlockType, ScheduledBlock, StudySession } from '@shared/types';
 import { api } from './api';
 
-// Persistent per-block stopwatch state backed by localStorage.
+// Persistent per-block & freeform stopwatch state backed by localStorage.
 // Uses wall-clock timestamp deltas so running timers survive drawer close & page reload.
 
 export interface StopwatchSegment {
   startTime: string;
   endTime: string;
   durationSeconds: number;
+}
+
+export interface StopwatchMeta {
+  title: string;
+  subjectId?: string;
+  subjectCode?: string;
+  kind: BlockType;
+  isFreeform?: boolean;
 }
 
 interface StoredStopwatch {
@@ -17,9 +25,11 @@ interface StoredStopwatch {
   dismissedFromBar?: boolean;
   seededFromActualMinutes?: number;
   lastSyncedActualMinutes?: number;
+  meta?: StopwatchMeta;
 }
 
 const PREFIX = 'gcc-stopwatch:';
+const FREEFORM_PREFIX = 'freeform-';
 const PENDING_SESSIONS_KEY = 'gcc-pending-study-sessions';
 const MAX_PENDING_SESSIONS = 100;
 export const STOPWATCH_EVENT = 'gcc-stopwatch-change';
@@ -34,6 +44,27 @@ interface PendingStudySessionPayload {
   title: string;
   startTime: string;
   endTime: string;
+}
+
+export interface AutoPausedStopwatch {
+  blockId: string;
+  meta?: StopwatchMeta;
+  segment: StopwatchSegment | null;
+}
+
+export function isFreeformStopwatchId(blockId: string): boolean {
+  return blockId.startsWith(FREEFORM_PREFIX);
+}
+
+export function createFreeformStopwatchId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `${FREEFORM_PREFIX}${crypto.randomUUID().slice(0, 8)}`;
+    }
+  } catch {
+    // Fallback below
+  }
+  return `${FREEFORM_PREFIX}${Date.now().toString(36)}`;
 }
 
 function readPendingSessions(): PendingStudySessionPayload[] {
@@ -109,7 +140,7 @@ export async function flushPendingStudySessions(): Promise<number> {
       const key = pendingSessionKey(payload);
       try {
         const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
-          '/ticktick/study-sessions',
+          '/study/sessions',
           payload,
         );
         flushed += 1;
@@ -150,6 +181,21 @@ function storageKey(blockId: string): string {
   return `${PREFIX}${blockId}`;
 }
 
+function sanitizeMeta(raw: unknown): StopwatchMeta | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const m = raw as Partial<StopwatchMeta>;
+  const validKinds: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
+  const title = typeof m.title === 'string' && m.title.trim() ? m.title.trim().slice(0, 160) : '';
+  if (!title) return undefined;
+  return {
+    title,
+    subjectId: typeof m.subjectId === 'string' && m.subjectId.trim() ? m.subjectId.trim() : undefined,
+    subjectCode: typeof m.subjectCode === 'string' && m.subjectCode.trim() ? m.subjectCode.trim() : undefined,
+    kind: m.kind && validKinds.includes(m.kind) ? m.kind : 'lecture',
+    isFreeform: Boolean(m.isFreeform),
+  };
+}
+
 function readRaw(blockId: string): StoredStopwatch | null {
   try {
     const raw = window.localStorage.getItem(storageKey(blockId));
@@ -178,6 +224,7 @@ function readRaw(blockId: string): StoredStopwatch | null {
         ? parsed.updatedAtMs
         : undefined;
     const dismissedFromBar = Boolean(parsed.dismissedFromBar);
+    const meta = sanitizeMeta(parsed.meta);
     return {
       accumulatedSeconds,
       startedAtMs,
@@ -185,6 +232,7 @@ function readRaw(blockId: string): StoredStopwatch | null {
       dismissedFromBar,
       seededFromActualMinutes,
       lastSyncedActualMinutes,
+      meta,
     };
   } catch {
     return null;
@@ -204,6 +252,8 @@ export interface ActiveStopwatch {
   blockId: string;
   elapsedSeconds: number;
   running: boolean;
+  meta?: StopwatchMeta;
+  isFreeform: boolean;
 }
 
 export function listActiveStopwatches(): ActiveStopwatch[] {
@@ -216,12 +266,15 @@ export function listActiveStopwatches(): ActiveStopwatch[] {
       const blockId = key.slice(PREFIX.length);
       const raw = readRaw(blockId);
       if (!raw) continue;
+      const isFreeform = isFreeformStopwatchId(blockId) || Boolean(raw.meta?.isFreeform);
       if (raw.startedAtMs !== null && raw.startedAtMs !== undefined) {
         const delta = Math.max(0, Math.floor((Date.now() - raw.startedAtMs) / 1000));
         running.push({
           blockId,
           elapsedSeconds: raw.accumulatedSeconds + delta,
           running: true,
+          meta: raw.meta,
+          isFreeform,
           sortKey: raw.startedAtMs,
         });
       } else if (
@@ -233,6 +286,8 @@ export function listActiveStopwatches(): ActiveStopwatch[] {
           blockId,
           elapsedSeconds: raw.accumulatedSeconds,
           running: false,
+          meta: raw.meta,
+          isFreeform,
           sortKey: raw.updatedAtMs ?? 0,
         });
       }
@@ -242,11 +297,38 @@ export function listActiveStopwatches(): ActiveStopwatch[] {
   }
   running.sort((a, b) => b.sortKey - a.sortKey);
   paused.sort((a, b) => b.sortKey - a.sortKey);
-  return [...running, ...paused].map(({ blockId, elapsedSeconds, running: isRunning }) => ({
-    blockId,
-    elapsedSeconds,
-    running: isRunning,
-  }));
+  return [...running, ...paused].map(
+    ({ blockId, elapsedSeconds, running: isRunning, meta, isFreeform }) => ({
+      blockId,
+      elapsedSeconds,
+      running: isRunning,
+      meta,
+      isFreeform,
+    }),
+  );
+}
+
+export function readStopwatchMeta(blockId: string): StopwatchMeta | undefined {
+  return readRaw(blockId)?.meta;
+}
+
+export function updateStopwatchMeta(blockId: string, meta: StopwatchMeta): void {
+  const existing = readRaw(blockId);
+  if (!existing) {
+    writeRaw(blockId, {
+      accumulatedSeconds: 0,
+      startedAtMs: null,
+      updatedAtMs: Date.now(),
+      dismissedFromBar: true,
+      meta: sanitizeMeta(meta),
+    });
+    return;
+  }
+  writeRaw(blockId, {
+    ...existing,
+    meta: sanitizeMeta(meta),
+    updatedAtMs: Date.now(),
+  });
 }
 
 export function dismissStopwatchFromBar(blockId: string): void {
@@ -260,6 +342,15 @@ export function dismissStopwatchFromBar(blockId: string): void {
   });
 }
 
+export function removeStopwatch(blockId: string): void {
+  try {
+    window.localStorage.removeItem(storageKey(blockId));
+    notifyStopwatchChange();
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function elapsedToActualMinutes(elapsedSeconds: number): number | undefined {
   const safe = Math.max(0, Math.floor(elapsedSeconds));
   if (safe <= 0) return undefined;
@@ -269,7 +360,7 @@ export function elapsedToActualMinutes(elapsedSeconds: number): number | undefin
 export function readStopwatch(
   blockId: string,
   syncedActualMinutes?: number,
-): { elapsedSeconds: number; running: boolean } {
+): { elapsedSeconds: number; running: boolean; meta?: StopwatchMeta } {
   const stored = readRaw(blockId);
 
   if (stored?.startedAtMs !== null && stored?.startedAtMs !== undefined) {
@@ -277,6 +368,7 @@ export function readStopwatch(
     return {
       elapsedSeconds: stored.accumulatedSeconds + delta,
       running: true,
+      meta: stored.meta,
     };
   }
 
@@ -297,17 +389,40 @@ export function readStopwatch(
       dismissedFromBar: true,
       seededFromActualMinutes: syncedActualMinutes,
       lastSyncedActualMinutes: syncedActualMinutes,
+      meta: stored?.meta,
     });
-    return { elapsedSeconds: seconds, running: false };
+    return { elapsedSeconds: seconds, running: false, meta: stored?.meta };
   }
 
   return {
     elapsedSeconds: stored?.accumulatedSeconds ?? 0,
     running: false,
+    meta: stored?.meta,
   };
 }
 
-export function startStopwatch(blockId: string, currentElapsedSeconds: number): void {
+/**
+ * Starts a stopwatch and enforces the single-active-timer rule by automatically
+ * pausing any other currently running timer and returning its recordable segment.
+ */
+export function startStopwatch(
+  blockId: string,
+  currentElapsedSeconds: number,
+  meta?: StopwatchMeta,
+): { autoPaused: AutoPausedStopwatch[] } {
+  const autoPaused: AutoPausedStopwatch[] = [];
+  const otherRunning = listActiveStopwatches().filter(
+    (sw) => sw.running && sw.blockId !== blockId,
+  );
+  for (const sw of otherRunning) {
+    const seg = pauseStopwatch(sw.blockId, sw.elapsedSeconds);
+    autoPaused.push({
+      blockId: sw.blockId,
+      meta: sw.meta,
+      segment: seg,
+    });
+  }
+
   const existing = readRaw(blockId);
   const now = Date.now();
   writeRaw(blockId, {
@@ -318,13 +433,44 @@ export function startStopwatch(blockId: string, currentElapsedSeconds: number): 
     seededFromActualMinutes: undefined,
     lastSyncedActualMinutes:
       existing?.lastSyncedActualMinutes ?? existing?.seededFromActualMinutes,
+    meta: meta ? sanitizeMeta(meta) : existing?.meta,
   });
+
+  return { autoPaused };
+}
+
+/**
+ * Convenience helper for UI callers: starts a stopwatch exclusively and
+ * immediately persists any auto-paused timer segments >= 60s.
+ */
+export function startExclusiveStopwatch(
+  blockId: string,
+  currentElapsedSeconds: number,
+  meta?: StopwatchMeta,
+): AutoPausedStopwatch[] {
+  const { autoPaused } = startStopwatch(blockId, currentElapsedSeconds, meta);
+  for (const prev of autoPaused) {
+    if (!prev.segment) continue;
+    const isFreeform = isFreeformStopwatchId(prev.blockId) || Boolean(prev.meta?.isFreeform);
+    void recordStudySegment(
+      {
+        id: isFreeform ? undefined : prev.blockId,
+        title: prev.meta?.title ?? 'Study Session',
+        subjectId: prev.meta?.subjectId,
+        subjectCode: prev.meta?.subjectCode,
+        type: prev.meta?.kind ?? 'lecture',
+      },
+      prev.segment,
+    );
+  }
+  return autoPaused;
 }
 
 export function pauseStopwatch(
   blockId: string,
   currentElapsedSeconds: number,
   seededFromActualMinutes?: number,
+  meta?: StopwatchMeta,
 ): StopwatchSegment | null {
   const existing = readRaw(blockId);
   const now = Date.now();
@@ -349,17 +495,22 @@ export function pauseStopwatch(
     lastSyncedActualMinutes: isCompletedSeed
       ? seededFromActualMinutes
       : existing?.lastSyncedActualMinutes ?? existing?.seededFromActualMinutes,
+    meta: meta ? sanitizeMeta(meta) : existing?.meta,
   });
   return segment;
 }
 
 export async function recordStudySegment(
-  block: Pick<ScheduledBlock, 'id' | 'subjectId' | 'subjectCode' | 'type' | 'title'> | { id: string; subjectId?: string; subjectCode?: string; type?: BlockType; title?: string },
+  block:
+    | Pick<ScheduledBlock, 'id' | 'subjectId' | 'subjectCode' | 'type' | 'title'>
+    | { id?: string; subjectId?: string; subjectCode?: string; type?: BlockType; title?: string },
   segment: StopwatchSegment,
 ): Promise<void> {
   if (segment.durationSeconds < MIN_RECORD_SECONDS) return;
+  const cleanBlockId =
+    block.id && !isFreeformStopwatchId(block.id) ? block.id : undefined;
   const payload: PendingStudySessionPayload = {
-    blockId: block.id,
+    ...(cleanBlockId ? { blockId: cleanBlockId } : {}),
     subjectId: block.subjectId,
     subjectCode: block.subjectCode,
     kind: block.type ?? 'lecture',
@@ -369,7 +520,7 @@ export async function recordStudySegment(
   };
   try {
     const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
-      '/ticktick/study-sessions',
+      '/study/sessions',
       payload,
     );
     emitStudySessionRecorded(res.session, res.exceedsSixHours);
@@ -387,6 +538,7 @@ export async function recordStudySegment(
 }
 
 export function resetStopwatch(blockId: string, seededFromActualMinutes?: number): void {
+  const existing = readRaw(blockId);
   writeRaw(blockId, {
     accumulatedSeconds: 0,
     startedAtMs: null,
@@ -394,5 +546,6 @@ export function resetStopwatch(blockId: string, seededFromActualMinutes?: number
     dismissedFromBar: true,
     seededFromActualMinutes,
     lastSyncedActualMinutes: seededFromActualMinutes,
+    meta: existing?.meta,
   });
 }

@@ -1,6 +1,6 @@
 import React from 'react';
-import { ActionButton, FieldInput } from '../ui';
-import { Check, ChevronDown, KeyRound } from 'lucide-react';
+import { ActionButton } from '../ui';
+import { Check } from 'lucide-react';
 
 export interface CandidateSubjectOption {
   id: string;
@@ -13,40 +13,30 @@ export interface IntegrationsStepProps {
   titleId: string;
   candidateSubjects: CandidateSubjectOption[];
   selectedSubjectIds: string[];
-  ttTokenDraft: string;
-  ttSaved: boolean;
-  busy: string | null;
   onApplyStarterTrio: () => void;
   onClearSubjects: () => void;
   onToggleSubjectId: (id: string) => void;
-  onTtTokenDraftChange: (value: string) => void;
-  onSaveTtToken: () => void;
 }
 
 export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
   titleId,
   candidateSubjects,
   selectedSubjectIds,
-  ttTokenDraft,
-  ttSaved,
-  busy,
   onApplyStarterTrio,
   onClearSubjects,
   onToggleSubjectId,
-  onTtTokenDraftChange,
-  onSaveTtToken,
 }) => (
   <div key="step-2" className="onboarding-step-content">
     <div>
       <h1 id={titleId} className="onboarding-title">
         {candidateSubjects.length > 0
-          ? 'Pick 2–3 starter subjects & optional sync'
-          : 'Connect optional tools (or skip)'}
+          ? 'Pick 2–3 starter subjects'
+          : 'Study tracking works offline'}
       </h1>
       <p className="onboarding-subtitle">
         {candidateSubjects.length > 0
           ? 'Your daily queue interleaves only your active subjects so you never feel buried under the full syllabus.'
-          : 'Everything works 100% offline. You can connect these anytime later in Settings.'}
+          : 'Use the built-in stopwatch from the top bar or inside any Timetable block to track every study session.'}
       </p>
     </div>
 
@@ -106,7 +96,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
     )}
 
     <div className="flex-col gap-2">
-      <div className="field-label">Optional sync integrations</div>
+      <div className="field-label">Built-in tools &amp; PDFs</div>
 
       <div
         className="font-mono-tech text-dim"
@@ -120,45 +110,6 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
       >
         Official <strong>GATE Overflow PDFs</strong> (CSE, DA, EC, EE, ME, CE, IN, CH + General Aptitude) can be fetched in one click after setup under <strong>Settings → PYQ Library</strong>.
       </div>
-
-      <details className="onboarding-disclosure">
-        <summary>
-          <span className="flex-row gap-2">
-            <KeyRound size={13} aria-hidden="true" />
-            TickTick Stopwatch Telemetry
-          </span>
-          <span className="flex-row gap-2">
-            <span className={`badge ${ttSaved ? 'badge-olive' : 'badge-neutral'}`}>
-              {ttSaved ? 'Connected' : 'Optional'}
-            </span>
-            <ChevronDown size={14} aria-hidden="true" />
-          </span>
-        </summary>
-        <div className="onboarding-disclosure-body">
-          <p className="onboarding-path-desc" style={{ margin: 0 }}>
-            Feed your daily effort ring using Stopwatch (<code>type=1</code>) focus sessions. Stored only in <code>server/.env</code>.
-          </p>
-          <div className="flex-row gap-2 flex-wrap">
-            <div className="flex-1" style={{ minWidth: '200px' }}>
-              <FieldInput
-                type="password"
-                aria-label="TickTick Personal API Token"
-                placeholder="Paste TickTick Personal API token..."
-                value={ttTokenDraft}
-                onChange={(e) => onTtTokenDraftChange(e.target.value)}
-              />
-            </div>
-            <ActionButton
-              size="sm"
-              variant="primary"
-              disabled={busy !== null || !ttTokenDraft.trim()}
-              onClick={onSaveTtToken}
-            >
-              {busy === 'tt' ? 'Saving...' : 'Save to .env'}
-            </ActionButton>
-          </div>
-        </div>
-      </details>
     </div>
   </div>
 );

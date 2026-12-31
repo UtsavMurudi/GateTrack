@@ -34,7 +34,6 @@ function createEmptyDb(): AppDatabase {
     subjects: [],
     revisions: [],
     timetable: {},
-    ticktickCache: { sessions: [], taskTitles: {} },
     studySessions: [],
   };
 }

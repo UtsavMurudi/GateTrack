@@ -14,7 +14,7 @@ import {
   readStopwatch,
   recordStudySegment,
   resetStopwatch,
-  startStopwatch,
+  startExclusiveStopwatch,
 } from '@/utils/stopwatch';
 import { StatusDot, ActionButton } from './ui';
 import { ArrowRight, Check, CheckCircle2, Pause, Play, RotateCcw, X } from 'lucide-react';
@@ -147,14 +147,21 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
 
   const handleToggleRun = () => {
     if (!block) return;
+    const meta = {
+      title: block.title,
+      subjectId: block.subjectId,
+      subjectCode: block.subjectCode,
+      kind: block.type,
+      isFreeform: false,
+    };
     if (running) {
       const latest = readStopwatch(block.id).elapsedSeconds;
-      const segment = pauseStopwatch(block.id, latest);
+      const segment = pauseStopwatch(block.id, latest, undefined, meta);
       if (segment) void recordStudySegment(block, segment);
       setElapsedSeconds(latest);
       setRunning(false);
     } else {
-      startStopwatch(block.id, elapsedSeconds);
+      startExclusiveStopwatch(block.id, elapsedSeconds, meta);
       setRunning(true);
     }
   };

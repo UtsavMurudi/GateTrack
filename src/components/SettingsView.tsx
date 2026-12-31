@@ -4,7 +4,6 @@ import type {
   AppSettings,
   BackupInfo,
   DiagnosticsReport,
-  TickTickStatus,
   UpdateCheckStatus,
   UpdateJobStatus,
 } from '@shared/types';
@@ -15,20 +14,17 @@ import {
   RangeSlider,
   FieldInput,
   InfoTip,
-  PanelFrame,
   StatusDot,
   ActionButton,
   ConfirmModal,
 } from './ui';
 import { PyqLibraryCard } from './settings/PyqLibraryCard';
 import { BackupsDiagnosticsCard } from './settings/BackupsDiagnosticsCard';
-import { TickTickTaskSyncPanel } from './settings/TickTickTaskSyncPanel';
-import { Database, Download, ExternalLink, KeyRound, Play, RefreshCw } from 'lucide-react';
+import { Database, Download, ExternalLink, Play, RefreshCw } from 'lucide-react';
 
 export interface SettingsViewProps {
   settings: AppSettings;
   meta: AppMeta;
-  ticktickStatus: TickTickStatus;
   updateStatus: UpdateCheckStatus | null;
   updateJob: UpdateJobStatus;
   updatingTarget: string | null;
@@ -48,7 +44,6 @@ export interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   meta,
-  ticktickStatus,
   updateStatus,
   updateJob,
   updatingTarget,
@@ -71,7 +66,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [draftDailyEffortMin, setDraftDailyEffortMin] = useState(settings.dailyEffortTargetMinutes);
   const [draftDesiredRetention, setDraftDesiredRetention] = useState(settings.srDesiredRetention ?? 0.9);
   const [draftWeights, setDraftWeights] = useState(settings.masteryWeights);
-  const [ticktickToken, setTicktickToken] = useState('');
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
   const [healthInfo, setHealthInfo] = useState<{
@@ -150,25 +144,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (ok !== false) {
         onNotify('Exam date & timezone saved.', 'olive');
       }
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleSaveToken = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (ticktickToken.trim().length < 8) {
-      onNotify('Paste a valid TickTick Personal API Token (8+ chars).', 'amber');
-      return;
-    }
-    setBusy('token');
-    try {
-      await api.post('/ticktick/token', { token: ticktickToken.trim() });
-      setTicktickToken('');
-      await onRefresh();
-      onNotify('TickTick token saved securely to server/.env (never returned to UI).', 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save token.', 'red');
     } finally {
       setBusy(null);
     }
@@ -384,7 +359,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={timezoneOffset}
                 onChange={(e) => setTimezoneOffset(e.target.value)}
                 placeholder="+0530"
-                hint="Used by TickTick Open API query"
+                hint="Used for daily cutoffs & Study Clock"
               />
             </div>
             <div className="flex-between flex-wrap gap-2">
@@ -481,13 +456,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </SurfaceCard>
         </div>
 
-        {/* Mastery Weights (40/20/40) & TickTick Token */}
+        {/* Mastery Weights (40/20/40) */}
         <div className="col-span-6" data-tour="set-weights-card" style={{ display: 'flex', flexDirection: 'column' }}>
           <SurfaceCard
             className="flex-1"
-            code="WEIGHTS & SECRETS"
-            title="Mastery Weights & TickTick API"
-            status={ticktickStatus.configured ? 'olive' : 'amber'}
+            code="WEIGHTS"
+            title="Mastery Weights"
+            status="cobalt"
           >
             <div className="flex-between">
               <span className="section-label-muted" style={{ fontSize: '10px' }}>
@@ -549,51 +524,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 accentColor="olive"
               />
             </div>
-
-            <hr className="ui-divider" />
-
-            <PanelFrame padding="sm" className="flex-col gap-2">
-              <div className="flex-between">
-                <div className="flex-row gap-2">
-                  <KeyRound size={13} className="text-amber" />
-                  <strong style={{ fontSize: '12px' }}>TickTick Personal API Token</strong>
-                </div>
-                <span className={`badge ${ticktickStatus.configured ? 'badge-olive' : 'badge-amber'}`}>
-                  <StatusDot color={ticktickStatus.configured ? 'olive' : 'amber'} />
-                  {ticktickStatus.configured ? 'Configured in .env' : 'Not Configured'}
-                </span>
-              </div>
-              <form onSubmit={(e) => void handleSaveToken(e)} className="flex-row gap-2">
-                <div className="flex-1">
-                  <FieldInput
-                    type="password"
-                    placeholder="Paste TickTick Personal API token..."
-                    value={ticktickToken}
-                    onChange={(e) => setTicktickToken(e.target.value)}
-                  />
-                </div>
-                <ActionButton
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  disabled={busy === 'token' || !ticktickToken.trim()}
-                >
-                  Save to .env
-                </ActionButton>
-              </form>
-              <span className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-                {meta.isDemo
-                  ? 'Demo mode stores this mock value in browser localStorage only.'
-                  : `Stored exclusively in ${ticktickStatus.envPath}. Never echoed back to the browser.`}
-              </span>
-              <TickTickTaskSyncPanel
-                settings={settings}
-                ticktickStatus={ticktickStatus}
-                onUpdateSettings={onUpdateSettings}
-                onRefresh={onRefresh}
-                onNotify={onNotify}
-              />
-            </PanelFrame>
           </SurfaceCard>
         </div>
       </div>

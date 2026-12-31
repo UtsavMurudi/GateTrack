@@ -17,7 +17,6 @@ export interface ReviewStepProps {
   weekdayMin: number;
   weekendMin: number;
   goalModeLabel: string;
-  ttSaved: boolean;
   timezoneOffset: string;
   themeMode: ThemeMode;
   startGuidedTour: boolean;
@@ -36,7 +35,6 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({
   weekdayMin,
   weekendMin,
   goalModeLabel,
-  ttSaved,
   timezoneOffset,
   themeMode,
   startGuidedTour,
@@ -89,9 +87,9 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({
     </div>
 
     <div className="flex-row gap-2 flex-wrap">
-      <span className={`badge ${ttSaved ? 'badge-olive' : 'badge-neutral'}`}>
-        <StatusDot color={ttSaved ? 'olive' : 'off'} />
-        TickTick: {ttSaved ? 'Connected' : 'Configure later'}
+      <span className="badge badge-olive">
+        <StatusDot color="olive" />
+        Built-in Stopwatch ready
       </span>
       <span className="badge badge-neutral">
         TZ {timezoneOffset} · Theme {themeMode}

@@ -17,7 +17,7 @@ import {
 } from './services/dbDefaults.js';
 export { createDefaultPyqSettings, createDefaultSettings, createEmptyDatabase };
 import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.js';
-import { toLocalDateString } from './services/ticktick.js';
+import { toLocalDateString } from './services/dateUtils.js';
 import { isoWeekKeyFromYmd } from './services/dateUtils.js';
 import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
@@ -218,6 +218,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       : {};
   const restSettings = { ...rawSettings };
   delete restSettings.showScrews;
+  delete restSettings.ticktickTaskSync;
   delete restSettings.ticktickPomodoroEnabled;
   delete restSettings.ticktickStopwatchEnabled;
   delete restSettings.parallelSubjectsCap;
@@ -409,27 +410,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     includeTests: Boolean(rawGoal?.includeTests),
   };
 
-  const rawTaskSync = raw.settings?.ticktickTaskSync;
-  const rawHorizon = rawTaskSync?.horizonDays;
-  const horizonDays: 1 | 7 | 14 =
-    rawHorizon === 1 || rawHorizon === 14 ? rawHorizon : 7;
-  const projectId =
-    typeof rawTaskSync?.projectId === 'string' && rawTaskSync.projectId.trim()
-      ? rawTaskSync.projectId.trim()
-      : undefined;
-  const projectName =
-    typeof rawTaskSync?.projectName === 'string' && rawTaskSync.projectName.trim()
-      ? rawTaskSync.projectName.trim()
-      : undefined;
-  const ticktickTaskSync = {
-    enabled: Boolean(rawTaskSync?.enabled),
-    autoSync: rawTaskSync?.autoSync !== false,
-    ...(projectId ? { projectId } : {}),
-    ...(projectName ? { projectName } : {}),
-    horizonDays,
-    includeSkipped: Boolean(rawTaskSync?.includeSkipped),
-  };
-
   const rawExamBranch = rawSettings.examBranch;
   delete restSettings.examBranch;
   const examBranch: GateBranchCode = isValidBranchCode(rawExamBranch)
@@ -476,6 +456,56 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
 
   const normalizedMeta = { ...base.meta, ...(raw.meta ?? {}) } as Record<string, unknown>;
   delete normalizedMeta.lastGateGrindSyncAt;
+  delete normalizedMeta.lastTickTickSyncAt;
+
+  // One-time idempotent migration: copy legacy TickTick stopwatch sessions (type === 1)
+  // into studySessions before stripping legacy ticktickCache fields.
+  const studySessions = Array.isArray(raw.studySessions) ? [...raw.studySessions] : [];
+  const rawLegacy = raw as Record<string, unknown>;
+  const rawTickTickCache =
+    rawLegacy.ticktickCache && typeof rawLegacy.ticktickCache === 'object' && !Array.isArray(rawLegacy.ticktickCache)
+      ? (rawLegacy.ticktickCache as { sessions?: unknown[] })
+      : null;
+  const legacySessions = Array.isArray(rawTickTickCache?.sessions) ? rawTickTickCache.sessions : [];
+  if (legacySessions.length > 0) {
+    const validSubjectById = new Map(rawSubjects.map((s) => [s.id, s]));
+    for (const item of legacySessions) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const s = item as Record<string, unknown>;
+      if (s.type !== 1 || typeof s.id !== 'string' || !s.id.trim()) continue;
+      const startMs = Date.parse(String(s.startTime ?? ''));
+      const endMs = Date.parse(String(s.endTime ?? ''));
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+      const migratedId = `tt-mig-${s.id.trim()}`;
+      const isDup = studySessions.some(
+        (existing) =>
+          existing.id === migratedId ||
+          (Math.abs(Date.parse(existing.startTime) - startMs) < 1000 &&
+            Math.abs(Date.parse(existing.endTime) - endMs) < 1000),
+      );
+      if (isDup) continue;
+      const startIso = new Date(startMs).toISOString();
+      const endIso = new Date(endMs).toISOString();
+      const subj = typeof s.subjectId === 'string' ? validSubjectById.get(s.subjectId) : undefined;
+      const rawTitle = String(s.taskTitle || s.title || 'TickTick Stopwatch').trim();
+      const rawDate = typeof s.date === 'string' && isValidIsoDate(s.date) ? s.date : undefined;
+      const rawMins = Number(s.durationMinutes);
+      studySessions.push({
+        id: migratedId,
+        source: 'stopwatch',
+        ...(subj ? { subjectId: subj.id, subjectCode: subj.code } : {}),
+        kind: 'lecture',
+        title: (rawTitle || 'TickTick Stopwatch').slice(0, 160),
+        startTime: startIso,
+        endTime: endIso,
+        durationMinutes: Math.max(
+          1,
+          Math.round(Number.isFinite(rawMins) && rawMins > 0 ? rawMins : (endMs - startMs) / 60_000),
+        ),
+        date: rawDate ?? toLocalDateString(startIso, timezoneOffset),
+      });
+    }
+  }
 
   return {
     meta: normalizedMeta as unknown as AppDatabase['meta'],
@@ -498,7 +528,6 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       subjectTargetDates,
       timetableGoal,
       srDesiredRetention: clampDesiredRetention(raw.settings?.srDesiredRetention),
-      ticktickTaskSync,
       examBranch,
       ...(secondaryBranch ? { secondaryBranch } : {}),
       pyqSettings,
@@ -526,36 +555,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
             ),
           )
         : {},
-    ticktickCache: {
-      sessions: Array.isArray(raw.ticktickCache?.sessions) ? raw.ticktickCache!.sessions : [],
-      taskTitles:
-        raw.ticktickCache?.taskTitles && typeof raw.ticktickCache.taskTitles === 'object'
-          ? raw.ticktickCache.taskTitles
-          : {},
-      lastSyncedAt: raw.ticktickCache?.lastSyncedAt,
-      taskLinks:
-        raw.ticktickCache?.taskLinks &&
-        typeof raw.ticktickCache.taskLinks === 'object' &&
-        !Array.isArray(raw.ticktickCache.taskLinks)
-          ? Object.fromEntries(
-              Object.entries(raw.ticktickCache.taskLinks).filter(
-                ([, link]) =>
-                  Boolean(
-                    link &&
-                      typeof link === 'object' &&
-                      typeof link.taskId === 'string' &&
-                      typeof link.projectId === 'string' &&
-                      typeof link.identityKey === 'string',
-                  ),
-              ),
-            )
-          : {},
-      lastTaskSyncAt:
-        typeof raw.ticktickCache?.lastTaskSyncAt === 'string'
-          ? raw.ticktickCache.lastTaskSyncAt
-          : undefined,
-    },
-    studySessions: Array.isArray(raw.studySessions) ? raw.studySessions : [],
+    studySessions,
     pyqAttempts:
       raw.pyqAttempts && typeof raw.pyqAttempts === 'object' && !Array.isArray(raw.pyqAttempts)
         ? raw.pyqAttempts
@@ -840,7 +840,8 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       if (!subjectIds.has(b.subjectId)) orphanedBlocks += 1;
     }
   }
-  const orphanedTickTickSessions = db.ticktickCache.sessions.filter(
+  const studySessionsList = db.studySessions ?? [];
+  const orphanedStudySessions = studySessionsList.filter(
     (s) => Boolean(s.subjectId && !subjectIds.has(s.subjectId)),
   ).length;
 
@@ -870,15 +871,14 @@ export function computeIntegrityDiagnostics(db: AppDatabase = getDatabase()): Di
       revisions: db.revisions.length,
       plannedTests,
       dayPlans: Object.keys(db.timetable).length,
-      ticktickSessions: db.ticktickCache.sessions.filter((s) => s.type === 1).length,
+      studySessions: studySessionsList.length,
     },
     orphans: {
       revisions: orphanedRevisions,
       timetableBlocks: orphanedBlocks,
-      ticktickSessions: orphanedTickTickSessions,
+      studySessions: orphanedStudySessions,
     },
     syncFreshness: {
-      lastTickTickSyncAt: db.ticktickCache.lastSyncedAt ?? db.meta.lastTickTickSyncAt,
       lastBackupAt: db.meta.lastBackupAt,
     },
     logTails: {

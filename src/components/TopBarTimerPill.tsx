@@ -1,31 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import type { AppBootstrapResponse } from '@shared/types';
 import { formatTimerShort } from '@/utils/format';
+import { useStopwatchTitle } from '@/hooks/useStopwatchTitle';
 import {
   dismissStopwatchFromBar,
   listActiveStopwatches,
   pauseStopwatch,
   readStopwatch,
   recordStudySegment,
-  startStopwatch,
+  startExclusiveStopwatch,
   STOPWATCH_EVENT,
   type ActiveStopwatch,
 } from '@/utils/stopwatch';
 import { StatusDot } from './ui';
-import { Pause, Play, X } from 'lucide-react';
+import { Pause, Play, Timer, X } from 'lucide-react';
 
 export interface TopBarTimerPillProps {
   data: AppBootstrapResponse | null;
   onOpenFocusBlock: (blockId: string) => void;
+  onOpenQuickStopwatch: (freeformId: string | null) => void;
 }
 
 /**
- * Owns the 1-second stopwatch poll so only this pill re-renders each tick
- * instead of the entire App shell and active view.
+ * Owns the 1-second stopwatch poll and live document.title readout so only
+ * this pill re-renders each tick instead of the entire App shell and active view.
  */
 export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
   data,
   onOpenFocusBlock,
+  onOpenQuickStopwatch,
 }) => {
   const [activeTimer, setActiveTimer] = useState<ActiveStopwatch | null>(null);
 
@@ -45,7 +48,45 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
     };
   }, []);
 
-  if (!activeTimer) return null;
+  const findBlock = (blockId: string) => {
+    const allPlans = data ? [data.todayPlan, ...data.futurePlans] : [];
+    return allPlans.flatMap((p) => p?.blocks ?? []).find((b) => b.id === blockId);
+  };
+
+  const activeBlock =
+    activeTimer && !activeTimer.isFreeform ? findBlock(activeTimer.blockId) : undefined;
+  const activeLabel =
+    activeTimer?.meta?.subjectCode ||
+    activeBlock?.subjectCode ||
+    activeTimer?.meta?.title ||
+    activeBlock?.title ||
+    'Focus';
+
+  useStopwatchTitle(Boolean(activeTimer?.running), activeTimer?.elapsedSeconds ?? 0, activeLabel);
+
+  if (!activeTimer) {
+    return (
+      <button
+        type="button"
+        className="btn-rect hit-expand"
+        aria-label="Start quick stopwatch"
+        title="Start a freeform study stopwatch"
+        onClick={() => onOpenQuickStopwatch(null)}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          padding: '5px 10px',
+          fontSize: '11.5px',
+          fontFamily: 'var(--font-mono)',
+          fontWeight: 600,
+        }}
+      >
+        <Timer size={13} aria-hidden="true" />
+        <span>Stopwatch</span>
+      </button>
+    );
+  }
 
   return (
     <div
@@ -55,7 +96,13 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
     >
       <button
         type="button"
-        onClick={() => onOpenFocusBlock(activeTimer.blockId)}
+        onClick={() => {
+          if (activeTimer.isFreeform) {
+            onOpenQuickStopwatch(activeTimer.blockId);
+          } else {
+            onOpenFocusBlock(activeTimer.blockId);
+          }
+        }}
         style={{
           appearance: 'none',
           border: 0,
@@ -69,9 +116,11 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
           padding: 0,
         }}
         title={
-          activeTimer.running
-            ? 'Open active Focus block'
-            : 'Paused — click to open Focus block'
+          activeTimer.isFreeform
+            ? `${activeTimer.meta?.title ?? 'Study Session'} — click to open Quick Stopwatch`
+            : activeTimer.running
+              ? 'Open active Focus block'
+              : 'Paused — click to open Focus block'
         }
       >
         <StatusDot
@@ -89,21 +138,25 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
         title={activeTimer.running ? 'Pause' : 'Resume'}
         onClick={(e) => {
           e.stopPropagation();
-          const latestElapsed = readStopwatch(activeTimer.blockId).elapsedSeconds;
+          const current = readStopwatch(activeTimer.blockId);
+          const meta = current.meta ?? activeTimer.meta;
           if (activeTimer.running) {
-            const segment = pauseStopwatch(activeTimer.blockId, latestElapsed);
+            const segment = pauseStopwatch(activeTimer.blockId, current.elapsedSeconds, undefined, meta);
             if (segment) {
-              const allPlans = data ? [data.todayPlan, ...data.futurePlans] : [];
-              const match = allPlans
-                .flatMap((p) => p?.blocks ?? [])
-                .find((b) => b.id === activeTimer.blockId);
+              const match = !activeTimer.isFreeform ? findBlock(activeTimer.blockId) : undefined;
               void recordStudySegment(
-                match ?? { id: activeTimer.blockId, title: 'Study Session', type: 'lecture' },
+                match ?? {
+                  id: activeTimer.isFreeform ? undefined : activeTimer.blockId,
+                  title: meta?.title ?? 'Study Session',
+                  subjectId: meta?.subjectId,
+                  subjectCode: meta?.subjectCode,
+                  type: meta?.kind ?? 'lecture',
+                },
                 segment,
               );
             }
           } else {
-            startStopwatch(activeTimer.blockId, latestElapsed);
+            startExclusiveStopwatch(activeTimer.blockId, current.elapsedSeconds, meta);
           }
         }}
       >

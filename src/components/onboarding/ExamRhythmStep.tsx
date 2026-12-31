@@ -79,7 +79,7 @@ export const ExamRhythmStep: React.FC<ExamRhythmStepProps> = ({
           value={timezoneOffset}
           onChange={(e) => onTimezoneOffsetChange(e.target.value)}
           placeholder="+0530"
-          hint="Used for daily cutoffs & TickTick sync"
+          hint="Used for daily cutoffs & Study Clock"
         />
         {browserOffset !== timezoneOffset && (
           <div style={{ marginTop: '8px' }}>

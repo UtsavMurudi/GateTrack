@@ -242,7 +242,7 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                     color={
                       diagnostics.orphans.revisions +
                         diagnostics.orphans.timetableBlocks +
-                        diagnostics.orphans.ticktickSessions >
+                        diagnostics.orphans.studySessions >
                       0
                         ? 'amber'
                         : diagnostics.latestBackup && !diagnostics.latestBackup.valid
@@ -286,20 +286,20 @@ export const BackupsDiagnosticsCard: React.FC<BackupsDiagnosticsCardProps> = ({
                     className={
                       diagnostics.orphans.revisions +
                         diagnostics.orphans.timetableBlocks +
-                        diagnostics.orphans.ticktickSessions >
+                        diagnostics.orphans.studySessions >
                       0
                         ? 'text-amber'
                         : 'text-olive'
                     }
                   >
                     {diagnostics.orphans.revisions} rev · {diagnostics.orphans.timetableBlocks} blk ·{' '}
-                    {diagnostics.orphans.ticktickSessions} tt
+                    {diagnostics.orphans.studySessions} ses
                   </span>
                 </div>
                 <div className="ui-list-item" style={{ padding: '8px 10px' }}>
-                  <span className="text-muted">Last Sync</span>
-                  <span className="text-bright">
-                    TT: {diagnostics.syncFreshness.lastTickTickSyncAt ? formatLocalDateTime(diagnostics.syncFreshness.lastTickTickSyncAt) : 'never'}
+                  <span className="text-muted">Study Sessions</span>
+                  <span className="text-bright tabular-nums">
+                    {diagnostics.counts.studySessions} logged
                   </span>
                 </div>
                 {healthInfo && (

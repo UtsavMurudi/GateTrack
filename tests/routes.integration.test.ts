@@ -73,12 +73,10 @@ describe('HTTP routes & store security/integrity integration', () => {
       '/api/bootstrap',
       '/api/sync/export-json',
       '/api/sync/demo/wipe',
-      '/api/ticktick/token',
     ]) {
       const blocked = await req(blockedPath, {
-        method: blockedPath.includes('/sync/demo') || blockedPath.includes('token') ? 'POST' : 'GET',
+        method: blockedPath.includes('/sync/demo') ? 'POST' : 'GET',
         headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
-        body: blockedPath.includes('token') ? JSON.stringify({ token: 'evil-token-123' }) : undefined,
       });
       assert.equal(blocked.status, 403, `Expected 403 for external origin on ${blockedPath}`);
     }
@@ -661,14 +659,6 @@ describe('HTTP routes & store security/integrity integration', () => {
       (patchHist.json() as { row: { history: Array<{ date: string }> } }).row.history[0].date,
       '2026-01-24',
     );
-
-    // TickTick token rejects newlines
-    const badToken = await req('/api/ticktick/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: 'validtoken\nCHROME_PATH=evil' }),
-    });
-    assert.equal(badToken.status, 400);
 
     // CSV export includes DPP actualMinutes
     const csvRes = await req('/api/sync/export-csv');
@@ -1724,7 +1714,7 @@ describe('HTTP routes & store security/integrity integration', () => {
       409,
     );
 
-    // BUG-5: TickTick syncedWindowAt clears on DB replacement & skips in-flight merge after wipe
+    // BUG-5: dbEpoch advances on DB replacement
     const store = await import('../server/store.js');
     const prevEpoch = store.getDbEpoch();
     store.loadDemoWorkspace();
@@ -1732,80 +1722,6 @@ describe('HTTP routes & store security/integrity integration', () => {
     const epochAfterDemo = store.getDbEpoch();
     store.wipeDemoWorkspace();
     assert.ok(store.getDbEpoch() > epochAfterDemo);
-
-    const origFetch = globalThis.fetch;
-    const origTickTickToken = process.env.TICKTICK_TOKEN;
-    process.env.TICKTICK_TOKEN = 'test-token-123456';
-    let fetchCalls = 0;
-    let releaseSlowFetch: () => void = () => {};
-    const slowFetchStarted = new Promise<void>((resolve) => {
-      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.startsWith('https://api.ticktick.com/')) {
-          fetchCalls += 1;
-          if (fetchCalls === 3) {
-            resolve();
-            await new Promise<void>((r) => {
-              releaseSlowFetch = r;
-            });
-          }
-          return new Response(
-            JSON.stringify([
-              {
-                id: `tt-${fetchCalls}`,
-                type: 1,
-                title: `Focus ${fetchCalls}`,
-                startTime: `${ttOpen.today}T08:00:00+0530`,
-                endTime: `${ttOpen.today}T08:30:00+0530`,
-                duration: 1800,
-              },
-            ]),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          );
-        }
-        return origFetch(input, init);
-      }) as typeof globalThis.fetch;
-    });
-    try {
-      const first = await req(`/api/ticktick/focus?date=${ttOpen.today}`);
-      assert.equal(first.status, 200);
-      assert.equal((first.json() as { source: string }).source, 'live');
-      assert.equal(fetchCalls, 1);
-
-      // Restoring a backup with non-empty lastSyncedAt clears syncedWindowAt and refetches
-      await req('/api/sync/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          data: {
-            subjects: [],
-            ticktickCache: {
-              sessions: [],
-              taskTitles: {},
-              lastSyncedAt: new Date().toISOString(),
-            },
-          },
-        }),
-      });
-      const afterRestore = await req(`/api/ticktick/focus?date=${ttOpen.today}`);
-      assert.equal(afterRestore.status, 200);
-      assert.equal((afterRestore.json() as { source: string }).source, 'live');
-      assert.equal(fetchCalls, 2);
-
-      // Start a refresh fetch, wipe workspace while in flight, then let fetch resolve
-      const inFlight = req(`/api/ticktick/focus?date=${ttOpen.today}&refresh=1`);
-      await slowFetchStarted;
-      assert.equal((await req('/api/sync/demo/wipe', { method: 'POST' })).status, 200);
-      releaseSlowFetch();
-      const finished = await inFlight;
-      assert.equal(finished.status, 200);
-      assert.equal((finished.json() as { source: string }).source, 'cache');
-      assert.equal(store.getDatabase().ticktickCache.sessions.length, 0);
-    } finally {
-      globalThis.fetch = origFetch;
-      if (origTickTickToken === undefined) delete process.env.TICKTICK_TOKEN;
-      else process.env.TICKTICK_TOKEN = origTickTickToken;
-    }
 
     // BUG-3: verify settings.ts wraps /update/apply in try/catch (non-hanging 500 on error)
     const settingsSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'routes', 'settings.ts'), 'utf8');

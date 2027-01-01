@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { PyqCropSegment, PyqDifficulty, PyqListSummary, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
+import type { PyqChapterCoverageSummary, PyqCropSegment, PyqDifficulty, PyqListSummary, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
 import { getAnswerKeyInputHint, inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
@@ -56,6 +56,7 @@ interface TestView {
   wrongCount?: number;
   skippedCount?: number;
   pendingSelfCheckCount?: number;
+  chapterCoverage?: PyqChapterCoverageSummary;
   items: TestItemView[];
 }
 
@@ -496,33 +497,52 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
         }
       >
         {isReview ? (
-          <div className="grid-4" style={{ gap: '10px' }}>
-            <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '11px' }}>SCORE</div>
-              <div className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
-                {test.score}/{test.maxScore}
+          <div className="flex-col gap-2">
+            <div className="grid-4" style={{ gap: '10px' }}>
+              <PanelFrame padding="sm">
+                <div className="section-label-muted" style={{ fontSize: '11px' }}>SCORE</div>
+                <div className="font-mono-tech text-bright tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
+                  {test.score}/{test.maxScore}
+                </div>
+              </PanelFrame>
+              <PanelFrame padding="sm">
+                <div className="section-label-muted" style={{ fontSize: '11px' }}>ACCURACY</div>
+                <div className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
+                  {test.accuracyPct !== undefined ? `${test.accuracyPct}%` : '—'}
+                </div>
+              </PanelFrame>
+              <PanelFrame padding="sm">
+                <div className="section-label-muted" style={{ fontSize: '11px' }}>RIGHT / WRONG / SKIP</div>
+                <div className="font-mono-tech tabular-nums" style={{ fontSize: '16px', fontWeight: 700 }}>
+                  <span className="text-olive">{test.correctCount}</span> /{' '}
+                  <span className="text-red">{test.wrongCount}</span> /{' '}
+                  <span className="text-dim">{test.skippedCount}</span>
+                </div>
+              </PanelFrame>
+              <PanelFrame padding="sm">
+                <div className="section-label-muted" style={{ fontSize: '11px' }}>SELF-CHECK</div>
+                <div className="font-mono-tech text-amber tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
+                  {test.pendingSelfCheckCount ?? 0}
+                </div>
+              </PanelFrame>
+            </div>
+            {test.chapterCoverage && (
+              <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
+                Chapter coverage: {test.chapterCoverage.coveredChapters}/{test.chapterCoverage.totalChapters} chapters represented
+                {test.chapterCoverage.coveredChapters < test.chapterCoverage.totalChapters && (
+                  <>
+                    {' '}({(() => {
+                      const emptyCount = test.chapterCoverage.totalChapters - test.chapterCoverage.eligibleChapters;
+                      const overflowCount = test.chapterCoverage.eligibleChapters - test.chapterCoverage.coveredChapters;
+                      const parts: string[] = [];
+                      if (emptyCount > 0) parts.push(`${emptyCount} with no matching Qs`);
+                      if (overflowCount > 0) parts.push(`${overflowCount} omitted due to count`);
+                      return parts.join(', ');
+                    })()})
+                  </>
+                )}
               </div>
-            </PanelFrame>
-            <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '11px' }}>ACCURACY</div>
-              <div className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
-                {test.accuracyPct !== undefined ? `${test.accuracyPct}%` : '—'}
-              </div>
-            </PanelFrame>
-            <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '11px' }}>RIGHT / WRONG / SKIP</div>
-              <div className="font-mono-tech tabular-nums" style={{ fontSize: '16px', fontWeight: 700 }}>
-                <span className="text-olive">{test.correctCount}</span> /{' '}
-                <span className="text-red">{test.wrongCount}</span> /{' '}
-                <span className="text-dim">{test.skippedCount}</span>
-              </div>
-            </PanelFrame>
-            <PanelFrame padding="sm">
-              <div className="section-label-muted" style={{ fontSize: '11px' }}>SELF-CHECK</div>
-              <div className="font-mono-tech text-amber tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
-                {test.pendingSelfCheckCount ?? 0}
-              </div>
-            </PanelFrame>
+            )}
           </div>
         ) : (
           <div className="flex-between font-mono-tech text-dim" style={{ fontSize: '11px' }}>

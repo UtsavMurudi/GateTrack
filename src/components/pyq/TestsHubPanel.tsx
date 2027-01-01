@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
   AppSettings,
+  PyqChapterCoverageSummary,
   PyqDifficulty,
   PyqPaperSummary,
   PyqQuestionType,
@@ -74,12 +75,15 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [customFillUntagged, setCustomFillUntagged] = useState(true);
   const [customIncludeDescriptive, setCustomIncludeDescriptive] = useState(false);
   const [customUntimed, setCustomUntimed] = useState(false);
+  const [customEnsureChapters, setCustomEnsureChapters] = useState(true);
   const [presetName, setPresetName] = useState('');
 
   const pyqSettings = settings?.pyqSettings ?? createDefaultPyqSettingsValue();
   const customPresets = pyqSettings.customPresets ?? [];
   const singleSelectedSubject =
     customSubjects.length === 1 ? subjects.find((s) => s.id === customSubjects[0]) : undefined;
+  const canEnsureCustomChapters =
+    customSubjects.length >= 1 && !(singleSelectedSubject && customChapterId);
 
   // Multi-Subject Series builder state
   const [seriesName, setSeriesName] = useState('');
@@ -87,6 +91,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [seriesQPerPaper, setSeriesQPerPaper] = useState(30);
   const [seriesPaperCount, setSeriesPaperCount] = useState(3);
   const [seriesOnlyKeyed, setSeriesOnlyKeyed] = useState(true);
+  const [seriesEnsureChapters, setSeriesEnsureChapters] = useState(true);
 
   const loadAll = useCallback(async () => {
     try {
@@ -128,7 +133,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const startCustomMock = async () => {
     setBusy('custom');
     try {
-      const t = await api.post<{ id: string }>('/pyq/tests', {
+      const t = await api.post<{ id: string; chapterCoverage?: PyqChapterCoverageSummary }>('/pyq/tests', {
         mode: 'custom_mock',
         title: customTitle.trim() || undefined,
         count: customCount,
@@ -144,7 +149,19 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
         fillUntaggedOnShortfall: customDifficulties.length > 0 ? customFillUntagged : false,
         includeDescriptive: customIncludeDescriptive,
         untimed: customUntimed,
+        ensureChapterCoverage: canEnsureCustomChapters ? customEnsureChapters : false,
       });
+      if (t.chapterCoverage && t.chapterCoverage.coveredChapters < t.chapterCoverage.totalChapters) {
+        const emptyCount = t.chapterCoverage.totalChapters - t.chapterCoverage.eligibleChapters;
+        const overflowCount = t.chapterCoverage.eligibleChapters - t.chapterCoverage.coveredChapters;
+        const reasons: string[] = [];
+        if (emptyCount > 0) reasons.push(`${emptyCount} with no matching Qs`);
+        if (overflowCount > 0) reasons.push(`${overflowCount} omitted due to count`);
+        onNotify(
+          `Covered ${t.chapterCoverage.coveredChapters}/${t.chapterCoverage.totalChapters} chapters (${reasons.join(', ')}).`,
+          'amber',
+        );
+      }
       onLaunchTest(t.id);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'No matching questions found.', 'red');
@@ -172,6 +189,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
       onlyWrong: customOnlyWrong,
       onlyKeyed: customOnlyKeyed,
       untimed: customUntimed,
+      ensureChapterCoverage: customEnsureChapters,
     };
     await onUpdateSettings({
       pyqSettings: {
@@ -198,6 +216,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
     setCustomOnlyWrong(Boolean(p.onlyWrong));
     setCustomOnlyKeyed(Boolean(p.onlyKeyed));
     setCustomUntimed(Boolean(p.untimed));
+    setCustomEnsureChapters(p.ensureChapterCoverage ?? true);
     onNotify(`Loaded preset "${p.name}".`, 'cobalt');
   };
 
@@ -220,16 +239,32 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
     }
     setBusy('series-create');
     try {
-      await api.post('/pyq/series', {
+      const created = await api.post<PyqSeriesCollection>('/pyq/series', {
         name: seriesName.trim() || `${seriesSubjects.length}-Subject Series`,
         subjectIds: seriesSubjects,
         questionsPerPaper: seriesQPerPaper,
         paperCount: seriesPaperCount,
         onlyKeyed: seriesOnlyKeyed,
+        ensureChapterCoverage: seriesEnsureChapters,
       });
       setSeriesName('');
       await loadAll();
-      onNotify('Created non-overlapping multi-subject test series.', 'olive');
+      if (
+        created.chapterCoverage &&
+        created.chapterCoverage.coveredChapters < created.chapterCoverage.totalChapters
+      ) {
+        const emptyCount = created.chapterCoverage.totalChapters - created.chapterCoverage.eligibleChapters;
+        const overflowCount = created.chapterCoverage.eligibleChapters - created.chapterCoverage.coveredChapters;
+        const reasons: string[] = [];
+        if (emptyCount > 0) reasons.push(`${emptyCount} with no matching Qs`);
+        if (overflowCount > 0) reasons.push(`${overflowCount} omitted due to count`);
+        onNotify(
+          `Created series (covered ${created.chapterCoverage.coveredChapters}/${created.chapterCoverage.totalChapters} chapters: ${reasons.join(', ')}).`,
+          'amber',
+        );
+      } else {
+        onNotify('Created non-overlapping multi-subject test series.', 'olive');
+      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not create series.', 'red');
     } finally {
@@ -482,6 +517,23 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 text="Counts elapsed time upward with no countdown limit."
               />
             </span>
+            {canEnsureCustomChapters && (
+              <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="declutter-chip"
+                  aria-pressed={customEnsureChapters}
+                  onClick={() => setCustomEnsureChapters((v) => !v)}
+                >
+                  {customEnsureChapters && <Check size={11} />} Every chapter
+                </button>
+                <InfoTip
+                  align="end"
+                  label="About Every chapter coverage"
+                  text="Guarantees 1 question per eligible chapter first, then balances remaining slots round-robin across chapters (and Unassigned / General) before shuffling order."
+                />
+              </span>
+            )}
           </div>
 
           <div className="flex-row gap-1 flex-wrap">
@@ -710,6 +762,23 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               ))}
             </div>
             <div className="flex-row gap-2" style={{ alignItems: 'center' }}>
+              {seriesSubjects.length >= 1 && (
+                <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="declutter-chip"
+                    aria-pressed={seriesEnsureChapters}
+                    onClick={() => setSeriesEnsureChapters((v) => !v)}
+                  >
+                    {seriesEnsureChapters && <Check size={11} />} Every chapter
+                  </button>
+                  <InfoTip
+                    align="end"
+                    label="About Every chapter coverage"
+                    text="Balances every paper round-robin across eligible chapters (and Unassigned / General), dealing scarce chapters 1-per-paper globally while keeping papers strictly non-overlapping."
+                  />
+                </span>
+              )}
               <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
                 <button
                   type="button"
@@ -741,6 +810,11 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                     <strong className="font-mono-tech" style={{ fontSize: '13px' }}>{s.name}</strong>
                     <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
                       {s.questionsPerPaper} Qs/paper · {s.papers.length} papers · {s.subjectIds.length} subject(s)
+                      {s.ensureChapterCoverage && s.chapterCoverage
+                        ? ` · ${s.chapterCoverage.coveredChapters}/${s.chapterCoverage.totalChapters} ch`
+                        : s.ensureChapterCoverage
+                          ? ' · Every chapter'
+                          : ''}
                     </div>
                   </div>
                   <div className="flex-row gap-2" style={{ alignItems: 'center' }}>

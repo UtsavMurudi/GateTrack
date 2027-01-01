@@ -395,22 +395,22 @@ function makeMultiChapterOsDbAndIndex(options?: {
   return { db, index, os };
 }
 
-test('createCustomMockTest balances round-robin across real chapters and Unassigned peer bucket', () => {
+test('createCustomMockTest fills proportionally to PYQ weightage across chapters and Unassigned peer bucket', () => {
   const { db, index } = makeMultiChapterOsDbAndIndex({
-    cpu: 30,
-    deadlock: 10,
-    memory: 10,
-    fileSystem: 10,
-    unassigned: 10,
+    cpu: 30,       // 60%
+    deadlock: 5,   // 10%
+    memory: 5,     // 10%
+    fileSystem: 5, // 10%
+    unassigned: 5, // 10%
   });
   const qMap = new Map(index.questions.map((q) => [q.id, q]));
 
-  // 20 Qs across 4 real chapters + 1 Unassigned peer bucket => EXACTLY 4 each!
+  // 20 Qs across 60%/10%/10%/10%/10% => EXACTLY 12/2/2/2/2!
   const session = createCustomMockTest(db, index, {
     count: 20,
     subjectIds: ['gg-cs-os'],
     ensureChapterCoverage: true,
-    seed: 'balanced-rr-20',
+    seed: 'weighted-20',
   });
   const dist = new Map<string, number>();
   for (const it of session.items) {
@@ -425,13 +425,34 @@ test('createCustomMockTest balances round-robin across real chapters and Unassig
       fs: dist.get('File System'),
       ua: dist.get('Miscellaneous Stuff'),
     },
-    { cpu: 4, dl: 4, mem: 4, fs: 4, ua: 4 },
+    { cpu: 12, dl: 2, mem: 2, fs: 2, ua: 2 },
   );
   // Coverage summary counts REAL chapters only (4/5, os-ch-5 empty)
   assert.equal(session.chapterCoverage?.totalChapters, 5);
   assert.equal(session.chapterCoverage?.eligibleChapters, 4);
   assert.equal(session.chapterCoverage?.coveredChapters, 4);
   assert.deepEqual(session.chapterCoverage?.emptyChapterIds, ['os-ch-5']);
+
+  // Even under extreme skew (100 vs 2), every eligible real chapter still gets >= 1 Q
+  const skewed = makeMultiChapterOsDbAndIndex({
+    cpu: 100,
+    deadlock: 2,
+    memory: 2,
+    fileSystem: 2,
+    unassigned: 2,
+  });
+  const skewedSession = createCustomMockTest(skewed.db, skewed.index, {
+    count: 10,
+    subjectIds: ['gg-cs-os'],
+    ensureChapterCoverage: true,
+    seed: 'skewed-10',
+  });
+  const sqMap = new Map(skewed.index.questions.map((q) => [q.id, q]));
+  const skewedHints = skewedSession.items.map((it) => sqMap.get(it.questionId)!.topicHint);
+  assert.ok(skewedHints.includes('Deadlock'));
+  assert.ok(skewedHints.includes('Memory Management'));
+  assert.ok(skewedHints.includes('File System'));
+  assert.ok(skewedHints.filter((h) => h === 'CPU Scheduling').length >= 6);
 
   // When count === eligibleChapters (4), real chapters take priority over Unassigned in Round 1
   const exactReal = createCustomMockTest(db, index, {
@@ -516,15 +537,15 @@ test('createCustomMockTest prefers primary difficulty over untagged pad in Round
   assert.equal(padded.chapterCoverage?.coveredChapters, 4);
 });
 
-test('createSeriesCollection uses global balanced round-robin across papers without overlap', () => {
+test('createSeriesCollection fills proportionally to PYQ weightage across papers without overlap', () => {
   const { db, index } = makeMultiChapterOsDbAndIndex();
   const series = createSeriesCollection(db, index, {
-    name: 'OS Balanced Series',
+    name: 'OS Weighted Series',
     subjectIds: ['gg-cs-os'],
     questionsPerPaper: 8,
     paperCount: 3,
     ensureChapterCoverage: true,
-    seed: 'series-rr-cov',
+    seed: 'series-wt-cov',
   });
   assert.equal(series.papers.length, 3);
   const allIds = series.papers.flatMap((p) => p.questionIds);
@@ -543,10 +564,10 @@ test('createSeriesCollection uses global balanced round-robin across papers with
   );
   assert.deepEqual(memCounts, [1, 1, 1]);
 
-  // Only 14 non-CPU Qs exist across 24 total slots (10 CPU Qs required => pigeonhole min max is ceil(10/3) = 4).
+  // CPU Scheduling is ~68% of pool (30/44) => every paper reflects higher CPU weightage (>= 4/8)
   for (const paper of series.papers) {
     const cpuCount = paper.questionIds.filter((id) => qMap.get(id)?.topicHint === 'CPU Scheduling').length;
-    assert.ok(cpuCount <= 4, `Expected CPU Scheduling to stay balanced (<=4/8), got ${cpuCount}/8`);
+    assert.ok(cpuCount >= 4 && cpuCount <= 5, `Expected weighted CPU Scheduling (4–5/8), got ${cpuCount}/8`);
   }
 
   // Regenerate keeps ensureChapterCoverage and preserves completed history

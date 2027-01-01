@@ -452,17 +452,17 @@ function collectTargetChapters(
 }
 
 /**
- * Global balanced round-robin selector with real-chapter Round 1 guarantee:
+ * Proportional weightage selector with real-chapter Round 1 guarantee:
  * - Round 1a: Deals 1 primary Q per eligible real chapter across ALL papers before any fill.
  * - Round 1b: When padPool is present (fillUntaggedOnShortfall), covers missing real chapters.
- * - Round 2a/2b: Global balanced round-robin across ALL non-empty buckets (real chapters AND
- *   each subject's `Unassigned / General` peer bucket), picking each paper's least-represented
- *   bucket per turn so papers stay strictly non-overlapping and balanced to ±1 Q.
- * - Pass 3: Anti-spoiler reshuffle so questions are never grouped by chapter or cycle order.
+ * - Round 2a/2b: Shortest-paper-first proportional fill weighted by each bucket's initial share
+ *   of the matching PYQ pool (`deficit = targetShare * (len + 1) - assignedCount`), including
+ *   each subject's `Unassigned / General` peer bucket. Strictly non-overlapping across papers.
+ * - Pass 3: Anti-spoiler reshuffle so questions are never grouped by chapter.
  * - Coverage summaries (`totalChapters`, `eligibleChapters`, `coveredChapters`) count real
  *   syllabus chapters only.
  */
-function buildBalancedCoverageResult(
+function buildWeightedCoverageResult(
   primaryPool: PyqQuestion[],
   padPool: PyqQuestion[],
   slotCount: number,
@@ -507,6 +507,31 @@ function buildBalancedCoverageResult(
 
   const primaryBuckets = bucketize(primaryPool, 'pri');
   const padBuckets = padPool.length > 0 ? bucketize(padPool, 'pad') : new Map<string, PyqQuestion[]>();
+
+  // Snapshot initial bucket sizes before Round 1 shifts items out so proportional weights stay accurate.
+  const snapshotWeights = (buckets: Map<string, PyqQuestion[]>) => {
+    const weights = new Map<string, number>();
+    let total = 0;
+    for (const [k, list] of buckets.entries()) {
+      weights.set(k, list.length);
+      total += list.length;
+    }
+    return { weights, total };
+  };
+  const combinedBuckets = new Map<string, number>();
+  let totalCombinedWeight = 0;
+  for (const [k, list] of primaryBuckets.entries()) {
+    combinedBuckets.set(k, (combinedBuckets.get(k) ?? 0) + list.length);
+    totalCombinedWeight += list.length;
+  }
+  for (const [k, list] of padBuckets.entries()) {
+    combinedBuckets.set(k, (combinedBuckets.get(k) ?? 0) + list.length);
+    totalCombinedWeight += list.length;
+  }
+  const primarySnapshot = padPool.length > 0
+    ? { weights: combinedBuckets, total: totalCombinedWeight }
+    : snapshotWeights(primaryBuckets);
+  const padSnapshot = snapshotWeights(padBuckets);
 
   const papers: PyqQuestion[][] = Array.from({ length: slotCount }, () => []);
   const coveredRealPerPaper: Array<Set<string>> = Array.from({ length: slotCount }, () => new Set());
@@ -563,10 +588,16 @@ function buildBalancedCoverageResult(
     }
   }
 
-  // Round 2a / 2b: Global balanced round-robin across ALL non-empty buckets (real + unassigned peer buckets).
-  // Always advance the shortest incomplete paper first so a paper missing a scarce chapter catches up
-  // before other papers drain the remaining non-dominant buckets.
-  const runBalancedRoundRobin = (buckets: Map<string, PyqQuestion[]>, salt: string) => {
+  // Round 2a / 2b: Shortest-paper-first proportional fill weighted by initial PYQ pool share.
+  // Advancing the shortest incomplete paper ensures a paper missing a scarce chapter catches up
+  // before other papers drain remaining buckets.
+  const runWeightedFill = (
+    buckets: Map<string, PyqQuestion[]>,
+    weights: Map<string, number>,
+    totalWeight: number,
+    salt: string,
+  ) => {
+    if (totalWeight <= 0) return;
     let step = 0;
     while (true) {
       let bestPIdx = -1;
@@ -585,12 +616,16 @@ function buildBalancedCoverageResult(
       if (active.length === 0) return;
 
       const counts = bucketCountsPerPaper[bestPIdx];
-      let minCount = Infinity;
+      const nextLen = papers[bestPIdx].length + 1;
+      let maxDeficit = -Infinity;
+      const deficits = new Map<string, number>();
       for (const k of active) {
-        const c = counts.get(k) ?? 0;
-        if (c < minCount) minCount = c;
+        const share = (weights.get(k) ?? 0) / totalWeight;
+        const deficit = share * nextLen - (counts.get(k) ?? 0);
+        deficits.set(k, deficit);
+        if (deficit > maxDeficit) maxDeficit = deficit;
       }
-      const candidates = active.filter((k) => (counts.get(k) ?? 0) === minCount);
+      const candidates = active.filter((k) => (deficits.get(k) ?? -Infinity) >= maxDeficit - 1e-9);
       const chosenKey = seededShuffle(candidates, `${seed}:${salt}:${step}:${bestPIdx}`)[0];
       const q = shiftUnused(buckets, chosenKey);
       if (q) {
@@ -600,9 +635,9 @@ function buildBalancedCoverageResult(
     }
   };
 
-  runBalancedRoundRobin(primaryBuckets, 'rr-pri');
+  runWeightedFill(primaryBuckets, primarySnapshot.weights, primarySnapshot.total, 'wt-pri');
   if (padPool.length > 0) {
-    runBalancedRoundRobin(padBuckets, 'rr-pad');
+    runWeightedFill(padBuckets, padSnapshot.weights, padSnapshot.total, 'wt-pad');
   }
 
   // Coverage summaries count REAL syllabus chapters only.
@@ -751,7 +786,7 @@ export function createCustomMockTest(
   let chapterCoverage: PyqChapterCoverageSummary | undefined;
 
   if (targetChapters.length > 1) {
-    const covResult = buildBalancedCoverageResult(
+    const covResult = buildWeightedCoverageResult(
       primaryPool,
       padPool,
       1,
@@ -813,7 +848,7 @@ function buildSeriesPaperSlots(
   },
 ): { slots: PyqSeriesPaperSlot[]; seriesCoverage?: PyqChapterCoverageSummary } {
   if (coverage && coverage.targetChapters.length > 1) {
-    const result = buildBalancedCoverageResult(
+    const result = buildWeightedCoverageResult(
       pool,
       [],
       paperCount,

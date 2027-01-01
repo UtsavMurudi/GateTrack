@@ -530,7 +530,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                 <InfoTip
                   align="end"
                   label="About Every chapter coverage"
-                  text="Guarantees 1 question per eligible chapter first, then fills remaining slots proportionally to each chapter's PYQ weightage (including Unassigned / General) before shuffling order."
+                  text="Guarantees 1 question per eligible chapter first, then balances remaining slots round-robin across chapters (and Unassigned / General) before shuffling order."
                 />
               </span>
             )}
@@ -775,7 +775,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                   <InfoTip
                     align="end"
                     label="About Every chapter coverage"
-                    text="Deals 1 question per eligible chapter globally, then fills each paper proportionally to PYQ weightage (including Unassigned / General) while keeping papers strictly non-overlapping."
+                    text="Balances every paper round-robin across eligible chapters (and Unassigned / General), dealing scarce chapters 1-per-paper globally while keeping papers strictly non-overlapping."
                   />
                 </span>
               )}

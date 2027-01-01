@@ -1161,6 +1161,14 @@ export interface PyqTestItem {
   examYear?: number;
 }
 
+export interface PyqChapterCoverageSummary {
+  totalChapters: number;
+  eligibleChapters: number;
+  coveredChapters: number;
+  emptyChapterIds?: string[];
+  overflowChapterIds?: string[];
+}
+
 export interface PyqTestPreset {
   id: string;
   name: string;
@@ -1178,6 +1186,7 @@ export interface PyqTestPreset {
   onlyWrong?: boolean;
   onlyKeyed?: boolean;
   untimed?: boolean;
+  ensureChapterCoverage?: boolean;
 }
 
 export interface PyqTestSession {
@@ -1207,6 +1216,7 @@ export interface PyqTestSession {
   wrongCount?: number;
   skippedCount?: number;
   pendingSelfCheckCount?: number;
+  chapterCoverage?: PyqChapterCoverageSummary;
 }
 
 export interface PyqSeriesPaperSlot {
@@ -1217,6 +1227,7 @@ export interface PyqSeriesPaperSlot {
   status: 'ready' | 'in_progress' | 'completed';
   score?: number;
   maxScore?: number;
+  chapterCoverage?: PyqChapterCoverageSummary;
 }
 
 export interface PyqSeriesCollection {
@@ -1228,6 +1239,8 @@ export interface PyqSeriesCollection {
   paperCount: number;
   onlyKeyed?: boolean;
   questionTypes?: PyqQuestionType[];
+  ensureChapterCoverage?: boolean;
+  chapterCoverage?: PyqChapterCoverageSummary;
   createdAt: string;
   regeneratedAt?: string;
   papers: PyqSeriesPaperSlot[];

@@ -170,3 +170,76 @@ test('resolveQuestionTarget routes "Programming and DS" hints to gg-cs-pds', () 
   assert.equal(target.subjectId, 'gg-cs-pds');
   assert.equal(target.isUnassigned, false);
 });
+
+test('resolveQuestionTarget skips generic subject tags and maps PW chapter aliases cleanly', () => {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+
+  // Customize ALGO, DBMS, and OS chapter titles to match PW syllabus naming
+  const algo = db.subjects.find((s) => s.id === 'gg-cs-algo')!;
+  algo.chapters = [
+    { id: 'algo-aoa', subjectId: algo.id, title: 'Analysis of Algorithms', order: 1, lectures: [] },
+    { id: 'algo-sort', subjectId: algo.id, title: 'Sorting Algorithms', order: 2, lectures: [] },
+    { id: 'algo-greedy', subjectId: algo.id, title: 'Greedy Method', order: 3, lectures: [] },
+  ];
+  const qQuickSort = makeQuestion({
+    id: 'go:qs',
+    subjectHint: 'Algorithms',
+    topicHint: 'Quick Sort',
+    topicSlug: 'algo-quick-sort',
+    tags: ['gate1987', 'algorithms', 'sorting', 'quick-sort'],
+  });
+  const rQs = resolveQuestionTarget(qQuickSort, db);
+  assert.equal(rQs.subjectId, algo.id);
+  assert.equal(rQs.chapterId, 'algo-sort');
+
+  const qGreedy = makeQuestion({
+    id: 'go:gr',
+    subjectHint: 'Algorithms',
+    topicHint: 'Huffman Code',
+    topicSlug: 'algo-huffman',
+    tags: ['gate1989', 'algorithms', 'huffman-code'],
+  });
+  assert.equal(resolveQuestionTarget(qGreedy, db).chapterId, 'algo-greedy');
+
+  const dbms = db.subjects.find((s) => s.id === 'gg-cs-dbms')!;
+  dbms.chapters = [
+    { id: 'db-er', subjectId: dbms.id, title: 'ER MODEL', order: 1, lectures: [] },
+    { id: 'db-q', subjectId: dbms.id, title: 'Queries', order: 2, lectures: [] },
+    { id: 'db-norm', subjectId: dbms.id, title: 'Relational model and Normal forms', order: 3, lectures: [] },
+  ];
+  assert.equal(
+    resolveQuestionTarget(
+      makeQuestion({ id: 'go:sql', subjectHint: 'Databases', topicHint: 'SQL', topicSlug: 'db-sql' }),
+      db,
+    ).chapterId,
+    'db-q',
+  );
+  assert.equal(
+    resolveQuestionTarget(
+      makeQuestion({ id: 'go:er', subjectHint: 'Databases', topicHint: 'ER Diagram', topicSlug: 'db-er' }),
+      db,
+    ).chapterId,
+    'db-er',
+  );
+
+  const os = db.subjects.find((s) => s.id === 'gg-cs-os')!;
+  os.chapters = [
+    { id: 'os-basic', subjectId: os.id, title: 'Basics of OS', order: 1, lectures: [] },
+    { id: 'os-mt', subjectId: os.id, title: 'Multithreading', order: 2, lectures: [] },
+  ];
+  assert.equal(
+    resolveQuestionTarget(
+      makeQuestion({ id: 'go:th', subjectHint: 'Operating System', topicHint: 'Threads', topicSlug: 'os-th' }),
+      db,
+    ).chapterId,
+    'os-mt',
+  );
+  assert.equal(
+    resolveQuestionTarget(
+      makeQuestion({ id: 'go:fk', subjectHint: 'Operating System', topicHint: 'Fork System Call', topicSlug: 'os-fk' }),
+      db,
+    ).chapterId,
+    'os-basic',
+  );
+});

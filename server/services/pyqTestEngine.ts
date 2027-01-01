@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AppDatabase,
   PyqAttemptEntry,
+  PyqChapterCoverageSummary,
   PyqDifficulty,
   PyqIndex,
   PyqQuestion,
@@ -356,6 +357,17 @@ export function hydrateTestSession(
 
   return {
     ...test,
+    ...(test.chapterCoverage
+      ? {
+          chapterCoverage: isReview
+            ? test.chapterCoverage
+            : {
+                totalChapters: test.chapterCoverage.totalChapters,
+                eligibleChapters: test.chapterCoverage.eligibleChapters,
+                coveredChapters: test.chapterCoverage.coveredChapters,
+              },
+        }
+      : {}),
     items,
   };
 }
@@ -411,6 +423,237 @@ export function createRegularMockTest(
   return session;
 }
 
+interface TargetChapterRef {
+  key: string;
+  subjectId: string;
+  chapterId: string;
+}
+
+const UNASSIGNED_BUCKET_SUFFIX = '::__unassigned__';
+
+function collectTargetChapters(
+  db: AppDatabase,
+  subjectSet: Set<string>,
+  chapterSet: Set<string> | null,
+): TargetChapterRef[] {
+  const refs: TargetChapterRef[] = [];
+  for (const subj of db.subjects) {
+    if (!subjectSet.has(subj.id)) continue;
+    for (const ch of subj.chapters) {
+      if (chapterSet && !chapterSet.has(ch.id)) continue;
+      refs.push({
+        key: `${subj.id}::${ch.id}`,
+        subjectId: subj.id,
+        chapterId: ch.id,
+      });
+    }
+  }
+  return refs;
+}
+
+/**
+ * Global balanced round-robin selector with real-chapter Round 1 guarantee:
+ * - Round 1a: Deals 1 primary Q per eligible real chapter across ALL papers before any fill.
+ * - Round 1b: When padPool is present (fillUntaggedOnShortfall), covers missing real chapters.
+ * - Round 2a/2b: Global balanced round-robin across ALL non-empty buckets (real chapters AND
+ *   each subject's `Unassigned / General` peer bucket), picking each paper's least-represented
+ *   bucket per turn so papers stay strictly non-overlapping and balanced to ±1 Q.
+ * - Pass 3: Anti-spoiler reshuffle so questions are never grouped by chapter or cycle order.
+ * - Coverage summaries (`totalChapters`, `eligibleChapters`, `coveredChapters`) count real
+ *   syllabus chapters only.
+ */
+function buildBalancedCoverageResult(
+  primaryPool: PyqQuestion[],
+  padPool: PyqQuestion[],
+  slotCount: number,
+  questionsPerPaper: number,
+  targetChapters: TargetChapterRef[],
+  resolveTarget: (q: PyqQuestion) => { subjectId?: string; chapterId?: string },
+  seed: string,
+): {
+  papers: PyqQuestion[][];
+  paperCoverages: PyqChapterCoverageSummary[];
+  seriesCoverage: PyqChapterCoverageSummary;
+} {
+  const realKeySet = new Set(targetChapters.map((c) => c.key));
+  const resolvedKeyCache = new Map<string, { bucketKey: string; isReal: boolean }>();
+
+  const classify = (q: PyqQuestion): { bucketKey: string; isReal: boolean } => {
+    const cached = resolvedKeyCache.get(q.id);
+    if (cached) return cached;
+    const t = resolveTarget(q);
+    const chKey = t.subjectId && t.chapterId ? `${t.subjectId}::${t.chapterId}` : null;
+    const entry =
+      chKey && realKeySet.has(chKey)
+        ? { bucketKey: chKey, isReal: true }
+        : { bucketKey: `${t.subjectId ?? 'unknown'}${UNASSIGNED_BUCKET_SUFFIX}`, isReal: false };
+    resolvedKeyCache.set(q.id, entry);
+    return entry;
+  };
+
+  const bucketize = (pool: PyqQuestion[], tag: string): Map<string, PyqQuestion[]> => {
+    const map = new Map<string, PyqQuestion[]>();
+    for (const q of pool) {
+      const { bucketKey } = classify(q);
+      const list = map.get(bucketKey) ?? [];
+      list.push(q);
+      map.set(bucketKey, list);
+    }
+    for (const [k, list] of map.entries()) {
+      map.set(k, seededShuffle(list, `${seed}:${tag}:${k}`));
+    }
+    return map;
+  };
+
+  const primaryBuckets = bucketize(primaryPool, 'pri');
+  const padBuckets = padPool.length > 0 ? bucketize(padPool, 'pad') : new Map<string, PyqQuestion[]>();
+
+  const papers: PyqQuestion[][] = Array.from({ length: slotCount }, () => []);
+  const coveredRealPerPaper: Array<Set<string>> = Array.from({ length: slotCount }, () => new Set());
+  const bucketCountsPerPaper: Array<Map<string, number>> = Array.from({ length: slotCount }, () => new Map());
+  const usedIds = new Set<string>();
+
+  const takeOne = (q: PyqQuestion, pIdx: number, bucketKey: string, isReal: boolean) => {
+    papers[pIdx].push(q);
+    usedIds.add(q.id);
+    bucketCountsPerPaper[pIdx].set(bucketKey, (bucketCountsPerPaper[pIdx].get(bucketKey) ?? 0) + 1);
+    if (isReal) coveredRealPerPaper[pIdx].add(bucketKey);
+  };
+
+  const shiftUnused = (buckets: Map<string, PyqQuestion[]>, key: string): PyqQuestion | undefined => {
+    const list = buckets.get(key);
+    while (list && list.length > 0) {
+      const candidate = list.shift()!;
+      if (!usedIds.has(candidate.id)) return candidate;
+    }
+    return undefined;
+  };
+
+  // Round 1a: Guarantee 1 primary question per eligible REAL chapter across ALL papers.
+  for (let pIdx = 0; pIdx < slotCount; pIdx += 1) {
+    const keys = seededShuffle(
+      [...primaryBuckets.keys()].filter((k) => realKeySet.has(k) && (primaryBuckets.get(k)?.length ?? 0) > 0),
+      `${seed}:r1a:${pIdx}`,
+    );
+    for (const k of keys) {
+      if (papers[pIdx].length >= questionsPerPaper) break;
+      const q = shiftUnused(primaryBuckets, k);
+      if (q) takeOne(q, pIdx, k, true);
+    }
+  }
+
+  // Round 1b: Cover still-missing real chapters with pad questions when allowed.
+  if (padPool.length > 0) {
+    for (let pIdx = 0; pIdx < slotCount; pIdx += 1) {
+      if (papers[pIdx].length >= questionsPerPaper) continue;
+      const keys = seededShuffle(
+        [...padBuckets.keys()].filter(
+          (k) =>
+            realKeySet.has(k) &&
+            !coveredRealPerPaper[pIdx].has(k) &&
+            (padBuckets.get(k)?.length ?? 0) > 0,
+        ),
+        `${seed}:r1b:${pIdx}`,
+      );
+      for (const k of keys) {
+        if (papers[pIdx].length >= questionsPerPaper) break;
+        const q = shiftUnused(padBuckets, k);
+        if (q) takeOne(q, pIdx, k, true);
+      }
+    }
+  }
+
+  // Round 2a / 2b: Global balanced round-robin across ALL non-empty buckets (real + unassigned peer buckets).
+  // Always advance the shortest incomplete paper first so a paper missing a scarce chapter catches up
+  // before other papers drain the remaining non-dominant buckets.
+  const runBalancedRoundRobin = (buckets: Map<string, PyqQuestion[]>, salt: string) => {
+    let step = 0;
+    while (true) {
+      let bestPIdx = -1;
+      let bestLen = Infinity;
+      for (let pIdx = 0; pIdx < slotCount; pIdx += 1) {
+        const len = papers[pIdx].length;
+        if (len >= questionsPerPaper) continue;
+        if (len < bestLen) {
+          bestLen = len;
+          bestPIdx = pIdx;
+        }
+      }
+      if (bestPIdx === -1) return;
+
+      const active = [...buckets.keys()].filter((k) => (buckets.get(k)?.length ?? 0) > 0);
+      if (active.length === 0) return;
+
+      const counts = bucketCountsPerPaper[bestPIdx];
+      let minCount = Infinity;
+      for (const k of active) {
+        const c = counts.get(k) ?? 0;
+        if (c < minCount) minCount = c;
+      }
+      const candidates = active.filter((k) => (counts.get(k) ?? 0) === minCount);
+      const chosenKey = seededShuffle(candidates, `${seed}:${salt}:${step}:${bestPIdx}`)[0];
+      const q = shiftUnused(buckets, chosenKey);
+      if (q) {
+        takeOne(q, bestPIdx, chosenKey, realKeySet.has(chosenKey));
+      }
+      step += 1;
+    }
+  };
+
+  runBalancedRoundRobin(primaryBuckets, 'rr-pri');
+  if (padPool.length > 0) {
+    runBalancedRoundRobin(padBuckets, 'rr-pad');
+  }
+
+  // Coverage summaries count REAL syllabus chapters only.
+  const eligibleRealKeys = new Set<string>();
+  for (const k of primaryBuckets.keys()) {
+    if (realKeySet.has(k)) eligibleRealKeys.add(k);
+  }
+  for (const k of padBuckets.keys()) {
+    if (realKeySet.has(k)) eligibleRealKeys.add(k);
+  }
+
+  const emptyChapterIds = targetChapters.filter((c) => !eligibleRealKeys.has(c.key)).map((c) => c.chapterId);
+  const unionCovered = new Set<string>();
+  const nonEmptyPapers: PyqQuestion[][] = [];
+  const paperCoverages: PyqChapterCoverageSummary[] = [];
+
+  for (let pIdx = 0; pIdx < slotCount; pIdx += 1) {
+    if (papers[pIdx].length === 0) continue;
+    // Pass 3: Anti-spoiler reshuffle so questions are never grouped by chapter or round-robin order.
+    nonEmptyPapers.push(seededShuffle(papers[pIdx], `${seed}:order:${pIdx}`));
+    const cov = coveredRealPerPaper[pIdx];
+    for (const k of cov) unionCovered.add(k);
+    const overflowChapterIds = targetChapters
+      .filter((c) => eligibleRealKeys.has(c.key) && !cov.has(c.key))
+      .map((c) => c.chapterId);
+    paperCoverages.push({
+      totalChapters: targetChapters.length,
+      eligibleChapters: eligibleRealKeys.size,
+      coveredChapters: cov.size,
+      emptyChapterIds,
+      overflowChapterIds,
+    });
+  }
+
+  const seriesOverflowIds = targetChapters
+    .filter((c) => eligibleRealKeys.has(c.key) && !unionCovered.has(c.key))
+    .map((c) => c.chapterId);
+
+  return {
+    papers: nonEmptyPapers,
+    paperCoverages,
+    seriesCoverage: {
+      totalChapters: targetChapters.length,
+      eligibleChapters: eligibleRealKeys.size,
+      coveredChapters: unionCovered.size,
+      emptyChapterIds,
+      overflowChapterIds: seriesOverflowIds,
+    },
+  };
+}
+
 export interface CustomMockFilterInput {
   title?: string;
   count: number;
@@ -430,6 +673,7 @@ export interface CustomMockFilterInput {
   bookmarkedOnly?: boolean;
   preserveOrder?: boolean;
   untimed?: boolean;
+  ensureChapterCoverage?: boolean;
   seed?: string;
 }
 
@@ -487,20 +731,48 @@ export function createCustomMockTest(
   const seed = input.seed || randomUUID();
   const orderItems = (pool: PyqQuestion[], salt = ''): PyqQuestion[] =>
     listOrderMap && input.preserveOrder ? pool : seededShuffle(pool, salt ? `${seed}:${salt}` : seed);
+  const primaryPool = diffSet
+    ? basePool.filter((q) => diffSet.has(getEffectiveQuestionDifficulty(q, db).difficulty))
+    : basePool;
+  const padPool =
+    diffSet && input.fillUntaggedOnShortfall && !diffSet.has('untagged')
+      ? basePool.filter((q) => getEffectiveQuestionDifficulty(q, db).difficulty === 'untagged')
+      : [];
+
+  const targetChapters =
+    input.ensureChapterCoverage &&
+    subjectSet &&
+    !(chapterSet && chapterSet.size === 1) &&
+    !(listOrderMap && input.preserveOrder)
+      ? collectTargetChapters(db, subjectSet, chapterSet)
+      : [];
+
   let picked: PyqQuestion[];
-  if (diffSet) {
-    const primary = basePool.filter((q) => diffSet.has(getEffectiveQuestionDifficulty(q, db).difficulty));
-    if (input.fillUntaggedOnShortfall && primary.length < count && !diffSet.has('untagged')) {
-      const untaggedPad = basePool.filter((q) => getEffectiveQuestionDifficulty(q, db).difficulty === 'untagged');
+  let chapterCoverage: PyqChapterCoverageSummary | undefined;
+
+  if (targetChapters.length > 1) {
+    const covResult = buildBalancedCoverageResult(
+      primaryPool,
+      padPool,
+      1,
+      count,
+      targetChapters,
+      (q) => resolveQuestionTarget(q, db, synonyms),
+      seed,
+    );
+    picked = covResult.papers[0] ?? [];
+    chapterCoverage = covResult.paperCoverages[0];
+  } else if (diffSet) {
+    if (padPool.length > 0 && primaryPool.length < count) {
       picked = [
-        ...orderItems(primary),
-        ...orderItems(untaggedPad, 'pad'),
+        ...orderItems(primaryPool),
+        ...orderItems(padPool, 'pad'),
       ].slice(0, count);
     } else {
-      picked = orderItems(primary).slice(0, count);
+      picked = orderItems(primaryPool).slice(0, count);
     }
   } else {
-    picked = orderItems(basePool).slice(0, count);
+    picked = orderItems(primaryPool).slice(0, count);
   }
 
   if (picked.length === 0) {
@@ -521,6 +793,7 @@ export function createCustomMockTest(
     totalMarks,
     startedAt: nowIso,
     updatedAt: nowIso,
+    ...(chapterCoverage ? { chapterCoverage } : {}),
     items,
   };
 
@@ -534,7 +807,31 @@ function buildSeriesPaperSlots(
   questionsPerPaper: number,
   paperCount: number,
   seed: string,
-): PyqSeriesPaperSlot[] {
+  coverage?: {
+    targetChapters: TargetChapterRef[];
+    resolveTarget: (q: PyqQuestion) => { subjectId?: string; chapterId?: string };
+  },
+): { slots: PyqSeriesPaperSlot[]; seriesCoverage?: PyqChapterCoverageSummary } {
+  if (coverage && coverage.targetChapters.length > 1) {
+    const result = buildBalancedCoverageResult(
+      pool,
+      [],
+      paperCount,
+      questionsPerPaper,
+      coverage.targetChapters,
+      coverage.resolveTarget,
+      seed,
+    );
+    const slots: PyqSeriesPaperSlot[] = result.papers.map((qs, idx) => ({
+      index: idx + 1,
+      label: `Paper ${idx + 1}`,
+      questionIds: qs.map((q) => q.id),
+      status: 'ready',
+      chapterCoverage: result.paperCoverages[idx],
+    }));
+    return { slots, seriesCoverage: result.seriesCoverage };
+  }
+
   const shuffled = seededShuffle(pool, seed);
   const slots: PyqSeriesPaperSlot[] = [];
   let cursor = 0;
@@ -549,7 +846,7 @@ function buildSeriesPaperSlots(
       status: 'ready',
     });
   }
-  return slots;
+  return { slots };
 }
 
 export function createSeriesCollection(
@@ -563,6 +860,8 @@ export function createSeriesCollection(
     paperCount: number;
     onlyKeyed?: boolean;
     questionTypes?: PyqQuestionType[];
+    ensureChapterCoverage?: boolean;
+    seed?: string;
   },
 ): PyqSeriesCollection {
   if (!input.subjectIds.length) {
@@ -591,7 +890,19 @@ export function createSeriesCollection(
     throw new Error('No questions found for the selected subjects.');
   }
 
-  const slots = buildSeriesPaperSlots(pool, questionsPerPaper, paperCount, randomUUID());
+  const useCoverage = Boolean(input.ensureChapterCoverage) && !(chapterSet && chapterSet.size === 1);
+  const { slots, seriesCoverage } = buildSeriesPaperSlots(
+    pool,
+    questionsPerPaper,
+    paperCount,
+    input.seed || randomUUID(),
+    useCoverage
+      ? {
+          targetChapters: collectTargetChapters(db, subjectSet, chapterSet),
+          resolveTarget: (q) => resolveQuestionTarget(q, db, synonyms),
+        }
+      : undefined,
+  );
   const series: PyqSeriesCollection = {
     id: `series-${randomUUID().slice(0, 8)}`,
     name: input.name.trim() || 'Subject Test Series',
@@ -601,6 +912,8 @@ export function createSeriesCollection(
     paperCount: slots.length,
     onlyKeyed: Boolean(input.onlyKeyed),
     ...(typeSet ? { questionTypes: [...typeSet] } : {}),
+    ...(useCoverage ? { ensureChapterCoverage: true } : {}),
+    ...(seriesCoverage ? { chapterCoverage: seriesCoverage } : {}),
     createdAt: new Date().toISOString(),
     papers: slots,
   };
@@ -643,6 +956,7 @@ export function startSeriesPaper(
     totalMarks,
     startedAt: nowIso,
     updatedAt: nowIso,
+    ...(slot.chapterCoverage ? { chapterCoverage: slot.chapterCoverage } : {}),
     items,
   };
 
@@ -682,12 +996,22 @@ export function regenerateSeriesCollection(
   });
 
   if (pool.length === 0) throw new Error('No matching questions available to regenerate.');
-  series.papers = buildSeriesPaperSlots(
+  const useCoverage = Boolean(series.ensureChapterCoverage) && !(chapterSet && chapterSet.size === 1);
+  const { slots, seriesCoverage } = buildSeriesPaperSlots(
     pool,
     series.questionsPerPaper,
     series.paperCount,
     randomUUID(),
+    useCoverage
+      ? {
+          targetChapters: collectTargetChapters(db, subjectSet, chapterSet),
+          resolveTarget: (q) => resolveQuestionTarget(q, db, synonyms),
+        }
+      : undefined,
   );
+  series.papers = slots;
+  if (seriesCoverage) series.chapterCoverage = seriesCoverage;
+  else delete series.chapterCoverage;
   series.regeneratedAt = new Date().toISOString();
   return series;
 }

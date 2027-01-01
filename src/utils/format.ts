@@ -97,6 +97,78 @@ export function formatTimeInOffset(iso: string, tzOffset = '+0530'): string {
   return `${String(shifted.getUTCHours()).padStart(2, '0')}:${String(shifted.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+export function localDateTimeToUtcIso(
+  dateStr: string,
+  timeStr: string,
+  tzOffset = '+0530',
+): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  if (hh > 23 || mm > 59) return null;
+  const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0, 0) - offsetToMinutes(tzOffset) * 60_000;
+  if (!Number.isFinite(utcMs)) return null;
+  return new Date(utcMs).toISOString();
+}
+
+export const MAX_CUSTOM_BLOCK_MINUTES = 1440;
+
+/**
+ * Parses a custom duration string into whole minutes in [1, 1440].
+ * Accepts plain minutes ("75", "75m"), hours ("1h", "1.5h"), combined ("1h 15m", "1h15m"),
+ * and clock-style ("1:15", where minutes must be < 60).
+ */
+export function parseDurationMinutes(raw: string): number | null {
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+
+  let total: number | null = null;
+  const hmColon = /^(\d{1,2}):(\d{2})$/.exec(s);
+  const hmUnits = /^(?:(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:ute)?s?)?)?$/.exec(s);
+
+  if (hmColon) {
+    const h = Number(hmColon[1]);
+    const m = Number(hmColon[2]);
+    if (m >= 60) return null;
+    total = h * 60 + m;
+  } else if (/^\d+$/.test(s)) {
+    total = Number(s);
+  } else if (hmUnits && (hmUnits[1] !== undefined || hmUnits[2] !== undefined)) {
+    const h = hmUnits[1] !== undefined ? Number(hmUnits[1]) : 0;
+    const m = hmUnits[2] !== undefined ? Number(hmUnits[2]) : 0;
+    total = Math.round(h * 60 + m);
+  }
+
+  if (total === null || !Number.isFinite(total)) return null;
+  const rounded = Math.round(total);
+  if (rounded < 1 || rounded > MAX_CUSTOM_BLOCK_MINUTES) return null;
+  return rounded;
+}
+
+export function formatBlockPrimaryTime(
+  block: Pick<ScheduledBlock, 'status' | 'plannedMinutes' | 'actualMinutes'>,
+): string {
+  if (block.status === 'completed' && block.actualMinutes !== undefined) {
+    return `${block.actualMinutes}m actual`;
+  }
+  if (block.actualMinutes !== undefined) {
+    return `${block.plannedMinutes}m · ${block.actualMinutes}m logged`;
+  }
+  return `${block.plannedMinutes}m`;
+}
+
+export function formatBlockDetailTime(
+  block: Pick<ScheduledBlock, 'status' | 'plannedMinutes' | 'adjustedMinutes' | 'actualMinutes'>,
+): string {
+  if (block.status === 'completed' && block.actualMinutes !== undefined) {
+    return `${block.plannedMinutes}m planned · ${block.actualMinutes}m actual (pace-adj)`;
+  }
+  if (block.actualMinutes !== undefined) {
+    return `${block.plannedMinutes}m planned · ${block.actualMinutes}m logged · ${block.adjustedMinutes}m pace-adj`;
+  }
+  return `${block.plannedMinutes}m planned · ${block.adjustedMinutes}m pace-adj`;
+}
+
 export function getBrowserTimezoneOffset(): string {
   const offsetMinutes = -new Date().getTimezoneOffset();
   const sign = offsetMinutes >= 0 ? '+' : '-';

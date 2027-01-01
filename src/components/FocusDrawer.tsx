@@ -17,11 +17,15 @@ import {
   startExclusiveStopwatch,
 } from '@/utils/stopwatch';
 import { StatusDot, ActionButton } from './ui';
-import { ArrowRight, Check, CheckCircle2, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { BlockTimingEditor, type SaveBlockTimingPayload } from './timetable/BlockTimingEditor';
+import { ArrowRight, Check, CheckCircle2, Clock, Pause, Play, RotateCcw, X } from 'lucide-react';
 
 export interface FocusDrawerProps {
   block: ScheduledBlock | null;
   date: string;
+  today?: string;
+  timezoneOffset?: string;
+  dayClosed?: boolean;
   revision?: EnrichedRevisionRow | null;
   loggedConfidence?: ConfidenceLevel;
   nextBlock?: ScheduledBlock | null;
@@ -38,11 +42,19 @@ export interface FocusDrawerProps {
     block: ScheduledBlock,
     confidence: ConfidenceLevel,
   ) => Promise<boolean>;
+  onSaveTiming?: (
+    date: string,
+    block: ScheduledBlock,
+    payload: SaveBlockTimingPayload,
+  ) => Promise<boolean>;
 }
 
 export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   block,
   date,
+  today,
+  timezoneOffset = '+0530',
+  dayClosed = false,
   revision = null,
   loggedConfidence,
   nextBlock = null,
@@ -50,10 +62,12 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   onClose,
   onToggleComplete,
   onUpdateConfidence,
+  onSaveTiming,
 }) => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editingTiming, setEditingTiming] = useState(false);
   const [confidence, setConfidence] = useState<ConfidenceLevel>(loggedConfidence ?? 'medium');
   const [justCompleted, setJustCompleted] = useState<number | null>(null);
   const [renderedBlock, setRenderedBlock] = useState<ScheduledBlock | null>(block);
@@ -62,6 +76,19 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
   latestBlockIdRef.current = block?.id ?? null;
   const justCompletedBlockIdRef = useRef<string | null>(null);
   const prevSyncedBlockIdRef = useRef<string | null>(null);
+  const timingEditorWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!editingTiming) return;
+    const frame = window.requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      timingEditorWrapRef.current?.scrollIntoView({
+        behavior: reduceMotion ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [editingTiming]);
 
   useEffect(() => {
     if (block) {
@@ -87,6 +114,7 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
       setElapsedSeconds(0);
       setRunning(false);
       setBusy(false);
+      setEditingTiming(false);
       setJustCompleted(null);
       justCompletedBlockIdRef.current = null;
       prevSyncedBlockIdRef.current = null;
@@ -99,6 +127,7 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
     setRunning(state.running);
     if (blockChanged) {
       setBusy(false);
+      setEditingTiming(false);
       setConfidence(loggedConfidence ?? 'medium');
     }
     if (justCompletedBlockIdRef.current !== block.id) {
@@ -163,6 +192,36 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
     } else {
       startExclusiveStopwatch(block.id, elapsedSeconds, meta);
       setRunning(true);
+    }
+  };
+
+  const handleSaveTiming = async (payload: SaveBlockTimingPayload): Promise<boolean> => {
+    if (!block || !onSaveTiming) return false;
+    const targetBlock = block;
+    const targetBlockId = targetBlock.id;
+    if (payload.markComplete && payload.actualMinutes !== null) {
+      justCompletedBlockIdRef.current = targetBlockId;
+    }
+    try {
+      const ok = await onSaveTiming(date, targetBlock, payload);
+      if (!ok) {
+        if (payload.markComplete && justCompletedBlockIdRef.current === targetBlockId) {
+          justCompletedBlockIdRef.current = null;
+        }
+        return false;
+      }
+      if (latestBlockIdRef.current !== targetBlockId) return true;
+      setRunning(false);
+      setElapsedSeconds(payload.actualMinutes !== null ? payload.actualMinutes * 60 : 0);
+      if (payload.markComplete && payload.actualMinutes !== null) {
+        setJustCompleted(payload.actualMinutes);
+      }
+      return true;
+    } catch (err) {
+      if (payload.markComplete && justCompletedBlockIdRef.current === targetBlockId) {
+        justCompletedBlockIdRef.current = null;
+      }
+      throw err;
     }
   };
 
@@ -316,8 +375,14 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
           </div>
 
           <div
-            className="grid-2 tabular-nums"
+            className="tabular-nums"
             style={{
+              display: 'grid',
+              gridTemplateColumns:
+                !done && activeBlock.actualMinutes !== undefined
+                  ? 'repeat(3, minmax(0, 1fr))'
+                  : 'repeat(2, minmax(0, 1fr))',
+              gap: '12px',
               paddingTop: '10px',
               borderTop: '1px solid var(--border-subtle)',
               fontFamily: 'var(--font-mono)',
@@ -339,6 +404,16 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
                 {done && activeBlock.actualMinutes !== undefined ? `${activeBlock.actualMinutes}m` : `${activeBlock.adjustedMinutes}m`}
               </div>
             </div>
+            {!done && activeBlock.actualMinutes !== undefined && (
+              <div>
+                <div className="text-dim" style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.08em' }}>
+                  LOGGED
+                </div>
+                <div className="text-olive" style={{ fontSize: '16px', fontWeight: 700, marginTop: '2px' }}>
+                  {activeBlock.actualMinutes}m
+                </div>
+              </div>
+            )}
           </div>
 
           {activeBlock.meta && (
@@ -365,9 +440,9 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
 
         {/* Live Stopwatch Pace Timer */}
         <div
-          className="flex-col gap-3"
+          className={`flex-col ${editingTiming ? 'gap-2' : 'gap-3'}`}
           style={{
-            padding: '20px',
+            padding: editingTiming ? '14px 16px' : '20px',
             borderRadius: 'var(--radius-card)',
             border: '1px solid var(--surface-line)',
             background: 'var(--bg-container)',
@@ -407,9 +482,11 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
           >
             {done && activeBlock.actualMinutes !== undefined
               ? `Logged: ${activeBlock.actualMinutes}m actual (synced with Curriculum & Timetable)`
-              : pendingActualPreview !== undefined
-                ? `Target: ${activeBlock.plannedMinutes}m planned · Will log ${pendingActualPreview}m actual on complete`
-                : `Target: ${activeBlock.plannedMinutes}m planned (${Math.max(0, activeBlock.plannedMinutes - Math.floor(elapsedSeconds / 60))}m remaining)`}
+              : !done && activeBlock.actualMinutes !== undefined && !running
+                ? `Custom time logged: ${activeBlock.actualMinutes}m (kept on complete)`
+                : pendingActualPreview !== undefined
+                  ? `Target: ${activeBlock.plannedMinutes}m planned · Will log ${pendingActualPreview}m actual on complete`
+                  : `Target: ${activeBlock.plannedMinutes}m planned (${Math.max(0, activeBlock.plannedMinutes - Math.floor(elapsedSeconds / 60))}m remaining)`}
           </div>
 
           <div className="flex-row gap-2 flex-wrap" style={{ justifyContent: 'center', marginTop: '4px' }}>
@@ -432,7 +509,45 @@ export const FocusDrawer: React.FC<FocusDrawerProps> = ({
               <RotateCcw size={12} />
               Reset
             </button>
+            {onSaveTiming && (
+              <button
+                type="button"
+                className="btn-rect hit-expand"
+                disabled={dayClosed}
+                aria-expanded={editingTiming}
+                title={dayClosed ? 'Undo close to edit block timings.' : undefined}
+                onClick={() => setEditingTiming((prev) => !prev)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  ...(editingTiming
+                    ? {
+                        background: 'var(--control-selected)',
+                        borderColor: 'var(--control-selected-line)',
+                      }
+                    : {}),
+                }}
+              >
+                <Clock size={12} />
+                {activeBlock.actualMinutes !== undefined ? 'Edit Time' : 'Log Time'}
+              </button>
+            )}
           </div>
+
+          {onSaveTiming && editingTiming && !dayClosed && (
+            <div ref={timingEditorWrapRef} style={{ width: '100%' }}>
+              <BlockTimingEditor
+                block={activeBlock}
+                blockDate={date}
+                today={today ?? date}
+                timezoneOffset={timezoneOffset}
+                onSave={handleSaveTiming}
+                onCancel={() => setEditingTiming(false)}
+                compact
+              />
+            </div>
+          )}
         </div>
 
         {/* Bottom Actions */}

@@ -12,6 +12,8 @@ import {
   blockStatusTone as blockLed,
   confidenceBadgeMeta,
   confidenceLabel,
+  formatBlockDetailTime,
+  formatBlockPrimaryTime,
   formatClosedTime,
   formatWeekdayDateShort,
   resolveBlockConfidence,
@@ -30,6 +32,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Lock,
   Play,
   Plus,
@@ -37,23 +40,11 @@ import {
   X,
 } from 'lucide-react';
 
+export { formatBlockPrimaryTime, formatBlockDetailTime };
+
 export function formatDayHeading(iso: string, today: string): string {
   const base = formatWeekdayDateShort(iso);
   return iso === today ? `TODAY · ${base}` : base;
-}
-
-export function formatBlockPrimaryTime(block: ScheduledBlock): string {
-  if (block.status === 'completed' && block.actualMinutes !== undefined) {
-    return `${block.actualMinutes}m actual`;
-  }
-  return `${block.plannedMinutes}m`;
-}
-
-export function formatBlockDetailTime(block: ScheduledBlock): string {
-  if (block.status === 'completed' && block.actualMinutes !== undefined) {
-    return `${block.plannedMinutes}m planned · ${block.actualMinutes}m actual (pace-adj)`;
-  }
-  return `${block.plannedMinutes}m planned · ${block.adjustedMinutes}m pace-adj`;
 }
 
 export interface TodayPlanCardProps {
@@ -83,6 +74,7 @@ export interface TodayPlanCardProps {
   onDeferBlock: (date: string, block: ScheduledBlock) => void;
   onDeferBlocks?: (date: string, blocks: ScheduledBlock[]) => Promise<void>;
   onRemoveBlock: (date: string, block: ScheduledBlock) => void;
+  onEditTiming?: (date: string, block: ScheduledBlock) => void;
   onLaunchPyqBlock?: (block: ScheduledBlock) => void;
 }
 
@@ -104,6 +96,7 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
   onDeferBlock,
   onDeferBlocks,
   onRemoveBlock,
+  onEditTiming,
   onLaunchPyqBlock,
 }) => {
   const [gradingBlockId, setGradingBlockId] = useState<string | null>(null);
@@ -346,6 +339,9 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                 }}
               >
                 {activeFocusBlock.plannedMinutes}m planned · {activeFocusBlock.adjustedMinutes}m pace-adj
+                {activeFocusBlock.actualMinutes !== undefined
+                  ? ` · ${activeFocusBlock.actualMinutes}m logged`
+                  : ''}
                 {activeFocusBlock.meta ? ` · ${activeFocusBlock.meta}` : ''}
               </div>
             </div>
@@ -413,6 +409,18 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
               <OverflowMenu
                 label={`More actions for ${activeFocusBlock.title}`}
                 items={[
+                  ...(!todayPlan.closed && onEditTiming
+                    ? [
+                        {
+                          label:
+                            activeFocusBlock.actualMinutes !== undefined
+                              ? 'Edit logged time'
+                              : 'Log custom time',
+                          icon: <Clock size={12} />,
+                          onSelect: () => onEditTiming(todayPlan.date, activeFocusBlock),
+                        },
+                      ]
+                    : []),
                   ...(!todayPlan.closed
                     ? [
                         {
@@ -610,6 +618,18 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                     <OverflowMenu
                       label={`More actions for ${block.title}`}
                       items={[
+                        ...(!todayPlan.closed && onEditTiming
+                          ? [
+                              {
+                                label:
+                                  block.actualMinutes !== undefined
+                                    ? 'Edit logged time'
+                                    : 'Log custom time',
+                                icon: <Clock size={12} />,
+                                onSelect: () => onEditTiming(todayPlan.date, block),
+                              },
+                            ]
+                          : []),
                         ...(!todayPlan.closed
                           ? [
                               {
@@ -706,6 +726,25 @@ export const TodayPlanCard: React.FC<TodayPlanCardProps> = ({
                         ? ` · Next due: ${linkedRev.nextDueDate}`
                         : ''}
                     </div>
+                    {!isTodayClosed && onEditTiming && (
+                      <div className="flex-row gap-2">
+                        <button
+                          type="button"
+                          className="btn-rect"
+                          onClick={() => onEditTiming(todayPlan.date, block)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '3px 8px',
+                            fontSize: '11px',
+                          }}
+                        >
+                          <Clock size={11} />
+                          Edit timing
+                        </button>
+                      </div>
+                    )}
                     {block.type === 'revision' && done && onUpdateBlockConfidence && (
                       <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }} role="group" aria-label={`Edit recall confidence for ${block.title}`}>
                         <span className="text-dim" style={{ fontSize: '10.5px', fontWeight: 600 }}>

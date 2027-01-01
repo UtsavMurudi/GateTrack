@@ -8,6 +8,7 @@ import {
   readStopwatch,
   recordStudySegment,
   startStopwatch,
+  syncStopwatchActualMinutes,
 } from '../src/utils/stopwatch.js';
 
 function installMockLocalStorage() {
@@ -178,4 +179,41 @@ test('startStopwatch enforces single active timer and preserves StopwatchMeta', 
   const active = listActiveStopwatches().filter((s) => s.running);
   assert.equal(active.length, 1);
   assert.equal(active[0].blockId, 'blk-2');
+});
+
+test('syncStopwatchActualMinutes overrides running or paused timer and resets cleanly on null', () => {
+  installMockLocalStorage();
+
+  // Start a timer, then manually override to 45m.
+  startStopwatch('blk-custom', 180, {
+    title: 'Deadlock — Lecture 3',
+    subjectId: 'sub-os',
+    subjectCode: 'OS',
+    kind: 'lecture',
+  });
+  assert.equal(listActiveStopwatches().length, 1);
+
+  syncStopwatchActualMinutes('blk-custom', 45, {
+    title: 'Deadlock — Lecture 3',
+    subjectId: 'sub-os',
+    subjectCode: 'OS',
+    kind: 'lecture',
+  });
+  const afterSync = readStopwatch('blk-custom');
+  assert.equal(afterSync.running, false);
+  assert.equal(afterSync.elapsedSeconds, 2700);
+  assert.equal(listActiveStopwatches().length, 0);
+
+  // Stale paused timer override: Mark Complete reads 2700s (45m).
+  pauseStopwatch('blk-custom', 120);
+  syncStopwatchActualMinutes('blk-custom', 60);
+  assert.equal(readStopwatch('blk-custom').elapsedSeconds, 3600);
+  assert.equal(listActiveStopwatches().length, 0);
+
+  // Clearing custom timing resets to 00:00 and stays dismissed.
+  syncStopwatchActualMinutes('blk-custom', null);
+  const afterClear = readStopwatch('blk-custom');
+  assert.equal(afterClear.running, false);
+  assert.equal(afterClear.elapsedSeconds, 0);
+  assert.equal(listActiveStopwatches().length, 0);
 });

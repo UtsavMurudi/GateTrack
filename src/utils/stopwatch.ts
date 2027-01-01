@@ -549,3 +549,30 @@ export function resetStopwatch(blockId: string, seededFromActualMinutes?: number
     meta: existing?.meta,
   });
 }
+
+/**
+ * Syncs a block's stopwatch state to a manually saved custom duration without
+ * emitting a duplicate stopwatch segment. Stops any running timer and keeps the
+ * pill dismissed from the top bar so later Mark Complete preserves the value.
+ */
+export function syncStopwatchActualMinutes(
+  blockId: string,
+  actualMinutes: number | null,
+  meta?: StopwatchMeta,
+): void {
+  if (actualMinutes === null) {
+    resetStopwatch(blockId);
+    return;
+  }
+  const safeMinutes = Math.max(1, Math.round(actualMinutes));
+  const existing = readRaw(blockId);
+  writeRaw(blockId, {
+    accumulatedSeconds: safeMinutes * 60,
+    startedAtMs: null,
+    updatedAtMs: Date.now(),
+    dismissedFromBar: true,
+    seededFromActualMinutes: safeMinutes,
+    lastSyncedActualMinutes: safeMinutes,
+    meta: meta ? sanitizeMeta(meta) : existing?.meta,
+  });
+}

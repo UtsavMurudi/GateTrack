@@ -364,7 +364,9 @@
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  min-width: 168px;
+  width: max-content;
+  min-width: 184px;
+  max-width: min(260px, calc(100vw - 24px));
   padding: 4px;
   border-radius: var(--radius-panel);
   background: var(--bg-container-solid);
@@ -394,9 +396,13 @@
   align-items: center;
   gap: 8px;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
   width: 100%;
   transition: background-color 120ms ease;
+}
+.row-overflow-item svg {
+  flex-shrink: 0;
 }
 .row-overflow-item:hover { background: var(--control-hover); }
 .row-overflow-item.is-danger { color: var(--status-negative); }

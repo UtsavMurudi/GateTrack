@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import type { BlockType, DaySessionLogItem, StudySession, Subject } from '@shared/types';
-import { offsetToMinutes, toLocalDateString } from '@shared/services/dateUtils';
+import { toLocalDateString } from '@shared/services/dateUtils';
 import { api } from '@/utils/api';
-import { formatMinutes, formatTimeInOffset } from '@/utils/format';
+import { formatMinutes, formatTimeInOffset, localDateTimeToUtcIso } from '@/utils/format';
 import { ActionButton, FieldInput, FieldSelect, Modal } from '../ui';
 
 const KIND_OPTIONS: Array<{ value: BlockType; label: string }> = [
@@ -12,16 +12,6 @@ const KIND_OPTIONS: Array<{ value: BlockType; label: string }> = [
   { value: 'revision', label: 'Revision' },
   { value: 'test', label: 'Mock / Test' },
 ];
-
-function localDateTimeToUtcIso(dateStr: string, timeStr: string, tzOffset: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const [hh, mm] = timeStr.split(':').map(Number);
-  if (hh > 23 || mm > 59) return null;
-  const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0, 0) - offsetToMinutes(tzOffset) * 60_000;
-  if (!Number.isFinite(utcMs)) return null;
-  return new Date(utcMs).toISOString();
-}
 
 export interface StudySessionModalProps {
   open: boolean;

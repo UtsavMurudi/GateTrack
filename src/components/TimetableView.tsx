@@ -11,9 +11,11 @@ import type {
 } from '@shared/types';
 import { api } from '@/utils/api';
 import {
+  formatMinutes,
   resolveBlockConfidence,
   resolveBlockRevision,
 } from '@/utils/format';
+import { syncStopwatchActualMinutes } from '@/utils/stopwatch';
 import type { NotifyOptions } from '@/App';
 import {
   InfoTip,
@@ -29,6 +31,8 @@ import { GoalPlannerPanel, type GoalPatchPayload } from './GoalPlannerPanel';
 import { AddBlockModal } from './AddBlockModal';
 import { TodayPlanCard } from './timetable/TodayPlanCard';
 import { FuturePlansSection } from './timetable/FuturePlansSection';
+import { BlockTimingModal } from './timetable/BlockTimingModal';
+import type { SaveBlockTimingPayload } from './timetable/BlockTimingEditor';
 
 export interface TimetableViewProps {
   today: string;
@@ -88,6 +92,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const [reopenBusy, setReopenBusy] = useState(false);
   const [expandedBlockIds, setExpandedBlockIds] = useState<Set<string>>(() => new Set());
   const [focusTarget, setFocusTarget] = useState<{ date: string; blockId: string } | null>(null);
+  const [timingModalTarget, setTimingModalTarget] = useState<{ date: string; blockId: string } | null>(null);
   const [addModalDate, setAddModalDate] = useState<string | null>(null);
   const [goalExpanded, setGoalExpanded] = useState(
     () => goalSummary?.status === 'no_active_subjects' || (settings.activeSubjectIds?.length ?? 0) === 0,
@@ -134,6 +139,98 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     resolvedFocusBlock && focusTarget
       ? resolveBlockConfidence(resolvedFocusBlock, focusTarget.date, resolvedFocusRevision)
       : undefined;
+
+  const resolvedFocusDayClosed = (() => {
+    if (!focusTarget) return false;
+    if (todayPlan && todayPlan.date === focusTarget.date) return Boolean(todayPlan.closed);
+    return Boolean(futurePlans.find((d) => d.date === focusTarget.date)?.closed);
+  })();
+  const resolvedTimingBlock = (() => {
+    if (!timingModalTarget) return null;
+    if (todayPlan && todayPlan.date === timingModalTarget.date) {
+      return todayPlan.blocks.find((b) => b.id === timingModalTarget.blockId) ?? null;
+    }
+    const day = futurePlans.find((d) => d.date === timingModalTarget.date);
+    return day?.blocks.find((b) => b.id === timingModalTarget.blockId) ?? null;
+  })();
+
+  const handleSaveBlockTiming = async (
+    date: string,
+    block: ScheduledBlock,
+    payload: SaveBlockTimingPayload,
+  ): Promise<boolean> => {
+    const patchBody: { actualMinutes: number | null; status?: 'completed' } = {
+      actualMinutes: payload.actualMinutes,
+      ...(payload.markComplete ? { status: 'completed' } : {}),
+    };
+    let patchRes: { autoAddedRevision?: boolean };
+    try {
+      patchRes = await api.patch<{ autoAddedRevision?: boolean }>(
+        `/timetable/days/${date}/blocks/${block.id}`,
+        patchBody,
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save custom timing.', 'red');
+      return false;
+    }
+
+    syncStopwatchActualMinutes(block.id, payload.actualMinutes, {
+      title: block.title,
+      subjectId: block.subjectId,
+      subjectCode: block.subjectCode,
+      kind: block.type,
+      isFreeform: false,
+    });
+
+    let sessionError: string | null = null;
+    let exceedsSixHours = false;
+    if (payload.sessionRange && payload.actualMinutes !== null) {
+      const hasValidSubject = subjects.some((s) => s.id === block.subjectId);
+      try {
+        const sessionRes = await api.post<{ exceedsSixHours?: boolean }>('/study/sessions', {
+          blockId: block.id,
+          ...(hasValidSubject ? { subjectId: block.subjectId } : {}),
+          subjectCode: block.subjectCode,
+          kind: block.type,
+          title: block.title,
+          startTime: payload.sessionRange.startTime,
+          endTime: payload.sessionRange.endTime,
+        });
+        exceedsSixHours = Boolean(sessionRes.exceedsSixHours);
+      } catch (err) {
+        sessionError = err instanceof Error ? err.message : 'Unknown error';
+      }
+    }
+
+    await onRefresh();
+
+    if (payload.actualMinutes === null) {
+      onNotify(`Cleared logged timing for "${block.title}".`, 'cobalt');
+    } else if (sessionError) {
+      onNotify(
+        `Saved ${formatMinutes(payload.actualMinutes)} on block, but failed to log Study Clock session: ${sessionError}`,
+        'amber',
+      );
+    } else if (patchRes.autoAddedRevision) {
+      onNotify(
+        `Logged ${formatMinutes(payload.actualMinutes)} and completed — chapter auto-added to Spaced Repetition queue!`,
+        'olive',
+      );
+    } else if (exceedsSixHours) {
+      onNotify(
+        `Logged ${formatMinutes(payload.actualMinutes)} for "${block.title}" (session exceeds 6h — double-check if unintended).`,
+        'amber',
+      );
+    } else if (payload.markComplete) {
+      onNotify(`Logged ${formatMinutes(payload.actualMinutes)} and completed "${block.title}".`, 'olive');
+    } else if (payload.sessionRange) {
+      onNotify(`Saved ${formatMinutes(payload.actualMinutes)} and added to Study Clock.`, 'olive');
+    } else {
+      onNotify(`Saved ${formatMinutes(payload.actualMinutes)} for "${block.title}".`, 'olive');
+    }
+
+    return true;
+  };
 
   const handleRecalcFuture = async () => {
     setRecalcBusy(true);
@@ -449,6 +546,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         onDeferBlock={(d, block) => void handleDeferBlocks(d, [block])}
         onDeferBlocks={handleDeferBlocks}
         onRemoveBlock={(d, block) => void handleRemoveBlock(d, block)}
+        onEditTiming={(d, block) => setTimingModalTarget({ date: d, blockId: block.id })}
         onLaunchPyqBlock={onLaunchPyqBlock}
       />
 
@@ -546,6 +644,9 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       <FocusDrawer
         block={resolvedFocusBlock}
         date={focusTarget?.date ?? today}
+        today={today}
+        timezoneOffset={settings.timezoneOffset}
+        dayClosed={resolvedFocusDayClosed}
         revision={resolvedFocusRevision}
         loggedConfidence={resolvedFocusConfidence}
         nextBlock={nextBlockAfterFocus}
@@ -555,6 +656,17 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         onClose={() => setFocusTarget(null)}
         onToggleComplete={onToggleBlock}
         onUpdateConfidence={onUpdateBlockConfidence}
+        onSaveTiming={handleSaveBlockTiming}
+      />
+
+      <BlockTimingModal
+        open={timingModalTarget !== null && resolvedTimingBlock !== null}
+        block={resolvedTimingBlock}
+        blockDate={timingModalTarget?.date ?? today}
+        today={today}
+        timezoneOffset={settings.timezoneOffset}
+        onClose={() => setTimingModalTarget(null)}
+        onSave={handleSaveBlockTiming}
       />
 
       <AddBlockModal

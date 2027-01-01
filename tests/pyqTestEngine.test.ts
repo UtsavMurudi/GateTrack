@@ -332,3 +332,158 @@ test('getAnswerKeyInputHint returns type-specific placeholder and aria-label', (
     ariaLabel: 'NAT answer key (number or range like 1:2)',
   });
 });
+
+function makeMultiChapterOsDbAndIndex() {
+  const db = createEmptyDatabase();
+  applyBranchSyllabus(db, { primaryBranch: 'CSE', mode: 'merge' });
+  const os = db.subjects.find((s) => s.id === 'gg-cs-os')!;
+  os.chapters = [
+    { id: 'os-ch-1', subjectId: os.id, title: 'CPU Scheduling', order: 1, lectures: [] },
+    { id: 'os-ch-2', subjectId: os.id, title: 'Deadlock', order: 2, lectures: [] },
+    { id: 'os-ch-3', subjectId: os.id, title: 'Memory Management', order: 3, lectures: [] },
+    { id: 'os-ch-4', subjectId: os.id, title: 'File System', order: 4, lectures: [] },
+    { id: 'os-ch-5', subjectId: os.id, title: 'Multithreading', order: 5, lectures: [] }, // empty chapter!
+  ];
+
+  const mk = (id: string, topicHint: string, overrides: Partial<PyqQuestion> = {}): PyqQuestion => ({
+    id,
+    sourcePdfId: 'p1',
+    sourcePriority: 'fetched',
+    subjectHint: 'Operating System',
+    topicHint,
+    topicSlug: `os-${topicHint.toLowerCase().replace(/\s+/g, '-')}`,
+    exam: 'GATE CSE',
+    examYear: 2024,
+    questionType: 'MCQ',
+    marks: 2,
+    answerKey: 'A',
+    hasKey: true,
+    segments: [{ pdfId: 'p1', page: 1, yStart: 0.1, yEnd: 0.3, pageWidth: 595, pageHeight: 842 }],
+    links: [],
+    ...overrides,
+  });
+
+  const questions: PyqQuestion[] = [];
+  // Heavily skewed pool: 30 CPU Scheduling, 2 Deadlock, 3 Memory Management, 4 File System, 0 Multithreading, 5 unassigned
+  for (let i = 1; i <= 30; i += 1) questions.push(mk(`go:cpu-${i}`, 'CPU Scheduling'));
+  for (let i = 1; i <= 2; i += 1) questions.push(mk(`go:dl-${i}`, 'Deadlock'));
+  for (let i = 1; i <= 3; i += 1) questions.push(mk(`go:mem-${i}`, 'Memory Management'));
+  for (let i = 1; i <= 4; i += 1) questions.push(mk(`go:fs-${i}`, 'File System'));
+  for (let i = 1; i <= 5; i += 1) questions.push(mk(`go:ua-${i}`, 'Miscellaneous Stuff'));
+
+  const index: PyqIndex = {
+    schemaVersion: 1,
+    indexedAt: '2026-12-31T00:00:00Z',
+    pdfs: [],
+    questions,
+    papers: [],
+    topics: [],
+    warnings: [],
+  };
+  return { db, index, os };
+}
+
+test('createCustomMockTest with ensureChapterCoverage covers every eligible chapter, reports empty/overflow, and hides details in active test', () => {
+  const { db, index } = makeMultiChapterOsDbAndIndex();
+
+  const session = createCustomMockTest(db, index, {
+    count: 6,
+    subjectIds: ['gg-cs-os'],
+    ensureChapterCoverage: true,
+    seed: 'cov-seed',
+  });
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  const pickedHints = new Set(session.items.map((it) => qMap.get(it.questionId)?.topicHint));
+  assert.ok(pickedHints.has('CPU Scheduling'));
+  assert.ok(pickedHints.has('Deadlock'));
+  assert.ok(pickedHints.has('Memory Management'));
+  assert.ok(pickedHints.has('File System'));
+  assert.equal(session.chapterCoverage?.totalChapters, 5);
+  assert.equal(session.chapterCoverage?.eligibleChapters, 4);
+  assert.equal(session.chapterCoverage?.coveredChapters, 4);
+  assert.deepEqual(session.chapterCoverage?.emptyChapterIds, ['os-ch-5']);
+  assert.deepEqual(session.chapterCoverage?.overflowChapterIds, []);
+
+  // Anti-spoiler: strip chapter ID arrays during in_progress
+  const active = hydrateTestSession(session, index, db);
+  assert.equal(active.chapterCoverage?.coveredChapters, 4);
+  assert.equal(active.chapterCoverage?.emptyChapterIds, undefined);
+  assert.equal(active.chapterCoverage?.overflowChapterIds, undefined);
+
+  // Reveal on review
+  submitTestSession(db, index, session.id);
+  const review = hydrateTestSession(session, index, db);
+  assert.deepEqual(review.chapterCoverage?.emptyChapterIds, ['os-ch-5']);
+
+  // Overflow: count < eligibleChapters picks count distinct chapters and reports overflow
+  const small = createCustomMockTest(db, index, {
+    count: 2,
+    subjectIds: ['gg-cs-os'],
+    ensureChapterCoverage: true,
+    seed: 'overflow-seed',
+  });
+  assert.equal(small.chapterCoverage?.coveredChapters, 2);
+  assert.equal(small.chapterCoverage?.overflowChapterIds?.length, 2);
+  assert.deepEqual(small.chapterCoverage?.emptyChapterIds, ['os-ch-5']);
+});
+
+test('createCustomMockTest prefers primary difficulty over untagged pad in guarantee pass', () => {
+  const { db, index } = makeMultiChapterOsDbAndIndex();
+  // Mark CPU Scheduling as easy, Deadlock as untagged (only!), Memory as easy, File System as untagged
+  for (const q of index.questions) {
+    if (q.topicHint === 'CPU Scheduling' || q.topicHint === 'Memory Management') q.difficulty = 'easy';
+  }
+  const padded = createCustomMockTest(db, index, {
+    count: 4,
+    subjectIds: ['gg-cs-os'],
+    difficulties: ['easy'],
+    fillUntaggedOnShortfall: true,
+    ensureChapterCoverage: true,
+    seed: 'diff-cov',
+  });
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  const pickedHints = new Set(padded.items.map((it) => qMap.get(it.questionId)?.topicHint));
+  assert.ok(pickedHints.has('CPU Scheduling'));
+  assert.ok(pickedHints.has('Memory Management'));
+  assert.ok(pickedHints.has('Deadlock'));
+  assert.ok(pickedHints.has('File System'));
+  assert.equal(padded.chapterCoverage?.coveredChapters, 4);
+});
+
+test('createSeriesCollection with ensureChapterCoverage guarantees global pass before fill and stays non-overlapping', () => {
+  const { db, index } = makeMultiChapterOsDbAndIndex();
+  const series = createSeriesCollection(db, index, {
+    name: 'OS Full Coverage',
+    subjectIds: ['gg-cs-os'],
+    questionsPerPaper: 8,
+    paperCount: 3,
+    ensureChapterCoverage: true,
+    seed: 'series-cov',
+  });
+  assert.equal(series.papers.length, 3);
+  const allIds = series.papers.flatMap((p) => p.questionIds);
+  assert.equal(new Set(allIds).size, allIds.length); // strictly non-overlapping
+
+  const qMap = new Map(index.questions.map((q) => [q.id, q]));
+  // Deadlock only has 2 Qs across 3 papers — Papers 1 and 2 must each get 1 (Paper 1 must NOT hoard both!)
+  const dlCounts = series.papers.map(
+    (p) => p.questionIds.filter((id) => qMap.get(id)?.topicHint === 'Deadlock').length,
+  );
+  assert.deepEqual(dlCounts, [1, 1, 0]);
+
+  // Memory Management has 3 Qs — every single paper must get >= 1!
+  const memCounts = series.papers.map(
+    (p) => p.questionIds.filter((id) => qMap.get(id)?.topicHint === 'Memory Management').length,
+  );
+  assert.ok(memCounts.every((c) => c >= 1));
+
+  // Regenerate keeps ensureChapterCoverage and preserves completed history
+  const started = startSeriesPaper(db, index, series.id, 1);
+  submitTestSession(db, index, started.id);
+  const testsBefore = (db.pyqTests ?? []).length;
+  regenerateSeriesCollection(db, index, series.id);
+  assert.equal((db.pyqTests ?? []).length, testsBefore);
+  assert.equal(series.ensureChapterCoverage, true);
+  assert.equal(series.chapterCoverage?.coveredChapters, 4);
+  assert.deepEqual(series.chapterCoverage?.emptyChapterIds, ['os-ch-5']);
+});

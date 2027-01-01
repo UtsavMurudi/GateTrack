@@ -296,7 +296,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
 
   return (
     <div className="flex-col gap-4">
-      <div className="grid-2" style={{ gap: '14px', alignItems: 'start' }}>
+      <div className="grid-2" style={{ gap: '14px' }}>
         {/* 1. Regular Mock Test */}
         <SurfaceCard
           code="MODE 01 // FULL PAPERS"
@@ -342,28 +342,33 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
               No ≥50-question papers indexed yet. Toggle &ldquo;Older/partial&rdquo; or fetch official PDFs in Settings → PYQ Library.
             </span>
           ) : (
-            <div className="flex-col gap-2" style={{ maxHeight: '280px', overflowY: 'auto' }}>
-              {papers.map((p) => (
-                <PanelFrame key={p.id} padding="sm" className="flex-between gap-2">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="font-mono-tech text-bright" style={{ fontSize: '12.5px', fontWeight: 700 }}>
-                      {p.title}
+            <div style={{ position: 'relative', flex: 1, minHeight: '280px' }}>
+              <div
+                className="flex-col gap-2"
+                style={{ position: 'absolute', inset: 0, overflowY: 'auto', paddingRight: '4px' }}
+              >
+                {papers.map((p) => (
+                  <PanelFrame key={p.id} padding="sm" className="flex-between gap-2">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="font-mono-tech text-bright" style={{ fontSize: '12.5px', fontWeight: 700 }}>
+                        {p.title}
+                      </div>
+                      <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
+                        {p.totalQuestions} Qs · {p.totalMarks} marks · {p.recommendedMinutes}m · {p.keyedCount} keyed
+                        {p.isPartial && ' · Partial'}
+                      </div>
                     </div>
-                    <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
-                      {p.totalQuestions} Qs · {p.totalMarks} marks · {p.recommendedMinutes}m · {p.keyedCount} keyed
-                      {p.isPartial && ' · Partial'}
-                    </div>
-                  </div>
-                  <ActionButton
-                    size="sm"
-                    variant="primary"
-                    disabled={busy === `paper:${p.id}`}
-                    onClick={() => void startRegularMock(p.id)}
-                  >
-                    <Play size={11} /> Start
-                  </ActionButton>
-                </PanelFrame>
-              ))}
+                    <ActionButton
+                      size="sm"
+                      variant="primary"
+                      disabled={busy === `paper:${p.id}`}
+                      onClick={() => void startRegularMock(p.id)}
+                    >
+                      <Play size={11} /> Start
+                    </ActionButton>
+                  </PanelFrame>
+                ))}
+              </div>
             </div>
           )}
         </SurfaceCard>

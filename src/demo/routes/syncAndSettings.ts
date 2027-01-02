@@ -2,10 +2,12 @@ import type { AppSettings } from '@shared/types';
 import { normalizeWeights } from '@shared/services/mastery';
 import { ensureTimetableInitialized, recalculateFutureOnly } from '@shared/services/scheduler';
 import {
+  MIN_STUDY_DAY_DURATION_MINUTES,
   SETTINGS_INT_BOUNDS,
   isValidIsoDate,
   parseFiniteFloat,
   parseFiniteInt,
+  resolveStudyDayWindow,
 } from '@shared/services/validation';
 import { buildExportCsv } from '@shared/services/spacedRepetition';
 import { mergeSubjectTemplate } from '@shared/services/subjectMatch';
@@ -89,6 +91,27 @@ export function handleSyncAndSettingsRoute({ method, pathname, query, b }: DemoR
         'timezoneOffset must be a valid UTC offset between -12:00 and +14:00.',
         400,
       );
+    }
+
+    if (numericPatch.studyDayEndMinute === 0) {
+      numericPatch.studyDayEndMinute = 1440;
+    }
+    if (
+      numericPatch.studyDayStartMinute !== undefined ||
+      numericPatch.studyDayEndMinute !== undefined
+    ) {
+      const currentSettings = getDemoDatabase().settings;
+      const candidateStart =
+        numericPatch.studyDayStartMinute ?? currentSettings.studyDayStartMinute;
+      const candidateEnd =
+        numericPatch.studyDayEndMinute ?? currentSettings.studyDayEndMinute;
+      const resolved = resolveStudyDayWindow(candidateStart, candidateEnd);
+      if (resolved.configuredDurationMinutes < MIN_STUDY_DAY_DURATION_MINUTES) {
+        throw new DemoHttpError(
+          `Study day window must be at least ${MIN_STUDY_DAY_DURATION_MINUTES} minutes (or equal Start and End for a 24h cycle).`,
+          400,
+        );
+      }
     }
 
     return mutateDemoDatabase((db) => {

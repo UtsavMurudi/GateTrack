@@ -37,6 +37,8 @@ export function createDefaultSettings(): AppSettings {
     },
     examBranch: 'CSE',
     pyqSettings: createDefaultPyqSettings(),
+    studyDayStartMinute: 360,
+    studyDayEndMinute: 1440,
   };
 }
 

@@ -159,7 +159,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   useEffect(() => {
     void loadReport(date, clockRange);
-  }, [date, clockRange, loadReport]);
+  }, [
+    date,
+    clockRange,
+    settings.studyDayStartMinute,
+    settings.studyDayEndMinute,
+    loadReport,
+  ]);
 
   useEffect(() => {
     const onRecorded = () => {

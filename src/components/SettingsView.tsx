@@ -7,8 +7,22 @@ import type {
   UpdateCheckStatus,
   UpdateJobStatus,
 } from '@shared/types';
+import {
+  DEFAULT_STUDY_DAY_END_MINUTE,
+  DEFAULT_STUDY_DAY_START_MINUTE,
+  MIN_STUDY_DAY_DURATION_MINUTES,
+  resolveStudyDayWindow,
+} from '@shared/services/validation';
 import { api } from '@/utils/api';
-import { formatLocalDateTime, getLocalTodayIso, triggerTextDownload } from '@/utils/format';
+import {
+  formatLocalDateTime,
+  formatMinuteOfDay,
+  formatMinutes,
+  getLocalTodayIso,
+  minutesToTimeInput,
+  timeInputToMinutes,
+  triggerTextDownload,
+} from '@/utils/format';
 import {
   SurfaceCard,
   RangeSlider,
@@ -61,6 +75,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [examDate, setExamDate] = useState(settings.examDate);
   const [timezoneOffset, setTimezoneOffset] = useState(settings.timezoneOffset);
+  const [studyStartInput, setStudyStartInput] = useState(() =>
+    minutesToTimeInput(settings.studyDayStartMinute ?? DEFAULT_STUDY_DAY_START_MINUTE),
+  );
+  const [studyEndInput, setStudyEndInput] = useState(() =>
+    minutesToTimeInput(settings.studyDayEndMinute ?? DEFAULT_STUDY_DAY_END_MINUTE),
+  );
   const [draftWeekdayCapMin, setDraftWeekdayCapMin] = useState(settings.weekdayCapacityMinutes);
   const [draftWeekendCapMin, setDraftWeekendCapMin] = useState(settings.weekendCapacityMinutes);
   const [draftDailyEffortMin, setDraftDailyEffortMin] = useState(settings.dailyEffortTargetMinutes);
@@ -88,6 +108,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     setTimezoneOffset(settings.timezoneOffset);
   }, [settings.timezoneOffset]);
+
+  useEffect(() => {
+    setStudyStartInput(
+      minutesToTimeInput(settings.studyDayStartMinute ?? DEFAULT_STUDY_DAY_START_MINUTE),
+    );
+  }, [settings.studyDayStartMinute]);
+
+  useEffect(() => {
+    setStudyEndInput(
+      minutesToTimeInput(settings.studyDayEndMinute ?? DEFAULT_STUDY_DAY_END_MINUTE),
+    );
+  }, [settings.studyDayEndMinute]);
 
   useEffect(() => {
     setDraftWeekdayCapMin(settings.weekdayCapacityMinutes);
@@ -143,6 +175,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const ok = await onUpdateSettings({ examDate, timezoneOffset });
       if (ok !== false) {
         onNotify('Exam date & timezone saved.', 'olive');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const parsedStudyStart = timeInputToMinutes(studyStartInput);
+  const parsedStudyEnd = timeInputToMinutes(studyEndInput);
+  const previewStudyWindow =
+    parsedStudyStart !== null && parsedStudyEnd !== null
+      ? resolveStudyDayWindow(parsedStudyStart, parsedStudyEnd === 0 ? 1440 : parsedStudyEnd)
+      : null;
+  const studyWindowError =
+    parsedStudyStart === null || parsedStudyEnd === null
+      ? 'Enter valid Start and End times.'
+      : previewStudyWindow && previewStudyWindow.configuredDurationMinutes < MIN_STUDY_DAY_DURATION_MINUTES
+        ? `Window must be at least ${MIN_STUDY_DAY_DURATION_MINUTES} minutes (or equal Start and End for a 24h cycle).`
+        : null;
+  const isDefaultStudyWindow =
+    (settings.studyDayStartMinute ?? DEFAULT_STUDY_DAY_START_MINUTE) === DEFAULT_STUDY_DAY_START_MINUTE &&
+    (settings.studyDayEndMinute ?? DEFAULT_STUDY_DAY_END_MINUTE) === DEFAULT_STUDY_DAY_END_MINUTE;
+
+  const handleSaveStudyWindow = async () => {
+    if (studyWindowError || parsedStudyStart === null || parsedStudyEnd === null) return;
+    setBusy('study-window');
+    try {
+      const normalizedEnd = parsedStudyEnd === 0 ? 1440 : parsedStudyEnd;
+      const ok = await onUpdateSettings({
+        studyDayStartMinute: parsedStudyStart,
+        studyDayEndMinute: normalizedEnd,
+      });
+      if (ok !== false) {
+        onNotify('Study day window saved.', 'olive');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleResetStudyWindow = async () => {
+    setStudyStartInput(minutesToTimeInput(DEFAULT_STUDY_DAY_START_MINUTE));
+    setStudyEndInput(minutesToTimeInput(DEFAULT_STUDY_DAY_END_MINUTE));
+    setBusy('study-window');
+    try {
+      const ok = await onUpdateSettings({
+        studyDayStartMinute: DEFAULT_STUDY_DAY_START_MINUTE,
+        studyDayEndMinute: DEFAULT_STUDY_DAY_END_MINUTE,
+      });
+      if (ok !== false) {
+        onNotify('Study day window reset to 6:00 AM – 12:00 AM.', 'olive');
       }
     } finally {
       setBusy(null);
@@ -371,6 +453,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 Save Exam Date &amp; Offset
               </ActionButton>
+            </div>
+
+            <hr className="ui-divider" />
+
+            <div className="flex-col gap-2">
+              <div className="grid-2">
+                <FieldInput
+                  label="Study Day Start"
+                  type="time"
+                  value={studyStartInput}
+                  onChange={(e) => setStudyStartInput(e.target.value)}
+                  hint="Default: 6:00 AM"
+                />
+                <FieldInput
+                  label="Study Day End"
+                  type="time"
+                  value={studyEndInput}
+                  onChange={(e) => setStudyEndInput(e.target.value)}
+                  hint="Default: 12:00 AM (≤ start wraps next day)"
+                />
+              </div>
+              {studyWindowError ? (
+                <span className="font-mono-tech text-red" style={{ fontSize: '11px' }}>
+                  {studyWindowError}
+                </span>
+              ) : previewStudyWindow ? (
+                <span className="font-mono-tech text-muted" style={{ fontSize: '11px' }}>
+                  {previewStudyWindow.configuredDurationMinutes === 1440
+                    ? `24h cycle · ${formatMinuteOfDay(previewStudyWindow.startMinute)} – ${formatMinuteOfDay(previewStudyWindow.configuredEndMinute, { showNextDay: previewStudyWindow.wrapsMidnightConfigured })}`
+                    : `${formatMinutes(previewStudyWindow.configuredDurationMinutes)} window · ${formatMinuteOfDay(previewStudyWindow.startMinute)} – ${formatMinuteOfDay(previewStudyWindow.configuredEndMinute, { showNextDay: previewStudyWindow.wrapsMidnightConfigured })}`}
+                  {' · Timing tape only'}
+                </span>
+              ) : null}
+              <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+                <ActionButton
+                  size="sm"
+                  variant="primary"
+                  disabled={busy === 'study-window' || Boolean(studyWindowError)}
+                  onClick={() => void handleSaveStudyWindow()}
+                >
+                  Save Study Window
+                </ActionButton>
+                {(!isDefaultStudyWindow ||
+                  parsedStudyStart !== DEFAULT_STUDY_DAY_START_MINUTE ||
+                  (parsedStudyEnd !== 0 && parsedStudyEnd !== DEFAULT_STUDY_DAY_END_MINUTE)) && (
+                  <button
+                    type="button"
+                    className="btn-rect hit-expand"
+                    disabled={busy === 'study-window'}
+                    onClick={() => void handleResetStudyWindow()}
+                  >
+                    Reset to Default (6:00 AM – 12:00 AM)
+                  </button>
+                )}
+              </div>
             </div>
 
             <hr className="ui-divider" />

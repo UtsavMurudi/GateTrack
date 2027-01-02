@@ -21,7 +21,8 @@ studyRouter.get('/clock', (req, res) => {
   const clockRange: StudyClockRange = VALID_CLOCK_RANGES.includes(rawRange as StudyClockRange)
     ? (rawRange as StudyClockRange)
     : 'week';
-  res.json(buildStudyClockResponse(db, date, clockRange));
+  const resolveActiveDay = req.query.resolveActiveDay === '1' || req.query.resolveActiveDay === 'true';
+  res.json(buildStudyClockResponse(db, date, clockRange, undefined, { resolveActiveDay }));
 });
 
 studyRouter.post('/sessions', (req, res) => {

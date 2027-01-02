@@ -460,3 +460,160 @@ test('ridgeline anchors Week 1 to Jan 1, isolates years, and excludes future day
   assert.equal(r2026.ridgelineWeeks[51].totalMinutes, 60);
   assert.equal(r2026.ridgelineYearTotalMinutes, 60);
 });
+
+test('resolveStudyDayWindow handles default, full-day, overnight, exact minutes, and shifted 24h cycle', async () => {
+  const { resolveStudyDayWindow } = await import('../server/services/validation.js');
+
+  const def = resolveStudyDayWindow(undefined, undefined);
+  assert.equal(def.startMinute, 360);
+  assert.equal(def.configuredEndMinute, 1440);
+  assert.equal(def.configuredDurationMinutes, 1080);
+  assert.equal(def.wrapsMidnightConfigured, false);
+  assert.equal(def.isFullDayConfigured, false);
+
+  const fullZero = resolveStudyDayWindow(0, 0);
+  assert.equal(fullZero.startMinute, 0);
+  assert.equal(fullZero.configuredEndMinute, 1440);
+  assert.equal(fullZero.configuredDurationMinutes, 1440);
+  assert.equal(fullZero.isFullDayConfigured, true);
+
+  const overnight = resolveStudyDayWindow(300, 120); // 5 AM -> 2 AM
+  assert.equal(overnight.startMinute, 300);
+  assert.equal(overnight.configuredEndMinute, 1560);
+  assert.equal(overnight.configuredDurationMinutes, 1260);
+  assert.equal(overnight.wrapsMidnightConfigured, true);
+
+  const exact = resolveStudyDayWindow(315, 105); // 5:15 AM -> 1:45 AM
+  assert.equal(exact.configuredDurationMinutes, 1230);
+  assert.equal(exact.configuredEndMinute, 1545);
+
+  const shifted24 = resolveStudyDayWindow(360, 360); // 6 AM -> 6 AM
+  assert.equal(shifted24.configuredEndMinute, 1800);
+  assert.equal(shifted24.configuredDurationMinutes, 1440);
+  assert.equal(shifted24.wrapsMidnightConfigured, true);
+
+  const tooShort = resolveStudyDayWindow(360, 390); // 6 AM -> 6:30 AM
+  assert.equal(tooShort.configuredDurationMinutes, 30);
+});
+
+test('buildStudyClockResponse studyWindow expands rightward to whole hour for post-window sessions and resolves active day', async () => {
+  const { createEmptyDatabase } = await import('../server/store.js');
+  const db = createEmptyDatabase('+0530');
+  db.settings.studyDayStartMinute = 360; // 6:00 AM
+  db.settings.studyDayEndMinute = 1440; // 12:00 AM
+  db.studySessions = [
+    {
+      id: 'eve-1',
+      source: 'stopwatch',
+      kind: 'lecture',
+      title: 'Evening Session',
+      startTime: '2027-01-02T22:00:00+05:30',
+      endTime: '2027-01-02T23:00:00+05:30',
+      durationMinutes: 60,
+      date: '2027-01-02',
+    },
+    {
+      id: 'late-ext',
+      source: 'stopwatch',
+      kind: 'pyq',
+      title: 'Late Night Drill',
+      startTime: '2027-01-03T03:15:00+05:30',
+      endTime: '2027-01-03T04:00:00+05:30',
+      durationMinutes: 45,
+      date: '2027-01-03',
+    },
+  ];
+
+  // Viewing Jan 2 at 3:30 AM on Jan 3: bar extends rightward from 12 AM to 4 AM (1680)
+  const jan2 = buildStudyClockResponse(
+    db,
+    '2027-01-02',
+    'week',
+    '2027-01-03T03:30:00+05:30',
+  );
+  assert.equal(jan2.studyWindow.anchorDate, '2027-01-02');
+  assert.equal(jan2.studyWindow.configuredEndMinute, 1440);
+  assert.equal(jan2.studyWindow.displayEndMinute, 1680); // 4:00 AM (+1d)
+  assert.equal(jan2.studyWindow.configuredDurationMinutes, 1080); // 18h denominator preserved
+  assert.equal(jan2.studyWindow.isExtended, true);
+  assert.equal(jan2.studyWindow.wrapsMidnight, true);
+  assert.equal(jan2.studyWindow.nowMinute, 1650); // 3:30 AM (+1d)
+  assert.equal(jan2.studyWindow.studiedMinutes, 75); // 60m + 15m elapsed of late-ext
+  assert.equal(jan2.studyWindow.remainingMinutes, 30); // 3:30 AM -> 4:00 AM
+  assert.equal(jan2.studyWindow.intervals.length, 2);
+  assert.equal(jan2.studyWindow.intervals[1].startMinute, 1635);
+  assert.equal(jan2.studyWindow.intervals[1].endMinute, 1680);
+
+  // resolveActiveDay=true at 3:30 AM on Jan 3 switches to Jan 2 because of extended post-window session
+  const dashWithExt = buildStudyClockResponse(
+    db,
+    '2027-01-03',
+    'week',
+    '2027-01-03T03:30:00+05:30',
+    { resolveActiveDay: true },
+  );
+  assert.equal(dashWithExt.studyWindow.anchorDate, '2027-01-02');
+  assert.equal(dashWithExt.studyWindow.isExtended, true);
+  assert.equal(dashWithExt.studyWindow.nowMinute, 1650);
+
+  // Without extended session, resolveActiveDay=true at 3:30 AM stays on Jan 3 with NOW hidden and all gaps future
+  db.studySessions = [];
+  const dashUpcoming = buildStudyClockResponse(
+    db,
+    '2027-01-03',
+    'week',
+    '2027-01-03T03:30:00+05:30',
+    { resolveActiveDay: true },
+  );
+  assert.equal(dashUpcoming.studyWindow.anchorDate, '2027-01-03');
+  assert.equal(dashUpcoming.studyWindow.isBeforeStart, true);
+  assert.equal(dashUpcoming.studyWindow.nowMinute, null);
+  assert.equal(dashUpcoming.studyWindow.remainingMinutes, 1080);
+  assert.ok(dashUpcoming.studyWindow.gaps.every((g) => g.isFuture));
+
+  // Overnight configured window 5:00 AM -> 2:00 AM stays live on Jan 2 at 1:15 AM on Jan 3 even with no sessions
+  db.settings.studyDayStartMinute = 300;
+  db.settings.studyDayEndMinute = 120;
+  const dashOvernight = buildStudyClockResponse(
+    db,
+    '2027-01-03',
+    'week',
+    '2027-01-03T01:15:00+05:30',
+    { resolveActiveDay: true },
+  );
+  assert.equal(dashOvernight.studyWindow.anchorDate, '2027-01-02');
+  assert.equal(dashOvernight.studyWindow.configuredEndMinute, 1560);
+  assert.equal(dashOvernight.studyWindow.displayEndMinute, 1560);
+  assert.equal(dashOvernight.studyWindow.isExtended, false);
+  assert.equal(dashOvernight.studyWindow.nowMinute, 1515); // 1:15 AM (+1d)
+});
+
+test('buildStudyClockResponse rounds fractional post-window end outward to next whole hour', async () => {
+  const { createEmptyDatabase } = await import('../server/store.js');
+  const db = createEmptyDatabase('+0530');
+  db.settings.studyDayStartMinute = 360;
+  db.settings.studyDayEndMinute = 1440;
+  db.studySessions = [
+    {
+      id: 'post-midnight-1',
+      source: 'stopwatch',
+      kind: 'dpp',
+      title: 'Quick Post Midnight',
+      startTime: '2027-01-03T00:05:00+05:30',
+      endTime: '2027-01-03T00:20:00+05:30',
+      durationMinutes: 15,
+      date: '2027-01-03',
+    },
+  ];
+  const res = buildStudyClockResponse(db, '2027-01-02', 'week', '2027-01-03T06:00:00+05:30');
+  assert.equal(res.studyWindow.displayEndMinute, 1500); // 1:00 AM (+1d)
+  assert.equal(res.studyWindow.isExtended, true);
+  assert.equal(res.studyWindow.studiedMinutes, 15);
+  assert.equal(res.studyWindow.remainingMinutes, 0);
+  assert.equal(
+    res.studyWindow.studiedMinutes +
+      res.studyWindow.unstudiedElapsedMinutes +
+      res.studyWindow.remainingMinutes,
+    res.studyWindow.displayDurationMinutes,
+  );
+});

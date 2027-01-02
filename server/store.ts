@@ -22,7 +22,13 @@ import { isoWeekKeyFromYmd } from './services/dateUtils.js';
 import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
 import { loadSubjectsTemplate } from './services/subjectSeed.js';
-import { isValidIsoDate, parseFiniteFloat, parseFiniteInt } from './services/validation.js';
+import {
+  DEFAULT_STUDY_DAY_END_MINUTE,
+  DEFAULT_STUDY_DAY_START_MINUTE,
+  isValidIsoDate,
+  parseFiniteFloat,
+  parseFiniteInt,
+} from './services/validation.js';
 import { isValidBranchCode } from './services/branchSyllabus.js';
 import {
   MAX_DAILY_CHALLENGE_MINUTES,
@@ -325,6 +331,19 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
     5040,
     base.settings.weeklyEffortTargetMinutes,
   );
+  const studyDayStartMinute = sanitizeSettingInt(
+    'studyDayStartMinute',
+    0,
+    1439,
+    base.settings.studyDayStartMinute ?? DEFAULT_STUDY_DAY_START_MINUTE,
+  );
+  const rawStudyDayEnd = sanitizeSettingInt(
+    'studyDayEndMinute',
+    0,
+    1440,
+    base.settings.studyDayEndMinute ?? DEFAULT_STUDY_DAY_END_MINUTE,
+  );
+  const studyDayEndMinute = rawStudyDayEnd === 0 ? 1440 : rawStudyDayEnd;
   const paceEwmaAlpha = sanitizeSettingFloat(
     'paceEwmaAlpha',
     0.05,
@@ -531,6 +550,8 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       examBranch,
       ...(secondaryBranch ? { secondaryBranch } : {}),
       pyqSettings,
+      studyDayStartMinute,
+      studyDayEndMinute,
     },
     subjects: rawSubjects,
     revisions: Array.isArray(raw.revisions)

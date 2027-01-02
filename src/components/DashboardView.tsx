@@ -97,7 +97,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setDayClockError(null);
     try {
       const res = await api.get<StudyClockResponse>(
-        `/study/clock?date=${encodeURIComponent(targetDate)}&clockRange=week`,
+        `/study/clock?date=${encodeURIComponent(targetDate)}&clockRange=week&resolveActiveDay=1`,
         { snapshotKey: `reports:${targetDate}:week`, useSnapshotOnOffline: true },
       );
       if (seq !== dayClockSeqRef.current) return;
@@ -114,7 +114,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   useEffect(() => {
     void loadDayClock(data.today);
-  }, [data.today, todayCompletedCount, effortSummary.dailyTotalMinutes, loadDayClock]);
+  }, [
+    data.today,
+    todayCompletedCount,
+    effortSummary.dailyTotalMinutes,
+    settings.studyDayStartMinute,
+    settings.studyDayEndMinute,
+    loadDayClock,
+  ]);
 
   useEffect(() => {
     const onSession = () => {
@@ -341,7 +348,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* FULL-DAY TIMING TAPE FROM REPORTS */}
       <FullDayTimeline
-        date={data.today}
+        date={dayClock?.studyWindow?.anchorDate ?? data.today}
         report={dayClock}
         loading={dayClockLoading}
         error={dayClockError}

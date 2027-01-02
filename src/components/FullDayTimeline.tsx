@@ -86,7 +86,8 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
 
   const renderTimingTape = (windowData: StudyDayWindow) => {
     const svgW = 960;
-    const svgH = 102;
+    const svgH = 116;
+    const markerY = 104;
     const padX = 12;
     const trackW = svgW - padX * 2;
     const winStart = windowData.startMinute;
@@ -280,9 +281,9 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
 
             <line
               x1={padX}
-              y1={91}
+              y1={markerY}
               x2={padX + trackW}
-              y2={91}
+              y2={markerY}
               stroke="var(--border-subtle)"
               strokeDasharray="2 4"
               strokeWidth={1}
@@ -293,10 +294,10 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
                 <rect
                   key={mk.id}
                   x={cx - 4.5}
-                  y={86.5}
+                  y={markerY - 4.5}
                   width={9}
                   height={9}
-                  transform={`rotate(45 ${cx} 91)`}
+                  transform={`rotate(45 ${cx} ${markerY})`}
                   fill="var(--rpt-pin)"
                   stroke="var(--rpt-pin-ink)"
                   strokeWidth={0.85}

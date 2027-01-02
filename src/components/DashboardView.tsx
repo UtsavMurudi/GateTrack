@@ -98,7 +98,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     try {
       const res = await api.get<StudyClockResponse>(
         `/study/clock?date=${encodeURIComponent(targetDate)}&clockRange=week&resolveActiveDay=1`,
-        { snapshotKey: `reports:${targetDate}:week`, useSnapshotOnOffline: true },
+        { snapshotKey: `reports:${targetDate}:week:active`, useSnapshotOnOffline: true },
       );
       if (seq !== dayClockSeqRef.current) return;
       setDayClock(res);

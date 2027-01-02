@@ -85,6 +85,13 @@ const LOCAL_APP_ORIGINS = new Set([
   `http://127.0.0.1:${PORT}`,
 ]);
 
+export function isAllowedHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return true;
+  const trimmed = hostHeader.trim().toLowerCase();
+  if (!trimmed) return true;
+  return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(trimmed);
+}
+
 export function isAllowedOrigin(
   origin: string | undefined,
   _reqPath = '/',
@@ -100,8 +107,12 @@ export function createApp(): express.Express {
 
   const app = express();
 
-  // CORS + Chrome Private Network Access allowlist
+  // Host header check (DNS rebinding protection) + CORS / Chrome PNA allowlist
   app.use((req, res, next) => {
+    if (!isAllowedHost(req.headers.host)) {
+      next(new Error(`Origin not allowed by GCC host allowlist: ${req.headers.host}`));
+      return;
+    }
     const origin = req.headers.origin;
     const targetMethod =
       req.method === 'OPTIONS'

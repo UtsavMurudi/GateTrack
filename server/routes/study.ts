@@ -8,6 +8,7 @@ import { buildStudyClockResponse } from '../services/studyClock.js';
 
 const VALID_CLOCK_RANGES: StudyClockRange[] = ['week', '30d', 'all'];
 const VALID_BLOCK_TYPES: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
+const MAX_SESSION_DURATION_SECONDS = 24 * 60 * 60; // 24 hours
 
 export const studyRouter = Router();
 
@@ -48,6 +49,10 @@ studyRouter.post('/sessions', (req, res) => {
   const durationSeconds = Math.floor((endMs - startMs) / 1000);
   if (durationSeconds < 60) {
     res.status(400).json({ error: 'Sessions under 60 seconds are not recorded.' });
+    return;
+  }
+  if (durationSeconds > MAX_SESSION_DURATION_SECONDS) {
+    res.status(400).json({ error: 'Sessions cannot exceed 24 hours (1440 minutes).' });
     return;
   }
   const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
@@ -172,6 +177,9 @@ studyRouter.patch('/sessions/:id', (req, res) => {
       const durationSeconds = Math.floor((endMs - startMs) / 1000);
       if (durationSeconds < 60) {
         return { badRange: 'Sessions under 60 seconds are not allowed.' as const };
+      }
+      if (durationSeconds > MAX_SESSION_DURATION_SECONDS) {
+        return { badRange: 'Sessions cannot exceed 24 hours (1440 minutes).' as const };
       }
       session.startTime = new Date(startMs).toISOString();
       session.endTime = new Date(endMs).toISOString();

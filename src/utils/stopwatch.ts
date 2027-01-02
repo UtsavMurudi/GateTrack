@@ -551,18 +551,28 @@ export function resetStopwatch(blockId: string, seededFromActualMinutes?: number
 }
 
 /**
- * Syncs a block's stopwatch state to a manually saved custom duration without
- * emitting a duplicate stopwatch segment. Stops any running timer and keeps the
- * pill dismissed from the top bar so later Mark Complete preserves the value.
+ * Syncs a block's stopwatch state to a manually saved custom duration.
+ * If the block's stopwatch is currently running, optionally pauses and records
+ * its elapsed segment (>= 60s) first so live study time is never silently dropped.
+ * Keeps the pill dismissed from the top bar so later Mark Complete preserves the value.
  */
 export function syncStopwatchActualMinutes(
   blockId: string,
   actualMinutes: number | null,
   meta?: StopwatchMeta,
-): void {
+  opts?: { preserveRunningSegment?: boolean },
+): StopwatchSegment | null {
+  let capturedSegment: StopwatchSegment | null = null;
+  if (opts?.preserveRunningSegment !== false) {
+    const current = readStopwatch(blockId);
+    if (current.running) {
+      capturedSegment = pauseStopwatch(blockId, current.elapsedSeconds, undefined, meta ?? current.meta);
+    }
+  }
+
   if (actualMinutes === null) {
     resetStopwatch(blockId);
-    return;
+    return capturedSegment;
   }
   const safeMinutes = Math.max(1, Math.round(actualMinutes));
   const existing = readRaw(blockId);
@@ -575,4 +585,5 @@ export function syncStopwatchActualMinutes(
     lastSyncedActualMinutes: safeMinutes,
     meta: meta ? sanitizeMeta(meta) : existing?.meta,
   });
+  return capturedSegment;
 }

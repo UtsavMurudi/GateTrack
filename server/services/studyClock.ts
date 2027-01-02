@@ -20,8 +20,6 @@ import { resolveStudyDayWindow, type ResolvedStudyDayWindow } from './validation
 
 const DAY_MINUTES = 1440;
 const DAY_MS = DAY_MINUTES * 60_000;
-const DAYTIME_START_MIN = 360; // 6:00 AM
-const DAYTIME_END_MIN = 1440; // 12:00 AM (midnight)
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -570,15 +568,14 @@ function collectStudyWindowCycleData(
   anchorDate: string,
   win: ResolvedStudyDayWindow,
   tzOffset: string,
-  rawSessions: UnifiedRawSession[],
+  slicedSessions: Array<{ session: UnifiedRawSession; slices: LocalDaySlice[] }>,
   mergedByDay: Map<string, MinuteRange[]>,
   cachedAnchorMarkers?: StudyClockMarker[],
 ): StudyWindowCycleData {
   const nextDate = addDays(anchorDate, 1);
   const intervals: StudyClockInterval[] = [];
 
-  for (const s of rawSessions) {
-    const slices = sliceIntervalByLocalDay(s.startMs, s.endMs, tzOffset);
+  for (const { session: s, slices } of slicedSessions) {
     for (const slice of slices) {
       let winStart: number;
       let winEnd: number;
@@ -705,13 +702,15 @@ export function buildStudyClockResponse(
     });
   }
 
-  // Group raw slices per local calendar day.
+  // Group raw slices per local calendar day (slice each session once per request).
   const slicesByDay = new Map<string, MinuteRange[]>();
+  const slicedSessions: Array<{ session: UnifiedRawSession; slices: LocalDaySlice[] }> = [];
   const dayIntervals: StudyClockInterval[] = [];
   const dayLog: DaySessionLogItem[] = [];
 
   for (const s of rawSessions) {
     const slices = sliceIntervalByLocalDay(s.startMs, s.endMs, tzOffset);
+    slicedSessions.push({ session: s, slices });
     for (const slice of slices) {
       let arr = slicesByDay.get(slice.date);
       if (!arr) {
@@ -854,16 +853,6 @@ export function buildStudyClockResponse(
   const dayRemainingMinutes = DAY_MINUTES - elapsedHorizon;
   const dayUnstudiedElapsedMinutes = Math.max(0, elapsedHorizon - dayStudiedMinutes);
 
-  // Secondary waking-hours window (6:00 AM -> 12:00 AM, 360..1440).
-  const daytimeGaps = buildWindowGaps(dayMerged, DAYTIME_START_MIN, DAYTIME_END_MIN, nowMinute);
-  const daytimeElapsedHorizon = Math.max(DAYTIME_START_MIN, Math.min(DAYTIME_END_MIN, elapsedHorizon));
-  const daytimeStudiedRaw = Math.round(
-    sumMinutes(clipRanges(dayMerged, DAYTIME_START_MIN, daytimeElapsedHorizon)),
-  );
-  const daytimeElapsedTotal = daytimeElapsedHorizon - DAYTIME_START_MIN;
-  const daytimeStudiedMinutes = Math.min(daytimeElapsedTotal, daytimeStudiedRaw);
-  const daytimeUnstudiedElapsedMinutes = Math.max(0, daytimeElapsedTotal - daytimeStudiedMinutes);
-
   const markers = collectCompletionMarkers(db, date, tzOffset);
 
   // Configurable study-day timing tape window (supports overnight + rightward expansion).
@@ -890,7 +879,7 @@ export function buildStudyClockResponse(
         yesterday,
         resolvedWin,
         tzOffset,
-        rawSessions,
+        slicedSessions,
         mergedByDay,
       );
     } else {
@@ -899,7 +888,7 @@ export function buildStudyClockResponse(
         yesterday,
         resolvedWin,
         tzOffset,
-        rawSessions,
+        slicedSessions,
         mergedByDay,
       );
       if (yesterdayCycle.hasPostWindowActivity) {
@@ -914,7 +903,7 @@ export function buildStudyClockResponse(
       anchorDate,
       resolvedWin,
       tzOffset,
-      rawSessions,
+      slicedSessions,
       mergedByDay,
       anchorDate === date ? markers : undefined,
     );
@@ -1044,6 +1033,9 @@ export function buildStudyClockResponse(
     }
   }
 
+  const chronotype = classifyChronotype(hourlyMinutes);
+  const mergedDailyTotalMinutes = Math.round(dailyMinutes.get(date) ?? 0);
+
   return {
     date,
     today,
@@ -1054,10 +1046,10 @@ export function buildStudyClockResponse(
     hourlyMinutes,
     peakHour,
     peakHourMinutes,
-    chronotype: classifyChronotype(hourlyMinutes),
-    chronotypeNote: describeChronotype(classifyChronotype(hourlyMinutes)),
+    chronotype,
+    chronotypeNote: describeChronotype(chronotype),
     clockTotalMinutes,
-    dailyTotalMinutes: Math.round(dailyTotalMinutes),
+    dailyTotalMinutes: mergedDailyTotalMinutes,
     weeklyTotalMinutes: Math.round(weeklyTotalMinutes),
     unassignedMinutes: Math.round(unassignedMinutes),
     unassignedCount,
@@ -1068,11 +1060,6 @@ export function buildStudyClockResponse(
     dayUnstudiedElapsedMinutes,
     dayRemainingMinutes,
     longestUnstudiedGap: longestElapsedGap(gaps),
-    daytimeWindowStartMinute: DAYTIME_START_MIN,
-    daytimeWindowEndMinute: DAYTIME_END_MIN,
-    daytimeStudiedMinutes,
-    daytimeUnstudiedElapsedMinutes,
-    daytimeLongestGap: longestElapsedGap(daytimeGaps),
     studyWindow,
     intervals: dayIntervals,
     gaps,

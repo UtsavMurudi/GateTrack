@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import type { PyqListSummary } from '@shared/types';
+import { useDismissOnOutsideClick } from '@/hooks/useDismissOnOutsideClick';
 import { Bookmark, Check, ChevronDown, List, Settings2 } from 'lucide-react';
 
 export interface SavedListsDropdownProps {
@@ -20,24 +21,8 @@ export const SavedListsDropdown: React.FC<SavedListsDropdownProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const closeDropdown = useCallback(() => setOpen(false), []);
+  useDismissOnOutsideClick(open, rootRef, closeDropdown);
 
   const activeList = value && value !== 'bookmarked' ? lists.find((l) => l.id === value) : undefined;
   const triggerLabel =

@@ -329,6 +329,29 @@ test('stageGoPdfDownloads verifies %PDF- magic bytes and SHA-256, swaps atomical
       /SHA-256 mismatch/,
     );
 
+    // Reject malformed digest format instead of skipping verification
+    await assert.rejects(
+      () =>
+        stageGoPdfDownloads(
+          [
+            {
+              releaseTag: 'gatecse-2027',
+              name: 'vol1.pdf',
+              url: 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/vol1.pdf',
+              digest: 'sha256:short',
+            },
+          ],
+          {
+            fetchImpl: (async () =>
+              new Response(validPdfBytes, { status: 200 })) as unknown as typeof fetch,
+          },
+        ),
+      /invalid SHA-256 digest format/,
+    );
+
+    // Preserve sibling PDF from the same releaseTag when re-fetching a subset
+    fs.writeFileSync(path.join(pdfsDir, 'gatecse-2027__vol2.pdf'), '%PDF-1.4 vol2');
+
     // discardStagedPdfDownloads cleans up temp file and preserves existing releases
     const stagedRollback = await stageGoPdfDownloads(
       [
@@ -371,13 +394,14 @@ test('stageGoPdfDownloads verifies %PDF- magic bytes and SHA-256, swaps atomical
     const removed = commitStagedPdfDownloads(staged);
     assert.deepEqual(removed, ['gatecse-2026__old.pdf']);
     assert.equal(fs.existsSync(path.join(pdfsDir, 'gatecse-2027__vol1.pdf')), true);
+    assert.equal(fs.existsSync(path.join(pdfsDir, 'gatecse-2027__vol2.pdf')), true);
     assert.equal(fs.existsSync(path.join(pdfsDir, 'gateda-2027__keep.pdf')), true);
 
     // Clear downloaded PDFs leaves user db.json untouched
     const dbFile = path.join(tmpDir, 'db.json');
     fs.writeFileSync(dbFile, '{"kept":true}');
     const cleared = clearDownloadedPdfs();
-    assert.equal(cleared.removedCount, 2);
+    assert.equal(cleared.removedCount, 3);
     assert.equal(fs.readFileSync(dbFile, 'utf-8'), '{"kept":true}');
   } finally {
     if (prevDir === undefined) delete process.env.GCC_DATA_DIR;

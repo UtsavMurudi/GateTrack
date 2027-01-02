@@ -15,7 +15,7 @@ import {
   resolveBlockConfidence,
   resolveBlockRevision,
 } from '@/utils/format';
-import { syncStopwatchActualMinutes } from '@/utils/stopwatch';
+import { recordStudySegment, syncStopwatchActualMinutes } from '@/utils/stopwatch';
 import type { NotifyOptions } from '@/App';
 import {
   InfoTip,
@@ -174,13 +174,21 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       return false;
     }
 
-    syncStopwatchActualMinutes(block.id, payload.actualMinutes, {
-      title: block.title,
-      subjectId: block.subjectId,
-      subjectCode: block.subjectCode,
-      kind: block.type,
-      isFreeform: false,
-    });
+    const capturedSegment = syncStopwatchActualMinutes(
+      block.id,
+      payload.actualMinutes,
+      {
+        title: block.title,
+        subjectId: block.subjectId,
+        subjectCode: block.subjectCode,
+        kind: block.type,
+        isFreeform: false,
+      },
+      { preserveRunningSegment: !payload.sessionRange },
+    );
+    if (capturedSegment) {
+      await recordStudySegment(block, capturedSegment);
+    }
 
     let sessionError: string | null = null;
     let exceedsSixHours = false;

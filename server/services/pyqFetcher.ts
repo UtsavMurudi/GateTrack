@@ -460,9 +460,15 @@ export async function stageGoPdfDownloads(
       }
 
       const sha256 = await computeFileSha256(tmpPath);
-      if (asset.digest && asset.digest.startsWith('sha256:')) {
-        const expected = asset.digest.slice('sha256:'.length).trim().toLowerCase();
-        if (/^[a-f0-9]{64}$/.test(expected) && sha256.toLowerCase() !== expected) {
+      if (asset.digest !== undefined && asset.digest !== null && asset.digest !== '') {
+        const trimmedDigest = typeof asset.digest === 'string' ? asset.digest.trim() : '';
+        if (!/^sha256:[a-f0-9]{64}$/i.test(trimmedDigest)) {
+          fs.unlinkSync(tmpPath);
+          activeTmpPath = null;
+          throw new Error(`${safeName} has an invalid SHA-256 digest format.`);
+        }
+        const expected = trimmedDigest.slice('sha256:'.length).toLowerCase();
+        if (sha256.toLowerCase() !== expected) {
           fs.unlinkSync(tmpPath);
           activeTmpPath = null;
           throw new Error(`${safeName} SHA-256 mismatch (expected ${expected.slice(0, 12)}…, got ${sha256.slice(0, 12)}…).`);
@@ -536,7 +542,17 @@ export function commitStagedPdfDownloads(staged: StagedPdfDownload[]): string[] 
   const pdfsDir = getPyqPdfsDir();
   fs.mkdirSync(pdfsDir, { recursive: true });
   const newNames = new Set(staged.map((s) => s.filename));
-  const newFamilies = new Set(staged.map((s) => getReleaseFamilyKey(s.releaseTag)));
+  const newTagsByFamily = new Map<string, Set<string>>();
+  for (const s of staged) {
+    const family = getReleaseFamilyKey(s.releaseTag);
+    if (!family) continue;
+    let tags = newTagsByFamily.get(family);
+    if (!tags) {
+      tags = new Set<string>();
+      newTagsByFamily.set(family, tags);
+    }
+    tags.add(s.releaseTag);
+  }
 
   for (const s of staged) {
     renameFileDurable(s.tmpPath, s.finalPath);
@@ -548,7 +564,9 @@ export function commitStagedPdfDownloads(staged: StagedPdfDownload[]): string[] 
     if (newNames.has(file)) continue;
     const tagPart = file.includes('__') ? file.split('__')[0] : '';
     const family = tagPart ? getReleaseFamilyKey(tagPart) : '';
-    if (family && newFamilies.has(family)) {
+    const newTags = family ? newTagsByFamily.get(family) : undefined;
+    // Only prune older release editions in the same family; preserve sibling PDFs from the same releaseTag.
+    if (tagPart && newTags && !newTags.has(tagPart)) {
       try {
         fs.unlinkSync(path.join(pdfsDir, file));
         removed.push(file);

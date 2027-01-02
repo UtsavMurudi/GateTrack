@@ -556,12 +556,6 @@ export interface StudyClockResponse {
   dayUnstudiedElapsedMinutes: number;
   dayRemainingMinutes: number;
   longestUnstudiedGap: StudyClockGap | null;
-  // Secondary waking-hours window (6:00 AM -> 12:00 AM, 1,080 min)
-  daytimeWindowStartMinute: 360;
-  daytimeWindowEndMinute: 1440;
-  daytimeStudiedMinutes: number;
-  daytimeUnstudiedElapsedMinutes: number;
-  daytimeLongestGap: StudyClockGap | null;
   // User-configurable study day timing tape window (supports overnight & rightward auto-expansion)
   studyWindow: StudyDayWindow;
   intervals: StudyClockInterval[];

@@ -8,6 +8,7 @@ import { getDemoDatabase, getDemoTodayLocal, mutateDemoDatabase } from '../demoS
 import { DemoHttpError, type DemoRouteContext, matchPath, NOT_HANDLED } from './shared';
 
 const VALID_KINDS: BlockType[] = ['lecture', 'dpp', 'pyq', 'revision', 'test'];
+const MAX_SESSION_DURATION_SECONDS = 24 * 60 * 60; // 24 hours
 
 export function handleHighlightsAndStudyRoute({ method, pathname, query, b }: DemoRouteContext): unknown {
   // --- Highlights ---
@@ -55,6 +56,9 @@ export function handleHighlightsAndStudyRoute({ method, pathname, query, b }: De
     const durationSeconds = Math.floor((endMs - startMs) / 1000);
     if (durationSeconds < 60) {
       throw new DemoHttpError('Sessions under 60 seconds are not recorded.', 400);
+    }
+    if (durationSeconds > MAX_SESSION_DURATION_SECONDS) {
+      throw new DemoHttpError('Sessions cannot exceed 24 hours (1440 minutes).', 400);
     }
     const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
     const kind: BlockType =
@@ -148,6 +152,9 @@ export function handleHighlightsAndStudyRoute({ method, pathname, query, b }: De
         const durationSeconds = Math.floor((endMs - startMs) / 1000);
         if (durationSeconds < 60) {
           throw new DemoHttpError('Sessions under 60 seconds are not allowed.', 400);
+        }
+        if (durationSeconds > MAX_SESSION_DURATION_SECONDS) {
+          throw new DemoHttpError('Sessions cannot exceed 24 hours (1440 minutes).', 400);
         }
         session.startTime = new Date(startMs).toISOString();
         session.endTime = new Date(endMs).toISOString();

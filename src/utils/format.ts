@@ -279,3 +279,33 @@ export function getWrappedNudgeMonth(todayIso: string): { key: string; label: st
   }
   return null;
 }
+
+export function formatMinuteOfDay(minute: number, opts?: { showNextDay?: boolean; compact?: boolean }): string {
+  const safe = Math.max(0, Math.round(minute));
+  const isNextDay = safe > 1440;
+  const mod = safe % 1440;
+  const h24 = Math.floor(mod / 60);
+  const m = mod % 60;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const base = opts?.compact && m === 0 ? `${h12} ${suffix}` : `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+  return opts?.showNextDay && isNextDay ? `${base} (+1d)` : base;
+}
+
+export function minutesToTimeInput(minute: number): string {
+  const mod = ((Math.round(minute) % 1440) + 1440) % 1440;
+  const hh = Math.floor(mod / 60);
+  const mm = mod % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function timeInputToMinutes(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return hh * 60 + mm;
+}

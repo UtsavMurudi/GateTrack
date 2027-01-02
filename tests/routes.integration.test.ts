@@ -108,6 +108,36 @@ describe('HTTP routes & store security/integrity integration', () => {
     });
     assert.equal(outOfRangeRetention.status, 400);
 
+    const shortStudyWindow = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studyDayStartMinute: 360, studyDayEndMinute: 390 }),
+    });
+    assert.equal(shortStudyWindow.status, 400);
+
+    const validStudyWindow = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studyDayStartMinute: 300, studyDayEndMinute: 120 }),
+    });
+    assert.equal(validStudyWindow.status, 200);
+    const savedWin = (validStudyWindow.json() as {
+      settings: { studyDayStartMinute: number; studyDayEndMinute: number };
+    }).settings;
+    assert.equal(savedWin.studyDayStartMinute, 300);
+    assert.equal(savedWin.studyDayEndMinute, 120);
+
+    const midnightStudyWindow = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studyDayStartMinute: 360, studyDayEndMinute: 0 }),
+    });
+    assert.equal(midnightStudyWindow.status, 200);
+    assert.equal(
+      (midnightStudyWindow.json() as { settings: { studyDayEndMinute: number } }).settings.studyDayEndMinute,
+      1440,
+    );
+
     const createdSubj = await req('/api/curriculum/subjects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

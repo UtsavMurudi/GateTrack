@@ -11,10 +11,12 @@ import type {
   StudyClockRange,
   StudyClockResponse,
   StudyChronotype,
+  StudyDayWindow,
   StudySubjectBreakdown,
 } from '../types.js';
 import { addDays } from './spacedRepetition.js';
 import { daysInMonth, normalizeOffset, offsetToMinutes, toLocalDateString } from './dateUtils.js';
+import { resolveStudyDayWindow, type ResolvedStudyDayWindow } from './validation.js';
 
 const DAY_MINUTES = 1440;
 const DAY_MS = DAY_MINUTES * 60_000;
@@ -555,11 +557,127 @@ function collectCompletionMarkers(
   return markers.sort((a, b) => a.minute - b.minute);
 }
 
+interface StudyWindowCycleData {
+  intervals: StudyClockInterval[];
+  merged: MinuteRange[];
+  markers: StudyClockMarker[];
+  displayEndMinute: number;
+  hasPostWindowActivity: boolean;
+}
+
+function collectStudyWindowCycleData(
+  db: AppDatabase,
+  anchorDate: string,
+  win: ResolvedStudyDayWindow,
+  tzOffset: string,
+  rawSessions: UnifiedRawSession[],
+  mergedByDay: Map<string, MinuteRange[]>,
+  cachedAnchorMarkers?: StudyClockMarker[],
+): StudyWindowCycleData {
+  const nextDate = addDays(anchorDate, 1);
+  const intervals: StudyClockInterval[] = [];
+
+  for (const s of rawSessions) {
+    const slices = sliceIntervalByLocalDay(s.startMs, s.endMs, tzOffset);
+    for (const slice of slices) {
+      let winStart: number;
+      let winEnd: number;
+      let suffix = '';
+
+      if (slice.date === anchorDate) {
+        const sClip = Math.max(win.startMinute, slice.startMinute);
+        const eClip = Math.min(DAY_MINUTES, slice.endMinute);
+        if (eClip <= sClip) continue;
+        winStart = sClip;
+        winEnd = eClip;
+      } else if (win.startMinute > 0 && slice.date === nextDate) {
+        const sClip = Math.max(0, slice.startMinute);
+        const eClip = Math.min(win.startMinute, slice.endMinute);
+        if (eClip <= sClip) continue;
+        winStart = DAY_MINUTES + sClip;
+        winEnd = DAY_MINUTES + eClip;
+        suffix = ':next';
+      } else {
+        continue;
+      }
+
+      const startMin = Math.round(winStart);
+      const endMin = Math.round(winEnd);
+      const durationMin = Math.max(1, Math.round(winEnd - winStart));
+      intervals.push({
+        id: `${s.id}:${startMin}${suffix}`,
+        source: s.source,
+        title: s.title,
+        subjectId: s.subjectId,
+        subjectCode: s.subjectCode,
+        kind: s.kind,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        startMinute: startMin,
+        endMinute: endMin,
+        durationMinutes: durationMin,
+      });
+    }
+  }
+  intervals.sort((a, b) => a.startMinute - b.startMinute || a.endMinute - b.endMinute);
+
+  const mergedParts: MinuteRange[] = [];
+  for (const seg of clipRanges(mergedByDay.get(anchorDate) ?? [], win.startMinute, DAY_MINUTES)) {
+    mergedParts.push(seg);
+  }
+  if (win.startMinute > 0) {
+    for (const seg of clipRanges(mergedByDay.get(nextDate) ?? [], 0, win.startMinute)) {
+      mergedParts.push({ start: DAY_MINUTES + seg.start, end: DAY_MINUTES + seg.end });
+    }
+  }
+  const merged = mergeRanges(mergedParts);
+
+  const anchorMarkers = (cachedAnchorMarkers ?? collectCompletionMarkers(db, anchorDate, tzOffset))
+    .filter((m) => m.minute >= win.startMinute && m.minute < DAY_MINUTES);
+  const nextMarkers =
+    win.startMinute > 0
+      ? collectCompletionMarkers(db, nextDate, tzOffset)
+          .filter((m) => m.minute >= 0 && m.minute < win.startMinute)
+          .map((m) => ({
+            ...m,
+            id: `${m.id}:next`,
+            minute: DAY_MINUTES + m.minute,
+          }))
+      : [];
+  const markers = [...anchorMarkers, ...nextMarkers].sort((a, b) => a.minute - b.minute);
+
+  let maxActivityEnd = win.configuredEndMinute;
+  for (const seg of merged) {
+    if (seg.end > maxActivityEnd) maxActivityEnd = seg.end;
+  }
+  for (const mk of markers) {
+    if (mk.minute > maxActivityEnd) maxActivityEnd = mk.minute;
+  }
+
+  const hasPostWindowActivity = maxActivityEnd > win.configuredEndMinute + 1e-6;
+  const displayEndMinute = hasPostWindowActivity
+    ? Math.min(win.cycleEndMinute, Math.ceil(maxActivityEnd / 60) * 60)
+    : win.configuredEndMinute;
+
+  return {
+    intervals,
+    merged,
+    markers,
+    displayEndMinute,
+    hasPostWindowActivity,
+  };
+}
+
+export interface StudyClockOptions {
+  resolveActiveDay?: boolean;
+}
+
 export function buildStudyClockResponse(
   db: AppDatabase,
   date: string,
   clockRange: StudyClockRange = 'week',
   nowIso: string = new Date().toISOString(),
+  options?: StudyClockOptions,
 ): StudyClockResponse {
   const tzOffset = normalizeOffset(db.settings.timezoneOffset);
   const today = toLocalDateString(nowIso, tzOffset);
@@ -748,6 +866,126 @@ export function buildStudyClockResponse(
 
   const markers = collectCompletionMarkers(db, date, tzOffset);
 
+  // Configurable study-day timing tape window (supports overnight + rightward expansion).
+  const nowMsParsed = Date.parse(nowIso);
+  const shiftedNow = nowMsParsed + offsetToMinutes(tzOffset) * 60_000;
+  const nowDayIdx = Math.floor(shiftedNow / DAY_MS);
+  const localNowMinute = Math.min(
+    DAY_MINUTES,
+    Math.max(0, Math.round((shiftedNow - nowDayIdx * DAY_MS) / 60_000)),
+  );
+  const resolvedWin = resolveStudyDayWindow(
+    db.settings.studyDayStartMinute,
+    db.settings.studyDayEndMinute,
+  );
+  let anchorDate = date;
+  let cycleData: StudyWindowCycleData | null = null;
+  if (options?.resolveActiveDay && date === today && localNowMinute < resolvedWin.startMinute) {
+    const yesterday = addDays(today, -1);
+    const inYesterdayConfigured = DAY_MINUTES + localNowMinute <= resolvedWin.configuredEndMinute;
+    if (inYesterdayConfigured) {
+      anchorDate = yesterday;
+      cycleData = collectStudyWindowCycleData(
+        db,
+        yesterday,
+        resolvedWin,
+        tzOffset,
+        rawSessions,
+        mergedByDay,
+      );
+    } else {
+      const yesterdayCycle = collectStudyWindowCycleData(
+        db,
+        yesterday,
+        resolvedWin,
+        tzOffset,
+        rawSessions,
+        mergedByDay,
+      );
+      if (yesterdayCycle.hasPostWindowActivity) {
+        anchorDate = yesterday;
+        cycleData = yesterdayCycle;
+      }
+    }
+  }
+  if (!cycleData) {
+    cycleData = collectStudyWindowCycleData(
+      db,
+      anchorDate,
+      resolvedWin,
+      tzOffset,
+      rawSessions,
+      mergedByDay,
+      anchorDate === date ? markers : undefined,
+    );
+  }
+
+  const { displayEndMinute } = cycleData;
+  const displayDurationMinutes = displayEndMinute - resolvedWin.startMinute;
+  const isBeforeStart = anchorDate === today && localNowMinute < resolvedWin.startMinute;
+  let winElapsedHorizon: number;
+  let winNowPin: number | null;
+  let winGapSplit: number | null;
+
+  if (anchorDate === today) {
+    winElapsedHorizon = Math.max(resolvedWin.startMinute, Math.min(displayEndMinute, localNowMinute));
+    winNowPin =
+      localNowMinute >= resolvedWin.startMinute && localNowMinute <= displayEndMinute
+        ? localNowMinute
+        : null;
+    winGapSplit = winElapsedHorizon;
+  } else if (addDays(anchorDate, 1) === today) {
+    const rawNow = DAY_MINUTES + localNowMinute;
+    winElapsedHorizon = Math.max(resolvedWin.startMinute, Math.min(displayEndMinute, rawNow));
+    winNowPin =
+      rawNow >= resolvedWin.startMinute && rawNow <= displayEndMinute ? rawNow : null;
+    winGapSplit = rawNow > displayEndMinute ? null : winElapsedHorizon;
+  } else if (anchorDate < today) {
+    winElapsedHorizon = displayEndMinute;
+    winNowPin = null;
+    winGapSplit = null;
+  } else {
+    winElapsedHorizon = resolvedWin.startMinute;
+    winNowPin = null;
+    winGapSplit = resolvedWin.startMinute;
+  }
+
+  const winGaps = buildWindowGaps(
+    cycleData.merged,
+    resolvedWin.startMinute,
+    displayEndMinute,
+    winGapSplit,
+  );
+  const winElapsedTotal = winElapsedHorizon - resolvedWin.startMinute;
+  const winStudiedRaw = Math.round(
+    sumMinutes(clipRanges(cycleData.merged, resolvedWin.startMinute, winElapsedHorizon)),
+  );
+  const winStudiedMinutes = Math.min(winElapsedTotal, winStudiedRaw);
+  const winUnstudiedMinutes = Math.max(0, winElapsedTotal - winStudiedMinutes);
+  const winRemainingMinutes = displayEndMinute - winElapsedHorizon;
+
+  const studyWindow: StudyDayWindow = {
+    startMinute: resolvedWin.startMinute,
+    configuredEndMinute: resolvedWin.configuredEndMinute,
+    displayEndMinute,
+    configuredDurationMinutes: resolvedWin.configuredDurationMinutes,
+    displayDurationMinutes,
+    wrapsMidnight: displayEndMinute > DAY_MINUTES,
+    isExtended: displayEndMinute > resolvedWin.configuredEndMinute,
+    isFullDay: resolvedWin.startMinute === 0 && displayEndMinute === DAY_MINUTES,
+    anchorDate,
+    endDate: displayEndMinute > DAY_MINUTES ? addDays(anchorDate, 1) : anchorDate,
+    nowMinute: winNowPin,
+    isBeforeStart,
+    studiedMinutes: winStudiedMinutes,
+    unstudiedElapsedMinutes: winUnstudiedMinutes,
+    remainingMinutes: winRemainingMinutes,
+    longestGap: longestElapsedGap(winGaps),
+    intervals: cycleData.intervals,
+    gaps: winGaps,
+    markers: cycleData.markers,
+  };
+
   // Calendar-year ridgeline anchored strictly at Jan 1 of the selected year
   // (Week 1 Jan 1 top -> Week 52 Dec 31 bottom; resets cleanly every Jan 1).
   const parsedYear = Number(date.slice(0, 4));
@@ -835,6 +1073,7 @@ export function buildStudyClockResponse(
     daytimeStudiedMinutes,
     daytimeUnstudiedElapsedMinutes,
     daytimeLongestGap: longestElapsedGap(daytimeGaps),
+    studyWindow,
     intervals: dayIntervals,
     gaps,
     markers,

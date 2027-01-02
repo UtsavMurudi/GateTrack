@@ -39,7 +39,9 @@ export function handleHighlightsAndStudyRoute({ method, pathname, query, b }: De
     const rawRange = query.get('clockRange') || 'week';
     const clockRange: StudyClockRange =
       rawRange === '30d' || rawRange === 'all' ? rawRange : 'week';
-    return buildStudyClockResponse(db, date, clockRange);
+    const resolveActiveDay =
+      query.get('resolveActiveDay') === '1' || query.get('resolveActiveDay') === 'true';
+    return buildStudyClockResponse(db, date, clockRange, undefined, { resolveActiveDay });
   }
   if (method === 'POST' && pathname === '/study/sessions') {
     if (typeof b.startTime !== 'string' || typeof b.endTime !== 'string') {

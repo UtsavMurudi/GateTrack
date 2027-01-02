@@ -320,6 +320,8 @@ export interface AppSettings {
   examBranch?: GateBranchCode;
   secondaryBranch?: GateBranchCode;
   pyqSettings?: PyqSettings;
+  studyDayStartMinute?: number; // 0..1439 (default 360 = 6:00 AM)
+  studyDayEndMinute?: number; // 1..1440 (default 1440 = 12:00 AM; <= start wraps next day)
 }
 
 export interface PaceHistoryEntry {
@@ -507,6 +509,28 @@ export interface RidgelineWeekRow {
   peakHour: number | null;
 }
 
+export interface StudyDayWindow {
+  startMinute: number; // 0..1439
+  configuredEndMinute: number; // startMinute+60 .. startMinute+1440
+  displayEndMinute: number; // configuredEndMinute .. startMinute+1440
+  configuredDurationMinutes: number; // denominator for Studied %
+  displayDurationMinutes: number; // width of rendered bar
+  wrapsMidnight: boolean; // displayEndMinute > 1440
+  isExtended: boolean; // displayEndMinute > configuredEndMinute
+  isFullDay: boolean; // startMinute === 0 && displayEndMinute === 1440
+  anchorDate: string; // YYYY-MM-DD where window starts
+  endDate: string; // anchorDate or addDays(anchorDate, 1)
+  nowMinute: number | null; // in [startMinute, displayEndMinute] if live, else null
+  isBeforeStart: boolean; // true when viewing today before startMinute
+  studiedMinutes: number;
+  unstudiedElapsedMinutes: number;
+  remainingMinutes: number;
+  longestGap: StudyClockGap | null;
+  intervals: StudyClockInterval[]; // in [startMinute, displayEndMinute]
+  gaps: StudyClockGap[]; // in [startMinute, displayEndMinute]
+  markers: StudyClockMarker[]; // in [startMinute, displayEndMinute]
+}
+
 export interface StudyClockResponse {
   date: string;
   today: string;
@@ -538,6 +562,8 @@ export interface StudyClockResponse {
   daytimeStudiedMinutes: number;
   daytimeUnstudiedElapsedMinutes: number;
   daytimeLongestGap: StudyClockGap | null;
+  // User-configurable study day timing tape window (supports overnight & rightward auto-expansion)
+  studyWindow: StudyDayWindow;
   intervals: StudyClockInterval[];
   gaps: StudyClockGap[];
   markers: StudyClockMarker[];

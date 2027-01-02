@@ -4,8 +4,9 @@ import type {
   StudyClockInterval,
   StudyClockMarker,
   StudyClockResponse,
+  StudyDayWindow,
 } from '@shared/types';
-import { formatDateShort, formatMinutes } from '@/utils/format';
+import { formatDateShort, formatMinuteOfDay, formatMinutes } from '@/utils/format';
 import { ActionButton } from './ui';
 
 interface TapeSelection {
@@ -13,14 +14,43 @@ interface TapeSelection {
   detail: string;
 }
 
-function formatMinuteOfDay(minute: number): string {
-  const clamped = Math.max(0, Math.min(1440, Math.round(minute)));
-  if (clamped === 1440) return '12:00 AM';
-  const h24 = Math.floor(clamped / 60);
-  const m = clamped % 60;
-  const suffix = h24 >= 12 ? 'PM' : 'AM';
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+function getEffectiveWindow(report: StudyClockResponse): StudyDayWindow {
+  if (report.studyWindow) return report.studyWindow;
+  return {
+    startMinute: 0,
+    configuredEndMinute: 1440,
+    displayEndMinute: 1440,
+    configuredDurationMinutes: 1440,
+    displayDurationMinutes: 1440,
+    wrapsMidnight: false,
+    isExtended: false,
+    isFullDay: true,
+    anchorDate: report.date,
+    endDate: report.date,
+    nowMinute: report.nowMinute,
+    isBeforeStart: false,
+    studiedMinutes: report.dayStudiedMinutes,
+    unstudiedElapsedMinutes: report.dayUnstudiedElapsedMinutes,
+    remainingMinutes: report.dayRemainingMinutes,
+    longestGap: report.longestUnstudiedGap,
+    intervals: report.intervals,
+    gaps: report.gaps,
+    markers: report.markers,
+  };
+}
+
+function buildWindowTicks(winStart: number, winEnd: number): number[] {
+  const duration = Math.max(1, winEnd - winStart);
+  const step = duration <= 480 ? 60 : duration <= 960 ? 120 : 180;
+  const minEdgeGap = step * 0.35;
+  const ticks: number[] = [winStart];
+  const firstInterior = Math.ceil((winStart + 1) / step) * step;
+  for (let m = firstInterior; m < winEnd; m += step) {
+    if (m - winStart < minEdgeGap || winEnd - m < minEdgeGap) continue;
+    ticks.push(m);
+  }
+  ticks.push(winEnd);
+  return ticks;
 }
 
 export interface FullDayTimelineProps {
@@ -49,25 +79,42 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
     setTapeHover(null);
   }, [date, report]);
 
-  const renderTimingTape = (data: StudyClockResponse) => {
+  const win = report ? getEffectiveWindow(report) : null;
+  const effectiveDate = win?.anchorDate ?? date;
+
+  const fmtRangeTime = (m: number) => formatMinuteOfDay(m, { showNextDay: Boolean(win?.wrapsMidnight) });
+
+  const renderTimingTape = (windowData: StudyDayWindow) => {
     const svgW = 960;
     const svgH = 102;
     const padX = 12;
     const trackW = svgW - padX * 2;
-    const xForMin = (m: number) => padX + (Math.max(0, Math.min(1440, m)) / 1440) * trackW;
+    const winStart = windowData.startMinute;
+    const winEnd = windowData.displayEndMinute;
+    const winSpan = Math.max(1, winEnd - winStart);
+    const xForMin = (m: number) =>
+      padX + ((Math.max(winStart, Math.min(winEnd, m)) - winStart) / winSpan) * trackW;
+    const ticks = buildWindowTicks(winStart, winEnd);
+    const showMidnightLine = winStart < 1440 && winEnd > 1440;
+    const showConfiguredEndLine =
+      windowData.isExtended &&
+      windowData.configuredEndMinute > winStart &&
+      windowData.configuredEndMinute < winEnd;
 
     const selectGap = (g: StudyClockGap): TapeSelection => ({
-      label: `${formatMinuteOfDay(g.startMinute)} – ${formatMinuteOfDay(g.endMinute)}`,
+      label: `${fmtRangeTime(g.startMinute)} – ${fmtRangeTime(g.endMinute)}`,
       detail: `${formatMinutes(g.durationMinutes)} · ${g.isFuture ? 'Remaining today' : 'Unstudied time'}`,
     });
     const selectInterval = (iv: StudyClockInterval): TapeSelection => ({
-      label: `${formatMinuteOfDay(iv.startMinute)} – ${formatMinuteOfDay(iv.endMinute)}`,
+      label: `${fmtRangeTime(iv.startMinute)} – ${fmtRangeTime(iv.endMinute)}`,
       detail: `${formatMinutes(iv.durationMinutes)} · ${iv.subjectCode ? `${iv.subjectCode} · ` : ''}${iv.title}`,
     });
     const selectMarker = (mk: StudyClockMarker): TapeSelection => ({
-      label: formatMinuteOfDay(mk.minute),
+      label: fmtRangeTime(mk.minute),
       detail: `Completed (${mk.kind})${mk.subjectCode ? ` · ${mk.subjectCode}` : ''} · ${mk.title} (no timer)`,
     });
+
+    const ariaRange = `${formatMinuteOfDay(winStart)} to ${formatMinuteOfDay(winEnd, { showNextDay: windowData.wrapsMidnight })}`;
 
     return (
       <div className="rpt-tape-scroll">
@@ -77,7 +124,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
             width="100%"
             style={{ display: 'block' }}
             role="img"
-            aria-label={`Full-day 12:00 AM to 12:00 AM timing diagram for ${data.date}`}
+            aria-label={`Study day ${ariaRange} timing diagram for ${windowData.anchorDate}`}
           >
             <defs>
               <pattern
@@ -91,29 +138,23 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
               </pattern>
             </defs>
 
-            {[0, 180, 360, 540, 720, 900, 1080, 1260, 1440].map((m) => {
+            {ticks.map((m, idx) => {
               const x = xForMin(m);
-              const label =
-                m === 0 || m === 1440
-                  ? '12 AM'
-                  : m === 720
-                    ? '12 PM'
-                    : m < 720
-                      ? `${m / 60} AM`
-                      : `${(m - 720) / 60} PM`;
+              const isFirst = idx === 0;
+              const isLast = idx === ticks.length - 1;
               return (
                 <g key={`ruler-${m}`}>
                   <line x1={x} y1={18} x2={x} y2={24} stroke="var(--surface-line)" strokeWidth={1} />
                   <text
                     x={x}
                     y={12}
-                    textAnchor={m === 0 ? 'start' : m === 1440 ? 'end' : 'middle'}
+                    textAnchor={isFirst ? 'start' : isLast ? 'end' : 'middle'}
                     fontFamily="var(--font-mono)"
                     fontSize={10}
                     fontWeight={500}
                     fill="var(--text-tertiary)"
                   >
-                    {label}
+                    {formatMinuteOfDay(m, { compact: true })}
                   </text>
                 </g>
               );
@@ -129,7 +170,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
               strokeWidth={1}
             />
 
-            {data.gaps.map((g, i) => {
+            {windowData.gaps.map((g, i) => {
               const x = xForMin(g.startMinute);
               const w = Math.max(1, xForMin(g.endMinute) - x);
               return (
@@ -143,7 +184,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${formatMinuteOfDay(g.startMinute)} to ${formatMinuteOfDay(g.endMinute)}: ${g.isFuture ? 'remaining' : 'unstudied'} ${formatMinutes(g.durationMinutes)}`}
+                  aria-label={`${fmtRangeTime(g.startMinute)} to ${fmtRangeTime(g.endMinute)}: ${g.isFuture ? 'remaining' : 'unstudied'} ${formatMinutes(g.durationMinutes)}`}
                   onMouseEnter={() => setTapeHover(selectGap(g))}
                   onMouseLeave={() => setTapeHover(null)}
                   onFocus={() => setTapeHover(selectGap(g))}
@@ -152,7 +193,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
               );
             })}
 
-            {data.intervals.map((iv) => {
+            {windowData.intervals.map((iv) => {
               const x = xForMin(iv.startMinute);
               const w = Math.max(3, xForMin(iv.endMinute) - x);
               return (
@@ -169,7 +210,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${iv.title}: ${formatMinuteOfDay(iv.startMinute)} to ${formatMinuteOfDay(iv.endMinute)}`}
+                  aria-label={`${iv.title}: ${fmtRangeTime(iv.startMinute)} to ${fmtRangeTime(iv.endMinute)}`}
                   onMouseEnter={() => setTapeHover(selectInterval(iv))}
                   onMouseLeave={() => setTapeHover(null)}
                   onFocus={() => setTapeHover(selectInterval(iv))}
@@ -178,25 +219,53 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
               );
             })}
 
-            {data.nowMinute !== null && data.date === data.today && (
+            {showMidnightLine && (
+              <line
+                x1={xForMin(1440)}
+                y1={24}
+                x2={xForMin(1440)}
+                y2={76}
+                stroke="var(--text-tertiary)"
+                strokeOpacity={0.55}
+                strokeDasharray="2 3"
+                strokeWidth={1}
+                pointerEvents="none"
+              />
+            )}
+
+            {showConfiguredEndLine && (
+              <line
+                x1={xForMin(windowData.configuredEndMinute)}
+                y1={24}
+                x2={xForMin(windowData.configuredEndMinute)}
+                y2={76}
+                stroke="var(--rpt-pin)"
+                strokeOpacity={0.75}
+                strokeDasharray="3 3"
+                strokeWidth={1.25}
+                pointerEvents="none"
+              />
+            )}
+
+            {windowData.nowMinute !== null && (
               <g pointerEvents="none">
                 <line
-                  x1={xForMin(data.nowMinute)}
+                  x1={xForMin(windowData.nowMinute)}
                   y1={18}
-                  x2={xForMin(data.nowMinute)}
+                  x2={xForMin(windowData.nowMinute)}
                   y2={80}
                   stroke="var(--rpt-pin)"
                   strokeWidth={2}
                 />
                 <rect
-                  x={Math.min(svgW - 42, Math.max(padX, xForMin(data.nowMinute) - 15))}
+                  x={Math.min(svgW - 42, Math.max(padX, xForMin(windowData.nowMinute) - 15))}
                   y={79}
                   width={30}
                   height={12}
                   fill="var(--rpt-pin)"
                 />
                 <text
-                  x={Math.min(svgW - 27, Math.max(padX + 15, xForMin(data.nowMinute)))}
+                  x={Math.min(svgW - 27, Math.max(padX + 15, xForMin(windowData.nowMinute)))}
                   y={88}
                   textAnchor="middle"
                   fontFamily="var(--font-mono)"
@@ -218,7 +287,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
               strokeDasharray="2 4"
               strokeWidth={1}
             />
-            {data.markers.map((mk) => {
+            {windowData.markers.map((mk) => {
               const cx = xForMin(mk.minute);
               return (
                 <rect
@@ -234,7 +303,7 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`Completed ${mk.title} at ${formatMinuteOfDay(mk.minute)}`}
+                  aria-label={`Completed ${mk.title} at ${fmtRangeTime(mk.minute)}`}
                   onMouseEnter={() => setTapeHover(selectMarker(mk))}
                   onMouseLeave={() => setTapeHover(null)}
                   onFocus={() => setTapeHover(selectMarker(mk))}
@@ -248,13 +317,26 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
     );
   };
 
-  const defaultTapeSummary = report
+  const headingLabel = (() => {
+    if (!win) return `Study Day · ${formatDateShort(date)}`;
+    if (win.isFullDay) {
+      return `Full Day · ${formatDateShort(effectiveDate)} (12:00 AM – 12:00 AM)`;
+    }
+    const base = `Study Day · ${formatDateShort(effectiveDate)} (${formatMinuteOfDay(win.startMinute)} – ${formatMinuteOfDay(win.configuredEndMinute)})`;
+    return win.isExtended ? `${base} · Extended to ${formatMinuteOfDay(win.displayEndMinute)}` : base;
+  })();
+
+  const defaultTapeSummary = win
     ? [
-        `Studied ${formatMinutes(report.dayStudiedMinutes)} (${Math.round((report.dayStudiedMinutes / 1440) * 100)}%)`,
-        `Unstudied ${formatMinutes(report.dayUnstudiedElapsedMinutes)}`,
-        report.dayRemainingMinutes > 0 ? `Remaining ${formatMinutes(report.dayRemainingMinutes)}` : null,
-        report.longestUnstudiedGap
-          ? `Longest gap ${formatMinuteOfDay(report.longestUnstudiedGap.startMinute)}–${formatMinuteOfDay(report.longestUnstudiedGap.endMinute)} (${formatMinutes(report.longestUnstudiedGap.durationMinutes)})`
+        `Studied ${formatMinutes(win.studiedMinutes)} (${Math.round((win.studiedMinutes / Math.max(1, win.configuredDurationMinutes)) * 100)}%)`,
+        `Unstudied ${formatMinutes(win.unstudiedElapsedMinutes)}`,
+        win.isBeforeStart && win.nowMinute === null
+          ? `Starts at ${formatMinuteOfDay(win.startMinute)} · Remaining ${formatMinutes(win.remainingMinutes)}`
+          : win.remainingMinutes > 0
+            ? `Remaining ${formatMinutes(win.remainingMinutes)}`
+            : null,
+        win.longestGap
+          ? `Longest gap ${fmtRangeTime(win.longestGap.startMinute)}–${fmtRangeTime(win.longestGap.endMinute)} (${formatMinutes(win.longestGap.durationMinutes)})`
           : null,
       ]
         .filter(Boolean)
@@ -265,12 +347,10 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
     <section
       className={compact ? 'rpt-divider-section rpt-divider-section-compact' : 'rpt-divider-section'}
       data-tour={dataTour}
-      aria-label="Full day timing tape"
+      aria-label={win?.isFullDay ? 'Full day timing tape' : 'Study day timing tape'}
     >
       <div className="rpt-section-head">
-        <h2 className="rpt-section-title">
-          Full Day · {formatDateShort(date)} (12:00 AM – 12:00 AM)
-        </h2>
+        <h2 className="rpt-section-title">{headingLabel}</h2>
         <span className="mobile-swipe-hint">Swipe timeline →</span>
       </div>
 
@@ -293,9 +373,9 @@ export const FullDayTimeline: React.FC<FullDayTimelineProps> = ({
           aria-label="Loading day timeline"
           style={{ height: '112px' }}
         />
-      ) : report ? (
+      ) : report && win ? (
         <>
-          {renderTimingTape(report)}
+          {renderTimingTape(win)}
           <div className="flex-between flex-wrap gap-3">
             <div className="rpt-inline-readout">
               {tapeHover ? (

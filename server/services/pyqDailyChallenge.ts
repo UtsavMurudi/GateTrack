@@ -49,12 +49,12 @@ export function getOrGenerateDailyChallenge(
   const otherPool: PyqQuestion[] = [];
 
   for (const q of index.questions) {
-    if (q.isQuarantinedGa || q.isDescriptive) continue;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (target.quarantined || q.isDescriptive) continue;
     const eff = getEffectiveQuestionKey(q, db);
     // Daily 15 is strictly keyed MCQs (never subjective/descriptive prompts)
     if (!eff.hasKey || eff.questionType !== 'MCQ') continue;
 
-    const target = resolveQuestionTarget(q, db, synonyms);
     const subj = target.subjectId ? subjectById.get(target.subjectId) : undefined;
     const isGa =
       /aptitude/i.test(q.subjectHint) ||
@@ -136,14 +136,21 @@ export function startDailyChallengeTest(
   index: PyqIndex,
   date: string,
 ): PyqTestSession {
-  const daily = getOrGenerateDailyChallenge(db, index, date);
-  if (daily.testId) {
-    const existing = db.pyqTests?.find((t) => t.id === daily.testId);
+  let activeDaily = getOrGenerateDailyChallenge(db, index, date);
+  if (activeDaily.testId) {
+    const existing = db.pyqTests?.find((t) => t.id === activeDaily.testId);
     if (existing) return existing;
   }
 
   const qMap = new Map(index.questions.map((q) => [q.id, q]));
-  const qs = daily.questionIds.map((id) => qMap.get(id)).filter((q): q is PyqQuestion => Boolean(q));
+  let qs = activeDaily.questionIds.map((id) => qMap.get(id)).filter((q): q is PyqQuestion => Boolean(q));
+  if (qs.length === 0) {
+    activeDaily = getOrGenerateDailyChallenge(db, index, date, { forceRegenerate: true });
+    qs = activeDaily.questionIds.map((id) => qMap.get(id)).filter((q): q is PyqQuestion => Boolean(q));
+    if (qs.length === 0) {
+      throw new Error('No keyed MCQ questions available in the index for Daily 15.');
+    }
+  }
   let totalMarks = 0;
   const items = qs.map((q, idx) => {
     const eff = getEffectiveQuestionKey(q, db);
@@ -163,8 +170,8 @@ export function startDailyChallengeTest(
     title: `Daily 15 MCQ · ${date}`,
     mode: 'daily_15',
     status: 'in_progress',
-    untimed: Boolean(daily.untimed),
-    durationMinutes: daily.durationMinutes,
+    untimed: Boolean(activeDaily.untimed),
+    durationMinutes: activeDaily.durationMinutes,
     elapsedSeconds: 0,
     totalMarks,
     startedAt: nowIso,
@@ -174,6 +181,6 @@ export function startDailyChallengeTest(
 
   if (!db.pyqTests) db.pyqTests = [];
   db.pyqTests.unshift(session);
-  daily.testId = session.id;
+  activeDaily.testId = session.id;
   return session;
 }

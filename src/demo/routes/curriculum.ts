@@ -34,18 +34,26 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     return buildCurriculumSummary();
   }
   if (method === 'POST' && pathname === '/curriculum/subjects') {
+    const cleanName = cleanTrimmedString(b.name);
+    if (!cleanName) throw new DemoHttpError('Subject name is required.', 400);
+    const parsedTarget = b.pyqTarget !== undefined ? parseFiniteInt(b.pyqTarget, 0) : 100;
+    if (parsedTarget === null) {
+      throw new DemoHttpError('pyqTarget must be a valid finite number.', 400);
+    }
     return mutateDemoDatabase((db) => {
-      const name = String(b.name ?? '').trim();
-      if (!name) throw new DemoHttpError('Subject name is required.', 400);
+      const cleanCode = cleanTrimmedString(b.code);
       const subject = {
         id: `subj-${randomUUID().slice(0, 8)}`,
-        code: typeof b.code === 'string' && b.code.trim() ? b.code.trim().toUpperCase() : deriveSubjectCode(name),
-        name,
-        accent: (b.accent as 'amber' | 'olive' | 'cobalt' | 'red') ?? 'amber',
+        code: (cleanCode || deriveSubjectCode(cleanName)).toUpperCase(),
+        name: cleanName,
+        accent:
+          typeof b.accent === 'string' && ACCENTS.includes(b.accent as LedAccent)
+            ? (b.accent as LedAccent)
+            : ACCENTS[db.subjects.length % ACCENTS.length],
         order: db.subjects.length + 1,
         chapters: [],
         dpps: [],
-        pyqTarget: Math.max(0, Math.round(Number(b.pyqTarget ?? 100))),
+        pyqTarget: parsedTarget,
         pyqSolved: 0,
         pyqLogs: [],
         source: 'manual' as const,
@@ -61,27 +69,55 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     const pyqSolved = b.pyqSolved !== undefined ? parseFiniteInt(b.pyqSolved, 0) : undefined;
     const pyqAccuracyPct =
       b.pyqAccuracyPct !== undefined ? parseFiniteFloat(b.pyqAccuracyPct, 0, 100) : undefined;
-    if (pyqTarget === null || pyqSolved === null || pyqAccuracyPct === null) {
+    const order = b.order !== undefined ? parseFiniteInt(b.order) : undefined;
+    if (pyqTarget === null || pyqSolved === null || pyqAccuracyPct === null || order === null) {
       throw new DemoHttpError('Numeric subject fields must be valid finite numbers.', 400);
+    }
+    let sanitizedMockStats:
+      | { completed: number; total: number; averageScore?: number; lastUpdatedAt?: string }
+      | undefined;
+    if (b.mockStats !== undefined) {
+      if (!b.mockStats || typeof b.mockStats !== 'object' || Array.isArray(b.mockStats)) {
+        throw new DemoHttpError('mockStats must be an object.', 400);
+      }
+      const ms = b.mockStats as Record<string, unknown>;
+      const completed = parseFiniteInt(ms.completed, 0);
+      const total = parseFiniteInt(ms.total, 0);
+      const averageScore =
+        ms.averageScore !== undefined ? parseFiniteFloat(ms.averageScore, 0) : undefined;
+      if (completed === null || total === null || averageScore === null) {
+        throw new DemoHttpError('mockStats numeric fields must be valid finite numbers.', 400);
+      }
+      sanitizedMockStats = {
+        completed,
+        total,
+        ...(averageScore !== undefined ? { averageScore } : {}),
+        ...(typeof ms.lastUpdatedAt === 'string' ? { lastUpdatedAt: ms.lastUpdatedAt } : {}),
+      };
     }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      if (typeof b.name === 'string' && b.name.trim()) subj.name = b.name.trim();
-      if (typeof b.code === 'string' && b.code.trim()) subj.code = b.code.trim().toUpperCase();
+      const cleanName = cleanTrimmedString(b.name);
+      const cleanCode = cleanTrimmedString(b.code);
+      if (cleanName) subj.name = cleanName;
+      if (cleanCode) subj.code = cleanCode.toUpperCase();
       if (typeof b.accent === 'string' && ACCENTS.includes(b.accent as LedAccent)) {
         subj.accent = b.accent as LedAccent;
       }
       if (pyqTarget !== undefined) subj.pyqTarget = pyqTarget;
       if (pyqSolved !== undefined) subj.pyqSolved = pyqSolved;
-      if (pyqAccuracyPct !== undefined) subj.pyqAccuracyPct = pyqAccuracyPct;
+      if (sanitizedMockStats !== undefined) subj.mockStats = sanitizedMockStats;
+      if (order !== undefined) subj.order = order;
       return { subject: subj, ...buildCurriculumSummary() };
     });
   }
   if (params && method === 'DELETE') {
     const removedId = params.subjectId;
     return mutateDemoDatabase((db) => {
-      db.subjects = db.subjects.filter((s) => s.id !== removedId);
+      const idx = db.subjects.findIndex((s) => s.id === removedId);
+      if (idx === -1) throw new DemoHttpError('Subject not found.', 404);
+      db.subjects.splice(idx, 1);
       cleanupRemovedSubjectRefs(db, [removedId]);
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, ...buildCurriculumSummary() };
@@ -206,8 +242,19 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === subjectId)!;
+      const prevDurations = new Map<string, number>();
+      for (const ch of subj.chapters) {
+        for (const lec of ch.lectures) prevDurations.set(lec.id, lec.durationMinutes);
+      }
       subj.targetLectureMinutes = getSubjectTargetMinutes(subj);
       const outcome = rebalanceSubjectDurations(subj, { markOverride: true, updateTimestamp: true });
+      for (const ch of subj.chapters) {
+        for (const lec of ch.lectures) {
+          if (prevDurations.get(lec.id) !== lec.durationMinutes) {
+            syncBlocksForEntity(db, { lectureId: lec.id }, { plannedMinutes: lec.durationMinutes });
+          }
+        }
+      }
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { subject: subj, ...outcome };
     });
@@ -390,7 +437,9 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
       const subj = db.subjects.find((s) => s.id === subjectId);
       const ch = subj?.chapters.find((c) => c.id === chapterId);
       if (!subj || !ch) throw new DemoHttpError('Chapter not found.', 404);
-      ch.lectures = ch.lectures.filter((l) => l.id !== lectureId);
+      const idx = ch.lectures.findIndex((l) => l.id === lectureId);
+      if (idx === -1) throw new DemoHttpError('Lecture not found.', 404);
+      ch.lectures.splice(idx, 1);
       pruneBlocksFromUnclosedPlans(db, (blk) => blk.lectureId === lectureId);
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
@@ -512,7 +561,7 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
           },
         );
       }
-      if (parsedMin !== undefined) {
+      if (parsedMin !== undefined || typeof b.completed === 'boolean') {
         recalculateFutureOnly(db, today, 13);
       }
       return { dpp, subject: subj, ...buildCurriculumSummary() };
@@ -523,7 +572,9 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      subj.dpps = subj.dpps.filter((d) => d.id !== dppId);
+      const idx = subj.dpps.findIndex((d) => d.id === dppId);
+      if (idx === -1) throw new DemoHttpError('DPP not found.', 404);
+      subj.dpps.splice(idx, 1);
       pruneBlocksFromUnclosedPlans(db, (blk) => blk.dppId === dppId);
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
@@ -556,18 +607,20 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
+      const nextSolved = Math.max(0, subj.pyqSolved + delta);
+      const appliedDelta = nextSolved - subj.pyqSolved;
+      subj.pyqSolved = nextSolved;
       const log = {
         id: `pyq-${randomUUID().slice(0, 8)}`,
         subjectId: subj.id,
         date: typeof b.date === 'string' && b.date ? b.date : today,
-        count: delta,
+        count: appliedDelta,
         correctCount: parsedCorrect,
         minutesSpent: parsedMinutes,
         source: 'manual' as const,
         note: typeof b.note === 'string' ? b.note : undefined,
       };
       subj.pyqLogs.push(log);
-      subj.pyqSolved = Math.max(0, subj.pyqSolved + delta);
       return { log, subject: subj, ...buildCurriculumSummary() };
     });
   }
@@ -637,6 +690,14 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
           },
         );
       }
+      if (
+        parsedEst !== undefined ||
+        typeof b.completed === 'boolean' ||
+        (Boolean(db.settings.timetableGoal?.includeTests) &&
+          (b.plannedDate !== undefined || Boolean(cleanTitle)))
+      ) {
+        recalculateFutureOnly(db, today, 13);
+      }
       return { test, subject: subj, ...buildCurriculumSummary() };
     });
   }
@@ -644,8 +705,12 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
     const { subjectId, testId } = params;
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === subjectId);
-      if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      subj.plannedTests = (subj.plannedTests ?? []).filter((t) => t.id !== testId);
+      if (!subj || !Array.isArray(subj.plannedTests)) {
+        throw new DemoHttpError('Planned test not found.', 404);
+      }
+      const idx = subj.plannedTests.findIndex((t) => t.id === testId);
+      if (idx === -1) throw new DemoHttpError('Planned test not found.', 404);
+      subj.plannedTests.splice(idx, 1);
       pruneBlocksFromUnclosedPlans(db, (blk) => blk.testId === testId);
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
       return { deleted: true, subject: subj, ...buildCurriculumSummary() };
@@ -654,22 +719,38 @@ export function handleCurriculumRoute({ method, pathname, b }: DemoRouteContext)
 
   params = matchPath('/curriculum/subjects/:subjectId/planned-tests', pathname);
   if (params && method === 'POST') {
+    const cleanTitle = cleanTrimmedString(b.title);
+    if (!cleanTitle) {
+      throw new DemoHttpError('Test title is required.', 400);
+    }
+    if (!isValidIsoDate(b.plannedDate)) {
+      throw new DemoHttpError('plannedDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    const parsedEst =
+      b.estimatedMinutes !== undefined
+        ? parseFiniteInt(b.estimatedMinutes, 15, 360, false)
+        : undefined;
+    if (parsedEst === null) {
+      throw new DemoHttpError('estimatedMinutes must be an integer between 15 and 360.', 400);
+    }
     return mutateDemoDatabase((db) => {
       const subj = db.subjects.find((s) => s.id === params!.subjectId);
       if (!subj) throw new DemoHttpError('Subject not found.', 404);
-      const today = getDemoTodayLocal(db.settings.timezoneOffset);
       const test = {
         id: `test-${randomUUID().slice(0, 8)}`,
         subjectId: subj.id,
-        title: String(b.title ?? 'New Planned Test').trim(),
+        title: cleanTitle,
         kind: (b.kind === 'full_syllabus' || b.kind === 'other' ? b.kind : 'weekly') as 'weekly' | 'full_syllabus' | 'other',
-        plannedDate: typeof b.plannedDate === 'string' ? b.plannedDate : today,
-        syllabus: typeof b.syllabus === 'string' ? b.syllabus : '',
-        estimatedMinutes: Math.max(15, Math.round(Number(b.estimatedMinutes ?? 90))),
+        plannedDate: b.plannedDate as string,
+        syllabus: typeof b.syllabus === 'string' ? b.syllabus.trim() : '',
+        ...(parsedEst !== undefined ? { estimatedMinutes: parsedEst } : {}),
         completed: false,
         source: 'manual' as const,
       };
       subj.plannedTests = [...(subj.plannedTests ?? []), test];
+      if (!test.completed && db.settings.timetableGoal?.includeTests) {
+        recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
+      }
       return { test, subject: subj, ...buildCurriculumSummary() };
     });
   }

@@ -75,10 +75,17 @@ export const QuickStopwatchDrawer: React.FC<QuickStopwatchDrawerProps> = ({
       setElapsedSeconds(state.elapsedSeconds);
       setRunning(state.running);
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === `gcc-stopwatch:${stopwatchId}`) {
+        sync();
+      }
+    };
     window.addEventListener(STOPWATCH_EVENT, sync);
+    window.addEventListener('storage', onStorage);
     const timer = running ? window.setInterval(sync, 1000) : null;
     return () => {
       window.removeEventListener(STOPWATCH_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
       if (timer !== null) window.clearInterval(timer);
     };
   }, [open, stopwatchId, running]);
@@ -118,9 +125,9 @@ export const QuickStopwatchDrawer: React.FC<QuickStopwatchDrawerProps> = ({
       return;
     }
 
-    if (running) {
-      const latest = readStopwatch(stopwatchId).elapsedSeconds;
-      const segment = pauseStopwatch(stopwatchId, latest, undefined, meta);
+    const current = readStopwatch(stopwatchId);
+    if (current.running) {
+      const segment = pauseStopwatch(stopwatchId, current.elapsedSeconds, undefined, meta);
       if (segment) {
         void recordStudySegment(
           {
@@ -130,12 +137,21 @@ export const QuickStopwatchDrawer: React.FC<QuickStopwatchDrawerProps> = ({
             type: meta.kind,
           },
           segment,
-        );
+        ).then((result) => {
+          if (result.status === 'failed') {
+            onNotify(`Could not save session: ${result.message}`, 'red');
+          } else if (result.status === 'queued') {
+            onNotify('Session queued offline — will sync when online.', 'amber');
+          } else if (result.status === 'saved' && result.droppedSubject) {
+            onNotify('Saved session (tagged subject no longer exists).', 'amber');
+          }
+        });
       }
-      setElapsedSeconds(latest);
+      setElapsedSeconds(current.elapsedSeconds);
       setRunning(false);
     } else {
-      const autoPaused = startExclusiveStopwatch(stopwatchId, elapsedSeconds, meta);
+      const autoPaused = startExclusiveStopwatch(stopwatchId, current.elapsedSeconds, meta);
+      setElapsedSeconds(current.elapsedSeconds);
       setRunning(true);
       if (autoPaused.length > 0) {
         onNotify('Paused your previous stopwatch and saved its segment.', 'cobalt');
@@ -157,10 +173,11 @@ export const QuickStopwatchDrawer: React.FC<QuickStopwatchDrawerProps> = ({
   const handleFinish = () => {
     if (stopwatchId) {
       const meta = buildMeta();
-      if (running) {
-        const latest = readStopwatch(stopwatchId).elapsedSeconds;
-        const segment = pauseStopwatch(stopwatchId, latest, undefined, meta);
+      const current = readStopwatch(stopwatchId);
+      if (current.running) {
+        const segment = pauseStopwatch(stopwatchId, current.elapsedSeconds, undefined, meta);
         if (segment) {
+          const mins = elapsedToActualMinutes(segment.durationSeconds) ?? 1;
           void recordStudySegment(
             {
               title: meta.title,
@@ -169,9 +186,21 @@ export const QuickStopwatchDrawer: React.FC<QuickStopwatchDrawerProps> = ({
               type: meta.kind,
             },
             segment,
-          );
-          onNotify(`Saved session (${elapsedToActualMinutes(segment.durationSeconds) ?? 1}m).`, 'olive');
-        } else if (latest < 60) {
+          ).then((result) => {
+            if (result.status === 'saved') {
+              onNotify(
+                result.droppedSubject
+                  ? `Saved session (${mins}m; tagged subject no longer exists).`
+                  : `Saved session (${mins}m).`,
+                result.droppedSubject ? 'amber' : 'olive',
+              );
+            } else if (result.status === 'queued') {
+              onNotify(`Session queued offline (${mins}m) — will sync when online.`, 'amber');
+            } else if (result.status === 'failed') {
+              onNotify(`Session not saved: ${result.message}`, 'red');
+            }
+          });
+        } else if (current.elapsedSeconds < 60) {
           onNotify('Timer closed (runs under 60s are not recorded).', 'cobalt');
         }
       }

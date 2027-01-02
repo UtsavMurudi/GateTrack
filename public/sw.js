@@ -3,7 +3,7 @@
  * are mirrored in localStorage by src/utils/api.ts.
  */
 // Bump CACHE_NAME whenever shell/static caching behavior changes so activate prunes old caches.
-const CACHE_NAME = 'gcc-static-v5';
+const CACHE_NAME = 'gcc-static-v6';
 const SHELL_URLS = ['/', '/index.html'];
 const PRECACHE_URLS = [
   ...SHELL_URLS,
@@ -22,6 +22,13 @@ function isCacheable200Basic(response) {
 function isHtmlResponse(response) {
   const ct = (response.headers.get('content-type') || '').toLowerCase();
   return ct.includes('text/html');
+}
+
+function isImmutableAsset(pathname) {
+  return (
+    pathname.startsWith('/assets/') ||
+    (pathname.startsWith('/fonts/') && pathname.endsWith('.woff2'))
+  );
 }
 
 self.addEventListener('install', (event) => {
@@ -73,28 +80,51 @@ self.addEventListener('fetch', (event) => {
     event.waitUntil(responsePromise.then(() => cacheWrite).catch(() => undefined));
     event.respondWith(
       responsePromise.catch(async () => {
-        const cached = await caches.match(cacheKey);
-        return cached || caches.match('/index.html') || caches.match('/') || Response.error();
+        const cached =
+          (await caches.match(cacheKey)) ||
+          (await caches.match('/index.html')) ||
+          (await caches.match('/'));
+        return cached || Response.error();
       })
     );
     return;
   }
 
-  // Static assets: cache-first with safe background fill (reject 206 & SPA fallback HTML).
-  let cacheWrite = Promise.resolve();
-  const responsePromise = caches.match(request).then((cached) => {
-    if (cached) return cached;
-    return fetch(request).then((response) => {
-      if (isCacheable200Basic(response) && !isHtmlResponse(response)) {
-        const copy = response.clone();
-        cacheWrite = caches
-          .open(CACHE_NAME)
-          .then((cache) => cache.put(request, copy))
-          .catch(() => undefined);
-      }
-      return response;
+  // Immutable fingerprinted assets: cache-first with safe background fill (reject 206 & SPA fallback HTML).
+  if (isImmutableAsset(url.pathname)) {
+    let cacheWrite = Promise.resolve();
+    const responsePromise = caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (isCacheable200Basic(response) && !isHtmlResponse(response)) {
+          const copy = response.clone();
+          cacheWrite = caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(request, copy))
+            .catch(() => undefined);
+        }
+        return response;
+      });
     });
+    event.waitUntil(responsePromise.then(() => cacheWrite).catch(() => undefined));
+    event.respondWith(responsePromise);
+    return;
+  }
+
+  // Mutable unhashed assets (fonts.css, manifest, icons, og image): stale-while-revalidate
+  // so updates propagate without waiting for a manual CACHE_NAME bump while keeping offline support.
+  const networkPromise = fetch(request).then(async (response) => {
+    if (isCacheable200Basic(response) && !isHtmlResponse(response)) {
+      const copy = response.clone();
+      await caches
+        .open(CACHE_NAME)
+        .then((cache) => cache.put(request, copy))
+        .catch(() => undefined);
+    }
+    return response;
   });
-  event.waitUntil(responsePromise.then(() => cacheWrite).catch(() => undefined));
-  event.respondWith(responsePromise);
+  event.waitUntil(networkPromise.catch(() => undefined));
+  event.respondWith(
+    caches.match(request).then((cached) => cached || networkPromise)
+  );
 });

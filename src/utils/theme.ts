@@ -60,12 +60,34 @@ export function readStringPref(key: string): string | null {
   }
 }
 
-export function writeStringPref(key: string, value: string): void {
+export function tryWriteStringPref(key: string, value: string): { ok: boolean; error?: string } {
+  let storage: Storage | null = null;
   try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Ignore storage errors
+    if (typeof window !== 'undefined' && window.localStorage) {
+      storage = window.localStorage;
+    } else if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      storage = globalThis.localStorage;
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? `${err.name}: ${err.message}` : 'Unable to access browser localStorage.',
+    };
   }
+  if (!storage) return { ok: true };
+  try {
+    storage.setItem(key, value);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? `${err.name}: ${err.message}` : 'Failed to write to localStorage.',
+    };
+  }
+}
+
+export function writeStringPref(key: string, value: string): void {
+  tryWriteStringPref(key, value);
 }
 
 export function readBoolPref(key: string, fallback: boolean): boolean {

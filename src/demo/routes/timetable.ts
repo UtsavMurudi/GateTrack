@@ -16,7 +16,7 @@ import {
   reopenDay,
   syncBlocksForEntity,
 } from '@shared/services/scheduler';
-import { isValidIsoDate } from '@shared/services/validation';
+import { isValidIsoDate, parseFiniteInt } from '@shared/services/validation';
 import { addDays } from '@shared/services/dateUtils';
 import { getDemoDatabase, getDemoTodayLocal, mutateDemoDatabase, saveDemoDatabase } from '../demoStore';
 import { DemoHttpError, type DemoRouteContext, matchPath, NOT_HANDLED } from './shared';
@@ -105,9 +105,59 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
     });
   }
   if (method === 'POST' && pathname === '/timetable/close-day') {
+    const body = b as CloseDayRequest;
+    if (body.date !== undefined && body.date !== '' && !isValidIsoDate(body.date)) {
+      throw new DemoHttpError('date must be a valid YYYY-MM-DD date.', 400);
+    }
+    let sanitizedTotal: number | undefined;
+    if (body.totalActualMinutes !== undefined && body.totalActualMinutes !== null) {
+      const parsed = parseFiniteInt(body.totalActualMinutes, 1, undefined, false);
+      if (parsed === null) {
+        throw new DemoHttpError('totalActualMinutes must be a positive finite number.', 400);
+      }
+      sanitizedTotal = parsed;
+    }
+    let sanitizedOverrides: CloseDayRequest['blockOverrides'];
+    if (body.blockOverrides !== undefined) {
+      if (!Array.isArray(body.blockOverrides)) {
+        throw new DemoHttpError('blockOverrides must be an array.', 400);
+      }
+      sanitizedOverrides = [];
+      for (const ov of body.blockOverrides) {
+        if (!ov || typeof ov !== 'object' || typeof ov.blockId !== 'string' || !ov.blockId.trim()) {
+          throw new DemoHttpError('Each blockOverride requires a string blockId.', 400);
+        }
+        if (ov.completed !== undefined && typeof ov.completed !== 'boolean') {
+          throw new DemoHttpError('blockOverrides[].completed must be a boolean.', 400);
+        }
+        let actualMinutes: number | undefined;
+        if (ov.actualMinutes !== undefined && ov.actualMinutes !== null) {
+          const parsed = parseFiniteInt(ov.actualMinutes, 1, undefined, false);
+          if (parsed === null) {
+            throw new DemoHttpError('blockOverrides[].actualMinutes must be a positive finite number.', 400);
+          }
+          actualMinutes = parsed;
+        }
+        sanitizedOverrides.push({
+          blockId: ov.blockId,
+          actualMinutes,
+          completed: ov.completed,
+        });
+      }
+    }
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      return closeDay(db, b as CloseDayRequest, today);
+      return closeDay(
+        db,
+        {
+          date: body.date,
+          totalActualMinutes: sanitizedTotal,
+          blockOverrides: sanitizedOverrides,
+          note: typeof body.note === 'string' ? body.note : undefined,
+        },
+        today,
+        14,
+      );
     });
   }
 
@@ -136,11 +186,15 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
 
   params = matchPath('/timetable/days/:date/blocks/:blockId/defer', pathname);
   if (params && method === 'POST') {
+    if (!isValidIsoDate(params.date)) {
+      throw new DemoHttpError('Invalid date parameter (expected YYYY-MM-DD).', 400);
+    }
+    if (!isValidIsoDate(b.toDate)) {
+      throw new DemoHttpError('toDate must be a valid YYYY-MM-DD date.', 400);
+    }
+    const targetDate = b.toDate;
     return mutateDemoDatabase((db) => {
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
-      const targetDate = typeof b.toDate === 'string' && isValidIsoDate(b.toDate)
-        ? b.toDate
-        : addDays(params!.date, 1);
       const deferred = deferBlockToDate(db, params!.date, params!.blockId, targetDate);
       recalculateFutureOnly(db, today, 13);
       return { ...deferred, today };
@@ -149,10 +203,13 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
 
   params = matchPath('/timetable/days/:date/blocks/:blockId', pathname);
   if (params && method === 'DELETE') {
+    if (!isValidIsoDate(params.date)) {
+      throw new DemoHttpError('Invalid date parameter (expected YYYY-MM-DD).', 400);
+    }
     return mutateDemoDatabase((db) => {
       const updated = removeBlockFromDate(db, params!.date, params!.blockId);
       recalculateFutureOnly(db, getDemoTodayLocal(db.settings.timezoneOffset), 13);
-      return updated;
+      return { deleted: true, plan: updated };
     });
   }
   if (params && method === 'PATCH') {
@@ -187,8 +244,14 @@ export function handleTimetableRoute({ method, pathname, b }: DemoRouteContext):
         timingChanged = true;
       }
       if (nextStatus) {
+        const wasCompleted = block.status === 'completed';
         block.status = nextStatus;
-        block.completedAt = block.status === 'completed' ? new Date().toISOString() : undefined;
+        block.completedAt =
+          nextStatus === 'completed'
+            ? wasCompleted && block.completedAt
+              ? block.completedAt
+              : new Date().toISOString()
+            : undefined;
         timingChanged = true;
       }
       if (timingChanged) {

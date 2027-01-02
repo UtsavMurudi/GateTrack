@@ -102,11 +102,22 @@ export function gradeQuestionResponse(
     return { correct, scoreDelta: correct ? marks : 0, skipped: false, selfChecked: false };
   }
 
-  // MCQ (default)
+  if (questionType !== 'MCQ') {
+    return { correct: null, scoreDelta: 0, skipped: false, selfChecked: true };
+  }
+
+  // MCQ
   const gotStr = (Array.isArray(response) ? response[0] ?? '' : response ?? '').trim().toUpperCase();
   const correct = gotStr === keyUpper;
   const penalty = marks === 2 ? -2 / 3 : -1 / 3;
   return { correct, scoreDelta: correct ? marks : penalty, skipped: false, selfChecked: false };
+}
+
+function isValidResponseValue(value: unknown): value is string | string[] {
+  return (
+    typeof value === 'string' ||
+    (Array.isArray(value) && value.every((x) => typeof x === 'string'))
+  );
 }
 
 function makeRecord(questionId: string, subjectId?: string, chapterId?: string): PyqQuestionRecord {
@@ -205,6 +216,9 @@ export function recordSingleQuestionAttempt(
 } {
   const q = index.questions.find((x) => x.id === questionId);
   if (!q) throw new Error('Question not found.');
+  if (!isValidResponseValue(input.response)) {
+    throw new TestValidationError('response must be a string or an array of strings.');
+  }
   const eff = getEffectiveQuestionKey(q, db);
   const grade = gradeQuestionResponse(input.response, eff.answerKey, eff.questionType, eff.marks);
   const target = resolveQuestionTarget(q, db);
@@ -321,8 +335,8 @@ export function hydrateTestSession(
       markedForReview: item.markedForReview,
       skipped: item.skipped,
       timeSeconds: item.timeSeconds,
-      marks: eff?.marks ?? item.marks,
-      questionType: eff?.questionType ?? item.questionType,
+      marks: isReview ? (item.marks ?? eff?.marks) : (eff?.marks ?? item.marks),
+      questionType: isReview ? (item.questionType ?? eff?.questionType) : (eff?.questionType ?? item.questionType),
       examYear: q?.examYear ?? item.examYear,
       segments: q?.segments ?? [],
       ...(q?.croppedHeightWarning ? { croppedHeightWarning: true } : {}),
@@ -334,12 +348,13 @@ export function hydrateTestSession(
     }
     const target = q ? resolveQuestionTarget(q, db, synonyms) : undefined;
     const diff = q ? getEffectiveQuestionDifficulty(q, db) : { difficulty: 'untagged' as PyqDifficulty, overridden: false };
+    const reviewAnswerKey = item.answerKeySnapshot ?? eff?.answerKey;
     return {
       ...base,
       correct: item.correct,
       selfChecked: item.selfChecked,
-      answerKey: eff?.answerKey ?? item.answerKeySnapshot,
-      hasKey: Boolean(eff?.hasKey || item.answerKeySnapshot),
+      answerKey: reviewAnswerKey,
+      hasKey: Boolean(reviewAnswerKey && reviewAnswerKey.trim()),
       overridden: eff?.overridden ?? false,
       exam: q?.exam,
       examSet: q?.examSet,
@@ -703,7 +718,8 @@ export function createCustomMockTest(
   const matchesBaseFilters = (q: PyqQuestion): boolean => {
     if (bookmarkSet && !bookmarkSet.has(q.id)) return false;
     if (listOrderMap && !listOrderMap.has(q.id)) return false;
-    if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (target.quarantined && !db.settings.pyqSettings?.showQuarantinedGa) return false;
     if (q.isDescriptive && !input.includeDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (input.onlyKeyed && !eff.hasKey) return false;
@@ -711,11 +727,8 @@ export function createCustomMockTest(
     if (yearSet && (!q.examYear || !yearSet.has(q.examYear))) return false;
     if (markSet && !markSet.has(eff.marks)) return false;
     if (tagSet && !(q.tags ?? []).some((t) => tagSet.has(t.toLowerCase()))) return false;
-    if (subjectSet || chapterSet) {
-      const target = resolveQuestionTarget(q, db, synonyms);
-      if (subjectSet && (!target.subjectId || !subjectSet.has(target.subjectId))) return false;
-      if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
-    }
+    if (subjectSet && (!target.subjectId || !subjectSet.has(target.subjectId))) return false;
+    if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
     const rec = attempts[q.id];
     if (input.onlyUnattempted && rec?.solved) return false;
     if (input.onlyWrong && rec?.latestCorrect !== false) return false;
@@ -875,12 +888,12 @@ export function createSeriesCollection(
   const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
 
   const pool = index.questions.filter((q) => {
-    if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (target.quarantined && !db.settings.pyqSettings?.showQuarantinedGa) return false;
     if (q.isDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (input.onlyKeyed && !eff.hasKey) return false;
     if (typeSet && !typeSet.has(eff.questionType)) return false;
-    const target = resolveQuestionTarget(q, db, synonyms);
     if (!target.subjectId || !subjectSet.has(target.subjectId)) return false;
     if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
     return true;
@@ -984,12 +997,12 @@ export function regenerateSeriesCollection(
   const synonyms = getBranchTopicSynonyms(db.settings.examBranch ?? 'CSE', db.settings.secondaryBranch);
 
   const pool = index.questions.filter((q) => {
-    if (q.isQuarantinedGa && !db.settings.pyqSettings?.showQuarantinedGa) return false;
+    const target = resolveQuestionTarget(q, db, synonyms);
+    if (target.quarantined && !db.settings.pyqSettings?.showQuarantinedGa) return false;
     if (q.isDescriptive) return false;
     const eff = getEffectiveQuestionKey(q, db);
     if (series.onlyKeyed && !eff.hasKey) return false;
     if (typeSet && !typeSet.has(eff.questionType)) return false;
-    const target = resolveQuestionTarget(q, db, synonyms);
     if (!target.subjectId || !subjectSet.has(target.subjectId)) return false;
     if (chapterSet && (!target.chapterId || !chapterSet.has(target.chapterId))) return false;
     return true;
@@ -1024,6 +1037,14 @@ export class TestConflictError extends Error {
   }
 }
 
+export class TestValidationError extends Error {
+  readonly status = 400;
+  constructor(message: string) {
+    super(message);
+    this.name = 'TestValidationError';
+  }
+}
+
 export function autosaveTestSession(
   db: AppDatabase,
   testId: string,
@@ -1042,6 +1063,14 @@ export function autosaveTestSession(
   if (!session) throw new Error('Test session not found.');
   if (session.status === 'completed') {
     throw new TestConflictError('Test is already completed and cannot be autosaved.');
+  }
+
+  if (Array.isArray(patch.items)) {
+    for (const upd of patch.items) {
+      if (upd.response !== undefined && !isValidResponseValue(upd.response)) {
+        throw new TestValidationError('response must be a string or an array of strings.');
+      }
+    }
   }
 
   const nowIso = new Date().toISOString();

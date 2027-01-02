@@ -64,56 +64,83 @@ export function writeFileDurable(
   }
 }
 
-function tryCreateLockFile(lockPath: string, payload: string): boolean {
+function tryCreateLockFileWithIno(lockPath: string, payload: string): bigint | null {
   try {
     const fd = fs.openSync(lockPath, 'wx');
+    let ino = 0n;
     try {
       fs.writeFileSync(fd, payload, 'utf8');
+      try {
+        ino = fs.fstatSync(fd, { bigint: true }).ino;
+      } catch {
+        ino = 0n;
+      }
     } catch (writeErr) {
       fs.closeSync(fd);
       try { fs.rmSync(lockPath, { force: true }); } catch {}
       throw writeErr;
     }
     fs.closeSync(fd);
-    return true;
+    return ino;
   } catch (err) {
     const code = err && typeof err === 'object' ? (err as NodeJS.ErrnoException).code : undefined;
-    if (code === 'EEXIST') return false;
+    if (code === 'EEXIST') return null;
     throw err;
   }
 }
 
-function acquireReclaimGuard(reclaimPath: string, reclaimStaleMs: number): boolean {
+function tryCreateLockFile(lockPath: string, payload: string): boolean {
+  return tryCreateLockFileWithIno(lockPath, payload) !== null;
+}
+
+function acquireReclaimGuard(reclaimPath: string, reclaimStaleMs: number): (() => void) | null {
+  const token = `${process.pid}:${randomUUID()}\n`;
+  const makeReleaser = (expectedIno: bigint) => () => {
+    try {
+      const currentStat = fs.statSync(reclaimPath, { bigint: true });
+      const inodeMismatch =
+        expectedIno !== 0n && currentStat.ino !== 0n && currentStat.ino !== expectedIno;
+      if (inodeMismatch) return;
+      if (fs.readFileSync(reclaimPath, 'utf8') !== token) return;
+      fs.rmSync(reclaimPath, { force: true });
+    } catch {
+      // Guard already removed or replaced.
+    }
+  };
+
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (tryCreateLockFile(reclaimPath, `${process.pid}\n`)) {
-      return true;
+    const createdIno = tryCreateLockFileWithIno(reclaimPath, token);
+    if (createdIno !== null) {
+      return makeReleaser(createdIno);
     }
     try {
-      const stat = fs.statSync(reclaimPath);
-      if (attempt === 0 && Date.now() - stat.mtimeMs >= reclaimStaleMs) {
+      const stat = fs.statSync(reclaimPath, { bigint: true });
+      if (attempt === 0 && Date.now() - Number(stat.mtimeMs) >= reclaimStaleMs) {
         const staleReclaim = `${reclaimPath}.${process.pid}.${randomUUID().slice(0, 8)}.stale`;
         try {
           fs.renameSync(reclaimPath, staleReclaim);
           try {
-            const movedStat = fs.statSync(staleReclaim);
-            if (Date.now() - movedStat.mtimeMs < reclaimStaleMs) {
+            const movedStat = fs.statSync(staleReclaim, { bigint: true });
+            const identityChanged =
+              stat.ino !== 0n && movedStat.ino !== 0n && movedStat.ino !== stat.ino;
+            if (Date.now() - Number(movedStat.mtimeMs) < reclaimStaleMs || identityChanged) {
               try { fs.linkSync(staleReclaim, reclaimPath); } catch {}
               try { fs.rmSync(staleReclaim, { force: true }); } catch {}
-              return false;
+              return null;
             }
           } catch {}
           try { fs.rmSync(staleReclaim, { force: true }); } catch {}
           continue;
         } catch {
-          return false;
+          return null;
         }
       }
     } catch {
       if (attempt === 0) continue;
     }
-    return false;
+    return null;
   }
-  return false;
+  return null;
 }
 
 /**
@@ -139,7 +166,8 @@ export function acquireExclusiveLockFile(
   // Serialize stale-lock reclamation so two reclaimers cannot rename away a freshly acquired lock.
   const reclaimPath = `${lockPath}.reclaim`;
   const reclaimStaleMs = Math.min(Math.max(staleMs, 1_000), 30_000);
-  if (!acquireReclaimGuard(reclaimPath, reclaimStaleMs)) return false;
+  const releaseReclaimGuard = acquireReclaimGuard(reclaimPath, reclaimStaleMs);
+  if (!releaseReclaimGuard) return false;
 
   try {
     let currentStat: fs.BigIntStats;
@@ -170,6 +198,6 @@ export function acquireExclusiveLockFile(
     try { fs.rmSync(tombstone, { force: true }); } catch {}
     return tryCreateLockFile(lockPath, payload);
   } finally {
-    try { fs.rmSync(reclaimPath, { force: true }); } catch {}
+    releaseReclaimGuard();
   }
 }

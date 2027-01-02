@@ -10,8 +10,9 @@ import {
   getDemoTemplateSubjects,
   getDemoTodayLocal,
   mutateDemoDatabase,
+  prepareRestoredDemoDatabase,
   resetDemoDatabase,
-  restoreDemoDatabase,
+  saveDemoDatabase,
   wipeDemoDatabase,
 } from '../demoStore';
 import { DEMO_NOTICE_LOCAL_ONLY, DemoHttpError, type DemoRouteContext, NOT_HANDLED } from './shared';
@@ -134,10 +135,18 @@ export function handleSyncAndSettingsRoute({ method, pathname, query, b }: DemoR
     return { schemaVersion: 1, subjects: summarizeTemplates() };
   }
   if (method === 'POST' && pathname === '/sync/seed-subjects') {
+    const onlyIds = Array.isArray(b.subjectIds)
+      ? b.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : undefined;
+    if (onlyIds !== undefined && onlyIds.length === 0) {
+      const db = getDemoDatabase();
+      return {
+        addedSubjects: 0,
+        skippedSubjects: 0,
+        totalSubjects: db.subjects.length,
+      };
+    }
     return mutateDemoDatabase((db) => {
-      const onlyIds = Array.isArray(b.subjectIds)
-        ? b.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        : undefined;
       const merged = mergeSubjectTemplate(db.subjects, getDemoTemplateSubjects(), onlyIds);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       ensureTimetableInitialized(db, today, 14);
@@ -164,12 +173,10 @@ export function handleSyncAndSettingsRoute({ method, pathname, query, b }: DemoR
       );
     }
     try {
-      const next = restoreDemoDatabase(b.data);
+      const next = prepareRestoredDemoDatabase(b.data);
       const today = getDemoTodayLocal(next.settings.timezoneOffset);
-      const { changed } = ensureTimetableInitialized(next, today, 14);
-      if (changed) {
-        restoreDemoDatabase(next);
-      }
+      ensureTimetableInitialized(next, today, 14);
+      saveDemoDatabase(next);
       return {
         restored: true,
         isDemo: next.meta.isDemo,

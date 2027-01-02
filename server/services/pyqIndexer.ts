@@ -734,14 +734,21 @@ export function parsePdfDocumentPages(opts: {
       for (let p = cur.page + 1; p < maxSpanPage; p += 1) {
         const pg = pageByNum.get(p);
         if (!pg) continue;
-        rawSegments.push({
-          pdfId,
-          page: p,
-          yStart: 0.04,
-          yEnd: 0.96,
-          pageWidth: pg.width,
-          pageHeight: pg.height,
-        });
+        const midAnsTop = pageAnswerTopPdfY.get(p);
+        const midNormEnd =
+          midAnsTop !== undefined
+            ? Math.min(0.96, 1 - midAnsTop / Math.max(1, pg.height))
+            : 0.96;
+        if (midNormEnd > 0.06) {
+          rawSegments.push({
+            pdfId,
+            page: p,
+            yStart: 0.04,
+            yEnd: midNormEnd,
+            pageWidth: pg.width,
+            pageHeight: pg.height,
+          });
+        }
       }
       if (next.page <= cur.page + 2) {
         const nextAnsTop = pageAnswerTopPdfY.get(next.page);
@@ -967,6 +974,16 @@ export function buildTopicsFromQuestions(questions: PyqQuestion[]): PyqIndexTopi
   );
 }
 
+function buildTagCounts(questions: PyqQuestion[]): Record<string, number> {
+  const tagCounts: Record<string, number> = {};
+  for (const q of questions) {
+    for (const t of q.tags ?? []) {
+      tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+    }
+  }
+  return tagCounts;
+}
+
 /**
  * Builds candidate list swapping in staged downloads BEFORE committing them to disk,
  * so `rebuildPyqIndex` can validate the new PDFs before superseded files are deleted.
@@ -974,14 +991,26 @@ export function buildTopicsFromQuestions(questions: PyqQuestion[]): PyqIndexTopi
 export function buildCandidatesWithStaged(
   staged: Array<{ releaseTag: string; filename: string; tmpPath: string; sizeBytes: number }>,
 ): DiscoveredPdfCandidate[] {
-  const newFamilies = new Set(staged.map((s) => getReleaseFamilyKey(s.releaseTag)));
+  const newTagsByFamily = new Map<string, Set<string>>();
+  for (const s of staged) {
+    const family = getReleaseFamilyKey(s.releaseTag);
+    if (!family) continue;
+    let tags = newTagsByFamily.get(family);
+    if (!tags) {
+      tags = new Set<string>();
+      newTagsByFamily.set(family, tags);
+    }
+    tags.add(s.releaseTag);
+  }
   const newNames = new Set(staged.map((s) => s.filename));
   const existing = discoverPdfCandidates().filter((cand) => {
     if (cand.origin !== 'fetched') return true;
     if (newNames.has(cand.filename)) return false;
     const tagPart = cand.releaseTag ?? (cand.filename.includes('__') ? cand.filename.split('__')[0] : '');
     const family = tagPart ? getReleaseFamilyKey(tagPart) : '';
-    return !(family && newFamilies.has(family));
+    const newTags = family ? newTagsByFamily.get(family) : undefined;
+    // Only exclude older release editions in the same family; preserve sibling PDFs from the same releaseTag.
+    return !(tagPart && newTags && !newTags.has(tagPart));
   });
   for (const s of staged) {
     existing.push({
@@ -1028,6 +1057,7 @@ export function pruneFetchedFromPyqIndex(): { remainingPdfs: number; remainingQu
     questions: remainingQuestions,
     papers: buildPapersFromQuestions(remainingQuestions),
     topics: buildTopicsFromQuestions(remainingQuestions),
+    tagCounts: buildTagCounts(remainingQuestions),
     warnings: index.warnings.filter((w) => !w.pdfId || keptIds.has(w.pdfId)),
   };
   savePyqIndex(nextIndex);
@@ -1150,12 +1180,7 @@ export async function rebuildPyqIndex(opts?: {
   }
 
   const questions = [...questionById.values()];
-  const tagCounts: Record<string, number> = {};
-  for (const q of questions) {
-    for (const t of q.tags ?? []) {
-      tagCounts[t] = (tagCounts[t] ?? 0) + 1;
-    }
-  }
+  const tagCounts = buildTagCounts(questions);
   const index: PyqIndex = {
     schemaVersion: PYQ_INDEX_SCHEMA_VERSION,
     indexedAt: new Date().toISOString(),

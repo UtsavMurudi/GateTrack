@@ -8,6 +8,7 @@ export interface RangeSliderProps {
   value: number;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
+  onCancel?: () => void;
   label?: string;
   labelEnd?: React.ReactNode;
   valueDisplay?: string;
@@ -38,6 +39,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   value,
   onChange,
   onCommit,
+  onCancel,
   label,
   labelEnd,
   valueDisplay,
@@ -137,11 +139,16 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
         }}
         onPointerUp={flushCommit}
         onPointerCancel={() => {
-          if (timerRef.current) {
-            clearTimeout(timerRef.current);
-            timerRef.current = null;
+          if (onCancel) {
+            if (timerRef.current) {
+              clearTimeout(timerRef.current);
+              timerRef.current = null;
+            }
+            dirtyRef.current = false;
+            onCancel();
+          } else {
+            flushCommit();
           }
-          dirtyRef.current = false;
         }}
         onKeyUp={scheduleCommit}
         onBlur={flushCommit}

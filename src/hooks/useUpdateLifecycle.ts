@@ -32,6 +32,11 @@ export function useUpdateLifecycle(notify: NotifyFn) {
     const saved = readStringPref(UPDATING_TARGET_KEY);
     return saved && saved.trim() ? saved.trim() : null;
   });
+  const updatingTargetRef = useRef<string | null>(updatingTarget);
+  updatingTargetRef.current = updatingTarget;
+  const initialUpdatingTargetRef = useRef<string | null>(updatingTarget);
+  const startingUpdateRef = useRef(false);
+  const updateAttemptSeqRef = useRef(0);
   const updatingStartedAtRef = useRef<string | null>(readStringPref(UPDATING_STARTED_AT_KEY));
   const hasCheckedUpdateResumeRef = useRef(false);
   const reloadTimerRef = useRef<number | null>(null);
@@ -87,6 +92,8 @@ export function useUpdateLifecycle(notify: NotifyFn) {
 
   const clearUpdatingTracking = useCallback(() => {
     updatingStartedAtRef.current = null;
+    startingUpdateRef.current = false;
+    updatingTargetRef.current = null;
     setStartingUpdate(false);
     setUpdatePollStuck(false);
     setUpdatingTarget(null);
@@ -94,13 +101,26 @@ export function useUpdateLifecycle(notify: NotifyFn) {
     writeStringPref(UPDATING_STARTED_AT_KEY, '');
   }, []);
 
-  const handleDismissUpdateError = useCallback(() => {
+  const handleDismissUpdateError = useCallback(async () => {
+    const hadActivePoll = Boolean(updatingTargetRef.current || startingUpdateRef.current);
     clearUpdatingTracking();
     setUpdateJob({ state: 'idle' });
-    void api.post('/settings/update/dismiss', {}).catch(() => {
-      // Ignore dismiss failures when offline or if status was already cleared
-    });
-  }, [clearUpdatingTracking]);
+    try {
+      await api.post('/settings/update/dismiss', {});
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'status' in err
+          ? Number((err as { status?: unknown }).status)
+          : 0;
+      if (status === 409 && hadActivePoll) {
+        notify(
+          'Updater is still active on the server — stopped watching here. Refresh to resume.',
+          'amber',
+        );
+      }
+      // Ignore other dismiss failures when offline or if status was already cleared
+    }
+  }, [clearUpdatingTracking, notify]);
 
   const dismissUpdateBanner = useCallback((version: string) => {
     writeStringPref(DISMISSED_UPDATE_KEY, version);
@@ -108,8 +128,10 @@ export function useUpdateLifecycle(notify: NotifyFn) {
   }, []);
 
   const handleApplyUpdate = useCallback(async () => {
-    if (!updateStatus?.latestVersion || updatingTarget || startingUpdate) return;
+    if (!updateStatus?.latestVersion || updatingTarget || startingUpdate || startingUpdateRef.current) return;
     const target = updateStatus.latestVersion;
+    updateAttemptSeqRef.current += 1;
+    startingUpdateRef.current = true;
     setDismissedUpdateVersion(null);
     setUpdatePollStuck(false);
     // Do NOT start polling yet: wait until POST /update/apply returns 202 and
@@ -135,6 +157,8 @@ export function useUpdateLifecycle(notify: NotifyFn) {
       writeStringPref(UPDATING_STARTED_AT_KEY, nextStartedAt);
       writeStringPref(UPDATING_TARGET_KEY, target);
       if (res.status) setUpdateJob(res.status);
+      startingUpdateRef.current = false;
+      updatingTargetRef.current = target;
       setStartingUpdate(false);
       setUpdatingTarget(target);
     } catch (err) {
@@ -168,7 +192,7 @@ export function useUpdateLifecycle(notify: NotifyFn) {
         });
         if (!res.ok) return;
         const job = (await res.json()) as UpdateJobStatus;
-        if (cancelled) return;
+        if (cancelled || !updatingTargetRef.current) return;
 
         // Guard against a stale terminal status left over from a prior update run.
         const expectedStartedAt = updatingStartedAtRef.current;
@@ -201,7 +225,7 @@ export function useUpdateLifecycle(notify: NotifyFn) {
         }
       } catch {
         sawRestartGap = true;
-        if (!cancelled) {
+        if (!cancelled && updatingTargetRef.current) {
           setUpdateJob((prev) => ({
             ...prev,
             state: 'restarting',
@@ -225,21 +249,22 @@ export function useUpdateLifecycle(notify: NotifyFn) {
   // Resume tracking once on mount if the server is already mid-update or has a persisted error.
   useEffect(() => {
     if (IS_DEMO_MODE) return;
-    if (updatingTarget) return;
+    if (initialUpdatingTargetRef.current) return;
     if (hasCheckedUpdateResumeRef.current) return;
     hasCheckedUpdateResumeRef.current = true;
     let active = true;
     void api
       .get<UpdateJobStatus>('/settings/update/status')
       .then((job) => {
-        if (!active) return;
+        if (!active || startingUpdateRef.current || updatingTargetRef.current) return;
         if (ACTIVE_UPDATE_STATES.has(job.state) && job.targetVersion) {
           updatingStartedAtRef.current = job.startedAt ?? null;
+          updatingTargetRef.current = job.targetVersion;
           writeStringPref(UPDATING_STARTED_AT_KEY, job.startedAt ?? '');
           setUpdateJob(job);
           setUpdatingTarget(job.targetVersion);
           writeStringPref(UPDATING_TARGET_KEY, job.targetVersion);
-        } else if (job.state === 'error') {
+        } else if (job.state === 'error' && updateAttemptSeqRef.current === 0) {
           clearUpdatingTracking();
           setUpdateJob(job);
         }
@@ -249,9 +274,8 @@ export function useUpdateLifecycle(notify: NotifyFn) {
       });
     return () => {
       active = false;
-      hasCheckedUpdateResumeRef.current = false;
     };
-  }, [updatingTarget, clearUpdatingTracking]);
+  }, [clearUpdatingTracking]);
 
   return {
     updateStatus,

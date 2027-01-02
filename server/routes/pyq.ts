@@ -70,6 +70,7 @@ import {
   startSeriesPaper,
   submitTestSession,
   TestConflictError,
+  TestValidationError,
 } from '../services/pyqTestEngine.js';
 import {
   getOrGenerateDailyChallenge,
@@ -80,6 +81,7 @@ import { recalculateFutureOnly } from '../services/scheduler.js';
 export const pyqRouter = Router();
 
 let pyqJobInFlight = false;
+const RESERVED_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 pyqRouter.get('/status', (_req, res) => {
   const db = getDatabase();
@@ -210,6 +212,10 @@ pyqRouter.post('/fetch', async (req, res) => {
 });
 
 pyqRouter.delete('/pdfs', (_req, res) => {
+  if (pyqJobInFlight) {
+    res.status(409).json({ error: 'A PDF fetch or re-index job is already running.' });
+    return;
+  }
   const cleared = clearDownloadedPdfs();
   const pruned = pruneFetchedFromPyqIndex();
   res.json({ ok: true, ...cleared, ...pruned });
@@ -221,34 +227,80 @@ pyqRouter.get('/pdfs/:pdfId', (req, res) => {
     res.status(404).json({ error: 'Indexed PDF not found.' });
     return;
   }
-  const stat = fs.statSync(resolved.path);
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(resolved.path);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      res.status(404).json({ error: 'Indexed PDF file not found.' });
+    } else if (code === 'EACCES' || code === 'EPERM') {
+      res.status(403).json({ error: 'Indexed PDF file is not readable.' });
+    } else {
+      res.status(500).json({ error: 'Failed to read indexed PDF.' });
+    }
+    return;
+  }
   const total = stat.size;
   const range = req.headers.range;
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', 'private, max-age=3600');
 
+  const sendStream = (stream: fs.ReadStream) => {
+    res.on('close', () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+    stream.on('error', (err) => {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (!res.headersSent) {
+        if (code === 'ENOENT') {
+          res.status(404).json({ error: 'Indexed PDF file not found.' });
+        } else if (code === 'EACCES' || code === 'EPERM') {
+          res.status(403).json({ error: 'Indexed PDF file is not readable.' });
+        } else {
+          res.status(500).json({ error: 'Failed to stream indexed PDF.' });
+        }
+        return;
+      }
+      if (!res.writableEnded) res.destroy();
+    });
+    stream.pipe(res);
+  };
+
   if (range) {
-    const m = /bytes=(\d*)-(\d*)/.exec(range);
-    if (!m) {
-      res.status(416).end();
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (!m || (!m[1] && !m[2]) || total === 0) {
+      res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
       return;
     }
-    const start = m[1] ? Number(m[1]) : 0;
-    const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+    let start: number;
+    let end: number;
+    if (!m[1] && m[2]) {
+      const suffix = Number(m[2]);
+      if (!Number.isFinite(suffix) || suffix <= 0) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      start = Math.max(0, total - suffix);
+      end = total - 1;
+    } else {
+      start = Number(m[1]);
+      end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= total) {
       res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
       return;
     }
     res.status(206);
     res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
     res.setHeader('Content-Length', end - start + 1);
-    fs.createReadStream(resolved.path, { start, end }).pipe(res);
+    sendStream(fs.createReadStream(resolved.path, { start, end }));
     return;
   }
 
   res.setHeader('Content-Length', total);
-  fs.createReadStream(resolved.path).pipe(res);
+  sendStream(fs.createReadStream(resolved.path));
 });
 
 pyqRouter.post('/index', async (_req, res) => {
@@ -292,6 +344,11 @@ pyqRouter.get('/topics', (_req, res) => {
 });
 
 pyqRouter.put('/topics/:topicSlug', (req, res) => {
+  const slug = req.params.topicSlug;
+  if (RESERVED_MAP_KEYS.has(slug)) {
+    res.status(400).json({ error: 'Invalid topicSlug.' });
+    return;
+  }
   const { subjectId, chapterId, quarantined } = req.body ?? {};
   if (typeof subjectId !== 'string' || !subjectId.trim()) {
     res.status(400).json({ error: 'subjectId is required.' });
@@ -310,7 +367,6 @@ pyqRouter.put('/topics/:topicSlug', (req, res) => {
     res.status(404).json({ error: 'Target chapter not found in subject.' });
     return;
   }
-  const slug = req.params.topicSlug;
   mutateDatabase((db) => {
     if (!db.pyqTopicMappings) db.pyqTopicMappings = {};
     db.pyqTopicMappings[slug] = {
@@ -396,6 +452,10 @@ pyqRouter.post('/questions/:id/attempt', (req, res) => {
     );
     res.json(result);
   } catch (err) {
+    if (err instanceof TestValidationError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
     res.status(404).json({ error: err instanceof Error ? err.message : 'Failed to record attempt.' });
   }
 });
@@ -552,12 +612,16 @@ pyqRouter.put('/questions/:id/answer-override', (req, res) => {
 });
 
 pyqRouter.put('/questions/:id/difficulty-override', (req, res) => {
+  const id = req.params.id;
+  if (RESERVED_MAP_KEYS.has(id)) {
+    res.status(400).json({ error: 'Invalid questionId.' });
+    return;
+  }
   const { difficulty } = req.body ?? {};
   if (difficulty !== null && difficulty !== '' && !isValidDifficulty(difficulty)) {
     res.status(400).json({ error: 'Invalid difficulty value.' });
     return;
   }
-  const id = req.params.id;
   mutateDatabase((db) => {
     if (!db.pyqDifficultyOverrides) db.pyqDifficultyOverrides = {};
     if (difficulty === null || difficulty === '') {
@@ -688,6 +752,10 @@ pyqRouter.patch('/tests/:id', (req, res) => {
     const updated = mutateDatabase((db) => autosaveTestSession(db, req.params.id, req.body ?? {}));
     res.json({ ok: true, updatedAt: updated.updatedAt, elapsedSeconds: updated.elapsedSeconds });
   } catch (err) {
+    if (err instanceof TestValidationError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
     if (err instanceof TestConflictError) {
       res.status(409).json({ error: err.message });
       return;

@@ -132,7 +132,7 @@ export function queryPyqQuestions(
 
   const filtered = index.questions.filter((q) => {
     const target = resolveQuestionTarget(q, db, synonyms);
-    if ((q.isQuarantinedGa || target.quarantined) && !includeQuarantined) return false;
+    if (target.quarantined && !includeQuarantined) return false;
     if (q.isDescriptive && !params.includeDescriptive) return false;
     if (params.subjectId && target.subjectId !== params.subjectId) return false;
     if (params.chapterId && target.chapterId !== params.chapterId) return false;

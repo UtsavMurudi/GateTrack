@@ -200,25 +200,54 @@ function moveOrCopy(src, dst, onCopied) {
   }
 }
 
-export function restorePortableBackup(appRoot, backupDir, appliedEntries) {
-  for (const entry of [...appliedEntries].reverse()) {
-    const dst = path.join(appRoot, entry.rel);
-    const bak = path.join(backupDir, entry.rel);
-    try {
-      if (entry.hadExisting) {
-        if (entry.backupComplete && fs.existsSync(bak)) {
-          if (fs.existsSync(dst)) {
-            fs.rmSync(dst, RM_RETRY_OPTS);
-          }
-          moveOrCopy(bak, dst);
-        }
-      } else if (fs.existsSync(dst)) {
+function restorePortableEntry(appRoot, backupDir, entry) {
+  const dst = path.join(appRoot, entry.rel);
+  const bak = path.join(backupDir, entry.rel);
+  if (entry.hadExisting) {
+    if (entry.backupComplete && fs.existsSync(bak)) {
+      if (fs.existsSync(dst)) {
         fs.rmSync(dst, RM_RETRY_OPTS);
       }
-    } catch {
-      // Best-effort rollback
+      let restored = false;
+      try {
+        moveOrCopy(bak, dst, () => {
+          restored = true;
+        });
+      } catch (err) {
+        if (restored) {
+          return { cleanupWarning: err instanceof Error ? err.message : String(err) };
+        }
+        throw err;
+      }
+    }
+  } else if (fs.existsSync(dst)) {
+    fs.rmSync(dst, RM_RETRY_OPTS);
+  }
+  return { cleanupWarning: null };
+}
+
+export function restorePortableBackup(appRoot, backupDir, appliedEntries, options = {}) {
+  const logPath = options && typeof options === 'object' ? options.logPath : null;
+  const onError = options && typeof options === 'object' ? options.onError : null;
+  const failed = [];
+  for (const entry of [...appliedEntries].reverse()) {
+    try {
+      const outcome = restorePortableEntry(appRoot, backupDir, entry);
+      if (outcome.cleanupWarning && logPath) {
+        appendLog(logPath, `WARN: Restored ${entry.rel}, but failed to remove backup copy: ${outcome.cleanupWarning}`);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      failed.push({ rel: entry.rel, error: message });
+      if (logPath) {
+        appendLog(logPath, `WARN: Failed to restore ${entry.rel}: ${message}`);
+      }
+      if (typeof onError === 'function') {
+        try { onError(entry.rel, err); } catch {}
+      }
     }
   }
+  return { ok: failed.length === 0, failed };
 }
 
 /**
@@ -226,7 +255,7 @@ export function restorePortableBackup(appRoot, backupDir, appliedEntries) {
  * replaced paths to backupDir so any mid-swap error can roll back cleanly.
  * Never touches server/data or server/.env.
  */
-export function replacePortableTree(appRoot, stageDir, backupDir) {
+export function replacePortableTree(appRoot, stageDir, backupDir, options = {}) {
   validateStagedPortableDir(stageDir);
   fs.mkdirSync(backupDir, { recursive: true });
 
@@ -268,7 +297,7 @@ export function replacePortableTree(appRoot, stageDir, backupDir) {
     }
     return applied;
   } catch (err) {
-    restorePortableBackup(appRoot, backupDir, applied);
+    restorePortableBackup(appRoot, backupDir, applied, options);
     throw err;
   }
 }
@@ -384,93 +413,142 @@ function runShellCommand(command, args, cwd, timeout = 300_000) {
   });
 }
 
-function applyGitUpdate(job, setStatus) {
-  const { appRoot, logPath } = job;
-  setStatus('pulling', 'Fetching and fast-forwarding latest changes from origin/main…');
-  appendLog(logPath, 'git fetch origin --prune');
-  const prevHead = runGitStdout(appRoot, ['rev-parse', 'HEAD']);
-  runShellCommand('git', ['fetch', 'origin', '--prune'], appRoot, 60_000);
-  const remoteHead = runGitStdout(appRoot, ['rev-parse', 'origin/main']);
+export function rollbackGitUpdate(appRoot, gitState, logPath, deps = {}) {
+  const runCmd = deps.runShellCommand || runShellCommand;
+  const failed = [];
+  const { prevHead, remoteHead, merged, bundlesTouched, distBackupDir, backedUpTargets = [] } = gitState || {};
 
-  if (remoteHead && prevHead !== remoteHead) {
-    appendLog(logPath, `git merge --ff-only origin/main (${prevHead.slice(0, 7)} -> ${remoteHead.slice(0, 7)})`);
-    runShellCommand('git', ['merge', '--ff-only', 'origin/main'], appRoot, 60_000);
+  if (merged && prevHead && (!remoteHead || prevHead !== remoteHead)) {
+    try {
+      runCmd('git', ['reset', '--hard', prevHead], appRoot, 30_000);
+    } catch (resetErr) {
+      const message = resetErr instanceof Error ? resetErr.message : String(resetErr);
+      failed.push({ rel: 'HEAD', error: message });
+      if (logPath) appendLog(logPath, `WARN: Failed to reset HEAD to ${prevHead}: ${message}`);
+    }
   }
 
-  const changedFiles =
-    remoteHead && prevHead !== remoteHead
-      ? runGitStdout(appRoot, ['diff', '--name-only', prevHead, remoteHead])
-          .split(/\r?\n/)
-          .filter(Boolean)
-      : [];
+  if (bundlesTouched && distBackupDir) {
+    for (const rel of backedUpTargets) {
+      const target = path.join(appRoot, rel);
+      const bak = path.join(distBackupDir, rel);
+      if (!fs.existsSync(bak)) continue;
+      let restored = false;
+      try {
+        if (fs.existsSync(target)) fs.rmSync(target, RM_RETRY_OPTS);
+        moveOrCopy(bak, target, () => {
+          restored = true;
+        });
+      } catch (restoreErr) {
+        const message = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+        if (restored) {
+          if (logPath) appendLog(logPath, `WARN: Restored ${rel}, but failed to remove backup copy: ${message}`);
+        } else {
+          failed.push({ rel, error: message });
+          if (logPath) appendLog(logPath, `WARN: Failed to restore ${rel}: ${message}`);
+        }
+      }
+    }
+  }
 
-  const needsInstall =
-    !fs.existsSync(path.join(appRoot, 'node_modules')) ||
-    changedFiles.includes('package-lock.json') ||
-    changedFiles.includes('package.json');
+  return { ok: failed.length === 0, failed };
+}
+
+export function applyGitUpdate(job, setStatus, deps = {}) {
+  const { appRoot, logPath } = job;
+  const runGit = deps.runGitStdout || runGitStdout;
+  const runCmd = deps.runShellCommand || runShellCommand;
+  const cpSyncImpl = deps.cpSync || fs.cpSync;
+
+  setStatus('pulling', 'Fetching and fast-forwarding latest changes from origin/main…');
+  appendLog(logPath, 'git fetch origin --prune');
+  const prevHead = runGit(appRoot, ['rev-parse', 'HEAD']);
+  runCmd('git', ['fetch', 'origin', '--prune'], appRoot, 60_000);
+  const remoteHead = runGit(appRoot, ['rev-parse', 'origin/main']);
 
   const distBackupDir = path.join(os.tmpdir(), `gcc-git-build-bak-${crypto.randomBytes(4).toString('hex')}`);
   const buildTargets = ['dist', 'dist-server'];
   const backedUpTargets = [];
-  for (const rel of buildTargets) {
-    const target = path.join(appRoot, rel);
-    if (fs.existsSync(target)) {
-      fs.cpSync(target, path.join(distBackupDir, rel), { recursive: true, force: true });
-      backedUpTargets.push(rel);
-    }
-  }
+  let merged = false;
+  let bundlesTouched = false;
 
   try {
+    for (const rel of buildTargets) {
+      const target = path.join(appRoot, rel);
+      if (fs.existsSync(target)) {
+        cpSyncImpl(target, path.join(distBackupDir, rel), { recursive: true, force: true });
+        backedUpTargets.push(rel);
+      }
+    }
+
+    if (remoteHead && prevHead !== remoteHead) {
+      appendLog(logPath, `git merge --ff-only origin/main (${prevHead.slice(0, 7)} -> ${remoteHead.slice(0, 7)})`);
+      runCmd('git', ['merge', '--ff-only', 'origin/main'], appRoot, 60_000);
+      merged = true;
+    }
+
+    const changedFiles = merged
+      ? runGit(appRoot, ['diff', '--name-only', prevHead, remoteHead])
+          .split(/\r?\n/)
+          .filter(Boolean)
+      : [];
+
+    const needsInstall =
+      !fs.existsSync(path.join(appRoot, 'node_modules')) ||
+      changedFiles.includes('package-lock.json') ||
+      changedFiles.includes('package.json');
+
     if (needsInstall) {
       setStatus('installing', 'Installing updated dependencies…');
       appendLog(logPath, 'Running npm install');
       if (process.platform === 'win32') {
-        runShellCommand('cmd.exe', ['/c', 'npm install'], appRoot, 300_000);
+        runCmd('cmd.exe', ['/c', 'npm install'], appRoot, 300_000);
       } else {
-        runShellCommand('npm', ['install'], appRoot, 300_000);
+        runCmd('npm', ['install'], appRoot, 300_000);
       }
     }
 
     setStatus('building', 'Rebuilding client and server bundles…');
     appendLog(logPath, 'Running npm run build');
+    bundlesTouched = true;
     if (process.platform === 'win32') {
-      runShellCommand('cmd.exe', ['/c', 'npm run build'], appRoot, 300_000);
+      runCmd('cmd.exe', ['/c', 'npm run build'], appRoot, 300_000);
     } else {
-      runShellCommand('npm', ['run', 'build'], appRoot, 300_000);
+      runCmd('npm', ['run', 'build'], appRoot, 300_000);
     }
   } catch (err) {
-    appendLog(logPath, 'Git update install/build failed; rolling back HEAD and build outputs…');
-    if (remoteHead && prevHead && prevHead !== remoteHead) {
-      try {
-        runShellCommand('git', ['reset', '--hard', prevHead], appRoot, 30_000);
-      } catch (resetErr) {
-        appendLog(logPath, `WARN: Failed to reset HEAD to ${prevHead}: ${resetErr instanceof Error ? resetErr.message : String(resetErr)}`);
-      }
-    }
-    for (const rel of backedUpTargets) {
-      const target = path.join(appRoot, rel);
-      const bak = path.join(distBackupDir, rel);
-      try {
-        if (fs.existsSync(target)) fs.rmSync(target, RM_RETRY_OPTS);
-        moveOrCopy(bak, target);
-      } catch (restoreErr) {
-        appendLog(logPath, `WARN: Failed to restore ${rel}: ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`);
+    appendLog(logPath, 'Git update backup/merge/install/build failed; rolling back HEAD and build outputs…');
+    const rb = rollbackGitUpdate(
+      appRoot,
+      { prevHead, remoteHead, merged, bundlesTouched, distBackupDir, backedUpTargets },
+      logPath,
+      { runShellCommand: runCmd },
+    );
+    if (fs.existsSync(distBackupDir)) {
+      if (rb.ok) {
+        try { fs.rmSync(distBackupDir, RM_RETRY_OPTS); } catch {}
+      } else {
+        appendLog(logPath, `WARN: Preserving git build backup at ${distBackupDir} after partial rollback.`);
       }
     }
     throw err;
-  } finally {
-    if (fs.existsSync(distBackupDir)) {
-      try { fs.rmSync(distBackupDir, RM_RETRY_OPTS); } catch {}
-    }
   }
 
   let targetSha = null;
   try {
-    targetSha = runGitStdout(appRoot, ['rev-parse', '--short', 'HEAD']) || null;
+    targetSha = runGit(appRoot, ['rev-parse', '--short', 'HEAD']) || null;
   } catch {
     targetSha = remoteHead ? remoteHead.slice(0, 7) : null;
   }
-  return { targetSha };
+  return {
+    targetSha,
+    prevHead,
+    remoteHead,
+    merged,
+    bundlesTouched,
+    distBackupDir,
+    backedUpTargets,
+  };
 }
 
 function runGitStdout(cwd, args) {
@@ -623,7 +701,144 @@ export async function waitForHealth(
   return { ok: false };
 }
 
-export async function runUpdateJob(job) {
+function parseListeningPidsFromNetstat(output, port, selfPid = process.pid) {
+  const targetPort = Number(port);
+  const pids = new Set();
+  for (const rawLine of String(output || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || !/^TCP\s+/i.test(line)) continue;
+    const parts = line.split(/\s+/);
+    if (parts.length < 5) continue;
+    const localAddr = parts[1];
+    const state = parts[3];
+    const pid = Number(parts[4]);
+    if (!/^LISTENING$/i.test(state)) continue;
+    const colonIdx = localAddr.lastIndexOf(':');
+    if (colonIdx === -1) continue;
+    const addrPort = Number(localAddr.slice(colonIdx + 1));
+    if (addrPort !== targetPort) continue;
+    if (!Number.isInteger(pid) || pid <= 4 || pid === selfPid) continue;
+    pids.add(pid);
+  }
+  return [...pids];
+}
+
+export function findListeningPidsOnPort(port) {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('netstat', ['-ano'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 5000,
+      });
+      return parseListeningPidsFromNetstat(out, port);
+    }
+    const out = execFileSync('lsof', ['-tiTCP:' + Number(port), '-sTCP:LISTEN'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    });
+    return out
+      .split(/\r?\n/)
+      .map((line) => Number(line.trim()))
+      .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
+  } catch {
+    return [];
+  }
+}
+
+async function isGateTrackPortListener(port, pid, appRoot) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (res.ok) {
+      const body = await res.json();
+      if (body && body.ok === true && body.service === 'gate-command-center') {
+        return true;
+      }
+    }
+  } catch {
+    // Server may be hung or still booting; fall back to command line inspection.
+  }
+
+  try {
+    const normRoot = path.resolve(appRoot).toLowerCase();
+    if (process.platform === 'win32') {
+      const psCmd =
+        `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${Number(pid)}" -ErrorAction SilentlyContinue; ` +
+        'if ($p) { "$($p.Name)|$($p.CommandLine)" }';
+      const info = execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
+      ).trim().toLowerCase();
+      return info.startsWith('node') && (info.includes('dist-server') || info.includes(normRoot));
+    }
+    const cmdLine = execFileSync('ps', ['-p', String(Number(pid)), '-o', 'args='], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim().toLowerCase();
+    return cmdLine.includes('node') && (cmdLine.includes('dist-server') || cmdLine.includes(normRoot));
+  } catch {
+    return false;
+  }
+}
+
+export async function stopServerBeforeRollback(
+  { lastSpawnedPid, port, appRoot, logPath, useHiddenLauncher },
+  deps = {},
+) {
+  const alive = deps.isProcessAlive || isProcessAlive;
+  const killPid = deps.killPid || ((pid) => process.kill(pid));
+  const waitExit = deps.waitForExit || waitForExit;
+  const findPids = deps.findListeningPidsOnPort || findListeningPidsOnPort;
+  const matchesGateTrack = deps.isGateTrackPortListener || isGateTrackPortListener;
+  const sleepImpl = deps.sleepImpl || sleep;
+
+  let stoppedAny = false;
+  if (lastSpawnedPid && alive(lastSpawnedPid)) {
+    try {
+      killPid(lastSpawnedPid);
+      stoppedAny = true;
+    } catch {}
+    await waitExit(lastSpawnedPid, 5000);
+  }
+
+  // Hidden Windows launcher spawns wscript.exe -> run-server-hidden.ps1 -> node.exe,
+  // so relaunchServer returns no PID. Locate and stop the actual listener on port.
+  if (useHiddenLauncher || !stoppedAny) {
+    const pids = findPids(port);
+    for (const pid of pids) {
+      if (!alive(pid)) continue;
+      const isOurs = await matchesGateTrack(port, pid, appRoot);
+      if (!isOurs) {
+        if (logPath) appendLog(logPath, `Skipping non-GateTrack listener pid=${pid} on port ${port} during rollback.`);
+        continue;
+      }
+      if (logPath) appendLog(logPath, `Stopping rejected server pid=${pid} on port ${port} before rollback…`);
+      try {
+        killPid(pid);
+        stoppedAny = true;
+      } catch (err) {
+        if (logPath) appendLog(logPath, `WARN: Failed to stop pid=${pid}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      const exited = await waitExit(pid, 5000);
+      if (!exited && logPath) {
+        appendLog(logPath, `WARN: Rejected server pid=${pid} did not exit within 5000ms before rollback.`);
+      }
+    }
+  }
+
+  if (useHiddenLauncher && stoppedAny) {
+    // Allow run-server-hidden.ps1 to see update.lock, exit, and release its mutex.
+    await sleepImpl(POST_EXIT_SETTLE_MS);
+  }
+  return stoppedAny;
+}
+
+export async function runUpdateJob(job, deps = {}) {
   const {
     appRoot,
     statusPath,
@@ -637,6 +852,21 @@ export async function runUpdateJob(job) {
     assetDigest,
     startedAt,
   } = job;
+
+  const waitForExitImpl = deps.waitForExit || waitForExit;
+  const isProcessAliveImpl = deps.isProcessAlive || isProcessAlive;
+  const shouldUseHiddenLauncherImpl = deps.shouldUseHiddenLauncher || shouldUseHiddenLauncher;
+  const relaunchServerImpl = deps.relaunchServer || relaunchServer;
+  const waitForHealthImpl = deps.waitForHealth || waitForHealth;
+  const downloadFileImpl = deps.downloadFile || downloadFile;
+  const verifyFileSha256Impl = deps.verifyFileSha256 || verifyFileSha256;
+  const extractArchiveImpl = deps.extractArchive || extractArchive;
+  const replacePortableTreeImpl = deps.replacePortableTree || replacePortableTree;
+  const restorePortableBackupImpl = deps.restorePortableBackup || restorePortableBackup;
+  const applyGitUpdateImpl = deps.applyGitUpdate || applyGitUpdate;
+  const rollbackGitUpdateImpl = deps.rollbackGitUpdate || rollbackGitUpdate;
+  const stopServerImpl = deps.stopServerBeforeRollback || stopServerBeforeRollback;
+  const sleepImpl = deps.sleepImpl || sleep;
 
   const setStatus = (state, message, extra = {}) => {
     const payload = {
@@ -656,21 +886,26 @@ export async function runUpdateJob(job) {
   let backupDir = null;
   let appliedEntries = null;
   let portableSwapped = false;
+  let gitRollbackState = null;
   let gitTargetSha = null;
+  let restartAttempted = false;
   let lastSpawnedPid = null;
+  let preserveTempBackup = false;
+  let preserveGitBackup = false;
   let updateSucceeded = false;
+  const useHiddenLauncher = shouldUseHiddenLauncherImpl(job);
 
   try {
     appendLog(logPath, `=== Update started: mode=${mode} v${currentVersion} -> v${targetVersion} ===`);
     setStatus('waiting_exit', 'Stopping current server…');
-    const exited = await waitForExit(parentPid);
+    const exited = await waitForExitImpl(parentPid);
     if (!exited) {
       throw new Error('Timed out waiting for the previous server process to exit.');
     }
 
     if (mode === 'git') {
-      const gitResult = applyGitUpdate(job, setStatus);
-      gitTargetSha = gitResult?.targetSha ?? null;
+      gitRollbackState = applyGitUpdateImpl(job, setStatus);
+      gitTargetSha = gitRollbackState?.targetSha ?? null;
     } else {
       if (!assetUrl) {
         throw new Error('Missing release download URL.');
@@ -682,48 +917,49 @@ export async function runUpdateJob(job) {
 
       setStatus('downloading', `Downloading v${targetVersion}…`);
       appendLog(logPath, `Downloading ${assetUrl}`);
-      await downloadFile(assetUrl, zipPath);
+      await downloadFileImpl(assetUrl, zipPath);
 
       if (typeof assetDigest !== 'string' || !SHA256_DIGEST_RE.test(assetDigest.trim())) {
         throw new Error('Release asset is missing a valid SHA-256 digest; refusing to install unverified archive.');
       }
       setStatus('verifying', 'Verifying archive checksum…');
-      if (!verifyFileSha256(zipPath, assetDigest)) {
+      if (!verifyFileSha256Impl(zipPath, assetDigest)) {
         throw new Error('Downloaded archive failed SHA-256 checksum verification.');
       }
       appendLog(logPath, 'SHA-256 checksum verified.');
 
       setStatus('extracting', 'Extracting release files…');
       appendLog(logPath, `Extracting to ${stageDir}`);
-      extractArchive(zipPath, stageDir);
+      extractArchiveImpl(zipPath, stageDir);
 
       setStatus('installing', 'Replacing app files (preserving server/data & .env)…');
       appendLog(logPath, `Swapping files into ${appRoot}`);
-      appliedEntries = replacePortableTree(appRoot, stageDir, backupDir);
+      appliedEntries = replacePortableTreeImpl(appRoot, stageDir, backupDir, { logPath });
       portableSwapped = true;
     }
 
     // Give any Windows hidden supervisor (run-server-hidden.ps1) a moment to
     // finish exiting and release its singleton mutex before first relaunch.
-    if (shouldUseHiddenLauncher(job)) {
-      await sleep(POST_EXIT_SETTLE_MS);
+    if (useHiddenLauncher) {
+      await sleepImpl(POST_EXIT_SETTLE_MS);
     }
 
     setStatus('restarting', `Restarting GATE Command Center v${targetVersion}…`);
-    lastSpawnedPid = relaunchServer(job) ?? null;
-    const health = await waitForHealth(
+    restartAttempted = true;
+    lastSpawnedPid = relaunchServerImpl(job) ?? null;
+    const health = await waitForHealthImpl(
       port || 3001,
       mode === 'git' ? null : targetVersion,
       HEALTH_WAIT_TIMEOUT_MS,
       {
         expectedSha: mode === 'git' ? gitTargetSha : null,
         onRetryRelaunch: (attempt) => {
-          if (!shouldUseHiddenLauncher(job) && lastSpawnedPid && isProcessAlive(lastSpawnedPid)) {
+          if (!useHiddenLauncher && lastSpawnedPid && isProcessAliveImpl(lastSpawnedPid)) {
             appendLog(logPath, `Health check still unreachable, but spawned server (pid=${lastSpawnedPid}) is still running; skipping duplicate relaunch.`);
             return;
           }
           appendLog(logPath, `Health check still unreachable; retrying server relaunch (attempt ${attempt})…`);
-          lastSpawnedPid = relaunchServer(job) ?? null;
+          lastSpawnedPid = relaunchServerImpl(job) ?? null;
         },
       },
     );
@@ -747,27 +983,72 @@ export async function runUpdateJob(job) {
     setStatus('done', `Updated to v${health.version || targetVersion}!`, { completedAt });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    let rollbackNote = '';
     appendLog(logPath, `ERROR: ${message}`);
     if (portableSwapped && backupDir && appliedEntries && appliedEntries.length > 0) {
-      if (lastSpawnedPid && isProcessAlive(lastSpawnedPid)) {
-        try { process.kill(lastSpawnedPid); } catch {}
-        await waitForExit(lastSpawnedPid, 5000);
+      await stopServerImpl({
+        lastSpawnedPid,
+        port: port || 3001,
+        appRoot,
+        logPath,
+        useHiddenLauncher,
+      });
+      lastSpawnedPid = null;
+      appendLog(logPath, `Rolling back app files from ${backupDir} after post-swap failure…`);
+      const rollbackRes = restorePortableBackupImpl(appRoot, backupDir, appliedEntries, { logPath });
+      if (rollbackRes && rollbackRes.ok === false) {
+        preserveTempBackup = true;
+        const count = Array.isArray(rollbackRes.failed) ? rollbackRes.failed.length : 1;
+        rollbackNote = ` Rollback had ${count} error(s); backup preserved at ${backupDir}.`;
+        appendLog(logPath, `WARN:${rollbackNote}`);
+      }
+    } else if (
+      gitRollbackState &&
+      (gitRollbackState.merged || gitRollbackState.bundlesTouched)
+    ) {
+      if (restartAttempted) {
+        await stopServerImpl({
+          lastSpawnedPid,
+          port: port || 3001,
+          appRoot,
+          logPath,
+          useHiddenLauncher,
+        });
         lastSpawnedPid = null;
       }
-      appendLog(logPath, `Rolling back app files from ${backupDir} after post-swap failure…`);
-      restorePortableBackup(appRoot, backupDir, appliedEntries);
+      appendLog(
+        logPath,
+        `Rolling back git update to ${gitRollbackState.prevHead?.slice(0, 7) || 'previous HEAD'} after post-build failure…`,
+      );
+      const gitRollbackRes = rollbackGitUpdateImpl(appRoot, gitRollbackState, logPath);
+      if (gitRollbackRes && gitRollbackRes.ok === false) {
+        preserveGitBackup = true;
+        const count = Array.isArray(gitRollbackRes.failed) ? gitRollbackRes.failed.length : 1;
+        rollbackNote = ` Git rollback had ${count} error(s); backup preserved at ${gitRollbackState.distBackupDir}.`;
+        appendLog(logPath, `WARN:${rollbackNote}`);
+      }
     }
-    setStatus('error', `Update failed: ${message}`, { error: message });
+    const fullMessage = `${message}${rollbackNote}`;
+    setStatus('error', `Update failed: ${fullMessage}`, {
+      error: fullMessage,
+      ...(preserveTempBackup || preserveGitBackup ? { rollbackFailed: true } : {}),
+    });
     // Bring the server back up if the old process is gone so the user isn't stranded.
-    if (!isProcessAlive(parentPid)) {
+    if (!isProcessAliveImpl(parentPid)) {
       try {
-        if (!lastSpawnedPid || !isProcessAlive(lastSpawnedPid)) {
-          lastSpawnedPid = relaunchServer(job) ?? null;
+        if (!lastSpawnedPid || !isProcessAliveImpl(lastSpawnedPid)) {
+          lastSpawnedPid = relaunchServerImpl(job) ?? null;
         }
-        await waitForHealth(port || 3001, null, 20_000, {
+        const expectedRecoveryVersion = mode === 'git' ? null : (currentVersion || null);
+        const expectedRecoverySha =
+          mode === 'git' && gitRollbackState?.merged && gitRollbackState?.prevHead
+            ? gitRollbackState.prevHead
+            : null;
+        await waitForHealthImpl(port || 3001, expectedRecoveryVersion, 20_000, {
+          expectedSha: expectedRecoverySha,
           onRetryRelaunch: () => {
-            if (!shouldUseHiddenLauncher(job) && lastSpawnedPid && isProcessAlive(lastSpawnedPid)) return;
-            lastSpawnedPid = relaunchServer(job) ?? null;
+            if (!useHiddenLauncher && lastSpawnedPid && isProcessAliveImpl(lastSpawnedPid)) return;
+            lastSpawnedPid = relaunchServerImpl(job) ?? null;
           },
         });
       } catch {
@@ -775,8 +1056,15 @@ export async function runUpdateJob(job) {
       }
     }
   } finally {
-    if (tempRoot && fs.existsSync(tempRoot)) {
+    if (tempRoot && fs.existsSync(tempRoot) && !preserveTempBackup) {
       try { fs.rmSync(tempRoot, RM_RETRY_OPTS); } catch {}
+    }
+    if (
+      gitRollbackState?.distBackupDir &&
+      fs.existsSync(gitRollbackState.distBackupDir) &&
+      !preserveGitBackup
+    ) {
+      try { fs.rmSync(gitRollbackState.distBackupDir, RM_RETRY_OPTS); } catch {}
     }
     if (job.lockPath && fs.existsSync(job.lockPath)) {
       try { fs.rmSync(job.lockPath, { force: true, maxRetries: 5, retryDelay: 200 }); } catch {}

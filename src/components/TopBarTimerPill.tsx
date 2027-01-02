@@ -145,9 +145,14 @@ export const TopBarTimerPill: React.FC<TopBarTimerPillProps> = ({
         title={activeTimer.running ? 'Pause' : 'Resume'}
         onClick={(e) => {
           e.stopPropagation();
+          const live = listActiveStopwatches().find((sw) => sw.blockId === activeTimer.blockId);
+          if (!live) {
+            setActiveTimer(listActiveStopwatches()[0] ?? null);
+            return;
+          }
           const current = readStopwatch(activeTimer.blockId);
-          const meta = current.meta ?? activeTimer.meta;
-          if (activeTimer.running) {
+          const meta = current.meta ?? live.meta ?? activeTimer.meta;
+          if (current.running) {
             const segment = pauseStopwatch(activeTimer.blockId, current.elapsedSeconds, undefined, meta);
             if (segment) {
               const match = !activeTimer.isFreeform ? findBlock(activeTimer.blockId) : undefined;

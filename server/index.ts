@@ -159,12 +159,14 @@ export function createApp(): express.Express {
   });
 
   app.get('/api/bootstrap', (_req, res) => {
-    const db = getDatabase();
-    const today = getTodayLocal(db.settings.timezoneOffset);
-    const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(db, today, 14);
+    const liveDb = getDatabase();
+    const today = getTodayLocal(liveDb.settings.timezoneOffset);
+    const draft = structuredClone(liveDb);
+    const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(draft, today, 14);
     if (changed) {
-      saveDatabase(db);
+      saveDatabase(draft);
     }
+    const db = changed ? draft : liveDb;
     const subjects = [...db.subjects].sort((a, b) => a.order - b.order);
     const mastery = computeOverallMastery(subjects, db.settings.masteryWeights);
     const countdown = computeCountdown(db, today);
@@ -220,14 +222,28 @@ export function createApp(): express.Express {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  // Error handler (including CORS rejection)
-  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  // Error handler (including CORS rejection and body-parser 4xx errors)
+  app.use((err: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
     if (err.message?.includes('Origin not allowed')) {
       res.status(403).json({ error: err.message });
       return;
     }
+    const httpErr = err as Error & { status?: number; statusCode?: number; type?: string };
+    const status = typeof httpErr.status === 'number' ? httpErr.status : httpErr.statusCode;
+    if (httpErr.type === 'entity.too.large' || status === 413) {
+      res.status(413).json({ error: 'Request body exceeds the maximum allowed size.' });
+      return;
+    }
     if (err instanceof SyntaxError && 'body' in err) {
       res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      res.status(status).json({ error: err.message || 'Bad request.' });
       return;
     }
     console.error('[GCC] Unhandled request error:', err);

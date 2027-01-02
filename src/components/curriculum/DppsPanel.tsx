@@ -202,6 +202,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
                 className="field-input"
                 style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
                 placeholder={`${dpp.estimatedMinutes}m`}
+                disabled={Boolean(busyKeys?.has(`dpp-actual:${dpp.id}`) || busyKeys?.has(`dpp:${dpp.id}`))}
                 value={
                   dppActualDrafts[dpp.id] ??
                   (dpp.actualMinutes !== undefined ? String(dpp.actualMinutes) : '')
@@ -227,6 +228,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
                 variant="ghost"
                 size="sm"
                 className="hit-expand"
+                disabled={Boolean(busyKeys?.has(`dpp:${dpp.id}`) || busyKeys?.has(`dpp-actual:${dpp.id}`))}
                 onClick={() => onStartEditDpp(dpp)}
                 aria-label={`Edit DPP ${dpp.title}`}
               >
@@ -236,7 +238,7 @@ export const DppsPanel: React.FC<DppsPanelProps> = ({
                 variant="ghost"
                 size="sm"
                 className="hit-expand"
-                disabled={Boolean(busyKeys?.has(`dpp:${dpp.id}`))}
+                disabled={Boolean(busyKeys?.has(`dpp:${dpp.id}`) || busyKeys?.has(`dpp-actual:${dpp.id}`))}
                 onClick={() => onDeleteDpp(dpp)}
                 aria-label={`Delete DPP ${dpp.title}`}
               >

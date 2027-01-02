@@ -14,6 +14,13 @@ export interface TargetHoursPanelProps {
   onRebalance: () => void;
 }
 
+function formatIsoTimestampLocalDate(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return formatDateShort(iso.slice(0, 10));
+  const localIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return formatDateShort(localIso);
+}
+
 export const TargetHoursPanel: React.FC<TargetHoursPanelProps> = ({
   subject,
   hourDrafts,
@@ -79,7 +86,7 @@ export const TargetHoursPanel: React.FC<TargetHoursPanelProps> = ({
                 <span className="font-mono-tech text-muted" style={{ fontSize: '10px' }}>
                   {section.originTag ?? 'Plan'} · {section.sourceFile ?? 'Manual sections'}
                   {section.lastRebalancedAt
-                    ? ` · last rebalanced ${formatDateShort(section.lastRebalancedAt.slice(0, 10))}`
+                    ? ` · last rebalanced ${formatIsoTimestampLocalDate(section.lastRebalancedAt)}`
                     : ''}
                 </span>
               </div>

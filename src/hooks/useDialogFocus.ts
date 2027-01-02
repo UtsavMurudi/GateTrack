@@ -9,6 +9,8 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+const dialogStack: symbol[] = [];
+
 export function useDialogFocus(
   open: boolean,
   onClose: () => void,
@@ -21,11 +23,16 @@ export function useDialogFocus(
   useEffect(() => {
     if (!open) return;
 
+    const dialogToken = Symbol('dialog');
+    dialogStack.push(dialogToken);
+    const isTopmost = () => dialogStack[dialogStack.length - 1] === dialogToken;
+
     restoreRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
 
     const focusTimer = window.setTimeout(() => {
+      if (!isTopmost()) return;
       const container = containerRef.current;
       if (!container) return;
       if (container.contains(document.activeElement)) return;
@@ -38,6 +45,7 @@ export function useDialogFocus(
     }, 0);
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isTopmost()) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         onCloseRef.current();
@@ -71,7 +79,10 @@ export function useDialogFocus(
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
-      if (restoreRef.current && restoreRef.current.isConnected) {
+      const wasTop = isTopmost();
+      const idx = dialogStack.lastIndexOf(dialogToken);
+      if (idx !== -1) dialogStack.splice(idx, 1);
+      if (wasTop && restoreRef.current && restoreRef.current.isConnected) {
         restoreRef.current.focus();
       }
     };

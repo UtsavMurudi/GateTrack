@@ -17,8 +17,12 @@ import {
 } from './services/dbDefaults.js';
 export { createDefaultPyqSettings, createDefaultSettings, createEmptyDatabase };
 import { clampDesiredRetention, initFsrsStateFromLegacy } from './services/fsrs.js';
-import { toLocalDateString } from './services/dateUtils.js';
-import { isoWeekKeyFromYmd } from './services/dateUtils.js';
+import {
+  isValidTimezoneOffset,
+  isoWeekKeyFromYmd,
+  normalizeOffset,
+  toLocalDateString,
+} from './services/dateUtils.js';
 import { writeFileDurable } from './services/fsUtils.js';
 import { buildDemoWorkspace } from './fixtures/demoWorkspace.js';
 import { loadSubjectsTemplate } from './services/subjectSeed.js';
@@ -140,8 +144,16 @@ function assertValidSubjectArray(subjects: unknown): Subject[] {
     if (!Array.isArray(s.chapters) || !Array.isArray(s.dpps)) {
       throw new Error(`Invalid backup schema: subjects[${i}] must contain chapters and dpps arrays.`);
     }
-    if (s.pyqLogs !== undefined && !Array.isArray(s.pyqLogs)) {
-      throw new Error(`Invalid backup schema: subjects[${i}].pyqLogs must be an array.`);
+    if (s.pyqLogs !== undefined) {
+      if (!Array.isArray(s.pyqLogs)) {
+        throw new Error(`Invalid backup schema: subjects[${i}].pyqLogs must be an array.`);
+      }
+      for (let j = 0; j < s.pyqLogs.length; j += 1) {
+        const log = s.pyqLogs[j] as unknown;
+        if (!log || typeof log !== 'object' || Array.isArray(log)) {
+          throw new Error(`Invalid backup schema: subjects[${i}].pyqLogs[${j}] must be an object.`);
+        }
+      }
     }
     for (let j = 0; j < s.chapters.length; j += 1) {
       const ch = s.chapters[j] as Record<string, unknown> | null;
@@ -278,10 +290,16 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
       throw new Error('Invalid backup schema: settings.examDate must be a valid YYYY-MM-DD date.');
     }
   }
-  const timezoneOffset =
-    typeof rawSettings.timezoneOffset === 'string' && rawSettings.timezoneOffset.trim()
-      ? rawSettings.timezoneOffset.trim()
-      : base.settings.timezoneOffset;
+  let timezoneOffset = base.settings.timezoneOffset;
+  if (rawSettings.timezoneOffset !== undefined) {
+    if (isValidTimezoneOffset(rawSettings.timezoneOffset)) {
+      timezoneOffset = normalizeOffset(rawSettings.timezoneOffset);
+    } else if (strict) {
+      throw new Error(
+        'Invalid backup schema: settings.timezoneOffset must be a valid UTC offset between -12:00 and +14:00.',
+      );
+    }
+  }
   const themeMode: AppSettings['themeMode'] =
     rawSettings.themeMode === 'auto' ||
     rawSettings.themeMode === 'light' ||
@@ -389,11 +407,16 @@ function normalizeLoadedDb(raw: Partial<AppDatabase>, strict = false): AppDataba
         chapters: Array.isArray(s.chapters) ? s.chapters : [],
         dpps: Array.isArray(s.dpps) ? s.dpps : [],
         pyqLogs: Array.isArray(s.pyqLogs)
-          ? s.pyqLogs.map((l) =>
-              (l.source as string) === 'gategrind'
-                ? { ...l, source: 'import' as const }
-                : l,
-            )
+          ? s.pyqLogs
+              .filter(
+                (l): l is NonNullable<Subject['pyqLogs'][number]> =>
+                  Boolean(l && typeof l === 'object' && !Array.isArray(l)),
+              )
+              .map((l) =>
+                (l.source as string) === 'gategrind'
+                  ? { ...l, source: 'import' as const }
+                  : l,
+              )
           : [],
         pyqTarget: typeof s.pyqTarget === 'number' && Number.isFinite(s.pyqTarget) ? s.pyqTarget : 0,
         pyqSolved: typeof s.pyqSolved === 'number' && Number.isFinite(s.pyqSolved) ? s.pyqSolved : 0,
@@ -700,19 +723,25 @@ export function loadDatabase(): AppDatabase {
 
     // Try latest valid backup if primary db.json is corrupted
     const backups = listBackups();
+    let recovered: AppDatabase | null = null;
+    let recoveredFilename: string | null = null;
     for (const b of backups) {
       try {
         const raw = JSON.parse(
           fs.readFileSync(path.join(BACKUPS_DIR, b.filename), 'utf-8'),
         ) as Partial<AppDatabase>;
-        cachedDb = normalizeLoadedDb(raw, true);
-        dbEpoch += 1;
-        saveDatabase(cachedDb);
-        console.warn(`[GCC] Recovered database from backup: ${b.filename}`);
-        return cachedDb;
+        recovered = normalizeLoadedDb(raw, true);
+        recoveredFilename = b.filename;
+        break;
       } catch {
         // continue checking older backup
       }
+    }
+    if (recovered && recoveredFilename) {
+      saveDatabase(recovered);
+      dbEpoch += 1;
+      console.warn(`[GCC] Recovered database from backup: ${recoveredFilename}`);
+      return recovered;
     }
     throw new Error(
       `Database file ${DB_PATH} could not be parsed and no valid backup was found. Preserved original at ${corruptCopy}.`,

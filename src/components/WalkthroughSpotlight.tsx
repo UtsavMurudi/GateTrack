@@ -195,7 +195,7 @@ export const WalkthroughSpotlight: React.FC<WalkthroughSpotlightProps> = ({
           return;
         }
       }
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
 
       if (e.key === 'Escape') {
         e.preventDefault();

@@ -216,4 +216,34 @@ test('syncStopwatchActualMinutes overrides running or paused timer and resets cl
   assert.equal(afterClear.running, false);
   assert.equal(afterClear.elapsedSeconds, 0);
   assert.equal(listActiveStopwatches().length, 0);
+
+  // When a live timer has been running >= 60s, syncStopwatchActualMinutes returns its segment
+  // instead of silently dropping it, and respects preserveRunningSegment: false.
+  const prevNow = Date.now;
+  let now = 1_700_000_000_000;
+  Date.now = () => now;
+  try {
+    startStopwatch('blk-live', 0, {
+      title: 'Live Lecture',
+      subjectId: 'sub-os',
+      subjectCode: 'OS',
+      kind: 'lecture',
+    });
+    now += 120_000; // 2 minutes running
+    const captured = syncStopwatchActualMinutes('blk-live', 30);
+    assert.ok(captured, 'expected running segment >= 60s to be captured');
+    assert.equal(captured!.durationSeconds, 120);
+
+    startStopwatch('blk-live-skip', 0, {
+      title: 'Live Range',
+      kind: 'lecture',
+    });
+    now += 120_000;
+    const skipped = syncStopwatchActualMinutes('blk-live-skip', 30, undefined, {
+      preserveRunningSegment: false,
+    });
+    assert.equal(skipped, null);
+  } finally {
+    Date.now = prevNow;
+  }
 });

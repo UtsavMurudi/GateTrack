@@ -7,6 +7,7 @@ import {
 import {
   buildPyqOverview,
   computeCurriculumPyqStats,
+  getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from '@shared/services/pyqMapper';
@@ -158,10 +159,16 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
   if (topicMatch) {
     const subjectId = typeof b.subjectId === 'string' ? b.subjectId.trim() : '';
     if (!subjectId) throw new DemoHttpError('subjectId is required.', 400);
+    const chapterId = typeof b.chapterId === 'string' && b.chapterId.trim() ? b.chapterId.trim() : undefined;
+    const subject = db.subjects.find((s) => s.id === subjectId);
+    if (!subject) throw new DemoHttpError('Target subject not found.', 404);
+    if (chapterId && !subject.chapters.some((c) => c.id === chapterId)) {
+      throw new DemoHttpError('Target chapter not found in subject.', 404);
+    }
     if (!db.pyqTopicMappings) db.pyqTopicMappings = {};
     db.pyqTopicMappings[topicMatch.topicSlug] = {
       subjectId,
-      ...(typeof b.chapterId === 'string' && b.chapterId.trim() ? { chapterId: b.chapterId.trim() } : {}),
+      ...(chapterId ? { chapterId } : {}),
       quarantined: Boolean(b.quarantined),
       updatedAt: new Date().toISOString(),
     };
@@ -201,6 +208,7 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
     const q = index.questions.find((x) => x.id === qDetailMatch.id);
     if (!q) throw new DemoHttpError('Question not found.', 404);
     const eff = getEffectiveQuestionKey(q, db);
+    const diff = getEffectiveQuestionDifficulty(q, db);
     const target = resolveQuestionTarget(q, db);
     return {
       ...q,
@@ -209,6 +217,8 @@ export function handlePyqRoute(ctx: DemoRouteContext): unknown {
       questionType: eff.questionType,
       marks: eff.marks,
       overridden: eff.overridden,
+      difficulty: diff.difficulty,
+      difficultyOverridden: diff.overridden,
       subjectId: target.subjectId,
       chapterId: target.chapterId,
       bookmarked: (db.pyqBookmarks ?? []).includes(q.id),

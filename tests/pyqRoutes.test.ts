@@ -87,6 +87,39 @@ test('/api/pyq routes enforce path-traversal guard, create backups, and serve PD
       assert.equal(pdfRes.status, 206);
       assert.equal(await pdfRes.text(), '%PDF-1.4');
 
+      // Single-question detail includes difficulty fields matching list endpoint
+      const qDetailRes = await fetch(`${base}/api/pyq/questions/go%3A42`);
+      assert.equal(qDetailRes.status, 200);
+      const qDetail = await qDetailRes.json();
+      assert.equal(qDetail.difficulty, 'untagged');
+      assert.equal(qDetail.difficultyOverridden, false);
+
+      // Topic mapping rejects nonexistent subjectId
+      const badTopicRes = await fetch(`${base}/api/pyq/topics/os-cpu-scheduling`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ subjectId: 'nonexistent-subject' }),
+      });
+      assert.equal(badTopicRes.status, 404);
+
+      // customPresets rejects malformed entries
+      const badPresetRes = await fetch(`${base}/api/settings`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pyqSettings: { customPresets: [{ bad: true }] } }),
+      });
+      assert.equal(badPresetRes.status, 400);
+
+      // Backup verifier rejects directory traversal / non-.json names cleanly
+      const { verifyBackupFile } = await import('../server/store.js');
+      const dotVerify = verifyBackupFile('..');
+      assert.equal(dotVerify.valid, false);
+      assert.match(dotVerify.error ?? '', /Invalid backup filename/);
+
+      // DashboardView resolveActiveDay snapshot key does not collide with ReportsView
+      const dashSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/DashboardView.tsx'), 'utf8');
+      assert.match(dashSrc, /reports:\$\{targetDate\}:week:active/);
+
       // Apply branch creates backup and loads CSE
       const applyRes = await fetch(`${base}/api/pyq/apply-branch`, {
         method: 'POST',

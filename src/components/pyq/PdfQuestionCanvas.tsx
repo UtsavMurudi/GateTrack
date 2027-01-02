@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PyqCropSegment } from '@shared/types';
-import { ActionButton, InfoTip } from '../ui';
-import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
+import { ActionButton, InfoTip, Modal } from '../ui';
+import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 
 type PdfDocLike = {
   numPages: number;
@@ -309,66 +309,36 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
         </div>
       )}
 
-      {fullPageOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Full PDF page ${currentModalPage}`}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.78)',
-            zIndex: 1200,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-          }}
-          onClick={() => setFullPageOpen(false)}
-        >
-          <div
-            className="flex-col gap-3"
-            style={{
-              background: 'var(--bg-container)',
-              border: '1px solid var(--border-strong)',
-              borderRadius: 'var(--radius-panel)',
-              padding: '16px',
-              maxWidth: '920px',
-              width: '100%',
-              maxHeight: '92vh',
-              overflow: 'auto',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex-between flex-wrap gap-2">
-              <strong className="font-mono-tech tabular-nums">PDF Page {currentModalPage}</strong>
-              <div className="flex-row gap-2">
-                <ActionButton
-                  size="sm"
-                  disabled={currentModalPage <= 1}
-                  onClick={() => setPageOffset((n) => n - 1)}
-                >
-                  <ChevronLeft size={12} /> Prev Page
-                </ActionButton>
-                <ActionButton size="sm" onClick={() => setPageOffset((n) => n + 1)}>
-                  Next Page <ChevronRight size={12} />
-                </ActionButton>
-                <ActionButton
-                  size="sm"
-                  variant="ghost"
-                  aria-label="Close full page preview"
-                  onClick={() => setFullPageOpen(false)}
-                >
-                  <X size={14} />
-                </ActionButton>
-              </div>
+      <Modal
+        open={fullPageOpen}
+        onClose={() => setFullPageOpen(false)}
+        code="PDF PREVIEW"
+        title={`PDF Page ${currentModalPage}`}
+        width="xl"
+        footer={
+          <div className="flex-between flex-wrap gap-2" style={{ width: '100%' }}>
+            <div className="flex-row gap-2">
+              <ActionButton
+                size="sm"
+                disabled={currentModalPage <= 1}
+                onClick={() => setPageOffset((n) => n - 1)}
+              >
+                <ChevronLeft size={12} /> Prev Page
+              </ActionButton>
+              <ActionButton size="sm" onClick={() => setPageOffset((n) => n + 1)}>
+                Next Page <ChevronRight size={12} />
+              </ActionButton>
             </div>
-            <div style={{ background: '#ffffff', borderRadius: 'var(--radius-panel)', padding: '8px' }}>
-              <canvas ref={fullCanvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
-            </div>
+            <ActionButton size="sm" variant="ghost" onClick={() => setFullPageOpen(false)}>
+              Close
+            </ActionButton>
           </div>
+        }
+      >
+        <div style={{ background: '#ffffff', borderRadius: 'var(--radius-panel)', padding: '8px' }}>
+          <canvas ref={fullCanvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

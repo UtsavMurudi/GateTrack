@@ -1,19 +1,10 @@
-import type { AppSettings } from '@shared/types';
-import { normalizeWeights } from '@shared/services/mastery';
 import { ensureTimetableInitialized, recalculateFutureOnly } from '@shared/services/scheduler';
 import {
-  MIN_STUDY_DAY_DURATION_MINUTES,
-  SETTINGS_INT_BOUNDS,
-  isValidIsoDate,
-  parseFiniteFloat,
-  parseFiniteInt,
-  resolveStudyDayWindow,
+  applyValidatedSettingsPatch,
+  validateSettingsPatch,
 } from '@shared/services/validation';
 import { buildExportCsv } from '@shared/services/spacedRepetition';
 import { mergeSubjectTemplate } from '@shared/services/subjectMatch';
-import { isValidBranchCode } from '@shared/services/branchSyllabus';
-import { clampDailyChallengeMinutes, createDefaultPyqSettingsValue } from '@shared/services/pyqShared';
-import { isValidTimezoneOffset, normalizeOffset } from '@shared/services/dateUtils';
 import {
   getDemoDatabase,
   getDemoTemplateSubjects,
@@ -45,130 +36,13 @@ export function handleSyncAndSettingsRoute({ method, pathname, query, b }: DemoR
     return { today: getDemoTodayLocal(db.settings.timezoneOffset), settings: db.settings, meta: db.meta };
   }
   if (method === 'PATCH' && pathname === '/settings') {
-    const body = b as Partial<AppSettings>;
-    const numericPatch: Partial<AppSettings> = {};
-    for (const [key, min, max] of SETTINGS_INT_BOUNDS) {
-      if (body[key] !== undefined) {
-        const parsed = parseFiniteInt(body[key], min, max, false);
-        if (parsed === null) {
-          throw new DemoHttpError(`${key} must be a finite integer between ${min} and ${max}.`, 400);
-        }
-        (numericPatch as Record<string, number>)[key] = parsed;
-      }
-    }
-    if (body.paceEwmaAlpha !== undefined) {
-      const parsed = parseFiniteFloat(body.paceEwmaAlpha, 0.05, 0.95, false);
-      if (parsed === null) {
-        throw new DemoHttpError('paceEwmaAlpha must be between 0.05 and 0.95.', 400);
-      }
-      numericPatch.paceEwmaAlpha = parsed;
-    }
-    if (body.srDesiredRetention !== undefined) {
-      const parsed = parseFiniteFloat(body.srDesiredRetention, 0.85, 0.94, false);
-      if (parsed === null) {
-        throw new DemoHttpError('srDesiredRetention must be between 0.85 and 0.94.', 400);
-      }
-      numericPatch.srDesiredRetention = Math.round(parsed * 100) / 100;
-    }
-    let validatedWeights: AppSettings['masteryWeights'] | undefined;
-    if (body.masteryWeights !== undefined) {
-      if (!body.masteryWeights || typeof body.masteryWeights !== 'object' || Array.isArray(body.masteryWeights)) {
-        throw new DemoHttpError('masteryWeights must be an object.', 400);
-      }
-      const wL = parseFiniteFloat(body.masteryWeights.lectures, 0, 1000, false);
-      const wD = parseFiniteFloat(body.masteryWeights.dpps, 0, 1000, false);
-      const wP = parseFiniteFloat(body.masteryWeights.pyqs, 0, 1000, false);
-      if (wL === null || wD === null || wP === null) {
-        throw new DemoHttpError('masteryWeights values must be between 0 and 1000.', 400);
-      }
-      validatedWeights = normalizeWeights({ lectures: wL, dpps: wD, pyqs: wP });
-    }
-    if (body.examDate !== undefined && !isValidIsoDate(body.examDate)) {
-      throw new DemoHttpError('examDate must be a valid YYYY-MM-DD date.', 400);
-    }
-    if (body.timezoneOffset !== undefined && !isValidTimezoneOffset(body.timezoneOffset)) {
-      throw new DemoHttpError(
-        'timezoneOffset must be a valid UTC offset between -12:00 and +14:00.',
-        400,
-      );
-    }
-
-    if (numericPatch.studyDayEndMinute === 0) {
-      numericPatch.studyDayEndMinute = 1440;
-    }
-    if (
-      numericPatch.studyDayStartMinute !== undefined ||
-      numericPatch.studyDayEndMinute !== undefined
-    ) {
-      const currentSettings = getDemoDatabase().settings;
-      const candidateStart =
-        numericPatch.studyDayStartMinute ?? currentSettings.studyDayStartMinute;
-      const candidateEnd =
-        numericPatch.studyDayEndMinute ?? currentSettings.studyDayEndMinute;
-      const resolved = resolveStudyDayWindow(candidateStart, candidateEnd);
-      if (resolved.configuredDurationMinutes < MIN_STUDY_DAY_DURATION_MINUTES) {
-        throw new DemoHttpError(
-          `Study day window must be at least ${MIN_STUDY_DAY_DURATION_MINUTES} minutes (or equal Start and End for a 24h cycle).`,
-          400,
-        );
-      }
+    const validated = validateSettingsPatch(b, getDemoDatabase().settings);
+    if (!validated.ok) {
+      throw new DemoHttpError(validated.error, 400);
     }
 
     return mutateDemoDatabase((db) => {
-      let shouldRecalcFuture = false;
-      const recalcKeys = new Set<keyof AppSettings>([
-        'weekdayCapacityMinutes',
-        'weekendCapacityMinutes',
-        'dppDefaultMinutes',
-        'pyqBlockMinutes',
-        'revisionBlockMinutes',
-      ]);
-      if (body.examDate !== undefined) db.settings.examDate = body.examDate;
-      if (typeof body.timezoneOffset === 'string') {
-        db.settings.timezoneOffset = normalizeOffset(body.timezoneOffset);
-      }
-      for (const [key, val] of Object.entries(numericPatch) as Array<[keyof AppSettings, number]>) {
-        (db.settings as unknown as Record<string, unknown>)[key] = val;
-        if (recalcKeys.has(key)) shouldRecalcFuture = true;
-      }
-      if (validatedWeights) db.settings.masteryWeights = validatedWeights;
-      if (body.themeMode && ['auto', 'light', 'dark'].includes(body.themeMode)) {
-        db.settings.themeMode = body.themeMode;
-      }
-      const rawBranchBody = b as Record<string, unknown>;
-      if (rawBranchBody.examBranch !== undefined && isValidBranchCode(rawBranchBody.examBranch)) {
-        db.settings.examBranch = rawBranchBody.examBranch;
-        if (db.settings.secondaryBranch === db.settings.examBranch) {
-          delete db.settings.secondaryBranch;
-        }
-      }
-      if (rawBranchBody.secondaryBranch !== undefined) {
-        if (rawBranchBody.secondaryBranch === null || rawBranchBody.secondaryBranch === '') {
-          delete db.settings.secondaryBranch;
-        } else if (
-          isValidBranchCode(rawBranchBody.secondaryBranch) &&
-          rawBranchBody.secondaryBranch !== db.settings.examBranch
-        ) {
-          db.settings.secondaryBranch = rawBranchBody.secondaryBranch;
-        }
-      }
-      if (body.pyqSettings && typeof body.pyqSettings === 'object' && !Array.isArray(body.pyqSettings)) {
-        const prevPyq = db.settings.pyqSettings ?? createDefaultPyqSettingsValue();
-        const ps = body.pyqSettings;
-        db.settings.pyqSettings = {
-          ...prevPyq,
-          ...(typeof ps.includeSolutionsPdfs === 'boolean' ? { includeSolutionsPdfs: ps.includeSolutionsPdfs } : {}),
-          ...(typeof ps.showQuarantinedGa === 'boolean' ? { showQuarantinedGa: ps.showQuarantinedGa } : {}),
-          ...(typeof ps.dailyChallengeEnabled === 'boolean' ? { dailyChallengeEnabled: ps.dailyChallengeEnabled } : {}),
-          ...(typeof ps.dailyChallengeAutoPin === 'boolean' ? { dailyChallengeAutoPin: ps.dailyChallengeAutoPin } : {}),
-          ...(ps.dailyChallengeMinutes !== undefined
-            ? { dailyChallengeMinutes: clampDailyChallengeMinutes(ps.dailyChallengeMinutes) }
-            : {}),
-          ...(typeof ps.dailyChallengeUntimed === 'boolean' ? { dailyChallengeUntimed: ps.dailyChallengeUntimed } : {}),
-          ...(typeof ps.includePartialPapers === 'boolean' ? { includePartialPapers: ps.includePartialPapers } : {}),
-          ...(Array.isArray(ps.customPresets) ? { customPresets: ps.customPresets } : {}),
-        };
-      }
+      const shouldRecalcFuture = applyValidatedSettingsPatch(db, validated.patch, getDemoTodayLocal);
       const today = getDemoTodayLocal(db.settings.timezoneOffset);
       if (shouldRecalcFuture) recalculateFutureOnly(db, today, 13);
       return { today, settings: db.settings, meta: db.meta };

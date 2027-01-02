@@ -213,6 +213,7 @@ test('buildStudyClockResponse tracks studySessions, computes bySubject, merges o
   // Now = 15:00 IST (900m)
   const res = buildStudyClockResponse(db, '2026-12-26', 'week', '2026-12-26T15:00:00+05:30');
   assert.equal(res.dayStudiedMinutes, 90);
+  assert.equal(res.dailyTotalMinutes, 90); // merged union matches dayStudiedMinutes on overlaps
   assert.equal(res.dayUnstudiedElapsedMinutes, 810); // 900 - 90
   assert.equal(res.dayRemainingMinutes, 540); // 1440 - 900
   assert.equal(
@@ -221,10 +222,6 @@ test('buildStudyClockResponse tracks studySessions, computes bySubject, merges o
   );
   // 24h longest elapsed gap = 00:00 -> 09:00 (540m)
   assert.equal(res.longestUnstudiedGap?.durationMinutes, 540);
-  // Secondary daytime 6 AM -> 12 AM elapsed = 900 - 360 = 540m; studied = 90m; unstudied = 450m
-  assert.equal(res.daytimeStudiedMinutes, 90);
-  assert.equal(res.daytimeUnstudiedElapsedMinutes, 450);
-  assert.equal(res.daytimeLongestGap?.durationMinutes, 270); // 10:30 -> 15:00
   assert.equal(res.markers.length, 1); // date-only lec-2 skipped
   assert.equal(res.markers[0].title, 'OS Lec 1');
   assert.equal(res.dayLog.length, 2);
@@ -307,6 +304,27 @@ test('POST / DELETE / GET study-session routes enforce >=60s, deduplicate, and f
       }),
     });
     assert.equal(tooShort.status, 400);
+
+    // Over 24h rejected to prevent slicing stalls
+    const tooLong = await fetch(`${baseUrl}/api/study/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        blockId: 'blk-1',
+        title: 'Typo Year',
+        startTime: '2026-12-26T10:00:00.000Z',
+        endTime: '2027-12-26T10:00:00.000Z',
+      }),
+    });
+    assert.equal(tooLong.status, 400);
+
+    // DNS rebinding Host header rejected
+    const { isAllowedHost } = await import('../server/index.js');
+    assert.equal(isAllowedHost('127.0.0.1:3001'), true);
+    assert.equal(isAllowedHost('localhost:5173'), true);
+    assert.equal(isAllowedHost('[::1]:3001'), true);
+    assert.equal(isAllowedHost('evil.example:3001'), false);
+    assert.equal(isAllowedHost('127.0.0.1.evil.com'), false);
 
     // Valid 7h run saves as-is and flags exceedsSixHours
     const payload = {

@@ -29,6 +29,7 @@ import {
 import {
   buildPyqOverview,
   computeCurriculumPyqStats,
+  getEffectiveQuestionDifficulty,
   getEffectiveQuestionKey,
   resolveQuestionTarget,
 } from '../services/pyqMapper.js';
@@ -276,7 +277,9 @@ pyqRouter.post('/index', async (_req, res) => {
       indexedAt: index.indexedAt,
     });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'PDF indexing failed.' });
+    const msg = err instanceof Error ? err.message : 'PDF indexing failed.';
+    setPyqFetchProgressStatus({ state: 'error', error: msg, message: 'PDF indexing failed.' });
+    res.status(500).json({ error: msg });
   } finally {
     pyqJobInFlight = false;
   }
@@ -294,12 +297,25 @@ pyqRouter.put('/topics/:topicSlug', (req, res) => {
     res.status(400).json({ error: 'subjectId is required.' });
     return;
   }
+  const cleanSubjectId = subjectId.trim();
+  const cleanChapterId =
+    typeof chapterId === 'string' && chapterId.trim() ? chapterId.trim() : undefined;
+  const currentDb = getDatabase();
+  const subject = currentDb.subjects.find((s) => s.id === cleanSubjectId);
+  if (!subject) {
+    res.status(404).json({ error: 'Target subject not found.' });
+    return;
+  }
+  if (cleanChapterId && !subject.chapters.some((c) => c.id === cleanChapterId)) {
+    res.status(404).json({ error: 'Target chapter not found in subject.' });
+    return;
+  }
   const slug = req.params.topicSlug;
   mutateDatabase((db) => {
     if (!db.pyqTopicMappings) db.pyqTopicMappings = {};
     db.pyqTopicMappings[slug] = {
-      subjectId: subjectId.trim(),
-      ...(typeof chapterId === 'string' && chapterId.trim() ? { chapterId: chapterId.trim() } : {}),
+      subjectId: cleanSubjectId,
+      ...(cleanChapterId ? { chapterId: cleanChapterId } : {}),
       quarantined: Boolean(quarantined),
       updatedAt: new Date().toISOString(),
     };
@@ -344,6 +360,7 @@ pyqRouter.get('/questions/:id', (req, res) => {
   }
   const db = getDatabase();
   const eff = getEffectiveQuestionKey(q, db);
+  const diff = getEffectiveQuestionDifficulty(q, db);
   const target = resolveQuestionTarget(q, db);
   res.json({
     ...q,
@@ -352,6 +369,8 @@ pyqRouter.get('/questions/:id', (req, res) => {
     questionType: eff.questionType,
     marks: eff.marks,
     overridden: eff.overridden,
+    difficulty: diff.difficulty,
+    difficultyOverridden: diff.overridden,
     subjectId: target.subjectId,
     chapterId: target.chapterId,
     bookmarked: (db.pyqBookmarks ?? []).includes(q.id),
@@ -739,7 +758,10 @@ pyqRouter.get('/daily', (_req, res) => {
   try {
     const db = getDatabase();
     const today = getTodayLocal(db.settings.timezoneOffset);
-    const daily = mutateDatabase((draft) => getOrGenerateDailyChallenge(draft, index, today));
+    const cachedDaily = db.pyqDailyChallenges?.[today];
+    const daily = cachedDaily
+      ? cachedDaily
+      : mutateDatabase((draft) => getOrGenerateDailyChallenge(draft, index, today));
     res.json({ daily, overview: buildPyqOverview(index, getDatabase(), today) });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Daily 15 unavailable.' });

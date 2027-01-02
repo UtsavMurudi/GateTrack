@@ -813,8 +813,17 @@ export function listBackups(): BackupInfo[] {
 export function verifyBackupFile(filename: string): BackupVerificationResult {
   ensureDirs();
   const safeName = path.basename(filename);
-  const fullPath = path.join(BACKUPS_DIR, safeName);
   const checkedAt = new Date().toISOString();
+  if (!safeName || safeName === '.' || safeName === '..' || !safeName.endsWith('.json')) {
+    return {
+      filename: safeName,
+      valid: false,
+      checkedAt,
+      sizeBytes: 0,
+      error: `Invalid backup filename: ${safeName}`,
+    };
+  }
+  const fullPath = path.join(BACKUPS_DIR, safeName);
   if (!fs.existsSync(fullPath)) {
     return {
       filename: safeName,
@@ -824,7 +833,17 @@ export function verifyBackupFile(filename: string): BackupVerificationResult {
       error: `Backup file not found: ${safeName}`,
     };
   }
-  const sizeBytes = fs.statSync(fullPath).size;
+  const stat = fs.statSync(fullPath);
+  if (!stat.isFile()) {
+    return {
+      filename: safeName,
+      valid: false,
+      checkedAt,
+      sizeBytes: 0,
+      error: `Backup path is not a file: ${safeName}`,
+    };
+  }
+  const sizeBytes = stat.size;
   try {
     const raw = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as Partial<AppDatabase>;
     const normalized = normalizeLoadedDb(raw, true);
@@ -943,8 +962,11 @@ export function restoreBackup(input: { filename?: string; data?: Partial<AppData
   let parsed: Partial<AppDatabase>;
   if (input.filename) {
     const safeName = path.basename(input.filename);
+    if (!safeName || safeName === '.' || safeName === '..' || !safeName.endsWith('.json')) {
+      throw new Error(`Invalid backup filename: ${safeName}`);
+    }
     const fullPath = path.join(BACKUPS_DIR, safeName);
-    if (!fs.existsSync(fullPath)) {
+    if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
       throw new Error(`Backup file not found: ${safeName}`);
     }
     parsed = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as Partial<AppDatabase>;

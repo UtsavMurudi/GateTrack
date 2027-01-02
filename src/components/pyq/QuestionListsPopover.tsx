@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import type { PyqListSummary } from '@shared/types';
+import { useDismissOnOutsideClick } from '@/hooks/useDismissOnOutsideClick';
 import { ActionButton } from '../ui';
 import { Bookmark, Check, ListPlus, Plus } from 'lucide-react';
 
@@ -29,24 +30,8 @@ export const QuestionListsPopover: React.FC<QuestionListsPopoverProps> = ({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const closePopover = useCallback(() => setOpen(false), []);
+  useDismissOnOutsideClick(open, rootRef, closePopover);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

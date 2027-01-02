@@ -335,8 +335,6 @@ timetableRouter.patch('/days/:date/blocks/:blockId', (req, res) => {
     res.status(404).json({ error: 'Scheduled block not found.' });
     return;
   }
-  if (status !== undefined || actualMinutes !== undefined) {
-  }
   res.json(result);
 });
 

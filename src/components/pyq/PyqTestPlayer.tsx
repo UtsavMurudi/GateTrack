@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { PyqChapterCoverageSummary, PyqCropSegment, PyqDifficulty, PyqListSummary, PyqQuestionLink, PyqQuestionType, PyqTestMode } from '@shared/types';
+import type { PyqChapterCoverageSummary, PyqCropSegment, PyqDifficulty, PyqListSummary, PyqQuestionLink, PyqQuestionType, PyqTestMode, Subject } from '@shared/types';
 import { getAnswerKeyInputHint, inferQuestionTypeFromAnswerKey } from '@shared/services/pyqShared';
 import { api } from '@/utils/api';
 import { formatLocalDateTime } from '@/utils/format';
-import { ActionButton, FieldInput, Modal, PanelFrame, SurfaceCard } from '../ui';
+import { pickAxisJumpIndex, type RadarAxisDatum } from '@/utils/testRadar';
+import { ActionButton, ConfirmModal, FieldInput, Modal, PanelFrame, SurfaceCard } from '../ui';
+import { AccuracyRadarChart } from './AccuracyRadarChart';
 import { PdfQuestionCanvas, prefetchPdfSegments } from './PdfQuestionCanvas';
 import { QuestionLinksBar } from './QuestionLinksBar';
 import { QuestionListsPopover } from './QuestionListsPopover';
@@ -32,6 +34,8 @@ interface TestItemView {
   examSet?: string;
   subjectHint?: string;
   topicHint?: string;
+  subjectId?: string;
+  chapterId?: string;
   links?: PyqQuestionLink[];
   tags?: string[];
   difficulty?: PyqDifficulty;
@@ -72,6 +76,7 @@ function formatClock(sec: number): string {
 
 export interface PyqTestPlayerProps {
   testId: string;
+  subjects?: Subject[];
   onExit: () => void;
   onSwitchTest: (nextTestId: string) => void;
   onRefresh: () => Promise<void>;
@@ -80,6 +85,7 @@ export interface PyqTestPlayerProps {
 
 export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
   testId,
+  subjects = [],
   onExit,
   onSwitchTest,
   onRefresh,
@@ -87,6 +93,8 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
 }) => {
   const [test, setTest] = useState<TestView | null>(null);
   const [idx, setIdx] = useState(0);
+  const [reviewTab, setReviewTab] = useState<'summary' | 'questions'>('summary');
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -258,6 +266,8 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
       setTest(res);
       setElapsed(res.elapsedSeconds || 0);
       setIdx(0);
+      setReviewTab('summary');
+      setConfirmSubmitOpen(false);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed loading test.', 'red');
       onExit();
@@ -359,7 +369,9 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
       const graded = await api.post<TestView>(`/pyq/tests/${encodeURIComponent(test.id)}/submit`, {
         elapsedSeconds: elapsed,
       });
+      setConfirmSubmitOpen(false);
       setTest(graded);
+      setReviewTab('summary');
       await onRefresh();
       onNotify(`Submitted! Score ${graded.score}/${graded.maxScore}`, 'olive');
     } catch (err) {
@@ -367,6 +379,21 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleJumpToAxis = (axis: RadarAxisDatum) => {
+    if (!test) return;
+    setIdx(pickAxisJumpIndex(axis, test.items));
+    setReviewTab('questions');
+  };
+
+  const handleReviewWrongOrSkipped = () => {
+    if (!test) return;
+    const wrongIdx = test.items.findIndex((it) => it.correct === false);
+    const skipIdx = test.items.findIndex((it) => it.correct !== true && !it.selfChecked);
+    const targetIdx = wrongIdx !== -1 ? wrongIdx : skipIdx !== -1 ? skipIdx : 0;
+    setIdx(targetIdx);
+    setReviewTab('questions');
   };
 
   const handleRetakeWrong = async () => {
@@ -466,12 +493,34 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
               </ActionButton>
             )}
             {!isReview && (
-              <ActionButton size="sm" variant="primary" status="olive" disabled={submitting} onClick={() => void handleSubmit()}>
+              <ActionButton size="sm" variant="primary" status="olive" disabled={submitting} onClick={() => setConfirmSubmitOpen(true)}>
                 <Send size={12} /> {submitting ? 'Submitting…' : 'Submit'}
               </ActionButton>
             )}
             {isReview && (
               <>
+                <div className="rpt-seg" role="tablist" aria-label="Review view">
+                  <button
+                    type="button"
+                    role="tab"
+                    className="rpt-seg-btn"
+                    aria-selected={reviewTab === 'summary'}
+                    aria-pressed={reviewTab === 'summary'}
+                    onClick={() => setReviewTab('summary')}
+                  >
+                    Summary
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className="rpt-seg-btn"
+                    aria-selected={reviewTab === 'questions'}
+                    aria-pressed={reviewTab === 'questions'}
+                    onClick={() => setReviewTab('questions')}
+                  >
+                    Review Questions
+                  </button>
+                </div>
                 {test.items.some((it) => it.correct === false) && (
                   <ActionButton
                     size="sm"
@@ -554,6 +603,31 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
         )}
       </SurfaceCard>
 
+      {isReview && reviewTab === 'summary' ? (
+        <SurfaceCard
+          code="ACCURACY FINGERPRINT"
+          title="Performance Breakdown"
+          status="cobalt"
+          headerRight={
+            <div className="flex-row gap-2 flex-wrap" style={{ alignItems: 'center' }}>
+              {test.items.some((it) => it.correct === false || (it.correct !== true && !it.selfChecked)) && (
+                <ActionButton size="sm" variant="ghost" onClick={handleReviewWrongOrSkipped}>
+                  Review Wrong / Skipped
+                </ActionButton>
+              )}
+              <ActionButton size="sm" variant="primary" onClick={() => setReviewTab('questions')}>
+                Review All Questions
+              </ActionButton>
+            </div>
+          }
+        >
+          <AccuracyRadarChart
+            items={test.items}
+            subjects={subjects}
+            onSelectAxis={handleJumpToAxis}
+          />
+        </SurfaceCard>
+      ) : (
       <div className="grid-3" style={{ gridTemplateColumns: 'minmax(0, 1fr) 260px', gap: '14px', alignItems: 'start' }}>
         {/* Active Question */}
         {current && (
@@ -686,7 +760,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                     <select
                       className="field-select"
                       aria-label="Override difficulty"
-                      style={{ width: 'auto', padding: '3px 8px', fontSize: '11px' }}
+                      style={{ width: 'auto', height: '26px', padding: '0 8px', fontSize: '11px', lineHeight: '24px' }}
                       value={current.difficulty ?? 'untagged'}
                       onChange={(e) => void handleSetDifficulty(current, e.target.value)}
                     >
@@ -770,7 +844,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                       <select
                         className="field-select"
                         aria-label="Key override question type"
-                        style={{ width: '92px', padding: '4px 6px', fontSize: '11px' }}
+                        style={{ width: '92px', height: '26px', padding: '0 6px', fontSize: '11px', lineHeight: '24px' }}
                         value={selectedOverrideType}
                         onChange={(e) =>
                           setKeyTypes((prev) => ({ ...prev, [current.questionId]: e.target.value as PyqQuestionType }))
@@ -783,7 +857,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
                     <select
                       className="field-select"
                       aria-label="Key override marks"
-                      style={{ width: '68px', padding: '4px 6px', fontSize: '11px' }}
+                      style={{ width: '68px', height: '26px', padding: '0 6px', fontSize: '11px', lineHeight: '24px' }}
                       value={String(keyMarks[current.questionId] ?? current.marks)}
                       onChange={(e) =>
                         setKeyMarks((prev) => ({ ...prev, [current.questionId]: Number(e.target.value) === 2 ? 2 : 1 }))
@@ -871,6 +945,49 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
           </div>
         </SurfaceCard>
       </div>
+      )}
+
+      <ConfirmModal
+        open={confirmSubmitOpen}
+        onClose={() => setConfirmSubmitOpen(false)}
+        onConfirm={handleSubmit}
+        title="Submit test?"
+        confirmLabel="Submit Test"
+        cancelLabel="Keep Going"
+        busy={submitting}
+        description={(() => {
+          const answered = test.items.filter(hasResp).length;
+          const marked = test.items.filter((it) => it.markedForReview).length;
+          const unanswered = test.items.length - answered;
+          return (
+            <div className="flex-col gap-3">
+              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '12.5px' }}>
+                Once submitted, your answers are scored and locked. You will land on your Summary &amp; Accuracy Fingerprint.
+              </p>
+              <div className="grid-3" style={{ gap: '8px' }}>
+                <PanelFrame padding="sm">
+                  <div className="section-label-muted" style={{ fontSize: '10.5px' }}>ANSWERED</div>
+                  <div className="font-mono-tech text-olive tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
+                    {answered}
+                  </div>
+                </PanelFrame>
+                <PanelFrame padding="sm">
+                  <div className="section-label-muted" style={{ fontSize: '10.5px' }}>MARKED</div>
+                  <div className="font-mono-tech text-amber tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
+                    {marked}
+                  </div>
+                </PanelFrame>
+                <PanelFrame padding="sm">
+                  <div className="section-label-muted" style={{ fontSize: '10.5px' }}>UNANSWERED</div>
+                  <div className="font-mono-tech text-dim tabular-nums" style={{ fontSize: '18px', fontWeight: 700 }}>
+                    {unanswered}
+                  </div>
+                </PanelFrame>
+              </div>
+            </div>
+          );
+        })()}
+      />
 
       <Modal
         open={bulkSaveOpen}

@@ -274,6 +274,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     return (
       <PyqTestPlayer
         testId={activeTestId}
+        subjects={subjects}
         onExit={exitTest}
         onSwitchTest={launchTest}
         onRefresh={onRefresh}

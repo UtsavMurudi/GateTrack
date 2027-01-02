@@ -2,12 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  createBackup,
-  getTodayLocal,
-  loadDatabase,
-  mutateDatabase,
-} from '../server/store.js';
-import {
   importPwPlanners,
   type PlannerFixture,
 } from '../server/services/plannerImport.js';
@@ -17,6 +11,7 @@ import {
 } from '../server/services/scheduler.js';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const defaultDataDir = path.resolve(scriptDir, '..', 'server', 'data');
 const fixturePath = path.resolve(scriptDir, '..', 'server', 'fixtures', 'pwPlanners2026.json');
 
 function normPath(p: string): string {
@@ -24,11 +19,12 @@ function normPath(p: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
+export function resolveTargetDataDir(envDataDir = process.env.GCC_DATA_DIR): string {
+  return envDataDir ? path.resolve(envDataDir) : defaultDataDir;
+}
+
 async function assertServerStoppedIfDefaultDataDir(): Promise<void> {
-  const defaultDataDir = path.resolve(scriptDir, '..', 'server', 'data');
-  const targetDataDir = process.env.GCC_DATA_DIR
-    ? path.resolve(process.env.GCC_DATA_DIR)
-    : defaultDataDir;
+  const targetDataDir = resolveTargetDataDir();
   if (normPath(targetDataDir) !== normPath(defaultDataDir)) return;
   if (process.argv.includes('--force')) return;
 
@@ -57,6 +53,14 @@ async function assertServerStoppedIfDefaultDataDir(): Promise<void> {
 
 async function main(): Promise<void> {
   await assertServerStoppedIfDefaultDataDir();
+  // Ensure server/store.ts resolves DATA_DIR relative to this script's repo root
+  // even when invoked directly from another working directory without GCC_DATA_DIR.
+  if (!process.env.GCC_DATA_DIR) {
+    process.env.GCC_DATA_DIR = defaultDataDir;
+  }
+  const { createBackup, getTodayLocal, loadDatabase, mutateDatabase } = await import(
+    '../server/store.js'
+  );
   const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf-8')) as PlannerFixture;
 
   loadDatabase();
@@ -95,7 +99,13 @@ async function main(): Promise<void> {
   );
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+const isMain =
+  Boolean(process.argv[1]) &&
+  normPath(path.resolve(process.argv[1])) === normPath(fileURLToPath(import.meta.url));
+
+if (isMain) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}

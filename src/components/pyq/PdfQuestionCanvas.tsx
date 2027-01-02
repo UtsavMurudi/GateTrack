@@ -3,6 +3,11 @@ import type { PyqCropSegment } from '@shared/types';
 import { ActionButton, InfoTip, Modal } from '../ui';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 
+type RenderTaskLike = {
+  promise: Promise<void>;
+  cancel: () => void;
+};
+
 type PdfDocLike = {
   numPages: number;
   getPage: (n: number) => Promise<{
@@ -10,7 +15,7 @@ type PdfDocLike = {
     render: (opts: {
       canvasContext: CanvasRenderingContext2D;
       viewport: { width: number; height: number };
-    }) => { promise: Promise<void> };
+    }) => RenderTaskLike;
   }>;
   loadingTask?: { destroy: () => Promise<void> };
 };
@@ -73,14 +78,36 @@ export function prefetchPdfSegments(segments: PyqCropSegment[] | undefined): voi
     .catch(() => {});
 }
 
+export function clampPdfPage(page: number, numPages: number | null): number {
+  const minClamped = Math.max(1, Math.floor(page));
+  return numPages !== null ? Math.min(Math.max(1, numPages), minClamped) : minClamped;
+}
+
+function isRenderCancelledError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    (err.name === 'RenderingCancelledException' || /cancel/i.test(err.message))
+  );
+}
+
+interface RenderSegmentOptions {
+  isCancelled?: () => boolean;
+  onRenderTask?: (task: RenderTaskLike | null) => void;
+  onDocLoaded?: (numPages: number) => void;
+}
+
 async function renderSegmentToCanvas(
   seg: PyqCropSegment,
   canvas: HTMLCanvasElement,
   scale = 1.5,
+  opts?: RenderSegmentOptions,
 ): Promise<void> {
   const doc = await getCachedPdfDoc(seg.pdfId);
+  if (opts?.isCancelled?.()) return;
+  opts?.onDocLoaded?.(doc.numPages);
   const safePage = Math.max(1, Math.min(doc.numPages, seg.page));
   const page = await doc.getPage(safePage);
+  if (opts?.isCancelled?.()) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const viewport = page.getViewport({ scale: scale * dpr });
 
@@ -90,7 +117,14 @@ async function renderSegmentToCanvas(
   const offCtx = offscreen.getContext('2d');
   if (!offCtx) return;
 
-  await page.render({ canvasContext: offCtx, viewport }).promise;
+  const task = page.render({ canvasContext: offCtx, viewport });
+  opts?.onRenderTask?.(task);
+  try {
+    await task.promise;
+  } finally {
+    opts?.onRenderTask?.(null);
+  }
+  if (opts?.isCancelled?.()) return;
 
   const sy = Math.max(0, Math.floor(seg.yStart * offscreen.height));
   const sh = Math.max(24, Math.min(offscreen.height - sy, Math.floor((seg.yEnd - seg.yStart) * offscreen.height)));
@@ -123,14 +157,26 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
   const fullCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [visible, setVisible] = useState(!lazy);
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [pageOffset, setPageOffset] = useState(0);
+  const [numPages, setNumPages] = useState<number | null>(null);
+  const [modalPage, setModalPage] = useState(1);
   const [fullPageOpen, setFullPageOpen] = useState(false);
 
   const hasSegments = segments.length > 0;
   const activePdfId = hasSegments ? segments[0].pdfId : '';
   const basePage = hasSegments ? segments[0].page : 1;
-  const currentModalPage = Math.max(1, basePage + pageOffset);
+
+  useEffect(() => {
+    setNumPages(null);
+    setModalError(null);
+  }, [activePdfId]);
+
+  const openModalAtPage = (page: number) => {
+    setModalError(null);
+    setModalPage(clampPdfPage(page, numPages));
+    setFullPageOpen(true);
+  };
 
   useEffect(() => {
     if (!lazy || visible) return;
@@ -155,6 +201,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
   useEffect(() => {
     if (!visible || !hasSegments) return;
     let cancelled = false;
+    let activeTask: RenderTaskLike | null = null;
     setLoading(true);
     setError(null);
     void (async () => {
@@ -162,10 +209,19 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
         for (let i = 0; i < segments.length; i += 1) {
           const canvas = canvasRefs.current[i];
           if (!canvas || cancelled) continue;
-          await renderSegmentToCanvas(segments[i], canvas, 1.45);
+          await renderSegmentToCanvas(segments[i], canvas, 1.45, {
+            isCancelled: () => cancelled,
+            onRenderTask: (task) => {
+              activeTask = task;
+            },
+            onDocLoaded: (count) => {
+              if (!cancelled) setNumPages(count);
+            },
+          });
+          if (cancelled) return;
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !isRenderCancelledError(err)) {
           setError(err instanceof Error ? err.message : 'Unable to render PDF crop.');
         }
       } finally {
@@ -174,16 +230,20 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
     })();
     return () => {
       cancelled = true;
+      activeTask?.cancel();
     };
   }, [visible, hasSegments, segments]);
 
   useEffect(() => {
     if (!fullPageOpen || !hasSegments || !fullCanvasRef.current) return;
     let cancelled = false;
+    let activeTask: RenderTaskLike | null = null;
+    setModalError(null);
+    const targetPage = Math.max(1, modalPage);
     void renderSegmentToCanvas(
       {
         pdfId: activePdfId,
-        page: currentModalPage,
+        page: targetPage,
         yStart: 0,
         yEnd: 1,
         pageWidth: segments[0].pageWidth,
@@ -191,13 +251,28 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
       },
       fullCanvasRef.current,
       1.6,
+      {
+        isCancelled: () => cancelled,
+        onRenderTask: (task) => {
+          activeTask = task;
+        },
+        onDocLoaded: (count) => {
+          if (!cancelled) {
+            setNumPages(count);
+            setModalPage((prev) => clampPdfPage(prev, count));
+          }
+        },
+      },
     ).catch((err) => {
-      if (!cancelled) setError(err instanceof Error ? err.message : 'Could not render page.');
+      if (!cancelled && !isRenderCancelledError(err)) {
+        setModalError(err instanceof Error ? err.message : 'Could not render page.');
+      }
     });
     return () => {
       cancelled = true;
+      activeTask?.cancel();
     };
-  }, [fullPageOpen, hasSegments, activePdfId, currentModalPage, segments]);
+  }, [fullPageOpen, hasSegments, activePdfId, modalPage, segments]);
 
   if (!hasSegments) {
     return (
@@ -240,30 +315,23 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
           <ActionButton
             size="sm"
             variant="ghost"
-            onClick={() => {
-              setPageOffset(-1);
-              setFullPageOpen(true);
-            }}
+            disabled={basePage <= 1}
+            onClick={() => openModalAtPage(basePage - 1)}
           >
             <ChevronLeft size={12} /> Prev
           </ActionButton>
           <ActionButton
             size="sm"
             variant="ghost"
-            onClick={() => {
-              setPageOffset(1);
-              setFullPageOpen(true);
-            }}
+            disabled={numPages !== null && basePage >= numPages}
+            onClick={() => openModalAtPage(basePage + 1)}
           >
             Next <ChevronRight size={12} />
           </ActionButton>
           <ActionButton
             size="sm"
             variant="ghost"
-            onClick={() => {
-              setPageOffset(0);
-              setFullPageOpen(true);
-            }}
+            onClick={() => openModalAtPage(basePage)}
           >
             <Maximize2 size={11} /> Full Page
           </ActionButton>
@@ -291,7 +359,7 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
             overflow: 'hidden',
           }}
         >
-          {loading && !visible && (
+          {loading && (
             <span className="font-mono-tech text-dim" style={{ fontSize: '11px', padding: '12px' }}>
               Loading {label}…
             </span>
@@ -311,33 +379,59 @@ export const PdfQuestionCanvas: React.FC<PdfQuestionCanvasProps> = ({
 
       <Modal
         open={fullPageOpen}
-        onClose={() => setFullPageOpen(false)}
+        onClose={() => {
+          setModalError(null);
+          setFullPageOpen(false);
+        }}
         code="PDF PREVIEW"
-        title={`PDF Page ${currentModalPage}`}
+        title={`PDF Page ${modalPage}`}
         width="xl"
         footer={
           <div className="flex-between flex-wrap gap-2" style={{ width: '100%' }}>
             <div className="flex-row gap-2">
               <ActionButton
                 size="sm"
-                disabled={currentModalPage <= 1}
-                onClick={() => setPageOffset((n) => n - 1)}
+                disabled={modalPage <= 1}
+                onClick={() => {
+                  setModalError(null);
+                  setModalPage((p) => Math.max(1, p - 1));
+                }}
               >
                 <ChevronLeft size={12} /> Prev Page
               </ActionButton>
-              <ActionButton size="sm" onClick={() => setPageOffset((n) => n + 1)}>
+              <ActionButton
+                size="sm"
+                disabled={numPages !== null && modalPage >= numPages}
+                onClick={() => {
+                  setModalError(null);
+                  setModalPage((p) => clampPdfPage(p + 1, numPages));
+                }}
+              >
                 Next Page <ChevronRight size={12} />
               </ActionButton>
             </div>
-            <ActionButton size="sm" variant="ghost" onClick={() => setFullPageOpen(false)}>
+            <ActionButton
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setModalError(null);
+                setFullPageOpen(false);
+              }}
+            >
               Close
             </ActionButton>
           </div>
         }
       >
-        <div style={{ background: '#ffffff', borderRadius: 'var(--radius-panel)', padding: '8px' }}>
-          <canvas ref={fullCanvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
-        </div>
+        {modalError ? (
+          <div className="ui-alert ui-alert-danger" style={{ fontSize: '12px' }}>
+            {modalError}
+          </div>
+        ) : (
+          <div style={{ background: '#ffffff', borderRadius: 'var(--radius-panel)', padding: '8px' }}>
+            <canvas ref={fullCanvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
+          </div>
+        )}
       </Modal>
     </div>
   );

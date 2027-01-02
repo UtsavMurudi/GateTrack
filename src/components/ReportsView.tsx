@@ -96,8 +96,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [hoveredBucket, setHoveredBucket] = useState<ComparisonBucket | null>(null);
   const [hoveredRidge, setHoveredRidge] = useState<{ week: RidgelineWeekRow; hour: number } | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [busySessionIds, setBusySessionIds] = useState<Set<string>>(() => new Set());
+  const busySessionIdsRef = useRef<Set<string>>(new Set());
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<DaySessionLogItem | null>(null);
@@ -183,8 +183,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
+  const setSessionBusy = useCallback((id: string, busy: boolean) => {
+    if (busy) busySessionIdsRef.current.add(id);
+    else busySessionIdsRef.current.delete(id);
+    setBusySessionIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+
   const handleAssignSubject = async (session: DaySessionLogItem, subjectId: string) => {
-    setAssigningId(session.id);
+    if (busySessionIdsRef.current.has(session.id)) return;
+    setSessionBusy(session.id, true);
     try {
       await api.patch(`/study/sessions/${encodeURIComponent(session.id)}`, {
         subjectId: subjectId || null,
@@ -197,12 +209,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update session subject.', 'red');
     } finally {
-      setAssigningId(null);
+      setSessionBusy(session.id, false);
     }
   };
 
   const handleDeleteSession = async (session: DaySessionLogItem) => {
-    setDeletingId(session.id);
+    if (busySessionIdsRef.current.has(session.id)) return;
+    setSessionBusy(session.id, true);
     try {
       await api.delete(`/study/sessions/${encodeURIComponent(session.id)}`);
       const [reloaded] = await Promise.all([
@@ -217,7 +230,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to delete session.', 'red');
     } finally {
-      setDeletingId(null);
+      setSessionBusy(session.id, false);
     }
   };
 
@@ -793,7 +806,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <FieldSelect
                         aria-label={`Assign subject for ${item.title}`}
                         value={item.subjectId ?? ''}
-                        disabled={assigningId === item.id}
+                        disabled={busySessionIds.has(item.id)}
                         onChange={(e) => void handleAssignSubject(item, e.target.value)}
                         options={[
                           { value: '', label: 'Unassigned' },
@@ -813,6 +826,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <div className="flex-row gap-1">
                         <ActionButton
                           size="sm"
+                          disabled={busySessionIds.has(item.id)}
                           aria-label={`Edit ${item.title} session`}
                           onClick={() => {
                             setEditingSession(item);
@@ -825,7 +839,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <ActionButton
                           size="sm"
                           status="red"
-                          disabled={deletingId === item.id}
+                          disabled={busySessionIds.has(item.id)}
                           aria-label={`Delete ${item.title} study session`}
                           onClick={() => void handleDeleteSession(item)}
                         >

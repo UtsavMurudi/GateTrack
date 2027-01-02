@@ -602,8 +602,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </PanelFrame>
 
           <RangeSlider
-            min={3.5}
-            max={8}
+            min={1}
+            max={isTodayWeekend ? 14 : 12}
             step={0.5}
             value={capacityHours}
             onChange={(val) => setDraftCapacityMin(Math.round(val * 60))}
@@ -615,7 +615,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             label={`Daily Capacity · ${capacityHours.toFixed(1)} hrs`}
             valueDisplay={`Pace: ${meta.currentPaceFactor.toFixed(2)}×`}
             footerLeft="Whole blocks only · Never split"
-            footerRight="3.5h — 8.0h"
+            footerRight={isTodayWeekend ? '1h — 14h' : '1h — 12h'}
             accentColor="cobalt"
           />
         </SurfaceCard>

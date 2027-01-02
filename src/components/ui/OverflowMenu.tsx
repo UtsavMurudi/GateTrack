@@ -28,7 +28,11 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
     if (!open) return;
     if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      setFlipLeft(rect.right < 180);
+      const measuredWidth = menuRef.current?.offsetWidth ?? 0;
+      const menuWidth = measuredWidth > 0 ? measuredWidth : Math.min(260, window.innerWidth - 24);
+      const spaceLeft = rect.right - 12;
+      const spaceRight = window.innerWidth - rect.left - 12;
+      setFlipLeft(spaceLeft < menuWidth && spaceRight >= spaceLeft);
     }
     const menuItems = () =>
       Array.from(
@@ -48,7 +52,13 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab') {
-        setOpen(false);
+        if (e.shiftKey) {
+          e.preventDefault();
+          closeAndRestore();
+        } else {
+          triggerRef.current?.focus();
+          setOpen(false);
+        }
         return;
       }
       if (!wrapRef.current?.contains(document.activeElement)) return;

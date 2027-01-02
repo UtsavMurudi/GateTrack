@@ -13,11 +13,11 @@
  *   node scripts/verify-ui.mjs --api-only # API smoke only
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API_ONLY = process.argv.includes('--api-only');
@@ -51,25 +51,62 @@ async function waitForJson(url, timeoutMs = 15000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function connectCdp(wsUrl) {
+export function connectCdp(wsUrl, options = {}) {
+  const WebSocketImpl = options.WebSocketImpl ?? WebSocket;
+  const commandTimeoutMs = options.commandTimeoutMs ?? 15_000;
+  const openState = WebSocketImpl.OPEN ?? 1;
+
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocketImpl(wsUrl);
     let nextId = 1;
+    let opened = false;
+    let closed = false;
     const pending = new Map();
     const errors = [];
 
+    const rejectAllPending = (reason) => {
+      for (const [id, entry] of pending.entries()) {
+        pending.delete(id);
+        clearTimeout(entry.timer);
+        entry.rej(reason);
+      }
+    };
+
+    const handleDisconnect = (reason) => {
+      if (closed) return;
+      closed = true;
+      rejectAllPending(reason);
+    };
+
     ws.addEventListener('open', () => {
+      opened = true;
       resolve({
         errors,
         send(method, params = {}) {
+          if (closed || ws.readyState !== openState) {
+            return Promise.reject(new Error(`CDP WebSocket is not open (method=${method})`));
+          }
           const id = nextId++;
           return new Promise((res, rej) => {
-            pending.set(id, { res, rej });
-            ws.send(JSON.stringify({ id, method, params }));
+            const timer = setTimeout(() => {
+              if (!pending.has(id)) return;
+              pending.delete(id);
+              rej(new Error(`CDP command timed out after ${commandTimeoutMs}ms: ${method}`));
+            }, commandTimeoutMs);
+            pending.set(id, { res, rej, timer });
+            try {
+              ws.send(JSON.stringify({ id, method, params }));
+            } catch (err) {
+              pending.delete(id);
+              clearTimeout(timer);
+              rej(err);
+            }
           });
         },
         close() {
-          ws.close();
+          if (closed) return;
+          handleDisconnect(new Error('CDP WebSocket closed by client'));
+          try { ws.close(); } catch {}
         },
       });
     });
@@ -77,8 +114,9 @@ function connectCdp(wsUrl) {
     ws.addEventListener('message', (event) => {
       const msg = JSON.parse(String(event.data));
       if (msg.id && pending.has(msg.id)) {
-        const { res, rej } = pending.get(msg.id);
+        const { res, rej, timer } = pending.get(msg.id);
         pending.delete(msg.id);
+        clearTimeout(timer);
         if (msg.error) rej(new Error(msg.error.message || JSON.stringify(msg.error)));
         else res(msg.result);
       } else if (msg.method === 'Runtime.exceptionThrown') {
@@ -94,8 +132,81 @@ function connectCdp(wsUrl) {
       }
     });
 
-    ws.addEventListener('error', (err) => reject(err));
+    ws.addEventListener('close', (event) => {
+      const code = event?.code ?? 'unknown';
+      const detail = event?.reason ? `, reason=${event.reason}` : '';
+      const reason = new Error(`CDP WebSocket closed (code=${code}${detail})`);
+      if (!opened) {
+        closed = true;
+        reject(reason);
+      } else {
+        handleDisconnect(reason);
+      }
+    });
+
+    ws.addEventListener('error', (err) => {
+      const error = err instanceof Error ? err : new Error(err?.message || 'CDP WebSocket error');
+      if (!opened) {
+        closed = true;
+        reject(error);
+      } else {
+        handleDisconnect(error);
+      }
+    });
   });
+}
+
+export async function terminateProcess(proc, options = {}) {
+  if (!proc) return;
+  const platform = options.platform ?? process.platform;
+  const execFileSyncImpl = options.execFileSyncImpl ?? execFileSync;
+  const waitMs = options.waitMs ?? 3000;
+
+  if (proc.exitCode === null && proc.signalCode === null) {
+    if (platform === 'win32' && proc.pid) {
+      try {
+        execFileSyncImpl('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+          stdio: 'ignore',
+          timeout: 5000,
+        });
+      } catch {
+        try { proc.kill(); } catch {}
+      }
+    } else {
+      try { proc.kill(); } catch {}
+    }
+  }
+
+  if (proc.exitCode !== null || proc.signalCode !== null || typeof proc.once !== 'function') {
+    return;
+  }
+
+  await new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      proc.removeListener?.('exit', done);
+      proc.removeListener?.('close', done);
+      resolve();
+    };
+    const timer = setTimeout(done, waitMs);
+    proc.once('exit', done);
+    proc.once('close', done);
+  });
+}
+
+export function cleanupTempDir(tempDir, options = {}) {
+  if (!tempDir) return true;
+  const rmSyncImpl = options.rmSyncImpl ?? fs.rmSync;
+  const warnImpl = options.warnImpl ?? console.warn;
+  try {
+    rmSyncImpl(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    return true;
+  } catch (err) {
+    warnImpl(
+      `WARN: Failed to remove temp directory ${tempDir}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
 }
 
 async function main() {
@@ -262,14 +373,19 @@ async function main() {
       cdp.close();
     }
   } finally {
-    if (browserProc) browserProc.kill();
-    if (serverProc) serverProc.kill();
-    await new Promise((r) => setTimeout(r, 200));
-    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await terminateProcess(browserProc);
+    await terminateProcess(serverProc);
+    cleanupTempDir(tempDir);
   }
 }
 
-main().catch((err) => {
-  console.error('verify-ui FAILED:', err);
-  process.exit(1);
-});
+const isMain =
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isMain) {
+  main().catch((err) => {
+    console.error('verify-ui FAILED:', err);
+    process.exit(1);
+  });
+}

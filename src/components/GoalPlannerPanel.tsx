@@ -447,7 +447,7 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
           />
           <RangeSlider
             min={1}
-            max={12}
+            max={14}
             step={0.5}
             value={weekendHours}
             onChange={(val) => setDraftWeekendMin(Math.round(val * 60))}
@@ -459,7 +459,7 @@ export const GoalPlannerPanel: React.FC<GoalPlannerPanelProps> = ({
             label="Weekend Capacity"
             valueDisplay={`${weekendHours.toFixed(1)}h`}
             footerLeft="Smooth rollover"
-            footerRight="1h — 12h"
+            footerRight="1h — 14h"
             accentColor="amber"
           />
         </div>

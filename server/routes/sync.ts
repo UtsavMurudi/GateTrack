@@ -65,6 +65,17 @@ syncRouter.post('/seed-subjects', (req, res) => {
       ? body.subjectIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
       : undefined;
     const template = loadSubjectsTemplate();
+    if (subjectIds !== undefined && subjectIds.length === 0) {
+      const db = getDatabase();
+      res.json({
+        addedSubjects: 0,
+        skippedSubjects: 0,
+        addedIds: [],
+        totalTemplateSubjects: template.subjects.length,
+        subjects: [...db.subjects].sort((a, b) => a.order - b.order),
+      });
+      return;
+    }
     const pendingAdditions = countNewTemplateSubjects(
       getDatabase().subjects,
       template.subjects,

@@ -6,6 +6,7 @@ import type {
   TimetableGoalMode,
 } from '@shared/types';
 import { api } from '@/utils/api';
+import { isValidTimezoneOffset } from '@shared/services/dateUtils';
 import {
   diffDays,
   getBrowserTimezoneOffset,
@@ -102,6 +103,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         setInlineError(null);
         setStartGuidedTour(true);
         setStartPath(data.subjects.length > 0 ? 'keep' : 'template');
+        setPrimaryBranch(data.settings.examBranch ?? 'CSE');
+        setSecondaryBranch(data.settings.secondaryBranch ?? '');
         setExamDate(data.settings.examDate);
         setTimezoneOffset(data.settings.timezoneOffset);
         setWeekdayMin(data.settings.weekdayCapacityMinutes);
@@ -119,6 +122,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   }, [
     open,
     data.subjects.length,
+    data.settings.examBranch,
+    data.settings.secondaryBranch,
     data.settings.examDate,
     data.settings.timezoneOffset,
     data.settings.weekdayCapacityMinutes,
@@ -164,6 +169,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const candidateSubjects = useMemo(() => {
     if (startPath === 'template') {
+      if (primaryBranch !== 'CSE') return [];
       return templateSubjects.map((s) => ({
         id: s.id,
         code: s.code,
@@ -185,7 +191,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         });
     }
     return [];
-  }, [startPath, templateSubjects, data.subjects]);
+  }, [startPath, primaryBranch, templateSubjects, data.subjects]);
 
   // Pre-select a smart starter trio when switching to template with nothing picked yet
   const handleSelectPath = (next: StartPath) => {
@@ -193,16 +199,40 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setInlineError(null);
     if (next === 'template') {
       templateAutoSelectedRef.current = true;
-      const starter = templateSubjects
-        .filter((s) => STARTER_CODES.includes(s.code.toUpperCase()))
-        .map((s) => s.id);
-      setSelectedSubjectIds(
-        starter.length > 0 ? starter : templateSubjects.slice(0, 3).map((s) => s.id),
-      );
+      if (primaryBranch === 'CSE') {
+        const starter = templateSubjects
+          .filter((s) => STARTER_CODES.includes(s.code.toUpperCase()))
+          .map((s) => s.id);
+        setSelectedSubjectIds(
+          starter.length > 0 ? starter : templateSubjects.slice(0, 3).map((s) => s.id),
+        );
+      } else {
+        setSelectedSubjectIds([]);
+      }
     } else if (next === 'keep') {
       setSelectedSubjectIds(data.settings.activeSubjectIds ?? []);
     } else {
       setSelectedSubjectIds([]);
+    }
+  };
+
+  const handlePrimaryBranchChange = (nextBranch: GateBranchCode) => {
+    setPrimaryBranch(nextBranch);
+    if (secondaryBranch === nextBranch) {
+      setSecondaryBranch('');
+    }
+    if (startPath === 'template') {
+      templateAutoSelectedRef.current = true;
+      if (nextBranch === 'CSE') {
+        const starter = templateSubjects
+          .filter((s) => STARTER_CODES.includes(s.code.toUpperCase()))
+          .map((s) => s.id);
+        setSelectedSubjectIds(
+          starter.length > 0 ? starter : templateSubjects.slice(0, 3).map((s) => s.id),
+        );
+      } else {
+        setSelectedSubjectIds([]);
+      }
     }
   };
 
@@ -211,6 +241,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     if (
       open &&
       startPath === 'template' &&
+      primaryBranch === 'CSE' &&
       templateSubjects.length > 0 &&
       selectedSubjectIds.length === 0 &&
       !templateAutoSelectedRef.current
@@ -223,7 +254,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         setSelectedSubjectIds(starter);
       }
     }
-  }, [open, startPath, templateSubjects, selectedSubjectIds.length]);
+  }, [open, startPath, primaryBranch, templateSubjects, selectedSubjectIds.length]);
 
   const toggleSubjectId = (id: string) => {
     setSelectedSubjectIds((prev) =>
@@ -280,7 +311,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
-  const timezoneOffsetValid = /^[+-](?:0\d|1[0-4]):?[0-5]\d$/.test(timezoneOffset.trim());
+  const timezoneOffsetValid = isValidTimezoneOffset(timezoneOffset);
 
   const handleFinish = async () => {
     setBusy('finish');
@@ -297,11 +328,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
 
       if (startPath === 'template') {
-        await api.post('/pyq/apply-branch', {
-          primaryBranch,
-          secondaryBranch: secondaryBranch || undefined,
-          mode: hasExisting ? 'merge' : 'replace',
-        });
+        if (primaryBranch === 'CSE') {
+          await api.post('/sync/seed-subjects', {});
+          if (secondaryBranch) {
+            await api.post('/pyq/apply-branch', {
+              primaryBranch,
+              secondaryBranch,
+              mode: 'merge',
+            });
+          }
+        } else {
+          await api.post('/pyq/apply-branch', {
+            primaryBranch,
+            secondaryBranch: secondaryBranch || undefined,
+            mode: hasExisting ? 'merge' : 'replace',
+          });
+        }
       }
 
       await api.patch('/settings', {
@@ -320,10 +362,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         themeMode,
       });
 
+      const isCseTemplate = startPath === 'template' && primaryBranch === 'CSE';
       let validSelected =
-        startPath === 'template' || startPath === 'keep' ? selectedSubjectIds : [];
+        isCseTemplate || startPath === 'keep' ? selectedSubjectIds : [];
 
-      if (startPath === 'template' && data.subjects.length > 0 && validSelected.length > 0) {
+      if (isCseTemplate && data.subjects.length > 0 && validSelected.length > 0) {
         const selectedCodesUpper = new Set(
           templateSubjects
             .filter((s) => validSelected.includes(s.id))
@@ -348,7 +391,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       await api.patch('/timetable/goal', {
         mode: goalMode,
-        ...(startPath === 'keep' || startPath === 'template' || validSelected.length > 0
+        ...(startPath === 'keep' || isCseTemplate || validSelected.length > 0
           ? { activeSubjectIds: validSelected }
           : {}),
       });
@@ -472,7 +515,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             startPath={startPath}
             primaryBranch={primaryBranch}
             secondaryBranch={secondaryBranch}
-            onPrimaryBranchChange={setPrimaryBranch}
+            onPrimaryBranchChange={handlePrimaryBranchChange}
             onSecondaryBranchChange={setSecondaryBranch}
             templateTotals={templateTotals}
             busy={busy}

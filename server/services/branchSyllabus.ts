@@ -58,8 +58,20 @@ function buildSubjectFromTemplate(spec: BranchSyllabusSubject, order: number): S
 
 function subjectHasUserProgress(subj: Subject): boolean {
   if (subj.pyqSolved > 0 || subj.pyqLogs.length > 0) return true;
+  if ((subj.mockStats?.completed ?? 0) > 0) return true;
   if (subj.dpps.some((d) => d.completed || d.source === 'manual')) return true;
-  if (subj.chapters.some((c) => c.lectures.some((l) => l.completed || (l.actualMinutes ?? 0) > 0))) {
+  if (
+    subj.plannedTests?.some(
+      (t) => t.completed || t.source === 'manual' || (t.actualMinutes ?? 0) > 0,
+    )
+  ) {
+    return true;
+  }
+  if (
+    subj.chapters.some((c) =>
+      c.lectures.some((l) => l.completed || l.source === 'manual' || (l.actualMinutes ?? 0) > 0),
+    )
+  ) {
     return true;
   }
   return false;

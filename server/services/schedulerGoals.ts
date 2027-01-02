@@ -356,19 +356,17 @@ export function computeGoalSummary(db: AppDatabase, today: string): GoalSummary 
       datedRemainingAdjustedMinutes > 0
         ? Math.ceil(datedRemainingAdjustedMinutes / avgDailyCap)
         : 0;
-    if (daysUntilTarget !== undefined) {
-      daysBehind = Math.max(0, neededDaysAtCap - daysUntilTarget);
-    } else if (requiredMinutesPerDay > todayCap) {
+    if (datedStatuses.length > 0 && (daysUntilTarget !== undefined || requiredMinutesPerDay > todayCap)) {
       let maxSubjectBehind = 0;
       for (const st of datedStatuses) {
         const subjNeeded = Math.ceil(st.remainingAdjustedMinutes / avgDailyCap);
         maxSubjectBehind = Math.max(maxSubjectBehind, subjNeeded - st.daysUntilTarget!);
       }
-      const latestDatedDays = Math.max(
-        ...datedStatuses.map((s) => s.daysUntilTarget!),
-        1,
-      );
-      daysBehind = Math.max(0, maxSubjectBehind, neededDaysAtCap - latestDatedDays);
+      const aggregateBehind =
+        daysUntilTarget !== undefined
+          ? neededDaysAtCap - daysUntilTarget
+          : neededDaysAtCap - Math.max(...datedStatuses.map((s) => s.daysUntilTarget!), 1);
+      daysBehind = Math.max(0, maxSubjectBehind, aggregateBehind);
     }
   } else if (goal.mode === 'active_in_days' && daysUntilTarget !== undefined) {
     requiredMinutesPerDay =

@@ -158,9 +158,10 @@ export function getSectionChapters(subject: Subject, sectionId: string): Chapter
  */
 export function rebalanceSubjectDurations(
   subject: Subject,
-  options?: { markOverride?: boolean; updateTimestamp?: boolean },
+  options?: { markOverride?: boolean; updateTimestamp?: boolean; preserveOverrides?: boolean },
 ): RebalanceResult {
   const sections = subject.planSections ?? [];
+  const preserveOverrides = options?.preserveOverrides ?? !options?.markOverride;
   let changedLectures = 0;
   const summaries: PlannerSectionSummary[] = [];
   const nowIso = new Date().toISOString();
@@ -172,19 +173,24 @@ export function rebalanceSubjectDurations(
       .sort((a, b) => a.order - b.order)
       .flatMap((chapter) => [...chapter.lectures].sort((a, b) => a.order - b.order));
     const completed = lectures.filter((lecture) => lecture.completed);
-    const incomplete = lectures.filter((lecture) => !lecture.completed);
+    const fixed = lectures.filter(
+      (lecture) => lecture.completed || (preserveOverrides && lecture.durationOverride),
+    );
+    const adjustable = lectures.filter(
+      (lecture) => !lecture.completed && !(preserveOverrides && lecture.durationOverride),
+    );
     const rawTargetHours = Number(section.targetHours);
     if (!Number.isFinite(rawTargetHours) || rawTargetHours < 0) continue;
     const targetMinutes = Math.max(0, Math.round(rawTargetHours * 60));
-    const fixedMinutes = completed.reduce((sum, lecture) => sum + lecture.durationMinutes, 0);
+    const fixedMinutes = fixed.reduce((sum, lecture) => sum + lecture.durationMinutes, 0);
 
     let sectionChanged = 0;
-    if (incomplete.length > 0) {
+    if (adjustable.length > 0) {
       const remainingMinutes = Math.max(0, targetMinutes - fixedMinutes);
-      const minimumNeeded = incomplete.length * MIN_LECTURE_MINUTES;
+      const minimumNeeded = adjustable.length * MIN_LECTURE_MINUTES;
       const distributable = remainingMinutes >= minimumNeeded ? remainingMinutes : minimumNeeded;
-      const allocation = allocateEvenly(distributable, incomplete.length);
-      incomplete.forEach((lecture, index) => {
+      const allocation = allocateEvenly(distributable, adjustable.length);
+      adjustable.forEach((lecture, index) => {
         const nextDuration = Math.max(MIN_LECTURE_MINUTES, allocation[index]);
         if (lecture.durationMinutes !== nextDuration) {
           lecture.durationMinutes = nextDuration;
@@ -462,7 +468,11 @@ export function importPwPlanners(
     subject.targetLectureMinutes = getSubjectTargetMinutes(subject);
 
     if (!wasImported) {
-      rebalanceSubjectDurations(subject, { markOverride: false, updateTimestamp: true });
+      rebalanceSubjectDurations(subject, {
+        markOverride: false,
+        updateTimestamp: true,
+        preserveOverrides: true,
+      });
     }
 
     subjectSummary.targetHours =

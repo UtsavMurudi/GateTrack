@@ -143,14 +143,48 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
     }
     setSyncingTargets(true);
     try {
-      await Promise.all(
+      const results = await Promise.allSettled(
         mismatchedSubjects.map((s) => api.post(`/pyq/subjects/${encodeURIComponent(s.id)}/sync-target`, {})),
       );
-      await Promise.all([onRefresh(), loadPyqIndexStats()]);
-      setTargetDrafts({});
-      onNotify(`Synced PYQ targets for ${mismatchedSubjects.length} subject(s) to indexed PDF counts.`, 'olive');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed syncing targets to index.', 'red');
+      const succeededIds: string[] = [];
+      let failedCount = 0;
+      let firstError = '';
+      results.forEach((res, i) => {
+        if (res.status === 'fulfilled') {
+          succeededIds.push(mismatchedSubjects[i].id);
+        } else {
+          failedCount += 1;
+          if (!firstError) {
+            firstError = res.reason instanceof Error ? res.reason.message : 'Failed syncing target.';
+          }
+        }
+      });
+
+      if (succeededIds.length > 0) {
+        await Promise.all([onRefresh(), loadPyqIndexStats()]);
+        setTargetDrafts((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const id of succeededIds) {
+            if (id in next) {
+              delete next[id];
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
+
+      if (failedCount === 0) {
+        onNotify(`Synced PYQ targets for ${succeededIds.length} subject(s) to indexed PDF counts.`, 'olive');
+      } else if (succeededIds.length > 0) {
+        onNotify(
+          `Synced ${succeededIds.length} subject(s); ${failedCount} failed${firstError ? ` (${firstError})` : ''}.`,
+          'amber',
+        );
+      } else {
+        onNotify(firstError || 'Failed syncing targets to index.', 'red');
+      }
     } finally {
       setSyncingTargets(false);
     }
@@ -273,6 +307,7 @@ export const PyqTrackerView: React.FC<PyqTrackerViewProps> = ({
   if (activeTestId) {
     return (
       <PyqTestPlayer
+        key={activeTestId}
         testId={activeTestId}
         subjects={subjects}
         onExit={exitTest}

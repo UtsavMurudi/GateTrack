@@ -88,7 +88,7 @@ export const StatsPosterCard: React.FC<StatsPosterCardProps> = ({ refreshStamp }
           <ActionButton
             size="sm"
             status="cobalt"
-            disabled={loading || !poster}
+            disabled={loading || Boolean(error) || !poster}
             onClick={() => window.print()}
             aria-label="Print stats poster"
           >

@@ -28,14 +28,17 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
 }) => {
   const [topics, setTopics] = useState<TopicRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [savingSlug, setSavingSlug] = useState<string | null>(null);
+  const [savingSlugs, setSavingSlugs] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     void api
-      .get<{ topics: TopicRow[] }>('/pyq/topics')
+      .get<{ topics: TopicRow[] }>('/pyq/topics', { signal: controller.signal })
       .then((res) => {
+        if (cancelled || controller.signal.aborted) return;
         const sorted = [...(res.topics ?? [])].sort((a, b) => {
           const aUn = !(a.mapping?.chapterId || a.resolvedChapterId) ? 0 : 1;
           const bUn = !(b.mapping?.chapterId || b.resolvedChapterId) ? 0 : 1;
@@ -44,8 +47,17 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
         });
         setTopics(sorted);
       })
-      .catch((err) => onNotify(err instanceof Error ? err.message : 'Failed loading topics.', 'red'))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (cancelled || controller.signal.aborted) return;
+        onNotify(err instanceof Error ? err.message : 'Failed loading topics.', 'red');
+      })
+      .finally(() => {
+        if (!cancelled && !controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [open, onNotify]);
 
   if (!open) return null;
@@ -54,7 +66,7 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
     slug: string,
     patch: { subjectId: string; chapterId?: string; quarantined?: boolean },
   ) => {
-    setSavingSlug(slug);
+    setSavingSlugs((prev) => new Set(prev).add(slug));
     try {
       await api.put(`/pyq/topics/${encodeURIComponent(slug)}`, patch);
       setTopics((prev) =>
@@ -65,7 +77,7 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                 mapping: {
                   subjectId: patch.subjectId,
                   chapterId: patch.chapterId,
-                  quarantined: patch.quarantined,
+                  quarantined: Boolean(patch.quarantined),
                   updatedAt: new Date().toISOString(),
                 },
               }
@@ -77,7 +89,12 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed saving topic mapping.', 'red');
     } finally {
-      setSavingSlug(null);
+      setSavingSlugs((prev) => {
+        if (!prev.has(slug)) return prev;
+        const next = new Set(prev);
+        next.delete(slug);
+        return next;
+      });
     }
   };
 
@@ -166,11 +183,12 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                           <select
                             className="field-select"
                             value={subjId}
-                            disabled={savingSlug === t.slug}
+                            disabled={savingSlugs.has(t.slug)}
                             onChange={(e) =>
                               void saveMapping(t.slug, {
                                 subjectId: e.target.value,
                                 chapterId: undefined,
+                                quarantined: t.mapping?.quarantined ?? Boolean(t.isQuarantinedGa),
                               })
                             }
                           >
@@ -185,11 +203,12 @@ export const TopicMappingModal: React.FC<TopicMappingModalProps> = ({
                           <select
                             className="field-select"
                             value={chapterId}
-                            disabled={savingSlug === t.slug || !subj}
+                            disabled={savingSlugs.has(t.slug) || !subj}
                             onChange={(e) =>
                               void saveMapping(t.slug, {
                                 subjectId: subjId,
                                 chapterId: e.target.value || undefined,
+                                quarantined: t.mapping?.quarantined ?? Boolean(t.isQuarantinedGa),
                               })
                             }
                           >

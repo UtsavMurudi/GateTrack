@@ -126,7 +126,7 @@ export function mirrorBlockToEntity(
           ...(hasStatusUpdate
             ? { status: foundLec.completed ? 'completed' : 'pending', completedAt: foundLec.completedAt }
             : {}),
-          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes } : {}),
+          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes ?? null } : {}),
         },
       );
     }
@@ -160,7 +160,7 @@ export function mirrorBlockToEntity(
           ...(hasStatusUpdate
             ? { status: foundDpp.completed ? 'completed' : 'pending', completedAt: foundDpp.completedAt }
             : {}),
-          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes } : {}),
+          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes ?? null } : {}),
         },
       );
     }
@@ -194,7 +194,7 @@ export function mirrorBlockToEntity(
           ...(hasStatusUpdate
             ? { status: foundTest.completed ? 'completed' : 'pending', completedAt: foundTest.completedAt }
             : {}),
-          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes } : {}),
+          ...(shouldWriteActual ? { actualMinutes: block.actualMinutes ?? null } : {}),
         },
       );
     }

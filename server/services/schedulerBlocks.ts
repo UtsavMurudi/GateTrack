@@ -173,7 +173,10 @@ export function cleanupRemovedSubjectRefs(
       }
     }
   }
-  pruneBlocksFromUnclosedPlans(db, (b) => removed.has(b.subjectId));
+  pruneBlocksFromUnclosedPlans(
+    db,
+    (b) => removed.has(b.subjectId) && !b.pyqDailyDate && !b.pyqTestId,
+  );
 }
 
 export interface ManualBlockInput {

@@ -762,11 +762,11 @@ export async function triggerSelfUpdate(
       startedAt: nowIso,
     };
 
-    fs.copyFileSync(updaterSrc, tempScriptPath);
-    writeFileDurable(jobFilePath, JSON.stringify(jobPayload, null, 2));
-    writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(initialStatus, null, 2));
-
     try {
+      fs.copyFileSync(updaterSrc, tempScriptPath);
+      writeFileDurable(jobFilePath, JSON.stringify(jobPayload, null, 2));
+      writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(initialStatus, null, 2));
+
       if (options.spawnWorker) {
         options.spawnWorker(tempScriptPath, jobFilePath);
       } else {
@@ -802,7 +802,9 @@ export async function triggerSelfUpdate(
         error: err instanceof Error ? err.message : 'Failed to launch updater process.',
         message: 'Could not start updater.',
       };
-      writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(failedStatus, null, 2));
+      try {
+        writeFileDurable(getUpdateStatusPath(options.dataDir), JSON.stringify(failedStatus, null, 2));
+      } catch {}
       return {
         httpStatus: 500,
         body: { error: failedStatus.error, status: failedStatus },

@@ -1,5 +1,10 @@
 import type { ConfidenceLevel, RevisionRow } from '@shared/types';
-import { computeBlockEffectiveAdjustedMinutes, recomputeDayTotals } from '@shared/services/scheduler';
+import {
+  computeBlockEffectiveAdjustedMinutes,
+  pruneBlocksFromUnclosedPlans,
+  recalculateFutureOnly,
+  recomputeDayTotals,
+} from '@shared/services/scheduler';
 import { cleanTrimmedString, isValidIsoDate, parseFiniteInt } from '@shared/services/validation';
 import {
   applyFsrsRevisionReview,
@@ -137,6 +142,7 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
         }
         if (changed) recomputeDayTotals(plan);
       }
+      recalculateFutureOnly(db, today, 13);
       const transitionSummary =
         parsedOverrideStage !== undefined
           ? `Manual override: ${prev.intervalDays}d -> ${updated.intervalDays}d`
@@ -314,6 +320,8 @@ export function handleRevisionRoute({ method, pathname, query, b }: DemoRouteCon
           ?.chapters.find((c) => c.id === removed.chapterId);
         if (ch) ch.autoAddedToRevision = false;
       }
+      pruneBlocksFromUnclosedPlans(db, (blk) => blk.revisionId === revId);
+      recalculateFutureOnly(db, today, 13);
       return { deleted: true, rows: sortRevisionsByUrgency(db.revisions, today, db.settings.srDesiredRetention) };
     });
   }

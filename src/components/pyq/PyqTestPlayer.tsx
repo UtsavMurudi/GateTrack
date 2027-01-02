@@ -110,6 +110,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState('');
   const latestStateRef = useRef<{ test: TestView | null; elapsed: number }>({ test: null, elapsed: 0 });
+  const loadSeqRef = useRef(0);
 
   const loadLists = useCallback(async () => {
     try {
@@ -177,6 +178,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
       '/pyq/lists',
       { name },
     );
+    setLists(created.lists);
     const added = await api.post<{ lists: PyqListSummary[] }>(
       `/pyq/lists/${encodeURIComponent(created.list.id)}/questions/${encodeURIComponent(questionId)}`,
       { member: true },
@@ -260,23 +262,45 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
     }
   };
 
-  const load = useCallback(async () => {
-    try {
-      const res = await api.get<TestView>(`/pyq/tests/${encodeURIComponent(testId)}`);
-      setTest(res);
-      setElapsed(res.elapsedSeconds || 0);
-      setIdx(0);
-      setReviewTab('summary');
-      setConfirmSubmitOpen(false);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed loading test.', 'red');
-      onExit();
-    }
-  }, [testId, onExit, onNotify]);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    const seq = ++loadSeqRef.current;
+    const controller = new AbortController();
+    setPaused(false);
+    setKeyDrafts({});
+    setKeyTypes({});
+    setKeyMarks({});
+    setEditingKeyIds(new Set());
+    setLastSavedLabel('');
+    setBulkSaveOpen(false);
+    setBulkListName('');
+    setBulkBusy(false);
+    setBulkError('');
+    setConfirmSubmitOpen(false);
+    setReviewTab('summary');
+    setIdx(0);
+    setTest(null);
+    latestStateRef.current = { test: null, elapsed: 0 };
+
+    void (async () => {
+      try {
+        const res = await api.get<TestView>(`/pyq/tests/${encodeURIComponent(testId)}`, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || seq !== loadSeqRef.current) return;
+        setTest(res);
+        setElapsed(res.elapsedSeconds || 0);
+        latestStateRef.current = { test: res, elapsed: res.elapsedSeconds || 0 };
+      } catch (err) {
+        if (controller.signal.aborted || seq !== loadSeqRef.current) return;
+        onNotify(err instanceof Error ? err.message : 'Failed loading test.', 'red');
+        onExit();
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, [testId, onExit, onNotify]);
 
   useEffect(() => {
     latestStateRef.current = { test, elapsed };
@@ -691,6 +715,7 @@ export const PyqTestPlayer: React.FC<PyqTestPlayerProps> = ({
             }
           >
             <PdfQuestionCanvas
+              key={current.questionId}
               segments={current.segments}
               croppedHeightWarning={current.croppedHeightWarning}
               label={`Question ${current.order}`}

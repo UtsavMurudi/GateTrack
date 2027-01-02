@@ -4,6 +4,7 @@ import type {
   BranchSyllabusSummary,
   GateBranchCode,
   PyqReleaseInfo,
+  PyqSettings,
   PyqStatusResponse,
 } from '@shared/types';
 import {
@@ -29,6 +30,16 @@ interface AnswerOverrideRow {
   subjectHint?: string;
   topicHint?: string;
   originalKey?: string;
+}
+
+const MAX_VISIBLE_RELEASES = 12;
+
+export function solutionsMatchesBranch(
+  branchTags: string[],
+  primaryBranch: string,
+  secondaryBranch: string,
+): boolean {
+  return branchTags.some((b) => b === primaryBranch || (Boolean(secondaryBranch) && b === secondaryBranch));
 }
 
 function fmtMb(bytes: number): string {
@@ -64,6 +75,24 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
   const [busy, setBusy] = useState<string | null>(null);
 
   const pyqSettings = settings.pyqSettings ?? createDefaultPyqSettingsValue();
+  const [durationDraft, setDurationDraft] = useState<string>(String(pyqSettings.dailyChallengeMinutes));
+
+  useEffect(() => {
+    setDurationDraft(String(pyqSettings.dailyChallengeMinutes));
+  }, [pyqSettings.dailyChallengeMinutes]);
+
+  const patchPyqSettings = useCallback(
+    (patch: Partial<PyqSettings>) => onUpdateSettings({ pyqSettings: patch as PyqSettings }),
+    [onUpdateSettings],
+  );
+
+  const commitDurationDraft = () => {
+    const clamped = clampDailyChallengeMinutes(durationDraft);
+    setDurationDraft(String(clamped));
+    if (clamped !== pyqSettings.dailyChallengeMinutes) {
+      void patchPyqSettings({ dailyChallengeMinutes: clamped });
+    }
+  };
 
   useEffect(() => {
     setPrimaryBranch(settings.examBranch ?? 'CSE');
@@ -89,13 +118,17 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     void loadStatus();
   }, [loadStatus]);
 
+  const progress = status?.fetchProgress;
+  const serverJobActive =
+    progress?.state === 'downloading' ||
+    progress?.state === 'verifying' ||
+    progress?.state === 'indexing';
+  const jobActive = busy === 'fetch' || busy === 'index' || busy === 'clear' || serverJobActive;
+  const visibleReleases = releases.slice(0, MAX_VISIBLE_RELEASES);
+
   // Poll download/index progress while fetch or re-index is active (or server reports active job)
   useEffect(() => {
-    const serverActive =
-      status?.fetchProgress?.state === 'downloading' ||
-      status?.fetchProgress?.state === 'verifying' ||
-      status?.fetchProgress?.state === 'indexing';
-    if (busy !== 'fetch' && busy !== 'index' && !serverActive) return;
+    if (busy !== 'fetch' && busy !== 'index' && !serverJobActive) return;
     const interval = window.setInterval(() => {
       void api
         .get<PyqStatusResponse>('/pyq/status')
@@ -103,7 +136,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
         .catch(() => {});
     }, 600);
     return () => window.clearInterval(interval);
-  }, [busy, status?.fetchProgress?.state]);
+  }, [busy, serverJobActive]);
 
   const handleApplyBranch = async () => {
     if (applyMode === 'replace') {
@@ -133,10 +166,10 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
 
   const computePreselected = (list: PyqReleaseInfo[], includeSolutions: boolean): Set<string> => {
     const nextSel = new Set<string>();
-    for (const r of list) {
+    for (const r of list.slice(0, MAX_VISIBLE_RELEASES)) {
       for (const a of r.assets) {
         if (a.role === 'solutions') {
-          if (includeSolutions && a.branchTags.some((b) => b === primaryBranch || b === secondaryBranch)) {
+          if (includeSolutions && solutionsMatchesBranch(a.branchTags, primaryBranch, secondaryBranch)) {
             nextSel.add(a.url);
           }
         } else if (a.preselected) {
@@ -169,18 +202,14 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
   };
 
   const handleToggleIncludeSolutions = (checked: boolean) => {
-    void onUpdateSettings({
-      pyqSettings: { ...pyqSettings, includeSolutionsPdfs: checked },
-    });
-    if (releases.length > 0) {
+    void patchPyqSettings({ includeSolutionsPdfs: checked });
+    if (visibleReleases.length > 0) {
       setSelectedUrls((prev) => {
         const next = new Set(prev);
-        for (const r of releases) {
+        for (const r of visibleReleases) {
           for (const a of r.assets) {
             if (a.role !== 'solutions') continue;
-            const matchesBranch =
-              a.branchTags.length === 0 ||
-              a.branchTags.some((b) => b === primaryBranch || b === secondaryBranch);
+            const matchesBranch = solutionsMatchesBranch(a.branchTags, primaryBranch, secondaryBranch);
             if (checked && matchesBranch) next.add(a.url);
             if (!checked) next.delete(a.url);
           }
@@ -191,6 +220,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
   };
 
   const handleFetchSelected = async () => {
+    if (jobActive) return;
     const assetsToDownload: Array<{
       releaseTag: string;
       name: string;
@@ -198,7 +228,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
       sizeBytes: number;
       digest?: string;
     }> = [];
-    for (const r of releases) {
+    for (const r of visibleReleases) {
       for (const a of r.assets) {
         if (selectedUrls.has(a.url)) {
           assetsToDownload.push({
@@ -233,6 +263,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
   };
 
   const handleReindex = async () => {
+    if (jobActive) return;
     setBusy('index');
     try {
       const res = await api.post<{ questionCount: number; pdfCount: number }>(
@@ -250,6 +281,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
   };
 
   const handleClearPdfs = async () => {
+    if (jobActive) return;
     setBusy('clear');
     try {
       const res = await api.delete<{ removedCount: number; freedBytes: number }>('/pyq/pdfs');
@@ -288,12 +320,13 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
     }
   };
 
-  const selectedTotalBytes = releases.reduce(
+  const visibleUrls = new Set(visibleReleases.flatMap((r) => r.assets.map((a) => a.url)));
+  const selectedVisibleCount = [...selectedUrls].filter((url) => visibleUrls.has(url)).length;
+  const selectedTotalBytes = visibleReleases.reduce(
     (sum, r) => sum + r.assets.filter((a) => selectedUrls.has(a.url)).reduce((s, a) => s + a.sizeBytes, 0),
     0,
   );
 
-  const progress = status?.fetchProgress;
   const progressPct =
     progress && progress.bytesTotal > 0
       ? Math.min(100, Math.round((progress.bytesDone / progress.bytesTotal) * 100))
@@ -322,7 +355,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               className="field-select"
               aria-label="Primary exam branch"
               value={primaryBranch}
-              onChange={(e) => setPrimaryBranch(e.target.value as GateBranchCode)}
+              onChange={(e) => {
+                const next = e.target.value as GateBranchCode;
+                setPrimaryBranch(next);
+                if (secondaryBranch === next) setSecondaryBranch('');
+              }}
             >
               {branches.map((b) => (
                 <option key={b.code} value={b.code}>
@@ -421,10 +458,11 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
           {releases.length > 0 && (
             <div className="flex-col gap-2">
               <div className="font-mono-tech text-dim" style={{ fontSize: '11px' }}>
-                Source: {releaseSource || 'cache'} (6h TTL) · Selected: {selectedUrls.size} asset(s) · {fmtMb(selectedTotalBytes)}
+                Source: {releaseSource || 'cache'} (6h TTL) · Selected: {selectedVisibleCount} asset(s) · {fmtMb(selectedTotalBytes)}
+                {releases.length > MAX_VISIBLE_RELEASES ? ` (showing ${visibleReleases.length} of ${releases.length} releases)` : ''}
               </div>
               <div className="flex-col gap-1" style={{ maxHeight: '210px', overflowY: 'auto' }}>
-                {releases.slice(0, 12).map((r) =>
+                {visibleReleases.map((r) =>
                   r.assets.map((a) => (
                     <label
                       key={a.url}
@@ -455,7 +493,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                   )),
                 )}
               </div>
-              <ActionButton size="sm" variant="primary" status="olive" disabled={busy === 'fetch' || selectedUrls.size === 0} onClick={() => void handleFetchSelected()}>
+              <ActionButton size="sm" variant="primary" status="olive" disabled={jobActive || selectedVisibleCount === 0} onClick={() => void handleFetchSelected()}>
                 <Download size={12} />
                 {busy === 'fetch' ? 'Downloading & Indexing…' : `Fetch & Index (${fmtMb(selectedTotalBytes)})`}
               </ActionButton>
@@ -463,12 +501,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
           )}
 
           {/* Live Download / Indexing Progress Bar */}
-          {(busy === 'fetch' ||
-            busy === 'index' ||
-            progress?.state === 'downloading' ||
-            progress?.state === 'verifying' ||
-            progress?.state === 'indexing') &&
-            progress && (
+          {(busy === 'fetch' || busy === 'index' || serverJobActive) && progress && (
             <div className="flex-col gap-1" style={{ paddingTop: '6px' }}>
               <div className="flex-between font-mono-tech text-dim tabular-nums" style={{ fontSize: '11px' }}>
                 <span>
@@ -521,7 +554,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 <ActionButton
                   size="sm"
                   variant="ghost"
-                  disabled={busy === 'index' || busy === 'fetch'}
+                  disabled={jobActive}
                   onClick={() => void handleReindex()}
                 >
                   <RefreshCw size={11} /> {busy === 'index' ? 'Indexing…' : 'Re-index PDFs'}
@@ -536,7 +569,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 <ActionButton
                   size="sm"
                   variant="danger"
-                  disabled={busy === 'clear' || (status?.overview.fetchedPdfCount ?? 0) === 0}
+                  disabled={jobActive || (status?.overview.fetchedPdfCount ?? 0) === 0}
                   onClick={() => void handleClearPdfs()}
                 >
                   <Trash2 size={11} /> Clear Downloaded PDFs
@@ -561,11 +594,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               <input
                 type="checkbox"
                 checked={pyqSettings.dailyChallengeEnabled}
-                onChange={(e) =>
-                  void onUpdateSettings({
-                    pyqSettings: { ...pyqSettings, dailyChallengeEnabled: e.target.checked },
-                  })
-                }
+                onChange={(e) => void patchPyqSettings({ dailyChallengeEnabled: e.target.checked })}
               />
               Enable Daily 15
             </label>
@@ -577,15 +606,14 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 style={{ width: '64px', padding: '2px 6px', fontSize: '11px' }}
                 min={MIN_DAILY_CHALLENGE_MINUTES}
                 max={MAX_DAILY_CHALLENGE_MINUTES}
-                value={pyqSettings.dailyChallengeMinutes}
-                onChange={(e) =>
-                  void onUpdateSettings({
-                    pyqSettings: {
-                      ...pyqSettings,
-                      dailyChallengeMinutes: clampDailyChallengeMinutes(e.target.value),
-                    },
-                  })
-                }
+                value={durationDraft}
+                onChange={(e) => setDurationDraft(e.target.value)}
+                onBlur={commitDurationDraft}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                  }
+                }}
               />
             </label>
             <span className="flex-row gap-1" style={{ alignItems: 'center' }}>
@@ -596,11 +624,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 <input
                   type="checkbox"
                   checked={pyqSettings.dailyChallengeAutoPin}
-                  onChange={(e) =>
-                    void onUpdateSettings({
-                      pyqSettings: { ...pyqSettings, dailyChallengeAutoPin: e.target.checked },
-                    })
-                  }
+                  onChange={(e) => void patchPyqSettings({ dailyChallengeAutoPin: e.target.checked })}
                 />
                 Auto-pin Daily 15 in Timetable
               </label>
@@ -613,11 +637,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
               <input
                 type="checkbox"
                 checked={pyqSettings.dailyChallengeUntimed}
-                onChange={(e) =>
-                  void onUpdateSettings({
-                    pyqSettings: { ...pyqSettings, dailyChallengeUntimed: e.target.checked },
-                  })
-                }
+                onChange={(e) => void patchPyqSettings({ dailyChallengeUntimed: e.target.checked })}
               />
               Untimed Daily 15
             </label>
@@ -629,11 +649,7 @@ export const PyqLibraryCard: React.FC<PyqLibraryCardProps> = ({
                 <input
                   type="checkbox"
                   checked={pyqSettings.showQuarantinedGa}
-                  onChange={(e) =>
-                    void onUpdateSettings({
-                      pyqSettings: { ...pyqSettings, showQuarantinedGa: e.target.checked },
-                    })
-                  }
+                  onChange={(e) => void patchPyqSettings({ showQuarantinedGa: e.target.checked })}
                 />
                 Show quarantined GA topics
               </label>

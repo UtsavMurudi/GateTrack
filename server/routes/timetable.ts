@@ -26,18 +26,18 @@ const GOAL_MODES: TimetableGoalMode[] = ['hours_per_day', 'active_in_days', 'syl
 export const timetableRouter = Router();
 
 timetableRouter.get('/', (_req, res) => {
-  const db = getDatabase();
-  const today = getTodayLocal(db.settings.timezoneOffset);
-  const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(db, today, 14);
+  const draft = structuredClone(getDatabase());
+  const today = getTodayLocal(draft.settings.timezoneOffset);
+  const { todayPlan, futurePlans, changed } = ensureTimetableInitialized(draft, today, 14);
   if (changed) {
-    saveDatabase(db);
+    saveDatabase(draft);
   }
-  const countdown = computeCountdown(db, today);
-  const goalSummary = computeGoalSummary(db, today);
+  const countdown = computeCountdown(draft, today);
+  const goalSummary = computeGoalSummary(draft, today);
   res.json({
     today,
-    currentPaceFactor: db.meta.currentPaceFactor,
-    paceHistory: db.meta.paceHistory,
+    currentPaceFactor: draft.meta.currentPaceFactor,
+    paceHistory: draft.meta.paceHistory,
     todayPlan,
     futurePlans,
     countdown,

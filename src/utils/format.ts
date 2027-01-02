@@ -102,7 +102,7 @@ export function localDateTimeToUtcIso(
   timeStr: string,
   tzOffset = '+0530',
 ): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+  if (!isValidIsoDate(dateStr) || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
   const [y, m, d] = dateStr.split('-').map(Number);
   const [hh, mm] = timeStr.split(':').map(Number);
   if (hh > 23 || mm > 59) return null;

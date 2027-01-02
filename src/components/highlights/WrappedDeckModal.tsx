@@ -469,6 +469,16 @@ export const WrappedDeckModal: React.FC<WrappedDeckModalProps> = ({
                   aria-selected={period === opt.id}
                   className="seg-btn"
                   onClick={() => {
+                    if (opt.id === period) {
+                      const latestKey = data?.availableKeys[0]?.key ?? '';
+                      if (periodKey !== latestKey) {
+                        setPeriodKey('');
+                        setSlideIdx(0);
+                        setDir('next');
+                        void loadWrapped(opt.id);
+                      }
+                      return;
+                    }
                     setPeriod(opt.id);
                     setPeriodKey('');
                     setSlideIdx(0);

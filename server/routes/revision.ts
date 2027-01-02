@@ -382,6 +382,7 @@ revisionRouter.post('/restore', (req, res) => {
       const ch = db.subjects.find((s) => s.id === row.subjectId)?.chapters.find((c) => c.id === row.chapterId);
       if (ch) ch.autoAddedToRevision = true;
     }
+    recalculateFutureOnly(db, localToday, 13);
     return { row, rows: sortRevisionsByUrgency(db.revisions, localToday, db.settings.srDesiredRetention) };
   });
   res.status(201).json(restored);

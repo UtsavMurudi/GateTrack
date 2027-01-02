@@ -94,10 +94,11 @@ export function useGlobalShortcuts({
         const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-kbd-row="true"]'));
         if (rows.length === 0) return;
         e.preventDefault();
+        const current = Math.min(rowIndexRef.current, rows.length - 1);
         const nextIdx =
           key === 'j'
-            ? Math.min(rows.length - 1, rowIndexRef.current + 1)
-            : Math.max(0, rowIndexRef.current <= 0 ? 0 : rowIndexRef.current - 1);
+            ? Math.min(rows.length - 1, current + 1)
+            : Math.max(0, current <= 0 ? 0 : current - 1);
         rows.forEach((el) => el.classList.remove('is-kbd-focused'));
         const target = rows[nextIdx];
         if (target) {

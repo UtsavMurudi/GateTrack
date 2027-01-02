@@ -205,13 +205,22 @@ export function buildScheduleFromDate(
   const validTestIds = new Set(
     db.subjects.flatMap((s) => (s.plannedTests ?? []).map((t) => t.id)),
   );
+  const validPyqTestIds = new Set((db.pyqTests ?? []).map((t) => t.id));
   const validRevisionIds = new Set(db.revisions.map((r) => r.id));
 
   const isBlockStillValid = (b: ScheduledBlock): boolean => {
-    if (!validSubjectIds.has(b.subjectId) && b.type !== 'revision') return false;
+    if (
+      !validSubjectIds.has(b.subjectId) &&
+      b.type !== 'revision' &&
+      !b.pyqDailyDate &&
+      !b.pyqTestId
+    ) {
+      return false;
+    }
     if (b.lectureId && !validLectureIds.has(b.lectureId)) return false;
     if (b.dppId && !validDppIds.has(b.dppId)) return false;
     if (b.testId && !validTestIds.has(b.testId)) return false;
+    if (b.pyqTestId && !validPyqTestIds.has(b.pyqTestId)) return false;
     if (b.revisionId && !validRevisionIds.has(b.revisionId)) return false;
     return true;
   };
@@ -383,7 +392,10 @@ export function buildScheduleFromDate(
  * Ensures `today` exists as a frozen DayPlan and future days (date > today) are populated.
  * Never mutates an existing frozen `today` plan mid-day.
  */
-function syncDailyChallengePin(db: AppDatabase, today: string): boolean {
+function syncDailyChallengePin(
+  db: AppDatabase,
+  today: string,
+): { changed: boolean; droppedToday: boolean } {
   let changed = false;
   // Auto-expire uncompleted Daily 15 blocks from earlier unclosed days.
   for (const [dateStr, plan] of Object.entries(db.timetable)) {
@@ -404,15 +416,16 @@ function syncDailyChallengePin(db: AppDatabase, today: string): boolean {
   const pyqSettings = db.settings.pyqSettings;
   const todayPlan = db.timetable[today];
   if (!pyqSettings?.dailyChallengeEnabled || !pyqSettings?.dailyChallengeAutoPin || !todayPlan || todayPlan.closed) {
-    return changed;
+    return { changed, droppedToday: false };
   }
   const alreadyPinned = todayPlan.blocks.some((b) => b.pyqDailyDate === today);
-  if (alreadyPinned) return changed;
+  if (alreadyPinned) return { changed, droppedToday: false };
 
   const duration = clampDailyChallengeMinutes(pyqSettings.dailyChallengeMinutes);
   const usedIds = new Set(todayPlan.blocks.map((b) => b.id));
   // Keep Daily 15 counting inside capacityMinutes by dropping trailing unlocked pending blocks if needed
   let usedMin = todayPlan.blocks.reduce((sum, b) => sum + b.adjustedMinutes, 0);
+  let droppedToday = false;
   while (usedMin + duration > todayPlan.capacityMinutes) {
     const dropIdx = [...todayPlan.blocks]
       .reverse()
@@ -421,6 +434,7 @@ function syncDailyChallengePin(db: AppDatabase, today: string): boolean {
     const realIdx = todayPlan.blocks.length - 1 - dropIdx;
     const [removed] = todayPlan.blocks.splice(realIdx, 1);
     usedMin -= removed.adjustedMinutes;
+    droppedToday = true;
   }
   const subj = db.subjects[0];
   todayPlan.blocks.unshift({
@@ -442,7 +456,7 @@ function syncDailyChallengePin(db: AppDatabase, today: string): boolean {
     b.order = idx + 1;
   });
   recomputeDayTotals(todayPlan);
-  return true;
+  return { changed: true, droppedToday };
 }
 
 export function ensureTimetableInitialized(
@@ -460,14 +474,19 @@ export function ensureTimetableInitialized(
     buildPendingQueue(db, today, clampPaceFactor(db.meta.currentPaceFactor || 1.0), new Set()).length > 0;
 
   if (!existingToday || shouldBuildEmptyToday) {
-    const [todayPlan, ...futurePlans] = buildScheduleFromDate(db, today, horizonDays, {
+    const built = buildScheduleFromDate(db, today, horizonDays, {
       paceFactor: db.meta.currentPaceFactor,
       preserveExistingLocked: true,
     });
+    const todayPlan = built[0];
+    let futurePlans = built.slice(1);
     todayPlan.frozen = true;
     db.timetable[today] = todayPlan;
     db.meta.lastDateOpened = today;
-    syncDailyChallengePin(db, today);
+    const pinResult = syncDailyChallengePin(db, today);
+    if (pinResult.droppedToday && horizonDays > 1) {
+      futurePlans = recalculateFutureOnly(db, today, horizonDays - 1);
+    }
     return { todayPlan, futurePlans, changed: true };
   }
 
@@ -481,6 +500,10 @@ export function ensureTimetableInitialized(
     existingToday.frozen = true;
     changed = true;
   }
+  const pinResult = syncDailyChallengePin(db, today);
+  if (pinResult.changed) {
+    changed = true;
+  }
 
   // Check if future plans exist; generate missing future days ONLY (date > today)
   const tomorrow = addDays(today, 1);
@@ -489,13 +512,16 @@ export function ensureTimetableInitialized(
   );
 
   let futurePlans: DayPlan[];
-  if (!hasFuture) {
+  if (!hasFuture || pinResult.droppedToday) {
     const todayKeys = assignedKeysForDay(existingToday);
-    futurePlans = buildScheduleFromDate(db, tomorrow, horizonDays - 1, {
-      paceFactor: db.meta.currentPaceFactor,
-      preserveExistingLocked: true,
-      alreadyAssignedKeys: todayKeys,
-    });
+    futurePlans =
+      horizonDays > 1
+        ? buildScheduleFromDate(db, tomorrow, horizonDays - 1, {
+            paceFactor: db.meta.currentPaceFactor,
+            preserveExistingLocked: true,
+            alreadyAssignedKeys: todayKeys,
+          })
+        : [];
     changed = true;
   } else {
     futurePlans = Array.from({ length: horizonDays - 1 }, (_, i) => db.timetable[addDays(tomorrow, i)]);
@@ -506,9 +532,6 @@ export function ensureTimetableInitialized(
 
   if (db.meta.lastDateOpened !== today) {
     db.meta.lastDateOpened = today;
-    changed = true;
-  }
-  if (syncDailyChallengePin(db, today)) {
     changed = true;
   }
   return { todayPlan: existingToday, futurePlans, changed };

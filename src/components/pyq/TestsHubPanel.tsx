@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppSettings,
   PyqChapterCoverageSummary,
@@ -6,6 +6,7 @@ import type {
   PyqPaperSummary,
   PyqQuestionType,
   PyqSeriesCollection,
+  PyqSettings,
   PyqTestMode,
   PyqTestPreset,
   Subject,
@@ -59,6 +60,10 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [history, setHistory] = useState<TestSummaryRow[]>([]);
   const [availableYears, setAvailableYears] = useState<number[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [presetBusy, setPresetBusy] = useState(false);
+  const presetBusyRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   // Custom Mock state
   const [customTitle, setCustomTitle] = useState('');
@@ -94,24 +99,32 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   const [seriesEnsureChapters, setSeriesEnsureChapters] = useState(true);
 
   const loadAll = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    const seq = ++loadSeqRef.current;
     try {
       const [pRes, sRes, tRes, tagRes] = await Promise.all([
-        api.get<{ papers: PyqPaperSummary[] }>(`/pyq/papers?includePartial=${includePartial ? '1' : '0'}`),
-        api.get<{ series: PyqSeriesCollection[] }>('/pyq/series'),
-        api.get<{ tests: TestSummaryRow[] }>('/pyq/tests'),
-        api.get<{ years?: number[] }>('/pyq/tags'),
+        api.get<{ papers: PyqPaperSummary[] }>(`/pyq/papers?includePartial=${includePartial ? '1' : '0'}`, { signal: controller.signal }),
+        api.get<{ series: PyqSeriesCollection[] }>('/pyq/series', { signal: controller.signal }),
+        api.get<{ tests: TestSummaryRow[] }>('/pyq/tests', { signal: controller.signal }),
+        api.get<{ years?: number[] }>('/pyq/tags', { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted || seq !== loadSeqRef.current) return;
       setPapers(pRes.papers ?? []);
       setSeries(sRes.series ?? []);
       setHistory(tRes.tests ?? []);
       setAvailableYears(tagRes.years ?? []);
     } catch {
-      // ignore if index missing
+      // ignore if index missing or aborted
     }
   }, [includePartial]);
 
   useEffect(() => {
     void loadAll();
+    return () => {
+      loadAbortRef.current?.abort();
+    };
   }, [loadAll]);
 
   const startRegularMock = async (paperId: string) => {
@@ -171,7 +184,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   };
 
   const handleSavePreset = async () => {
-    if (!onUpdateSettings) return;
+    if (!onUpdateSettings || presetBusyRef.current) return;
     const name = presetName.trim() || customTitle.trim() || `${customCount}Q Custom Preset`;
     const preset: PyqTestPreset = {
       id: `preset-${Date.now().toString(36)}`,
@@ -191,14 +204,21 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
       untimed: customUntimed,
       ensureChapterCoverage: customEnsureChapters,
     };
-    await onUpdateSettings({
-      pyqSettings: {
-        ...pyqSettings,
-        customPresets: [...customPresets, preset],
-      },
-    });
-    setPresetName('');
-    onNotify(`Saved preset "${name}".`, 'olive');
+    presetBusyRef.current = true;
+    setPresetBusy(true);
+    try {
+      const ok = await onUpdateSettings({
+        pyqSettings: {
+          customPresets: [...customPresets, preset],
+        } as PyqSettings,
+      });
+      if (ok === false) return;
+      setPresetName('');
+      onNotify(`Saved preset "${name}".`, 'olive');
+    } finally {
+      presetBusyRef.current = false;
+      setPresetBusy(false);
+    }
   };
 
   const handleLoadPreset = (p: PyqTestPreset) => {
@@ -221,14 +241,21 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
   };
 
   const handleDeletePreset = async (id: string) => {
-    if (!onUpdateSettings) return;
-    await onUpdateSettings({
-      pyqSettings: {
-        ...pyqSettings,
-        customPresets: customPresets.filter((p) => p.id !== id),
-      },
-    });
-    onNotify('Deleted custom mock preset.', 'cobalt');
+    if (!onUpdateSettings || presetBusyRef.current) return;
+    presetBusyRef.current = true;
+    setPresetBusy(true);
+    try {
+      const ok = await onUpdateSettings({
+        pyqSettings: {
+          customPresets: customPresets.filter((p) => p.id !== id),
+        } as PyqSettings,
+      });
+      if (ok === false) return;
+      onNotify('Deleted custom mock preset.', 'cobalt');
+    } finally {
+      presetBusyRef.current = false;
+      setPresetBusy(false);
+    }
   };
 
   const handleCreateSeries = async (e: React.FormEvent) => {
@@ -639,7 +666,7 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                   value={presetName}
                   onChange={(e) => setPresetName(e.target.value)}
                 />
-                <ActionButton size="sm" variant="ghost" onClick={() => void handleSavePreset()}>
+                <ActionButton size="sm" variant="ghost" disabled={presetBusy} onClick={() => void handleSavePreset()}>
                   <Save size={11} /> Save Preset
                 </ActionButton>
               </div>
@@ -670,7 +697,8 @@ export const TestsHubPanel: React.FC<TestsHubPanelProps> = ({
                       <button
                         type="button"
                         aria-label={`Delete preset ${p.name}`}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: 0, display: 'flex' }}
+                        disabled={presetBusy}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: presetBusy ? 'not-allowed' : 'pointer', opacity: presetBusy ? 0.5 : 1, padding: 0, display: 'flex' }}
                         onClick={() => void handleDeletePreset(p.id)}
                       >
                         <Trash2 size={11} />

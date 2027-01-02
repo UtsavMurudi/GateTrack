@@ -43,6 +43,10 @@ curriculumPlannedTestsRouter.post('/subjects/:subjectId/planned-tests', (req, re
       source: 'manual',
     };
     subj.plannedTests.push(item);
+    if (!item.completed && db.settings.timetableGoal?.includeTests) {
+      const today = getTodayLocal(db.settings.timezoneOffset);
+      recalculateFutureOnly(db, today, 13);
+    }
     return item;
   });
   if (!created) {
@@ -120,7 +124,12 @@ curriculumPlannedTestsRouter.patch('/subjects/:subjectId/planned-tests/:testId',
         },
       );
     }
-    if (body.estimatedMinutes !== undefined || body.completed !== undefined) {
+    if (
+      body.estimatedMinutes !== undefined ||
+      body.completed !== undefined ||
+      (Boolean(db.settings.timetableGoal?.includeTests) &&
+        (body.plannedDate !== undefined || Boolean(cleanTitle)))
+    ) {
       const today = getTodayLocal(db.settings.timezoneOffset);
       recalculateFutureOnly(db, today, 13);
     }

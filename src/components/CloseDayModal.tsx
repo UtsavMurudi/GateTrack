@@ -94,15 +94,17 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
       todayPlan?.plannedMinutes ||
       0;
 
-    const dailyFactor =
-      plannedBase > 0 && effectiveActual > 0
-        ? clamp(effectiveActual / plannedBase, 0.4, 2.5)
-        : currentPaceFactor;
+    const plannedForPace = plannedBase > 0 ? plannedBase : 1;
+    const hasActual = effectiveActual > 0;
+    const dailyFactor = hasActual
+      ? clamp(effectiveActual / plannedForPace, 0.4, 2.5)
+      : 1.0;
 
-    const projectedEwma =
-      plannedBase > 0 && effectiveActual > 0
-        ? clamp(ewmaAlpha * dailyFactor + (1 - ewmaAlpha) * currentPaceFactor, 0.4, 2.5)
-        : currentPaceFactor;
+    const projectedEwma = clamp(
+      ewmaAlpha * dailyFactor + (1 - ewmaAlpha) * currentPaceFactor,
+      0.4,
+      2.5,
+    );
 
     return {
       completedCount: completedBlocks.length,
@@ -255,7 +257,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
               </span>
               <span className="font-mono-tech text-dim" style={{ fontSize: '10px' }}>
                 {projection.completedCount === 0 && projection.effectiveActual === 0
-                  ? `No blocks completed — pace unchanged (${currentPaceFactor.toFixed(2)}×)`
+                  ? 'No blocks completed — neutral 1.00× factor applied'
                   : `${projection.effectiveActual}m / ${projection.plannedBase || 0}m planned`}
               </span>
             </div>
@@ -296,7 +298,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
           min={0}
           max={960}
           value={totalActual}
-          placeholder={projection.completedCount === 0 ? '0 (pace unchanged)' : undefined}
+          placeholder={projection.completedCount === 0 ? '0 (uses 1.00× neutral)' : undefined}
           disabled={showOverrides}
           onChange={(e) => {
             setTotalActual(e.target.value);
@@ -304,7 +306,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
           }}
           hint={
             projection.completedCount === 0
-              ? 'No blocks completed — leave blank to keep pace unchanged.'
+              ? 'No blocks completed — leaving blank applies a neutral 1.00× daily factor (pulls EWMA toward 1.00×).'
               : 'Used for aggregate EOD pace unless per-block override is enabled.'
           }
         />

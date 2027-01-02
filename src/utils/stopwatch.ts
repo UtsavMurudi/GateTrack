@@ -126,6 +126,41 @@ function pendingSessionKey(payload: PendingStudySessionPayload): string {
   return JSON.stringify([payload.blockId ?? '', payload.title, payload.startTime, payload.endTime]);
 }
 
+export type StudySegmentSaveResult =
+  | { status: 'saved'; session: StudySession; exceedsSixHours: boolean; droppedSubject?: boolean }
+  | { status: 'queued' }
+  | { status: 'skipped' }
+  | { status: 'failed'; httpStatus: number; message: string };
+
+function getHttpStatus(err: unknown): number {
+  return err && typeof err === 'object' && 'status' in err
+    ? Number((err as { status?: unknown }).status)
+    : 0;
+}
+
+async function postStudySessionWithSubjectFallback(
+  payload: PendingStudySessionPayload,
+): Promise<{ session: StudySession; exceedsSixHours: boolean; droppedSubject?: boolean }> {
+  try {
+    const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
+      '/study/sessions',
+      payload,
+    );
+    return { ...res, droppedSubject: false };
+  } catch (err) {
+    // If the tagged subject was deleted or replaced, retry once without subject metadata so study time is preserved.
+    if (getHttpStatus(err) === 404 && payload.subjectId) {
+      const { subjectId: _subjectId, subjectCode: _subjectCode, ...withoutSubject } = payload;
+      const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
+        '/study/sessions',
+        withoutSubject,
+      );
+      return { ...res, droppedSubject: true };
+    }
+    throw err;
+  }
+}
+
 export async function flushPendingStudySessions(): Promise<number> {
   if (flushInFlight) return 0;
   const pending = readPendingSessions();
@@ -139,18 +174,12 @@ export async function flushPendingStudySessions(): Promise<number> {
       const payload = pending[i];
       const key = pendingSessionKey(payload);
       try {
-        const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
-          '/study/sessions',
-          payload,
-        );
+        const res = await postStudySessionWithSubjectFallback(payload);
         flushed += 1;
         removeKeys.add(key);
         emitStudySessionRecorded(res.session, res.exceedsSixHours);
       } catch (err) {
-        const status =
-          err && typeof err === 'object' && 'status' in err
-            ? Number((err as { status?: unknown }).status)
-            : 0;
+        const status = getHttpStatus(err);
         // Drop permanent 4xx payloads (except 408 timeout) so they cannot block the queue; retry network/408/5xx later.
         if (status >= 400 && status < 500 && status !== 408) {
           removeKeys.add(key);
@@ -424,9 +453,18 @@ export function startStopwatch(
   }
 
   const existing = readRaw(blockId);
+  // If this blockId is already running in localStorage (e.g. started from another tab), preserve the live timer.
+  if (existing?.startedAtMs !== null && existing?.startedAtMs !== undefined) {
+    return { autoPaused };
+  }
+
   const now = Date.now();
+  const safeAccumulated = Math.max(
+    existing?.accumulatedSeconds ?? 0,
+    Math.max(0, Math.floor(currentElapsedSeconds)),
+  );
   writeRaw(blockId, {
-    accumulatedSeconds: Math.max(0, Math.floor(currentElapsedSeconds)),
+    accumulatedSeconds: safeAccumulated,
     startedAtMs: now,
     updatedAtMs: now,
     dismissedFromBar: false,
@@ -505,8 +543,8 @@ export async function recordStudySegment(
     | Pick<ScheduledBlock, 'id' | 'subjectId' | 'subjectCode' | 'type' | 'title'>
     | { id?: string; subjectId?: string; subjectCode?: string; type?: BlockType; title?: string },
   segment: StopwatchSegment,
-): Promise<void> {
-  if (segment.durationSeconds < MIN_RECORD_SECONDS) return;
+): Promise<StudySegmentSaveResult> {
+  if (segment.durationSeconds < MIN_RECORD_SECONDS) return { status: 'skipped' };
   const cleanBlockId =
     block.id && !isFreeformStopwatchId(block.id) ? block.id : undefined;
   const payload: PendingStudySessionPayload = {
@@ -519,21 +557,27 @@ export async function recordStudySegment(
     endTime: segment.endTime,
   };
   try {
-    const res = await api.post<{ session: StudySession; exceedsSixHours: boolean }>(
-      '/study/sessions',
-      payload,
-    );
+    const res = await postStudySessionWithSubjectFallback(payload);
     emitStudySessionRecorded(res.session, res.exceedsSixHours);
     void flushPendingStudySessions();
+    return {
+      status: 'saved',
+      session: res.session,
+      exceedsSixHours: res.exceedsSixHours,
+      droppedSubject: res.droppedSubject,
+    };
   } catch (err) {
-    const status =
-      err && typeof err === 'object' && 'status' in err
-        ? Number((err as { status?: unknown }).status)
-        : 0;
+    const status = getHttpStatus(err);
     // Queue network/408/5xx failures so offline, timed-out, or restarting-server pauses are never lost.
     if (status === 0 || status === 408 || status >= 500) {
       enqueuePendingSession(payload);
+      return { status: 'queued' };
     }
+    return {
+      status: 'failed',
+      httpStatus: status,
+      message: err instanceof Error ? err.message : 'Study session was rejected by the server.',
+    };
   }
 }
 

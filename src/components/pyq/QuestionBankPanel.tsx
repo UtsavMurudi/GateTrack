@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PyqDifficulty,
   PyqListSummary,
@@ -36,6 +36,8 @@ interface TagMetaSummary {
   descriptiveCount: number;
   years?: number[];
 }
+
+const PAGE_SIZE = 15;
 
 export interface QuestionBankPanelProps {
   subjects: Subject[];
@@ -84,6 +86,8 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [editingKeyIds, setEditingKeyIds] = useState<Set<string>>(() => new Set());
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [mappingOpen, setMappingOpen] = useState(false);
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setRevealedIds(new Set());
@@ -97,6 +101,10 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   }, [initialSubjectId, initialChapterId, initialSearch]);
 
   const loadQuestions = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -114,15 +122,21 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
       if (activeListFilter === 'bookmarked') params.set('bookmarked', '1');
       else if (activeListFilter) params.set('listId', activeListFilter);
       params.set('page', String(page));
-      params.set('pageSize', '15');
+      params.set('pageSize', String(PAGE_SIZE));
 
-      const res = await api.get<{ total: number; items: BankItem[] }>(`/pyq/questions?${params.toString()}`);
+      const res = await api.get<{ total: number; items: BankItem[] }>(`/pyq/questions?${params.toString()}`, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setTotal(res.total);
       setItems(res.items);
     } catch (err) {
+      if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       onNotify(err instanceof Error ? err.message : 'Failed loading PYQ bank.', 'red');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [subjectId, chapterId, qType, status, exam, selectedYears, difficultyFilter, tagFilter, includeDescriptive, search, onlyKeyed, activeListFilter, page, onNotify]);
 
@@ -141,7 +155,16 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
 
   useEffect(() => {
     void loadQuestions();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadQuestions]);
+
+  useEffect(() => {
+    if (loading) return;
+    const maxPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (page > maxPage) setPage(maxPage);
+  }, [loading, total, page]);
 
   useEffect(() => {
     void loadListMeta();
@@ -213,6 +236,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
 
   const handleCreateListWithQuestion = async (questionId: string, name: string): Promise<boolean> => {
     const created = await api.post<{ list: { id: string; name: string }; lists: PyqListSummary[] }>('/pyq/lists', { name });
+    setLists(created.lists);
     const added = await api.post<{ lists: PyqListSummary[] }>(
       `/pyq/lists/${encodeURIComponent(created.list.id)}/questions/${encodeURIComponent(questionId)}`,
       { member: true },
@@ -340,7 +364,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     }
   };
 
-  const totalPages = Math.max(1, Math.ceil(total / 15));
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="flex-col gap-3">

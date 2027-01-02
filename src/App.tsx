@@ -194,6 +194,7 @@ export const App: React.FC = () => {
       if (next === 'pyq') {
         const cur = window.location.hash.replace(/^#/, '');
         if (!cur.startsWith('pyq')) {
+          setPyqDeepLink({});
           window.history.replaceState(null, '', '#pyq');
         }
       } else if (window.location.hash.replace(/^#/, '').split('?')[0] !== next) {
@@ -471,6 +472,7 @@ export const App: React.FC = () => {
   };
 
   const handleWipeDemo = async () => {
+    if (busyAction !== null) return;
     setBusyAction('wipe');
     try {
       await api.post('/sync/demo/wipe');
@@ -899,7 +901,17 @@ export const App: React.FC = () => {
         open={walkthroughHubOpen}
         completedIds={completedWalkthroughs}
         onClose={() => setWalkthroughHubOpen(false)}
-        onStartWalkthrough={handleStartWalkthrough}
+        onStartWalkthrough={(item) => {
+          if (item.id === 'pyq-grind') {
+            setPyqDeepLink({});
+            try {
+              window.history.replaceState(null, '', '#pyq');
+            } catch {
+              // Ignore history errors
+            }
+          }
+          handleStartWalkthrough(item);
+        }}
         onStartFullTour={() => startFullGuidedTour(activeTab)}
         onResetProgress={handleResetWalkthroughs}
         onOpenSetupWizard={() => setOnboardingOpen(true)}

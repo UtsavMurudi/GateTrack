@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 
@@ -25,25 +25,28 @@ export const InfoTip: React.FC<InfoTipProps> = ({
   const [coords, setCoords] = useState<{ top: number; left: number; transform: string } | null>(null);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const bubbleRef = useRef<HTMLSpanElement | null>(null);
 
   const visible = !dismissed && (open || hovered || focused);
 
-  useLayoutEffect(() => {
+  const updatePosition = useCallback(() => {
     if (!visible || !triggerRef.current || typeof window === 'undefined') {
       setCoords(null);
       return;
     }
-    const r = triggerRef.current.getBoundingClientRect();
     const isMobile = window.innerWidth <= 640;
     if (isMobile) {
       setCoords(null);
       return;
     }
+    const r = triggerRef.current.getBoundingClientRect();
     const gap = 8;
     const placeBelow = placement === 'below' || r.top < 110;
     const top = placeBelow ? r.bottom + gap : r.top - gap;
     const baseLeft = align === 'start' ? r.left : align === 'end' ? r.right : r.left + r.width / 2;
-    const maxW = 260;
+    const maxAllowedW = Math.min(340, Math.max(0, window.innerWidth - 24));
+    const measuredW = bubbleRef.current?.getBoundingClientRect().width ?? 0;
+    const maxW = measuredW > 0 ? Math.min(measuredW, maxAllowedW) : maxAllowedW;
     const clampedLeft =
       align === 'center'
         ? Math.max(maxW / 2 + 12, Math.min(window.innerWidth - maxW / 2 - 12, baseLeft))
@@ -54,6 +57,29 @@ export const InfoTip: React.FC<InfoTipProps> = ({
     const ty = placeBelow ? '0%' : '-100%';
     setCoords({ top, left: clampedLeft, transform: `translate(${tx}, ${ty})` });
   }, [visible, align, placement]);
+
+  useLayoutEffect(() => {
+    updatePosition();
+  }, [updatePosition, text]);
+
+  useEffect(() => {
+    if (!visible || typeof window === 'undefined') return;
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        updatePosition();
+      });
+    };
+    window.addEventListener('scroll', scheduleUpdate, true);
+    window.addEventListener('resize', scheduleUpdate);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleUpdate, true);
+      window.removeEventListener('resize', scheduleUpdate);
+    };
+  }, [visible, updatePosition]);
 
   useEffect(() => {
     if (!visible && !open) return;
@@ -83,6 +109,7 @@ export const InfoTip: React.FC<InfoTipProps> = ({
 
   const bubble = (
     <span
+      ref={bubbleRef}
       id={tipId}
       role="tooltip"
       className="info-tip-bubble"
